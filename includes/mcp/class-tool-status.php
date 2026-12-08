@@ -3,6 +3,7 @@
 namespace Easy_MCP_AI\MCP;
 
 use Easy_MCP_AI\Config;
+use Easy_MCP_AI\Privileged\Privileged_Groups;
 use Easy_MCP_AI\Tools\Tool_State;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -24,7 +25,7 @@ final class Tool_Status {
     const CONFIGURATION_PLACE = 'in this site\'s configuration, where only the site owner can switch it on';
 
     public static function switch_locked( string $tool_name ): bool {
-        return null !== Tool_State::override_of( $tool_name ) || Config::is_locked( 'easy_mcp_ai_disabled_tools' );
+        return '' !== Privileged_Groups::unavailable_reason( $tool_name ) || null !== Tool_State::override_of( $tool_name ) || Config::is_locked( 'easy_mcp_ai_disabled_tools' );
     }
 
     public static function switch_path(): string {
@@ -39,7 +40,21 @@ final class Tool_Status {
         return 'wp-admin: ' . $branded_path;
     }
 
+    public static function off_place( array $status ): string {
+        if ( 'off' === $status['status'] ) {
+            return self::in_admin( $status['where'] );
+        }
+        return isset( $status['reason'] ) ? 'nowhere on this site as it is: ' . $status['reason'] : self::CONFIGURATION_PLACE;
+    }
+
     public static function off( string $tool_name, bool $default_off ): array {
+        $reason = Privileged_Groups::unavailable_reason( $tool_name );
+        if ( '' !== $reason ) {
+            return array(
+                'status' => 'off_locked',
+                'reason' => $reason,
+            );
+        }
         if ( self::switch_locked( $tool_name ) ) {
             return array( 'status' => 'off_locked' );
         }
@@ -66,6 +81,9 @@ final class Tool_Status {
             case 'off':
                 return sprintf( 'is switched off on this site. An administrator can switch it on in wp-admin under %s.', $status['where'] );
             case 'off_locked':
+                if ( isset( $status['reason'] ) && '' !== $status['reason'] ) {
+                    return 'cannot be used on this site: ' . rtrim( $status['reason'], '.' ) . '.';
+                }
                 return sprintf( 'is ' . self::IN_CONFIGURATION . '.', 'it' );
             case 'integration_off':
                 return sprintf( 'is switched off on this site with the rest of the %1$s integration. An administrator can switch the %1$s integration on in wp-admin under %2$s.', $status['integration'], $status['where'] );

@@ -123,6 +123,8 @@ class Consent_Screen {
             'role_refused'      => Scope_Availability::refused_for_roles( $categories, array_column( $role_choices, 'value' ), $registry ),
             'switched_off'      => self::switched_off( $registry ),
             'higher_role'       => Scope_Availability::refused_titles( $categories, $registry ),
+            'grant_end_choices' => self::grant_end_choices( isset( $options['grant_end'] ) && is_string( $options['grant_end'] ) ? $options['grant_end'] : null ),
+            'grant_end_min'     => \Easy_MCP_AI\Admin\Admin_Page::token_expiry_preset_date( 1 ),
         );
 
         // phpcs:ignore WordPress.PHP.DontExtract.extract_extract
@@ -131,6 +133,57 @@ class Consent_Screen {
         ob_start();
         include __DIR__ . '/views/consent.php';
         return ob_get_clean();
+    }
+
+    private static function grant_end_choices( ?string $current ): array {
+        if ( ! Grant_End::column_ready() ) {
+            return array();
+        }
+        $choices = array(
+            array(
+                'value'   => Grant_End::NEVER,
+                'label'   => __( 'Never expires', 'easy-mcp-ai' ),
+                'summary' => __( 'Never expires', 'easy-mcp-ai' ),
+            ),
+        );
+        if ( null !== $current ) {
+            $date      = self::grant_end_date_label( substr( $current, 0, 10 ) );
+            $choices[] = array(
+                'value'   => Grant_End::KEEP,
+                /* translators: %s: a date, such as "December 9, 2026". */
+                'label'   => sprintf( __( 'Keep the current end date (%s)', 'easy-mcp-ai' ), $date ),
+                'summary' => self::grant_end_summary( $date ),
+            );
+        }
+        foreach ( \Easy_MCP_AI\Admin\Admin_Page::token_expiry_presets() as $value => $days ) {
+            $date      = self::grant_end_date_label( \Easy_MCP_AI\Admin\Admin_Page::token_expiry_preset_date( $days ) );
+            $choices[] = array(
+                'value'   => (string) $value,
+                /* translators: 1: number of days, 2: the date access ends, such as "December 9, 2026". */
+                'label'   => sprintf( _n( '%1$d day (until %2$s)', '%1$d days (until %2$s)', $days, 'easy-mcp-ai' ), $days, $date ),
+                'summary' => self::grant_end_summary( $date ),
+            );
+        }
+        $choices[] = array(
+            'value'   => Grant_End::CUSTOM,
+            'label'   => __( 'On a date I choose', 'easy-mcp-ai' ),
+            'summary' => __( 'Expires on a date you choose', 'easy-mcp-ai' ),
+        );
+        return $choices;
+    }
+
+    private static function grant_end_summary( string $date ): string {
+        /* translators: %s: the date access ends, such as "December 9, 2026". */
+        return sprintf( __( 'Expires %s', 'easy-mcp-ai' ), $date );
+    }
+
+    private static function grant_end_date_label( string $date ): string {
+        $timestamp = strtotime( $date . ' 12:00:00 UTC' );
+        if ( false === $timestamp ) {
+            return $date;
+        }
+        $format = (string) \get_option( 'date_format', '' );
+        return (string) \wp_date( '' === $format ? 'F j, Y' : $format, $timestamp, new \DateTimeZone( 'UTC' ) );
     }
 
     private static function role_choices( $user, array $current ): array {

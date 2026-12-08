@@ -113,9 +113,9 @@ class Token_Endpoint {
             return $this->token_error( 'invalid_request', __( 'Missing required parameter.', 'easy-mcp-ai' ) );
         }
 
-        $client = ( new Client_Registry() )->find_client( $client_id );
-        if ( null === $client ) {
-            return $this->token_error( 'invalid_client', __( 'Client not found or inactive.', 'easy-mcp-ai' ), 401 );
+        $client = $this->client_or_refusal( $client_id );
+        if ( $client instanceof \WP_REST_Response ) {
+            return $client;
         }
 
         $auth_error = self::authenticate_client( $request, $client, $basic );
@@ -124,6 +124,9 @@ class Token_Endpoint {
         }
 
         $row = Device_Authorization::find_by_device_code( $device_code );
+        if ( false === $row ) {
+            return $this->lookup_unanswered();
+        }
 
         if ( null === $row || ! hash_equals( (string) $row->client_id, $client_id ) ) {
             return $this->token_error( 'invalid_grant', __( 'The device code is invalid.', 'easy-mcp-ai' ) );
@@ -200,6 +203,7 @@ class Token_Endpoint {
         if ( $tokens instanceof \WP_REST_Response ) {
             return $tokens;
         }
+        \Easy_MCP_AI\Usage\Connect_Counters::token_issued( (string) $row->client_id, (int) $row->wp_user_id );
 
         $response = new \WP_REST_Response(
             array(
@@ -216,13 +220,15 @@ class Token_Endpoint {
     }
 
     private function scope_backed_by_consent( string $grant_type, $grant ) {
-        global $wpdb;
         $consent = self::live_consent( (int) $grant->wp_user_id, (string) $grant->client_id );
-        if ( null === $consent && ! empty( $wpdb->last_error ) ) {
+        if ( false === $consent ) {
             return $this->grant_unreadable();
         }
         if ( ! self::consent_backs( $consent, self::bound_consent_id( $grant_type, $grant ) ) ) {
             return $this->consent_refusal( $grant_type, 'revoked' );
+        }
+        if ( self::consent_ended( $consent ) ) {
+            return $this->consent_refusal( $grant_type, 'ended' );
         }
         $scope = self::cap_by_consent( (string) $grant->scope, (string) $consent->scope );
         if ( '' === $scope ) {
@@ -235,13 +241,17 @@ class Token_Endpoint {
         global $wpdb;
         $post_consent = self::live_consent( (int) $grant->wp_user_id, (string) $grant->client_id );
         $token_id     = isset( $tokens['token_id'] ) ? (int) $tokens['token_id'] : 0;
-        if ( null === $post_consent && ! empty( $wpdb->last_error ) ) {
+        if ( false === $post_consent ) {
             $token_manager->revoke_chain( $token_id );
             return $this->grant_unreadable();
         }
         if ( ! self::consent_backs( $post_consent, self::bound_consent_id( $grant_type, $grant ) ) ) {
             $token_manager->revoke_chain( $token_id );
             return $this->consent_refusal( $grant_type, 'revoked' );
+        }
+        if ( self::consent_ended( $post_consent ) ) {
+            $token_manager->revoke_chain( $token_id );
+            return $this->consent_refusal( $grant_type, 'ended' );
         }
         $settled_scope = self::cap_by_consent( (string) $grant->scope, (string) $post_consent->scope );
         if ( '' === $settled_scope ) {
@@ -268,11 +278,12 @@ class Token_Endpoint {
                 return $this->token_error( 'server_error', __( 'The token was not issued: the database refused narrowing it to the permissions the connection now has. Please authorize again.', 'easy-mcp-ai' ), 500 );
             }
         }
-        $final = $wpdb->get_row(
+        $final_read = new \Easy_MCP_AI\Database_Read( $wpdb );
+        $final      = $wpdb->get_row(
             $wpdb->prepare( "SELECT scope, is_active FROM {$tokens_table} WHERE id = %d LIMIT 1", $token_id )
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-        if ( null === $final && ! empty( $wpdb->last_error ) ) {
+        if ( $final_read->failed() ) {
             $token_manager->revoke_chain( $token_id );
             return $this->grant_unreadable();
         }
@@ -302,26 +313,48 @@ class Token_Endpoint {
             && ( null === $consent_id || ( $consent_id > 0 && (int) $consent->id === $consent_id ) );
     }
 
+    private static function consent_ended( $consent ): bool {
+        return Grant_End::has_ended( isset( $consent->ends_at ) ? $consent->ends_at : null, time() );
+    }
+
     private function grant_unreadable(): \WP_REST_Response {
         return $this->token_error( 'server_error', __( 'No token was issued: the database refused reading the grant. Please authorize again.', 'easy-mcp-ai' ), 500 );
+    }
+
+    private function lookup_unanswered(): \WP_REST_Response {
+        return $this->token_error( 'server_error', __( 'The database did not answer, so the request could not be checked. No token was issued and nothing was revoked. Send the request again.', 'easy-mcp-ai' ), 500 );
+    }
+
+    private function client_or_refusal( string $client_id ) {
+        $registry = new Client_Registry();
+        $client   = $registry->find_client( $client_id );
+        if ( $client ) {
+            return $client;
+        }
+        return $registry->unread()
+            ? $this->lookup_unanswered()
+            : $this->token_error( 'invalid_client', __( 'Client not found or inactive.', 'easy-mcp-ai' ), 401 );
     }
 
     private function consent_refusal( string $grant_type, string $reason ): \WP_REST_Response {
         if ( Device_Authorization::GRANT_TYPE === $grant_type ) {
             $messages = array(
                 'revoked'      => __( 'The grant behind this device code has been revoked.', 'easy-mcp-ai' ),
+                'ended'        => __( 'The grant behind this device code has reached the end date chosen when it was approved. Authorize again.', 'easy-mcp-ai' ),
                 'not_narrowed' => __( 'The grant behind this device code could not be narrowed to its current permissions.', 'easy-mcp-ai' ),
                 'empty'        => __( 'The grant behind this device code no longer covers any permission.', 'easy-mcp-ai' ),
             );
         } elseif ( 'refresh_token' === $grant_type ) {
             $messages = array(
                 'revoked'      => __( 'The grant behind this refresh token has been revoked.', 'easy-mcp-ai' ),
+                'ended'        => __( 'The grant behind this refresh token has reached the end date chosen when it was approved. Authorize again.', 'easy-mcp-ai' ),
                 'not_narrowed' => __( 'The grant behind this refresh token could not be narrowed to its current permissions.', 'easy-mcp-ai' ),
                 'empty'        => __( 'The grant behind this refresh token no longer covers any permission.', 'easy-mcp-ai' ),
             );
         } else {
             $messages = array(
                 'revoked'      => __( 'The grant behind this authorization code has been revoked.', 'easy-mcp-ai' ),
+                'ended'        => __( 'The grant behind this authorization code has reached the end date chosen when it was approved. Authorize again.', 'easy-mcp-ai' ),
                 'not_narrowed' => __( 'The grant behind this authorization code could not be narrowed to its current permissions.', 'easy-mcp-ai' ),
                 'empty'        => __( 'The grant behind this authorization code no longer covers any permission.', 'easy-mcp-ai' ),
             );
@@ -353,6 +386,7 @@ class Token_Endpoint {
         $code_hash   = \Easy_MCP_AI\Auth\Token_Keys::hash_current( $code );
         $codes_table = $wpdb->prefix . 'easy_mcp_ai_oauth_codes';
 
+        $code_read = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; auth code lookup must be fresh.
         $code_row = $wpdb->get_row(
             $wpdb->prepare(
@@ -362,6 +396,9 @@ class Token_Endpoint {
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
+        if ( $code_read->failed() ) {
+            return $this->lookup_unanswered();
+        }
         if ( ! $code_row ) {
             return $this->token_error( 'invalid_grant', __( 'Authorization code not found.', 'easy-mcp-ai' ) );
         }
@@ -377,10 +414,9 @@ class Token_Endpoint {
             return $this->token_error( 'invalid_grant', __( 'Client ID mismatch.', 'easy-mcp-ai' ) );
         }
 
-        $registry = new Client_Registry();
-        $client   = $registry->find_client( $client_id );
-        if ( null === $client ) {
-            return $this->token_error( 'invalid_client', __( 'Client not found or inactive.', 'easy-mcp-ai' ), 401 );
+        $client = $this->client_or_refusal( $client_id );
+        if ( $client instanceof \WP_REST_Response ) {
+            return $client;
         }
 
         $auth_error = self::authenticate_client( $request, $client, $basic );
@@ -489,6 +525,7 @@ class Token_Endpoint {
         if ( $tokens instanceof \WP_REST_Response ) {
             return $tokens;
         }
+        \Easy_MCP_AI\Usage\Connect_Counters::token_issued( (string) $code_row->client_id, (int) $code_row->wp_user_id );
 
         $response = new \WP_REST_Response(
             array(
@@ -518,9 +555,9 @@ class Token_Endpoint {
             return $this->token_error( 'invalid_request', __( 'Missing required parameter.', 'easy-mcp-ai' ) );
         }
 
-        $client = ( new Client_Registry() )->find_client( $client_id );
-        if ( ! $client ) {
-            return $this->token_error( 'invalid_client', __( 'Client not found or inactive.', 'easy-mcp-ai' ), 401 );
+        $client = $this->client_or_refusal( $client_id );
+        if ( $client instanceof \WP_REST_Response ) {
+            return $client;
         }
 
         $auth_error = self::authenticate_client( $request, $client, $basic );
@@ -557,6 +594,9 @@ class Token_Endpoint {
         if ( null === $result ) {
             return $this->token_error( 'server_error', __( 'The token was not refreshed: the database refused the change. Please try again, or authorize again if the refresh token is no longer accepted.', 'easy-mcp-ai' ), 500 );
         }
+        if ( OAuth_Token_Manager::REFRESH_GRANT_ENDED === $result ) {
+            return $this->consent_refusal( 'refresh_token', 'ended' );
+        }
         if ( false === $result ) {
             return $this->token_error( 'invalid_grant', __( 'Refresh token is invalid, expired, or revoked.', 'easy-mcp-ai' ) );
         }
@@ -587,12 +627,17 @@ class Token_Endpoint {
 
     public static function live_consent( int $wp_user_id, string $client_id ) {
         global $wpdb;
-        $table = $wpdb->prefix . 'easy_mcp_ai_oauth_consents';
+        $table   = $wpdb->prefix . 'easy_mcp_ai_oauth_consents';
+        $columns = Grant_End::column_ready() ? 'id, scope, ends_at' : 'id, scope';
+        $read    = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; the read must be fresh, it is the revocation check.
         $row = $wpdb->get_row(
-            $wpdb->prepare( "SELECT id, scope FROM {$table} WHERE wp_user_id = %d AND client_id = %s LIMIT 1", $wp_user_id, $client_id )
+            $wpdb->prepare( "SELECT {$columns} FROM {$table} WHERE wp_user_id = %d AND client_id = %s LIMIT 1", $wp_user_id, $client_id )
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() ) {
+            return false;
+        }
         return is_object( $row ) && isset( $row->id, $row->scope ) ? $row : null;
     }
 
@@ -648,6 +693,7 @@ class Token_Endpoint {
         $codes_table  = $wpdb->prefix . 'easy_mcp_ai_oauth_codes';
 
         if ( empty( $code_row->minted_token_id ) && ! empty( $code_row->code_hash ) ) {
+            $read = new \Easy_MCP_AI\Database_Read( $wpdb );
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix.
             $fresh_id = $wpdb->get_var(
                 $wpdb->prepare(
@@ -656,10 +702,11 @@ class Token_Endpoint {
                 )
             );
             // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+            if ( $read->failed() ) {
+                return null;
+            }
             if ( ! empty( $fresh_id ) ) {
                 $code_row->minted_token_id = (int) $fresh_id;
-            } elseif ( ! empty( $wpdb->last_error ) ) {
-                return null;
             }
         }
 

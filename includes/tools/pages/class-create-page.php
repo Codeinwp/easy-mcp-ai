@@ -3,8 +3,10 @@ namespace Easy_MCP_AI\Tools\Pages;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Stored_Post_Fields;
 use Easy_MCP_AI\Tools\CPT\Create_CPT_Item;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
+use Easy_MCP_AI\Tools\Posts\Update_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -131,6 +133,9 @@ class Create_Page extends Base_Tool {
     public function precheck( array $arguments ): void {
         $params = array( 'status' => self::sent_status( $arguments ) );
         self::take_new_status( $params );
+        if ( isset( $arguments['featured_media'] ) ) {
+            Update_Post::featured_media_param( $arguments['featured_media'] );
+        }
     }
 
     public function execute( array $arguments ) {
@@ -151,6 +156,7 @@ class Create_Page extends Base_Tool {
         $taxonomy = self::take_new_status( $params );
 
         $meta_sent = $this->apply_meta_argument( $arguments, $params );
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', 'page' );
 
         if ( isset( $arguments['tax_input'] ) ) {
             $params += Create_CPT_Item::tax_input_params( $arguments['tax_input'], 'page', $params );
@@ -163,9 +169,17 @@ class Create_Page extends Base_Tool {
         }
 
         $params += $translation->create_params();
-        $data    = $translation->save(
-            function () use ( $params, $meta_sent ) {
-                return $this->rest_request( 'POST', '/wp/v2/pages', $params, 'id,title,status,link' . ( $meta_sent ? ',meta' : '' ) );
+        list( $data, $unstored ) = $this->with_meta_watched(
+            $params,
+            'post',
+            'page',
+            0,
+            function () use ( $translation, $params, $meta_sent ) {
+                return $translation->save(
+                    function () use ( $params, $meta_sent ) {
+                        return $this->rest_request( 'POST', '/wp/v2/pages', $params, 'id,title,status,link' . ( $meta_sent ? ',meta' : '' ) );
+                    }
+                );
             }
         );
 
@@ -176,10 +190,12 @@ class Create_Page extends Base_Tool {
             'link'   => $data['link'],
         );
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'post', 'page' ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', 'page' ) );
         }
 
-        return $result + $translation->finish( (int) $data['id'] );
+        $result += $translation->finish( (int) $data['id'] );
+        Stored_Post_Fields::refuse_unstored( (int) $data['id'], 'page', Stored_Post_Fields::expected( $params, false ), 'created', $result );
+        return $result;
     }
 
     private static function sent_status( array $arguments ): string {
@@ -236,7 +252,7 @@ class Create_Page extends Base_Tool {
         }
 
         if ( isset( $arguments['featured_media'] ) ) {
-            $params['featured_media'] = absint( $arguments['featured_media'] );
+            $params['featured_media'] = Update_Post::featured_media_param( $arguments['featured_media'] );
         }
 
         if ( isset( $arguments['comment_status'] ) ) {

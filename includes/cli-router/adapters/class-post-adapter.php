@@ -167,8 +167,6 @@ final class Post_Adapter extends Db_Object_Command {
 
     const MEDIA_ORDERBY = array( 'date', 'id', 'title', 'slug', 'modified', 'author', 'parent', 'include' );
 
-    const NOT_HOME_VARS = array( 's', 'year', 'monthnum', 'day' );
-
     const MSG_PARAM_FRAME = "Parameter errors:\n%s";
 
     const MSG_PARAM = ' --%s parameter is not available through wp_cli_run: %s';
@@ -214,6 +212,10 @@ final class Post_Adapter extends Db_Object_Command {
     const MSG_UPDATE_TYPE = "--post_type is not available on update: changing a post's type is not possible through the REST API the tools use. Nothing was written.";
 
     const MSG_UPDATE_TRASH = '--post_status=trash is not available on update: use `post delete <id>` to move a post to the trash. Nothing was written.';
+
+    const MSG_LAYOUT_NOT_RESTORED = "Revision %d's post fields were restored, as WP-CLI restores them, but wp_restore_revision could not put back the page builder's layout kept in the revision.%s";
+
+    const MSG_MEDIA_TRASH = "'wp %s' cannot move attachment %d to the trash through wp_cli_run: wp_delete_media trashes an attachment only while MEDIA_TRASH is on, and it is off on this site. Add --force to delete the attachment and its files for good.";
 
     const MSG_UPDATE_FILE = "<file> is not available through wp_cli_run: WP-CLI reads '%s' from the server's disk. Pass the content with --post_content.";
 
@@ -309,6 +311,10 @@ final class Post_Adapter extends Db_Object_Command {
 
         if ( ! isset( $post_arr['url'] ) ) {
             $post_arr['url'] = isset( $result['payload']['post']['link'] ) && is_string( $result['payload']['post']['link'] ) ? $result['payload']['post']['link'] : \get_permalink( (int) $post->ID );
+        }
+
+        if ( function_exists( 'block_version' ) ) {
+            $post_arr['block_version'] = \block_version( isset( $post_arr['post_content'] ) && is_string( $post_arr['post_content'] ) ? $post_arr['post_content'] : '' );
         }
         return $post_arr;
     }
@@ -483,6 +489,29 @@ final class Post_Adapter extends Db_Object_Command {
         return $plan;
     }
 
+    public function preflight_revision( Invocation $inv, Context $ctx ): void {
+        Ids::require_digits( $ctx, isset( $inv->args[0] ) ? $inv->args[0] : '', 'a revision ID' );
+    }
+
+    public function revision_restore( Invocation $inv, Context $ctx ): void {
+        Fetchers::require_tool( $ctx, $inv, 'wp_restore_revision' );
+        $revision_id = (int) ( isset( $inv->args[0] ) ? $inv->args[0] : 0 );
+        if ( $revision_id < 1 || ! \wp_get_post_revision( $revision_id ) ) {
+            $ctx->out->error( "Invalid revision ID {$revision_id}." );
+        }
+
+        $result = $ctx->delegate( 'wp_restore_revision', array( 'revision_id' => $revision_id ) );
+        if ( ! $result['ok'] ) {
+            $ctx->out->error( (string) $result['error'] );
+        }
+        $ctx->mark_changed();
+        $layout = isset( $result['payload']['layout'] ) && is_array( $result['payload']['layout'] ) ? $result['payload']['layout'] : array();
+        if ( isset( $result['payload']['restored'] ) && false === $result['payload']['restored'] ) {
+            $ctx->out->warning( sprintf( self::MSG_LAYOUT_NOT_RESTORED, $revision_id, isset( $layout['note'] ) && is_string( $layout['note'] ) ? ' ' . $layout['note'] : '' ) );
+        }
+        $ctx->out->success( "Restored revision {$revision_id}." );
+    }
+
     public function list_( Invocation $inv, Context $ctx ): void {
         $assoc_args = $inv->assoc;
         $formatter  = $this->get_formatter( $ctx, $assoc_args );
@@ -514,7 +543,7 @@ final class Post_Adapter extends Db_Object_Command {
             self::display_ids( $ctx, $formatter, $rows, $format );
             return;
         }
-        $formatter->display_items( self::list_objects( $ctx, $rows, $query, 'post' === $type && $paging['page'] <= 1 ) );
+        $formatter->display_items( self::list_objects( $rows ) );
     }
 
     private static function list_query( array $assoc_args ): array {
@@ -549,10 +578,7 @@ final class Post_Adapter extends Db_Object_Command {
         }
     }
 
-    private static function list_objects( Context $ctx, array $rows, array $query, bool $first_post_page ): array {
-        if ( $first_post_page && empty( $query['ignore_sticky_posts'] ) && self::is_home( $query ) ) {
-            $rows = self::move_sticky_posts( $ctx, $rows, $query );
-        }
+    private static function list_objects( array $rows ): array {
         $items = array();
         foreach ( $rows as $row ) {
             $items[] = (object) $row;
@@ -853,21 +879,14 @@ final class Post_Adapter extends Db_Object_Command {
     }
 
     private static function delete_call( string $post_id, bool $force, string $command, ?Context $ctx ): array {
-        $post = \get_post( (int) $post_id );
+        $post      = \get_post( (int) $post_id );
+        $permanent = $force || self::trash_is_off();
         if ( ! $post ) {
-            return Db_Object_Command::missing( $force ? "Failed deleting post {$post_id}." : sprintf( Fetchers::MESSAGES['post'], $post_id ) );
+            return Db_Object_Command::missing( $permanent ? "Failed deleting post {$post_id}." : "Failed trashing post {$post_id}." );
         }
-        $status    = (string) $post->post_status;
-        $post_type = (string) $post->post_type;
-        if ( ! $force && 'post' !== $post_type && 'page' !== $post_type ) {
-            return array(
-                'error',
-                "Posts of type '{$post_type}' do not support being sent to trash.\n"
-                . 'Please use the --force flag to skip trash and delete them permanently.',
-            );
-        }
+        $permanent = $permanent || 'trash' === (string) $post->post_status || 'revision' === (string) $post->post_type;
 
-        $call = self::delete_tool_call( $post, $force || 'trash' === $status, $command );
+        $call = self::delete_tool_call( $post, $permanent, $command );
         if ( is_string( $call ) ) {
             return array( 'error', $call );
         }
@@ -877,12 +896,11 @@ final class Post_Adapter extends Db_Object_Command {
         return array(
             'tool'      => $call[0],
             'arguments' => $call[1],
-            'action'    => self::delete_action( $force, $status, $post_type ),
+            'action'    => $permanent ? 'Deleted' : 'Trashed',
         );
     }
 
-    private static function delete_tool_call( object $post, bool $force_or_trashed, string $command ) {
-        $permanent = $force_or_trashed || ( defined( 'EMPTY_TRASH_DAYS' ) && ! EMPTY_TRASH_DAYS );
+    private static function delete_tool_call( object $post, bool $permanent, string $command ) {
         $id        = (int) $post->ID;
         $post_type = (string) $post->post_type;
         if ( 'post' === $post_type ) {
@@ -892,7 +910,10 @@ final class Post_Adapter extends Db_Object_Command {
             return array( 'wp_delete_page', array( 'page_id' => $id, 'force' => $permanent ) );
         }
         if ( 'attachment' === $post_type ) {
-            return array( 'wp_delete_media', array( 'media_id' => $id, 'force' => true ) );
+            if ( ! $permanent && ! ( defined( 'MEDIA_TRASH' ) && MEDIA_TRASH ) ) {
+                return sprintf( self::MSG_MEDIA_TRASH, $command, $id );
+            }
+            return array( 'wp_delete_media', array( 'media_id' => $id, 'force' => $permanent ) );
         }
         if ( 'revision' === $post_type ) {
             return array( 'wp_delete_revision', array( 'post_id' => (int) $post->post_parent, 'revision_id' => $id ) );
@@ -901,11 +922,11 @@ final class Post_Adapter extends Db_Object_Command {
         if ( ! is_array( $target ) ) {
             return $target;
         }
-        return array( 'wp_delete_cpt_item', array( 'rest_base' => $target[1], 'item_id' => $id, 'force' => true ) );
+        return array( 'wp_delete_cpt_item', array( 'rest_base' => $target[1], 'item_id' => $id, 'force' => $permanent ) );
     }
 
-    private static function delete_action( bool $force, string $status, string $post_type ): string {
-        return $force || 'trash' === $status || 'revision' === $post_type ? 'Deleted' : 'Trashed';
+    private static function trash_is_off(): bool {
+        return defined( 'EMPTY_TRASH_DAYS' ) && ! EMPTY_TRASH_DAYS;
     }
 
     private static function report_saved( Context $ctx, array $call, array $payload, int $id, array $assoc ): void {
@@ -1512,81 +1533,6 @@ final class Post_Adapter extends Db_Object_Command {
     private static function rows_expected( int $total, array $paging ): int {
         $left = max( 0, $total - $paging['start'] );
         return -1 === $paging['limit'] ? $left : min( $paging['limit'], $left );
-    }
-
-    private static function is_home( array $query ): bool {
-        foreach ( self::NOT_HOME_VARS as $var ) {
-            if ( 's' === $var ? array_key_exists( 's', $query ) : ! empty( $query[ $var ] ) ) {
-                return false;
-            }
-        }
-        if ( ! empty( $query['author'] ) && '0' !== (string) $query['author'] ) {
-            return false;
-        }
-        foreach ( array( 'cat', 'category__in', 'tag_id', 'tag__in' ) as $var ) {
-            if ( ! empty( $query[ $var ] ) ) {
-                return false;
-            }
-        }
-        return ! self::has_tax_clause( $query );
-    }
-
-    private static function has_tax_clause( array $query ): bool {
-        if ( ! isset( $query['tax_query'] ) || ! is_array( $query['tax_query'] ) ) {
-            return false;
-        }
-        foreach ( $query['tax_query'] as $key => $clause ) {
-            if ( 'relation' === $key || ! is_array( $clause ) || ! isset( $clause['taxonomy'] ) ) {
-                continue;
-            }
-            $operator = isset( $clause['operator'] ) ? strtoupper( (string) $clause['operator'] ) : 'IN';
-            if ( 'NOT IN' !== $operator ) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static function move_sticky_posts( Context $ctx, array $rows, array $query ): array {
-        $sticky_posts = \get_option( 'sticky_posts' );
-        if ( ! is_array( $sticky_posts ) || ! $sticky_posts ) {
-            return $rows;
-        }
-        $num_posts     = count( $rows );
-        $sticky_offset = 0;
-        for ( $i = 0; $i < $num_posts; $i++ ) {
-            if ( in_array( (int) $rows[ $i ]['ID'], $sticky_posts, true ) ) {
-                $sticky_post = $rows[ $i ];
-                array_splice( $rows, $i, 1 );
-                array_splice( $rows, $sticky_offset, 0, array( $sticky_post ) );
-                ++$sticky_offset;
-                $offset = array_search( (int) $sticky_post['ID'], $sticky_posts, true );
-                unset( $sticky_posts[ $offset ] );
-            }
-        }
-        if ( $sticky_posts && ! empty( $query['post__not_in'] ) ) {
-            $sticky_posts = array_diff( $sticky_posts, array_map( 'intval', (array) $query['post__not_in'] ) );
-        }
-        if ( $sticky_posts ) {
-            $page = self::list_page(
-                $ctx,
-                'wp_list_posts',
-                'post',
-                array(
-                    'context'     => 'edit',
-                    'raw_columns' => true,
-                    'status'      => 'publish',
-                    'include'     => array_values( array_map( 'intval', $sticky_posts ) ),
-                ),
-                0,
-                min( self::PAGE_SIZE, count( $sticky_posts ) )
-            );
-            foreach ( $page['rows'] as $sticky_post ) {
-                array_splice( $rows, $sticky_offset, 0, array( $sticky_post ) );
-                ++$sticky_offset;
-            }
-        }
-        return array_values( $rows );
     }
 
     private static function id_list( $value, bool $zero = false ): ?array {

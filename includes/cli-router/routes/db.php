@@ -33,7 +33,8 @@ $emai_db_maintenance = static function ( string $method, bool $write ) use ( $em
         'preflight'      => 'preflight_maintenance',
     );
     if ( $write ) {
-        $extra['describe'] = 'describe_maintenance';
+        $extra['describe']       = 'describe_maintenance';
+        $extra['read_only_when'] = 'runs_nothing';
     }
     return $emai_db( $method, $write, array(), $extra );
 };
@@ -53,6 +54,8 @@ return array(
     'db repair'   => $emai_db_maintenance( 'repair', true ),
     'db reset'    => array( 'route' => 'refuse', 'reason' => $emai_db_refused ),
     'db search'   => array( 'route' => 'refuse', 'reason' => $emai_db_refused ),
-    'db size'     => $emai_db( 'size', false, array( 'size_format', 'tables', 'human-readable', 'format', 'scope', 'network', 'decimals', 'all-tables-with-prefix', 'all-tables', 'order', 'orderby' ), array( 'preflight' => 'preflight_size' ) ),
+    'db size'     => $emai_db( 'size', false, array( 'size_format', 'tables', 'human-readable', 'fields', 'format', 'scope', 'network', 'decimals', 'all-tables-with-prefix', 'all-tables', 'order', 'orderby' ), array( 'preflight' => 'preflight_size' ) ),
+    'db status'   => array( 'route' => 'unimplemented', 'instead' => null ),
     'db tables'   => $emai_db( 'tables', false, array( 'table', 'scope', 'network', 'all-tables-with-prefix', 'all-tables', 'format' ), array( 'preflight' => 'preflight_tables' ) ),
+    'db users create' => array( 'route' => 'refuse', 'reason' => 'Creates a database user and grants it privileges.' ),
 );

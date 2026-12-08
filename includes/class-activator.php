@@ -137,6 +137,7 @@ class Activator {
         if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_charset_collate' ) ) {
             return;
         }
+        Usage\Connect_Counters::install();
         $charset_collate = $wpdb->get_charset_collate();
         $tokens_table = $wpdb->prefix . 'easy_mcp_ai_tokens';
         $audit_table  = $wpdb->prefix . 'easy_mcp_ai_audit_log';

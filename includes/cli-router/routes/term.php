@@ -117,6 +117,7 @@ return array(
         'bulk'      => 50,
         'preflight' => 'preflight_migrate',
     ),
+    'term prune' => array( 'route' => 'refuse', 'reason' => 'It deletes every term of a taxonomy that has fewer than two published posts in one run; delete terms by ID with `term delete`.' ),
     'term recount'     => array(
         'route'        => 'own',
         'handler'      => 'Term_Handler',

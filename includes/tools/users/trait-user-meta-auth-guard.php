@@ -45,6 +45,57 @@ trait User_Meta_Auth_Guard {
         return false;
     }
 
+    protected static function holds_to_allowlist( string $key, int $user_id ): bool {
+        if ( '_' === ( $key[0] ?? '' ) ) {
+            return true;
+        }
+        if ( ! is_protected_meta( $key, 'user' ) ) {
+            return false;
+        }
+        return ! \Easy_MCP_AI\Meta\Meta_Key_Rule::is_claimed( 'user', \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'user', $user_id, 'user' ), $key );
+    }
+
+    protected static function refuse_protected_key( string $key, int $user_id ): void {
+        if ( ! current_user_can( 'manage_options' ) ) {
+            throw new \RuntimeException( 'Protected meta keys require administrator privileges.' );
+        }
+        $allowed = apply_filters( 'easy_mcp_ai_user_meta_writable_protected_keys', array() );
+        if ( ! in_array( $key, (array) $allowed, true ) ) {
+            throw \Easy_MCP_AI\Meta\Meta_Key_Rule::refusal( 'Protected meta key %2$s is not in the writable allowlist.', array( 'user', $key, $user_id ) );
+        }
+    }
+
+    protected static function refuse_unless_wordpress_allows( string $cap, int $user_id, string $key ): void {
+        $subtype = \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'user', $user_id, 'user' );
+        if ( ! current_user_can( $cap, $user_id, $key ) ) {
+            $claimed = \Easy_MCP_AI\Meta\Meta_Key_Rule::is_claimed( 'user', $subtype, $key );
+            if ( $claimed || ! is_protected_meta( $key, 'user' ) ) {
+                throw \Easy_MCP_AI\Meta\Meta_Key_Rule::denial( 'user', $user_id, $key, $cap, $claimed );
+            }
+        }
+        $lookalike = \Easy_MCP_AI\Meta\Meta_Key_Rule::lookalike_denial(
+            'user',
+            $subtype,
+            $user_id,
+            $key,
+            $cap,
+            static function ( string $other ) use ( $user_id ): ?\RuntimeException {
+                return self::protected_lookalike_refusal( $user_id, $other );
+            }
+        );
+        if ( null !== $lookalike ) {
+            throw $lookalike;
+        }
+    }
+
+    private static function protected_lookalike_refusal( int $user_id, string $other ): ?\RuntimeException {
+        $allowed = apply_filters( 'easy_mcp_ai_user_meta_writable_protected_keys', array() );
+        if ( current_user_can( 'manage_options' ) && in_array( $other, (array) $allowed, true ) ) {
+            return null;
+        }
+        return \Easy_MCP_AI\Meta\Meta_Key_Rule::refusal( \Easy_MCP_AI\Meta\Meta_Key_Rule::PROTECTED_LOOKALIKE_ALLOWLIST, array( 'user', $other, $user_id ) );
+    }
+
     protected static function is_outside_printable_ascii( string $key ): bool {
         return 1 === preg_match( '/[^\x20-\x7E]/', $key );
     }

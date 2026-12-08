@@ -149,16 +149,26 @@ class Update_Menu_Item extends Base_Tool {
         foreach ( $lent as $param => $value ) {
             $request->set_param( $param, $value );
         }
-        $response = Menu_Item_Stored_Fields::around(
-            static function () use ( $request ) {
-                return rest_do_request( $request );
-            },
-            $request,
-            array_keys( $lent )
+        $sent     = $request->get_params();
+        $writes   = new Menu_Item_Meta_Writes();
+        $response = $writes->during(
+            static function () use ( $request, $lent ) {
+                return Menu_Item_Stored_Fields::around(
+                    static function () use ( $request ) {
+                        return rest_do_request( $request );
+                    },
+                    $request,
+                    array_keys( $lent )
+                );
+            }
         );
 
         if ( $response->is_error() ) {
             self::throw_rest_error( $response );
+        }
+        $mismatch = Menu_Item_Stored_Fields::save_mismatch( $item_id, $sent, $writes );
+        if ( null !== $mismatch ) {
+            throw new \RuntimeException( sprintf( 'WordPress answered the update of menu item %1$d, but %2$s. Any other field sent may have been saved; read the item again before retrying.', $item_id, $mismatch ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
         $data = $response->get_data();

@@ -11,6 +11,7 @@ use Easy_MCP_AI\GSC\GSC_Client;
 use Easy_MCP_AI\Provider_Credentials;
 use Easy_MCP_AI\Semrush\Semrush_Client;
 use Easy_MCP_AI\SeRanking\SeRanking_Client;
+use Easy_MCP_AI\Tools\Delete_Outcome;
 use Easy_MCP_AI\Tools\Tool_Policy;
 use Easy_MCP_AI\Tools\Tool_Registry;
 use Easy_MCP_AI\Tools\Tool_State;
@@ -386,6 +387,64 @@ class External_Data_Service {
         );
     }
 
+    private static function row_holds( $option, $value ) {
+        $row = Delete_Outcome::stored_option( $option );
+        if ( null === $row ) {
+            return false;
+        }
+        if ( null === $value ) {
+            return ! $row[0];
+        }
+        if ( ! $row[0] || ! is_scalar( $row[1] ) ) {
+            return false;
+        }
+        $sanitized = \apply_filters( "sanitize_option_{$option}", $value, $option, $value );
+        return is_scalar( $sanitized ) && (string) $sanitized === (string) $row[1];
+    }
+
+    private static function store_credential( $client, $option, $plain ) {
+        if ( \update_option( $option, $client::encrypt( $plain ), false ) ) {
+            return true;
+        }
+        $row = Delete_Outcome::stored_option( $option );
+        if ( null === $row || ! $row[0] || ! is_string( $row[1] ) ) {
+            return false;
+        }
+        try {
+            return $client::decrypt( $row[1] ) === $plain;
+        } catch ( \RuntimeException $e ) {
+            return false;
+        }
+    }
+
+    private static function put_back( $option, $before ) {
+        if ( null === $before ) {
+            return false;
+        }
+        if ( $before[0] ) {
+            \update_option( $option, $before[1] );
+        } else {
+            \delete_option( $option );
+        }
+        return self::row_matches( $option, $before );
+    }
+
+    private static function row_matches( $option, array $before ) {
+        $after = Delete_Outcome::stored_option( $option );
+        return null !== $after && $after[0] === $before[0] && ( ! $before[0] || $after[1] === $before[1] );
+    }
+
+    private static function not_stored( $field, $clearing = false, $partial = false ) {
+        if ( $partial ) {
+            $message = \__( 'This value could not be confirmed as stored, and a value this save wrote before it could not be put back: a plugin filter or a database error refused the write, or the stored value could not be read back.', 'easy-mcp-ai' );
+        } elseif ( $clearing ) {
+            $message = \__( 'This value could not be confirmed as removed, so nothing was saved: a plugin filter or a database error refused the write, or the stored value could not be read back.', 'easy-mcp-ai' );
+        } else {
+            $message = \__( 'This value could not be confirmed as stored, so nothing was saved: a plugin filter or a database error refused the write, or the stored value could not be read back.', 'easy-mcp-ai' );
+        }
+        return new \WP_Error( 'easy_mcp_ai_not_saved', $message, array( 'status' => 500, 'field' => $field ) );
+    }
+
     private static function text( array $input, $field ) {
         if ( ! array_key_exists( $field, $input ) ) {
             return '';
@@ -481,18 +540,30 @@ class External_Data_Service {
             }
         }
 
-        if ( '' !== $json ) {
-            if ( self::weak_salts() ) {
-                return self::weak_salts_error();
-            }
-            \update_option( $client::OPTION_JSON, $client::encrypt( $json ), false );
-            External_Data_Admin::purge_transients_by_prefix( 'easy_mcp_ai_' . $key . '_' );
+        if ( '' !== $json && self::weak_salts() ) {
+            return self::weak_salts_error();
         }
         $setting_option = 'ga' === $key ? GA_Client::OPTION_PROPERTY_ID : GSC_Client::OPTION_SITE_URL;
+        $setting_before = false;
+        $snapshot       = '' !== $json && ( null === $setting_value || '' !== $normalized );
+        if ( $snapshot ) {
+            $setting_before = Delete_Outcome::stored_option( $setting_option );
+        }
         if ( null === $setting_value ) {
-            \delete_option( $setting_option );
+            if ( ! \delete_option( $setting_option ) && ! self::row_holds( $setting_option, null ) ) {
+                return self::not_stored( $setting_field, true );
+            }
         } elseif ( '' !== $normalized ) {
-            \update_option( $setting_option, $normalized );
+            if ( ! \update_option( $setting_option, $normalized ) && ! self::row_holds( $setting_option, $normalized ) ) {
+                return self::not_stored( $setting_field );
+            }
+        }
+        if ( '' !== $json ) {
+            if ( ! self::store_credential( $client, $client::OPTION_JSON, $json ) ) {
+                $put_back = false === $setting_before || self::put_back( $setting_option, $setting_before );
+                return self::not_stored( 'serviceAccountJson', false, ! $put_back );
+            }
+            External_Data_Admin::purge_transients_by_prefix( 'easy_mcp_ai_' . $key . '_' );
         }
         if ( $this->is_configured( $key ) ) {
             $this->refresh_google_cache( $key );
@@ -557,9 +628,14 @@ class External_Data_Service {
         $was_configured  = $this->is_configured( 'dfs' );
         $previous_login  = (string) \get_option( DataforSEO_Client::OPTION_LOGIN, '' );
         $previous_secret = (string) \get_option( DataforSEO_Client::OPTION_API_PASSWORD, '' );
+        $login_before = Delete_Outcome::stored_option( DataforSEO_Client::OPTION_LOGIN );
         try {
-            \update_option( DataforSEO_Client::OPTION_LOGIN, DataforSEO_Client::encrypt( $login ), false );
-            \update_option( DataforSEO_Client::OPTION_API_PASSWORD, DataforSEO_Client::encrypt( $password ), false );
+            if ( ! self::store_credential( DataforSEO_Client::class, DataforSEO_Client::OPTION_LOGIN, $login ) ) {
+                return self::not_stored( 'login' );
+            }
+            if ( ! self::store_credential( DataforSEO_Client::class, DataforSEO_Client::OPTION_API_PASSWORD, $password ) ) {
+                return self::not_stored( 'apiPassword', false, ! self::put_back( DataforSEO_Client::OPTION_LOGIN, $login_before ) );
+            }
         } catch ( \RuntimeException $e ) {
             return self::weak_salts_error();
         }
@@ -567,7 +643,9 @@ class External_Data_Service {
         try {
             $balance = $this->gateway->dfs_balance();
         } catch ( \RuntimeException $e ) {
-            $this->restore_or_delete( array( DataforSEO_Client::OPTION_LOGIN => $previous_login, DataforSEO_Client::OPTION_API_PASSWORD => $previous_secret ), $was_configured );
+            if ( ! $this->restore_or_delete( array( DataforSEO_Client::OPTION_LOGIN => $previous_login, DataforSEO_Client::OPTION_API_PASSWORD => $previous_secret ), $was_configured ) ) {
+                return self::rejected_but_stored( 'login', 'dfs', $e );
+            }
             return self::rejected( 'login', \__( 'DataForSEO rejected these credentials, so they were not saved.', 'easy-mcp-ai' ), $e );
         }
         $this->store_balance( 'dfs', (float) $balance['balance'], 'USD' );
@@ -592,7 +670,9 @@ class External_Data_Service {
         $was_configured = $this->is_configured( $key );
         $previous       = (string) \get_option( $client::OPTION_API_KEY, '' );
         try {
-            \update_option( $client::OPTION_API_KEY, $client::encrypt( $api_key ), false );
+            if ( ! self::store_credential( $client, $client::OPTION_API_KEY, $api_key ) ) {
+                return self::not_stored( 'apiKey' );
+            }
         } catch ( \RuntimeException $e ) {
             return self::weak_salts_error();
         }
@@ -608,9 +688,12 @@ class External_Data_Service {
                     $this->gateway->ahrefs_verify();
             }
         } catch ( \RuntimeException $e ) {
-            $this->restore_or_delete( array( $client::OPTION_API_KEY => $previous ), $was_configured );
+            $restored = $this->restore_or_delete( array( $client::OPTION_API_KEY => $previous ), $was_configured );
             if ( 'ahrefs' === $key && ! $was_configured ) {
                 \update_option( 'easy_mcp_ai_ahrefs_enabled', false );
+            }
+            if ( ! $restored ) {
+                return self::rejected_but_stored( 'apiKey', $key, $e );
             }
             return self::rejected(
                 'apiKey',
@@ -629,13 +712,25 @@ class External_Data_Service {
     }
 
     private function restore_or_delete( array $previous, $was_configured ) {
+        $restored = true;
         foreach ( $previous as $option => $value ) {
-            if ( $was_configured && '' !== $value ) {
-                \update_option( $option, $value, false );
-            } else {
-                \delete_option( $option );
-            }
+            $before = $was_configured && '' !== $value ? array( true, $value ) : array( false, null );
+            $done   = $before[0] ? \update_option( $option, $value, false ) : \delete_option( $option );
+            $restored = ( $done || self::row_matches( $option, $before ) ) && $restored;
         }
+        return $restored;
+    }
+
+    private static function rejected_but_stored( $field, $key, \RuntimeException $e ) {
+        return new \WP_Error(
+            'easy_mcp_ai_not_saved',
+            sprintf(
+                /* translators: %s: provider name */
+                \__( '%s rejected this credential, and it is still stored: putting the previous one back could not be confirmed, because a plugin filter or a database error refused the write or the stored value could not be read back.', 'easy-mcp-ai' ),
+                self::label( $key )
+            ),
+            array( 'status' => 500, 'field' => $field, 'detail' => Config::brand( $e->getMessage() ) )
+        );
     }
 
     private static function rejected( $field, $message, \RuntimeException $e ) {

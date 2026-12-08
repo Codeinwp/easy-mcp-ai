@@ -177,6 +177,8 @@ class Create_Order extends Base_Tool {
             $params['transaction_id'] = sanitize_text_field( $arguments['transaction_id'] );
         }
 
+        WC_Meta_Data::refuse_in_order( $params, '', true );
+
         $data = $this->rest_request( 'POST', '/wc/v3/orders', $params );
 
         return array(

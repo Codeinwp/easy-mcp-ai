@@ -13,18 +13,14 @@ final class Csv {
         self::write_each( $out, $rows, $headers );
     }
 
-    public static function write_each( Output $out, iterable $rows, array $headers = array(), ?callable $map = null ): void {
+    public static function write_each( Output $out, iterable $rows, array $headers = array() ): void {
         if ( ! empty( $headers ) ) {
-            $headers = array_map( array( __CLASS__, 'escape_value' ), $headers );
-            $out->out( self::line( $headers ) );
+            $out->out( self::line( array_values( array_map( array( __CLASS__, 'escape_value' ), $headers ) ) ) );
         }
 
         foreach ( $rows as $row ) {
             if ( Formatter::past_cap( $out ) ) {
                 break;
-            }
-            if ( null !== $map ) {
-                $row = call_user_func( $map, $row );
             }
             if ( ! empty( $headers ) ) {
                 $row = Values::pick_fields( $row, $headers );

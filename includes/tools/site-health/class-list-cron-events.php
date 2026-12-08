@@ -27,7 +27,7 @@ class List_Cron_Events extends Base_Tool {
     }
 
     public function get_required_capability() {
-        return 'manage_options';
+        return Site_Health_Guard::required_capability();
     }
 
     public function get_annotations() {

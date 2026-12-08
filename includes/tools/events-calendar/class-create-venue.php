@@ -119,12 +119,20 @@ class Create_Venue extends Base_Tool {
             $params['website'] = sanitize_text_field( $arguments['url'] );
         }
 
-        $data = $this->rest_request( 'POST', '/tribe/events/v1/venues', $params );
+        $judged                = Event_Meta_Writes::sent( $arguments, Event_Meta_Writes::VENUE_FIELDS );
+        list( $data, $writes ) = Event_Meta_Writes::during(
+            $judged,
+            function () use ( $params ) {
+                return $this->rest_request( 'POST', '/tribe/events/v1/venues', $params );
+            }
+        );
 
-        return array(
+        $reply = array(
             'id'      => $data['id'],
             'venue'   => $data['venue'],
             'website' => $data['website'] ?? null,
         );
+        $writes->refuse_unstored( 'Venue', absint( $data['id'] ), $judged, $arguments, true, $reply );
+        return $reply;
     }
 }

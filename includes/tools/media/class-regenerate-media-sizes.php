@@ -159,6 +159,11 @@ class Regenerate_Media_Sizes extends Base_Tool {
             $meta          = $source['meta'];
             $meta['sizes'] = array_diff_key( $before, $forgotten );
             $this->update_attachment_metadata( $media_id, $meta );
+            $kept = array_keys( array_intersect_key( $this->current_sizes( $media_id ), $forgotten ) );
+            if ( array() !== $kept ) {
+                $this->restore_forgotten( $media_id, array_diff_key( $forgotten, array_flip( $kept ) ) );
+                throw new \RuntimeException( sprintf( 'WordPress did not store the change to the metadata of media %1$d that clears the sizes before they are rebuilt, so no size was regenerated: %2$s. A plugin or theme on this site stopped the write.', $media_id, implode( ', ', $kept ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
         }
 
         $result = null;
@@ -178,8 +183,15 @@ class Regenerate_Media_Sizes extends Base_Tool {
         if ( \is_wp_error( $result ) ) {
             throw new \RuntimeException( sprintf( 'The sizes of media %1$d were not regenerated: %2$s', $media_id, $this->redact_paths( $result->get_error_message() ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        $unstored = is_array( $result ) && isset( $result['sizes'] ) && is_array( $result['sizes'] ) ? array_values( array_intersect( $failed, array_keys( $result['sizes'] ) ) ) : array();
+        $cause    = array() !== $unstored
+            ? sprintf( ' WordPress made %s but did not store the metadata that lists them: a plugin or theme on this site stopped the write.', implode( ', ', $unstored ) )
+            : $this->failure_cause( $source['path'], $failed, $forgotten );
+        if ( array() === $made && array() !== $unstored ) {
+            throw new \RuntimeException( sprintf( 'WordPress made the sizes of media %1$d but did not store the metadata that lists them, so none can be used: %2$s. A plugin or theme on this site stopped the write.', $media_id, implode( ', ', $unstored ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
         if ( array() === $made ) {
-            throw new \RuntimeException( sprintf( 'The image editor produced none of the sizes of media %1$d: %2$s.%3$s', $media_id, implode( ', ', $failed ), $this->failure_cause( $source['path'], $failed, $forgotten ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw new \RuntimeException( sprintf( 'The image editor produced none of the sizes of media %1$d: %2$s.%3$s', $media_id, implode( ', ', $failed ), $cause ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
         $reply = array(
@@ -192,7 +204,7 @@ class Regenerate_Media_Sizes extends Base_Tool {
             'sizes'       => self::size_summary( $this->current_sizes( $media_id ) ),
         );
         if ( array() !== $failed ) {
-            $reply['failed_reason'] = trim( $this->failure_cause( $source['path'], $failed, $forgotten ) );
+            $reply['failed_reason'] = trim( $cause );
         }
         return $reply;
     }

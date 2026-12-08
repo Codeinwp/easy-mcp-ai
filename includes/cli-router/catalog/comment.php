@@ -76,6 +76,51 @@ return array(
         'fields' => null,
         'longdesc' => '## OPTIONS
 
+[--comment_agent=<comment_agent>]
+: The HTTP user agent of the comment author.
+
+[--comment_approved=<comment_approved>]
+: Whether the comment has been approved. Default 1.
+
+[--comment_author=<comment_author>]
+: The name of the author of the comment.
+
+[--comment_author_email=<comment_author_email>]
+: The email address of the comment author.
+
+[--comment_author_IP=<comment_author_IP>]
+: The IP address of the comment author.
+
+[--comment_author_url=<comment_author_url>]
+: The URL address of the comment author.
+
+[--comment_content=<comment_content>]
+: The content of the comment.
+
+[--comment_date=<yyyy-mm-dd-hh-ii-ss>]
+: The date the comment was submitted.
+
+[--comment_date_gmt=<yyyy-mm-dd-hh-ii-ss>]
+: The date the comment was submitted in the GMT timezone.
+
+[--comment_karma=<comment_karma>]
+: The karma of the comment. Default 0.
+
+[--comment_parent=<comment_parent>]
+: ID of this comment\'s parent, if any. Default 0.
+
+[--comment_post_ID=<comment_post_ID>]
+: ID of the post that relates to the comment, if any.
+
+[--comment_type=<comment_type>]
+: Comment type. Default \'comment\'.
+
+[--comment_meta=<comment_meta>]
+: Array in JSON format of comment meta values keyed by their comment meta key.
+
+[--user_id=<user_id>]
+: ID of the user who submitted the comment. Default 0.
+
 [--<field>=<value>]
 : Associative args for the new comment. See wp_insert_comment().
 
@@ -86,9 +131,133 @@ return array(
 
     # Create comment.
     $ wp comment create --comment_post_ID=15 --comment_content="hello blog" --comment_author="wp-cli"
-    Success: Created comment 932.',
+    Success: Created comment 932.
+
+    # Create a note (WordPress 6.9+).
+    $ wp comment create --comment_post_ID=15 --comment_content="This block needs revision" --comment_author="editor" --comment_type="note"
+    Success: Created comment 933.',
         'name' => 'create',
         'params' => array(
+            array(
+                'desc' => 'The HTTP user agent of the comment author.',
+                'name' => 'comment_agent',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether the comment has been approved. Default 1.',
+                'name' => 'comment_approved',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The name of the author of the comment.',
+                'name' => 'comment_author',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The email address of the comment author.',
+                'name' => 'comment_author_email',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The IP address of the comment author.',
+                'name' => 'comment_author_IP',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The URL address of the comment author.',
+                'name' => 'comment_author_url',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The content of the comment.',
+                'name' => 'comment_content',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The date the comment was submitted.',
+                'name' => 'comment_date',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The date the comment was submitted in the GMT timezone.',
+                'name' => 'comment_date_gmt',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The karma of the comment. Default 0.',
+                'name' => 'comment_karma',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'ID of this comment\'s parent, if any. Default 0.',
+                'name' => 'comment_parent',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'ID of the post that relates to the comment, if any.',
+                'name' => 'comment_post_ID',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Comment type. Default \'comment\'.',
+                'name' => 'comment_type',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Array in JSON format of comment meta values keyed by their comment meta key.',
+                'name' => 'comment_meta',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'ID of the user who submitted the comment. Default 0.',
+                'name' => 'user_id',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
             array(
                 'name' => '',
                 'optional' => true,
@@ -103,7 +272,7 @@ return array(
             ),
         ),
         'shortdesc' => 'Creates a new comment.',
-        'synopsis' => '[--<field>=<value>] [--porcelain]',
+        'synopsis' => '[--comment_agent=<comment_agent>] [--comment_approved=<comment_approved>] [--comment_author=<comment_author>] [--comment_author_email=<comment_author_email>] [--comment_author_IP=<comment_author_IP>] [--comment_author_url=<comment_author_url>] [--comment_content=<comment_content>] [--comment_date=<yyyy-mm-dd-hh-ii-ss>] [--comment_date_gmt=<yyyy-mm-dd-hh-ii-ss>] [--comment_karma=<comment_karma>] [--comment_parent=<comment_parent>] [--comment_post_ID=<comment_post_ID>] [--comment_type=<comment_type>] [--comment_meta=<comment_meta>] [--user_id=<user_id>] [--<field>=<value>] [--porcelain]',
     ),
     'comment delete' => array(
         'command' => 'comment delete',
@@ -461,7 +630,16 @@ These fields are optionally available:
     | comment_ID | comment_date        | comment_author |
     +------------+---------------------+----------------+
     | 3          | 2023-11-10 11:22:31 | John Doe       |
-    +------------+---------------------+----------------+',
+    +------------+---------------------+----------------+
+
+    # List notes for a specific post (WordPress 6.9+).
+    $ wp comment list --type=note --post_id=15 --fields=ID,comment_date,comment_content
+    +------------+---------------------+----------------------------------+
+    | comment_ID | comment_date        | comment_content                  |
+    +------------+---------------------+----------------------------------+
+    | 10         | 2024-11-10 14:30:00 | This block needs revision        |
+    | 11         | 2024-11-10 15:45:00 | Updated per feedback             |
+    +------------+---------------------+----------------------------------+',
         'name' => 'list',
         'params' => array(
             array(
@@ -1195,6 +1373,52 @@ options:
 <id>...
 : One or more IDs of comments to update.
 
+[--comment_agent=<comment_agent>]
+: The HTTP user agent of the comment author.
+
+[--comment_approved=<comment_approved>]
+: Whether the comment has been approved.
+
+[--comment_author=<comment_author>]
+: The name of the author of the comment.
+
+[--comment_author_email=<comment_author_email>]
+: The email address of the comment author.
+
+[--comment_author_IP=<comment_author_IP>]
+: The IP address of the comment author.
+
+[--comment_author_url=<comment_author_url>]
+: The URL address of the comment author.
+
+[--comment_content=<comment_content>]
+: The content of the comment.
+
+[--comment_date=<yyyy-mm-dd-hh-ii-ss>]
+: The date the comment was submitted.
+
+[--comment_date_gmt=<yyyy-mm-dd-hh-ii-ss>]
+: The date the comment was submitted in the GMT timezone. Note that
+wp_update_comment() always recalculates this from \'comment_date\'.
+
+[--comment_karma=<comment_karma>]
+: The karma of the comment.
+
+[--comment_parent=<comment_parent>]
+: ID of this comment\'s parent, if any.
+
+[--comment_post_ID=<comment_post_ID>]
+: ID of the post that relates to the comment, if any.
+
+[--comment_type=<comment_type>]
+: Comment type.
+
+[--comment_meta=<comment_meta>]
+: Array in JSON format of comment meta values keyed by their comment meta key.
+
+[--user_id=<user_id>]
+: ID of the user who submitted the comment.
+
 --<field>=<value>
 : One or more fields to update. See wp_update_comment().
 
@@ -1212,6 +1436,126 @@ options:
                 'type' => 'positional',
             ),
             array(
+                'desc' => 'The HTTP user agent of the comment author.',
+                'name' => 'comment_agent',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether the comment has been approved.',
+                'name' => 'comment_approved',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The name of the author of the comment.',
+                'name' => 'comment_author',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The email address of the comment author.',
+                'name' => 'comment_author_email',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The IP address of the comment author.',
+                'name' => 'comment_author_IP',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The URL address of the comment author.',
+                'name' => 'comment_author_url',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The content of the comment.',
+                'name' => 'comment_content',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The date the comment was submitted.',
+                'name' => 'comment_date',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The date the comment was submitted in the GMT timezone. Note that',
+                'name' => 'comment_date_gmt',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The karma of the comment.',
+                'name' => 'comment_karma',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'ID of this comment\'s parent, if any.',
+                'name' => 'comment_parent',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'ID of the post that relates to the comment, if any.',
+                'name' => 'comment_post_ID',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Comment type.',
+                'name' => 'comment_type',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Array in JSON format of comment meta values keyed by their comment meta key.',
+                'name' => 'comment_meta',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'ID of the user who submitted the comment.',
+                'name' => 'user_id',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'name' => '',
                 'optional' => false,
                 'repeating' => false,
@@ -1219,6 +1563,6 @@ options:
             ),
         ),
         'shortdesc' => 'Updates one or more comments.',
-        'synopsis' => '<id>... --<field>=<value>',
+        'synopsis' => '<id>... [--comment_agent=<comment_agent>] [--comment_approved=<comment_approved>] [--comment_author=<comment_author>] [--comment_author_email=<comment_author_email>] [--comment_author_IP=<comment_author_IP>] [--comment_author_url=<comment_author_url>] [--comment_content=<comment_content>] [--comment_date=<yyyy-mm-dd-hh-ii-ss>] [--comment_date_gmt=<yyyy-mm-dd-hh-ii-ss>] [--comment_karma=<comment_karma>] [--comment_parent=<comment_parent>] [--comment_post_ID=<comment_post_ID>] [--comment_type=<comment_type>] [--comment_meta=<comment_meta>] [--user_id=<user_id>] --<field>=<value>',
     ),
 );

@@ -277,7 +277,12 @@ class Update_Product extends Base_Tool {
 
         $this->refuse_builder_owned_write( $id, array_key_exists( 'description', $params ) );
 
-        $data = $this->rest_request( 'PUT', '/wc/v3/products/' . $id, $params );
+        list( $data, $unstored_alt ) = $this->with_image_alt_watched(
+            $params,
+            function () use ( $id, $params ) {
+                return $this->rest_request( 'PUT', '/wc/v3/products/' . $id, $params );
+            }
+        );
 
         $reply = array(
             'id'        => $data['id'],
@@ -288,6 +293,6 @@ class Update_Product extends Base_Tool {
         if ( isset( $params['images'] ) ) {
             $reply['images'] = $this->images_reply( $data['images'] ?? array() );
         }
-        return $reply;
+        return $this->with_unstored_alt( $reply, $unstored_alt );
     }
 }

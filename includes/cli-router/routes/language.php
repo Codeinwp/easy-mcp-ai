@@ -59,7 +59,7 @@ foreach ( array(
         'object_update',
         'manage_options',
         true,
-        array( $emai_noun, 'all', 'dry-run' ),
+        array( $emai_noun, 'all', 'dry-run', 'format' ),
         array(
             'preflight'      => 'preflight_object_update',
             'describe'       => 'describe_object_update',
@@ -82,7 +82,7 @@ return array_merge(
             'core_install',
             'manage_options',
             true,
-            array( 'language', 'activate' ),
+            array( 'language', 'activate', 'format' ),
             array(
                 'preflight'   => 'preflight_core_install',
                 'describe'    => 'describe_core_install',
@@ -108,7 +108,7 @@ return array_merge(
             'core_update',
             'manage_options',
             true,
-            array( 'dry-run' ),
+            array( 'dry-run', 'format' ),
             array(
                 'preflight'      => 'preflight_core_update',
                 'describe'       => 'describe_core_update',

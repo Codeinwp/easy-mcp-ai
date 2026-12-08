@@ -27,7 +27,7 @@ class Token_Auth {
         $token = $this->token_manager->validate_token( $raw_token );
         if ( false === $token ) {
             $reason = $this->token_manager->get_last_validation_error();
-            if ( \is_wp_error( $reason ) && Token_Manager::ERROR_SITE_MISMATCH === $reason->get_error_code() ) {
+            if ( \is_wp_error( $reason ) && in_array( $reason->get_error_code(), array( Token_Manager::ERROR_SITE_MISMATCH, Token_Manager::ERROR_UNREADABLE ), true ) ) {
                 return $reason;
             }
             return new \WP_Error( 'invalid_token', __( 'Invalid or expired token.', 'easy-mcp-ai' ) );

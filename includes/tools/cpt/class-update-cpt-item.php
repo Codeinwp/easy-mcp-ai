@@ -201,6 +201,7 @@ class Update_CPT_Item extends Base_Tool {
         $params         = self::content_params( $arguments );
         $meta_sent      = $this->apply_meta_argument( $arguments, $params );
         $meta_post_type = $meta_sent ? self::refuse_meta_without_support( $rest_base ) : '';
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', $meta_post_type );
         $this->refuse_other_post_type_base( $item_id, $rest_base, 'rest_base' );
 
         $post_type      = Create_CPT_Item::post_type_for_rest_base( $rest_base )[0];
@@ -209,9 +210,17 @@ class Update_CPT_Item extends Base_Tool {
         $this->apply_post_type_fields( $arguments, $rest_base, $params );
         $this->refuse_builder_owned_write( $item_id, array_key_exists( 'content', $params ), (array) ( $params['meta'] ?? array() ) );
 
-        $data = $translation->alone( $params, $arguments )
-            ? self::item_as_read( $item_id, $post_type )
-            : $this->update_item( $rest_base, $item_id, $params, ! empty( $arguments['resave'] ) );
+        list( $data, $unstored ) = $translation->alone( $params, $arguments )
+            ? array( self::item_as_read( $item_id, $post_type ), array() )
+            : $this->with_meta_watched(
+                $params,
+                'post',
+                $post_type,
+                $item_id,
+                function () use ( $rest_base, $item_id, $params, $arguments ) {
+                    return $this->update_item( $rest_base, $item_id, $params, ! empty( $arguments['resave'] ) );
+                }
+            );
 
         $result = array(
             'id'     => $data['id'],
@@ -220,7 +229,7 @@ class Update_CPT_Item extends Base_Tool {
             'link'   => $data['link'] ?? '',
         ) + Content_Hash::of_post( $item_id, true );
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'post', $meta_post_type ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', $meta_post_type ) );
         }
 
         return array_merge( $result, $translation->finish( $item_id ) );

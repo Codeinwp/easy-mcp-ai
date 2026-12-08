@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Tools\SEO;
 
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -20,12 +22,17 @@ final class Seopress_Stored_Meta {
 		return $values;
 	}
 
-	public static function reply( int $post_id, array $before ): array {
-		$reason = null;
+	public static function unstored( int $post_id, array $keys, callable $request ): array {
+		return Meta_Write_Watch::unstored_keys( 'post', $post_id, array_fill_keys( $keys, Meta_Write_Watch::ANY_VALUE ), $request )[1];
+	}
+
+	public static function reply( int $post_id, array $before, array $not_stored = array() ): array {
+		$dropped = array() === $not_stored ? null : sprintf( Meta_Write_Watch::REASON, implode( ', ', $not_stored ) );
+		$reason  = null;
 		if ( array() === $before ) {
 			$reason = self::NOTHING_SENT;
 		} elseif ( self::read( $post_id, array_keys( $before ) ) === $before ) {
-			$reason = self::ALREADY_STORED;
+			$reason = $dropped ?? self::ALREADY_STORED;
 		}
 		$reply = array(
 			'post_id' => $post_id,
@@ -33,6 +40,12 @@ final class Seopress_Stored_Meta {
 		);
 		if ( null !== $reason ) {
 			$reply['reason'] = $reason;
+		}
+		if ( null !== $dropped ) {
+			$reply['not_stored'] = $not_stored;
+			if ( null === $reason ) {
+				$reply['notice'] = $dropped;
+			}
 		}
 		return $reply;
 	}

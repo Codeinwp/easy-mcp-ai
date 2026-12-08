@@ -6,6 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 class Tsf_Update_Post_Seo extends Base_Tool {
@@ -138,16 +139,17 @@ class Tsf_Update_Post_Seo extends Base_Tool {
 			}
 		}
 		$writes += $urls + $qubits;
+		$not_stored = array();
 		foreach ( $writes as $key => $value ) {
-			if ( Seo_Post_Meta::update( $post_id, $key, $value ) ) {
+			if ( Seo_Post_Meta::update( $post_id, $key, $value, $not_stored ) ) {
 				$updated[] = $key;
 			}
 		}
 
 		if ( null !== $image_id ) {
-			update_post_meta( $post_id, '_social_image_id', $image_id );
+			Seo_Post_Meta::update( $post_id, '_social_image_id', $image_id, $not_stored );
 		} elseif ( isset( $urls['_social_image_url'] ) ) {
-			Image_Attachment_Id::store_for_post( $post_id, '_social_image_id', $urls['_social_image_url'] );
+			Image_Attachment_Id::store_for_post( $post_id, '_social_image_id', $urls['_social_image_url'], $not_stored );
 		}
 		if ( ( null !== $image_id || isset( $urls['_social_image_url'] ) ) && (string) get_post_meta( $post_id, '_social_image_id', true ) !== $id_before ) {
 			$updated[] = '_social_image_id';
@@ -157,9 +159,12 @@ class Tsf_Update_Post_Seo extends Base_Tool {
 			$this->clear_page_cache( array( $post_id ) );
 		}
 
-		return array(
-			'post_id'        => $post_id,
-			'updated_fields' => $updated,
+		return Meta_Write_Watch::with_not_stored(
+			array(
+				'post_id'        => $post_id,
+				'updated_fields' => $updated,
+			),
+			$not_stored
 		);
 	}
 

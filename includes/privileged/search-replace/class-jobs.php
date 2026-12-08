@@ -113,6 +113,10 @@ final class Jobs {
             if ( 'running' === $job['status'] ) {
                 self::schedule( $id );
             }
+        } catch ( Job_Not_Stored $e ) {
+            if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+                error_log( sprintf( 'Easy MCP AI search-replace step: %s', '' !== $e->get_details() ? $e->get_details() : $e->getMessage() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional debug logging
+            }
         } finally {
             $store->unlock( $id );
             \wp_set_current_user( $previous );

@@ -20,6 +20,9 @@ to be explicitly globalized.
 [--skip-wordpress]
 : Execute code without loading WordPress.
 
+[--hook=<hook>]
+: Execute code after a specific WordPress hook has fired.
+
 ## EXAMPLES
 
     # Display WordPress content directory.
@@ -28,7 +31,11 @@ to be explicitly globalized.
 
     # Generate a random number.
     $ wp eval \'echo rand();\' --skip-wordpress
-    479620423',
+    479620423
+
+    # Execute code after WordPress is fully loaded.
+    $ wp eval \'echo "Current user: " . wp_get_current_user()->user_login;\' --hook=wp_loaded
+    Current user: admin',
         'name' => 'eval',
         'params' => array(
             array(
@@ -43,8 +50,16 @@ to be explicitly globalized.
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Execute code after a specific WordPress hook has fired.',
+                'name' => 'hook',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Executes arbitrary PHP code.',
-        'synopsis' => '<php-code> [--skip-wordpress]',
+        'synopsis' => '<php-code> [--skip-wordpress] [--hook=<hook>]',
     ),
 );

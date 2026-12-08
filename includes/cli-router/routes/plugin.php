@@ -6,6 +6,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $emai_insecure = 'it retries a failed download without checking the TLS certificate, and wp_cli_run reaches wordpress.org only over verified HTTPS';
 $emai_semver   = 'wp_update_plugin cannot limit an update to a minor or patch release yet; pass --version=<version> with the release to install';
+$emai_indicated = 'wp_list_plugins does not return which updates wordpress.org marks for automatic update, so wp_cli_run cannot pick them; name the plugins to update, or pass --all';
+$emai_deps      = 'it also installs every plugin the Requires Plugins header names, which nobody named in the command; install each required plugin by its slug first (`plugin get <plugin> --field=requires_plugins` lists them)';
+$emai_slug      = 'wp_cli_run cannot rename the folder a ZIP installs into; give wp_install_plugin the ZIP with its `folder` argument instead';
 
 $emai_plugin_own = static function ( string $method, bool $write, array $params, array $extra = array() ): array {
     return array_merge(
@@ -41,7 +44,7 @@ return array(
         'activate',
         array( 'wp_activate_plugin', 'wp_deactivate_plugin' ),
         true,
-        array( 'plugin', 'all', 'exclude', 'network' ),
+        array( 'plugin', 'all', 'exclude', 'network', 'force' ),
         array(
             'plan'      => 'plan_activate',
             'preflight' => 'preflight_activate',
@@ -76,6 +79,12 @@ return array(
         array( 'plugin', 'all', 'enabled-only', 'disabled-only', 'field', 'format' ),
         array( 'preflight' => 'preflight_auto_updates_read' )
     ),
+    'plugin check-update'         => $emai_plugin_delegate(
+        'check_update',
+        array( 'wp_list_plugins' ),
+        false,
+        array( 'plugin', 'all', 'field', 'fields', 'format' )
+    ),
     'plugin deactivate'           => $emai_plugin_delegate(
         'deactivate',
         array( 'wp_deactivate_plugin', 'wp_uninstall_plugin' ),
@@ -98,6 +107,7 @@ return array(
             'bulk'      => 5,
         )
     ),
+    'plugin download' => array( 'route' => 'refuse', 'reason' => 'It writes a ZIP file to a folder on the server without installing it; use `plugin install <slug>`.' ),
     'plugin get'                  => $emai_plugin_own( 'get', false, array( 'plugin', 'field', 'fields', 'format' ) ),
     'plugin install'              => $emai_plugin_delegate(
         'install',
@@ -105,12 +115,17 @@ return array(
         true,
         array( 'plugin|zip|url', 'version', 'force', 'ignore-requirements', 'activate', 'activate-network' ),
         array(
-            'refused_params' => array( 'insecure' => $emai_insecure ),
+            'refused_params' => array(
+                'insecure'          => $emai_insecure,
+                'with-dependencies' => $emai_deps,
+                'slug'              => $emai_slug,
+            ),
             'plan'           => 'plan_install',
             'preflight'      => 'preflight_install',
             'bulk'           => 20,
         )
     ),
+    'plugin install-dependencies' => array( 'route' => 'refuse', 'reason' => 'Install each plugin it requires with `plugin install <slug>`.' ),
     'plugin is-active'            => $emai_plugin_own( 'is_active', false, array( 'plugin', 'network' ), array( 'answer' => true ) ),
     'plugin is-installed'         => $emai_plugin_own( 'is_installed', false, array( 'plugin' ), array( 'answer' => true ) ),
     'plugin list'                 => $emai_plugin_delegate(
@@ -154,12 +169,13 @@ return array(
         'update',
         array( 'wp_list_plugins', 'wp_update_plugin' ),
         true,
-        array( 'plugin', 'all', 'exclude', 'format', 'version', 'dry-run' ),
+        array( 'plugin', 'all', 'exclude', 'format', 'version', 'dry-run', 'include-vcs' ),
         array(
             'refused_params' => array(
-                'minor'    => $emai_semver,
-                'patch'    => $emai_semver,
-                'insecure' => $emai_insecure,
+                'minor'                 => $emai_semver,
+                'patch'                 => $emai_semver,
+                'insecure'              => $emai_insecure,
+                'auto-update-indicated' => $emai_indicated,
             ),
             'plan'           => 'plan_update',
             'preflight'      => 'preflight_update',
@@ -169,7 +185,7 @@ return array(
     'plugin verify-checksums'     => $emai_plugin_own(
         'verify_checksums',
         false,
-        array( 'plugin', 'all', 'strict', 'version', 'format', 'exclude' ),
+        array( 'plugin', 'all', 'strict', 'version', 'format', 'exclude', 'exclude-mu-plugins' ),
         array(
             'network'        => 'manage_network_plugins',
             'refused_params' => array( 'insecure' => $emai_insecure ),

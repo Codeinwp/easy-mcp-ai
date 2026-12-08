@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Search;
 
 use Easy_MCP_AI\Builders\Builder_Registry;
 use Easy_MCP_AI\Cli_Router\Handlers\Option_Handler;
+use Easy_MCP_AI\Database_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 use Easy_MCP_AI\Tools\Privacy_Requests;
@@ -51,9 +52,9 @@ class Find_In_Site extends Base_Tool {
         'WooCommerce order tables and other plugins\' own tables, files, other sites of a network',
         'posts, revisions and custom fields you cannot edit',
         'attachments and their custom fields, unless post_types names attachment',
-        'values under secret-named keys (password, token, api_key, …) and custom fields with such a key',
+        'values under secret-named keys (password, token, api_key, …), custom fields with such a key, and ACF Password fields',
         'WordPress bookkeeping fields (_edit_lock, _wp_old_slug, _wp_attachment_metadata, …)',
-        'array keys inside stored values, values over 1 MB, values that are corrupt or nested over 64 levels, objects that serialize themselves, and references and enum cases inside serialized values',
+        'array keys inside stored values, values over 1 MB, values that are corrupt, nested over 64 levels or hold over 10,000 non-empty strings and numbers, objects that serialize themselves, and references and enum cases inside serialized values',
     );
 
     public function get_name() {
@@ -61,7 +62,7 @@ class Find_In_Site extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Finds where text appears across the site without returning content: posts of every type and status (title, excerpt, content; templates, template parts, global styles, navigation and forms included; revisions flagged), their custom fields (page-builder data included) and term names and descriptions. Only what you can edit is searched. Read only, never paused for approval. Required: `queries` (1-10 strings, up to 500 bytes each). Optional: `sources` (posts, post_meta, terms; default all), `post_types` (limit posts and custom fields to these types; default every type but attachment), `include_revisions` (default true), `regex`, `case_sensitive` (default true), `snippets` (default false), `context` (0-200 bytes, default 60), `cursor`. A literal query is also found as JSON stores it (`\\/`, `\\u00e9`), as block settings store it (`\\u0026` for &) and with & < > as HTML entities; `form` says which. Serialized and JSON values are searched string by string and `path` names the string. Returns { queries, counts, locations: [{ query, source (post, post_meta, term), post_id, post_type, status, field or meta_key and meta_id, revision?, autosave?, parent?, builder?, term_id, taxonomy, path?, form, count, incomplete?, snippet? }], complete, next_cursor?, not_searched }. A scan stops after 5 seconds or when the reply is full: `complete` false, send `next_cursor` back with the same arguments to continue. `counts` are for this reply only. `count` is null with a reason when a string could not be searched. Not searched: options, widgets, users, comments, term meta, other tables, anything under a secret-named key; `not_searched` lists them all. To count or locate in posts you already know, use wp_find_in_post.';
+        return 'Finds where text appears across the site without returning content: posts of every type and status (title, excerpt, content; templates, template parts, global styles, navigation and forms included; revisions flagged), their custom fields (page-builder data included) and term names and descriptions. Only what you can edit is searched. Read only, never paused for approval. Required: `queries` (1-10 strings, up to 500 bytes each). Optional: `sources` (posts, post_meta, terms; default all), `post_types` (limit posts and custom fields to these types; default every type but attachment), `include_revisions` (default true), `regex`, `case_sensitive` (default true), `snippets` (default false), `context` (0-200 bytes, default 60), `cursor`. A literal query is also found as JSON stores it (`\\/`, `\\u00e9`), as block settings store it (`\\u0026` for &) and with & < > as HTML entities; `form` says which. Serialized and JSON values are searched string by string and `path` names the string. Returns { queries, counts, counts_exact, locations: [{ query (0-based index into `queries`: 0 is the first), source (post, post_meta, term), post_id, post_type, status, field or meta_key and meta_id, revision?, autosave?, parent?, builder?, term_id, taxonomy, path?, form, count, incomplete?, snippet? }], complete, next_cursor?, not_searched }. A scan stops after 5 seconds or when the reply is full: `complete` false, send `next_cursor` back with the same arguments to continue. `counts` are for this reply only. `count` is null with a reason when a string could not be searched, and then `counts_exact` is false for that query: `counts` adds up only the locations with a number, so a 0 is a verified zero only with `counts_exact` true on every page. Not searched: options, widgets, users, comments, term meta, other tables, anything under a secret-named key; `not_searched` lists them all. To count or locate in posts you already know, use wp_find_in_post.';
     }
 
     public function get_required_tools(): array {
@@ -174,10 +175,11 @@ class Find_In_Site extends Base_Tool {
         }
 
         $reply = array(
-            'queries'   => $request['queries'],
-            'counts'    => self::totals( count( $request['queries'] ), $scan['locations'] ),
-            'locations' => $scan['locations'],
-            'complete'  => null === $scan['next'],
+            'queries'      => $request['queries'],
+            'counts'       => self::totals( count( $request['queries'] ), $scan['locations'] ),
+            'counts_exact' => self::exact( count( $request['queries'] ), $scan['locations'] ),
+            'locations'    => $scan['locations'],
+            'complete'     => null === $scan['next'],
         );
         if ( null !== $scan['next'] ) {
             $reply['next_cursor'] = self::encode_cursor( $scan['next'], $request['hash'] );
@@ -382,13 +384,24 @@ class Find_In_Site extends Base_Tool {
             'terms'     => array( $wpdb->term_taxonomy, 'term_taxonomy_id' ),
         );
         list( $table, $column ) = $tables[ $source ];
-        return (int) $wpdb->get_var( 'SELECT MAX(`' . $column . '`) FROM `' . $table . '`' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- WordPress's own table and column names, no input.
+        $read = new Database_Read( $wpdb );
+        $last = $wpdb->get_var( 'SELECT MAX(`' . $column . '`) FROM `' . $table . '`' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- WordPress's own table and column names, no input.
+        self::refuse_failed_read( $read->failed(), $source );
+        return (int) $last;
+    }
+
+    private static function refuse_failed_read( bool $failed, string $source ): void {
+        if ( $failed ) {
+            throw new \RuntimeException( 'The database did not answer the search of ' . $source . ', so no count is given. Try again, or leave ' . $source . ' out of sources. Nothing was changed.' );
+        }
     }
 
     protected function rows( string $source, int $after, int $upto, array $needles, array $request ): array {
         global $wpdb;
         list( $sql, $values ) = self::query( $wpdb, $source, $after, $upto, $needles, $request );
+        $read = new Database_Read( $wpdb );
         $rows = $wpdb->get_results( $wpdb->prepare( $sql, $values ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- query() quotes the table names and leaves every value to a placeholder.
+        self::refuse_failed_read( $read->failed(), $source );
         return is_array( $rows ) ? $rows : array();
     }
 
@@ -438,12 +451,21 @@ class Find_In_Site extends Base_Tool {
         return array( $sql . ' ORDER BY ' . $order . ' LIMIT ' . self::BATCH, $values );
     }
 
+    private static function load_post( int $post_id ) {
+        global $wpdb;
+        $post = get_post( $post_id );
+        if ( ! is_object( $post ) && $post_id > 0 && is_object( $wpdb ) ) {
+            self::refuse_failed_read( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error, 'posts' );
+        }
+        return is_object( $post ) ? $post : null;
+    }
+
     private function locate( string $source, array $row, Site_Finder $finder, array $request ): array {
         if ( 'terms' === $source ) {
             return $this->locate_term( $row, $finder, $request );
         }
         $post_id = 'posts' === $source ? (int) $row['id'] : (int) $row['post_id'];
-        $post    = get_post( $post_id );
+        $post    = self::load_post( $post_id );
         $owner   = is_object( $post ) ? $this->editable_owner( $post, $request ) : null;
         self::forget( $post_id, is_object( $post ) ? (int) $post->post_parent : 0 );
         if ( null === $owner ) {
@@ -470,7 +492,7 @@ class Find_In_Site extends Base_Tool {
                 return array();
             }
             $matches = $finder->find( (string) $row['meta_value'], true, $request['context'], true );
-            if ( array() === $matches ) {
+            if ( array() === $matches || \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::hides_in_post_meta( $post_id, $key ) ) {
                 return array();
             }
             $at    = array(
@@ -495,7 +517,7 @@ class Find_In_Site extends Base_Tool {
             if ( ! $request['include_revisions'] ) {
                 return null;
             }
-            $owner = get_post( (int) $post->post_parent );
+            $owner = self::load_post( (int) $post->post_parent );
             if ( ! is_object( $owner ) ) {
                 return null;
             }
@@ -612,6 +634,16 @@ class Find_In_Site extends Base_Tool {
         foreach ( $locations as $location ) {
             if ( is_int( $location['count'] ) ) {
                 $out[ $location['query'] ] += $location['count'];
+            }
+        }
+        return $out;
+    }
+
+    private static function exact( int $queries, array $locations ): array {
+        $out = array_fill( 0, $queries, true );
+        foreach ( $locations as $location ) {
+            if ( ! is_int( $location['count'] ) ) {
+                $out[ $location['query'] ] = false;
             }
         }
         return $out;

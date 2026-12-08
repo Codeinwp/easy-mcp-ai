@@ -71,6 +71,7 @@ class Server {
     private $approval_mode       = null;
     private $last_approval       = array( 'kind' => 'run', 'approval_id' => null );
     private $last_audit_id       = null;
+    private $last_rows_written   = null;
     private $policy_refused      = false;
 
     private $approval_gate       = null;
@@ -175,7 +176,7 @@ class Server {
         return null;
     }
 
-    private static function ability_refusal( ?\Easy_MCP_AI\Tools\Base_Tool $tool, array $arguments ): ?string {
+    private static function ability_refusal( ?\Easy_MCP_AI\Tools\Base_Tool $tool, array $arguments ): ?\RuntimeException {
         if ( ! $tool instanceof \Easy_MCP_AI\Tools\Dynamic_Tool ) {
             return null;
         }
@@ -333,9 +334,10 @@ class Server {
             return null;
         }
         $server                 = self::$active_call['server'];
-        $server->last_audit_id  = null;
-        $server->last_approval  = array( 'kind' => 'run', 'approval_id' => null );
-        $server->policy_refused = false;
+        $server->last_audit_id     = null;
+        $server->last_rows_written = null;
+        $server->last_approval     = array( 'kind' => 'run', 'approval_id' => null );
+        $server->policy_refused    = false;
         $response               = $server->call_tool_internal(
             'composite-' . $tool_name,
             $tool_name,
@@ -348,10 +350,11 @@ class Server {
         $refused                = $server->policy_refused;
         $server->policy_refused = false;
         return array(
-            'response' => $response,
-            'approval' => $server->get_last_approval(),
-            'audit_id' => $server->last_audit_id,
-            'refused'  => $refused,
+            'response'     => $response,
+            'approval'     => $server->get_last_approval(),
+            'audit_id'     => $server->last_audit_id,
+            'refused'      => $refused,
+            'rows_written' => $server->last_rows_written,
         );
     }
 
@@ -564,6 +567,13 @@ class Server {
         }
 
         $this->last_negotiated_version = $negotiated_version;
+        \Easy_MCP_AI\Usage\Connect_Counters::note_app(
+            $this->request_auth_source,
+            $token_id,
+            $this->request_client_id,
+            isset( $params['clientInfo']['name'] ) ? $params['clientInfo']['name'] : null,
+            isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : null
+        );
 
         self::arm_skill_sync();
         return JSON_RPC::success_response( $id, array(
@@ -885,9 +895,9 @@ class Server {
             } ) );
         }
         $all_tools = array_map( function ( $tool ) {
-            $tool['inputSchema'] = Gemini_Safe_Schema::sanitize( $tool['inputSchema'] )['schema'];
+            $tool['inputSchema'] = self::schema_maps_as_objects( Gemini_Safe_Schema::sanitize( $tool['inputSchema'] )['schema'] );
             if ( isset( $tool['outputSchema'] ) ) {
-                $tool['outputSchema'] = Gemini_Safe_Schema::sanitize( $tool['outputSchema'] )['schema'];
+                $tool['outputSchema'] = self::schema_maps_as_objects( Gemini_Safe_Schema::sanitize( $tool['outputSchema'] )['schema'] );
             }
             return $tool;
         }, $all_tools );
@@ -899,7 +909,11 @@ class Server {
         Inner_Request_Method::open();
         Status_Field_Guard::open();
         try {
-            return $this->run_tools_call( $id, $params, $token_id, $allowed_tools );
+            return \Easy_MCP_AI\Http_Decode_Bound::around_every(
+                function () use ( $id, $params, $token_id, $allowed_tools ) {
+                    return $this->run_tools_call( $id, $params, $token_id, $allowed_tools );
+                }
+            );
         } finally {
             Status_Field_Guard::close();
             Inner_Request_Method::close();
@@ -907,6 +921,7 @@ class Server {
     }
 
     private function run_tools_call( $id, $params, $token_id, ?array $allowed_tools = null ): array {
+        $frames    = Inner_Request_Method::mark();
         $tool_name = isset( $params['name'] ) ? $params['name'] : '';
         $arguments = isset( $params['arguments'] ) ? $params['arguments'] : array();
 
@@ -941,7 +956,7 @@ class Server {
                 }
                 $refused = self::ability_refusal( $this->tool_registry->get_tool( $tool_name ), $arguments );
                 if ( null !== $refused ) {
-                    return JSON_RPC::success_response( $id, self::error_result( new \RuntimeException( $refused ), $this->masked_values_of( $tool_name, $arguments ) ) );
+                    return JSON_RPC::success_response( $id, self::error_result( $refused, $this->masked_values_of( $tool_name, $arguments ) ) );
                 }
                 if ( null === self::$active_call && 'skip' !== $this->approval_mode ) {
                     $this->scope_challenge = $this->scope_challenge_for( $step_up );
@@ -1050,6 +1065,13 @@ class Server {
             return JSON_RPC::success_response( $id, $refused );
         }
 
+        $placeholder = self::placeholder_refusal( $tool, $arguments );
+        if ( null !== $placeholder ) {
+            $refused = self::error_result( $placeholder, $this->masked_values_of( $tool_name, $arguments ) );
+            $this->note_audit_error( $this->log_tool_call( $token_id, $tool_name, $sent_arguments, 'error' ), $refused );
+            return JSON_RPC::success_response( $id, $refused );
+        }
+
         if ( ! $this->charge_tool_call( $token_id, $tool_name, $throttle['rules'], $throttle['units'] ) ) {
             return $this->rate_limited( $id );
         }
@@ -1079,6 +1101,7 @@ class Server {
         $approval_row        = null;
         $approval_outcome    = null;
         $this->last_approval = array( 'kind' => 'run', 'approval_id' => null );
+        $client_call = null === self::$active_call && null === $this->approval_mode;
         if ( 'skip' === $this->approval_mode ) {
             $approval = array( 'kind' => 'run' );
         } elseif ( null !== $stored_replay ) {
@@ -1089,12 +1112,12 @@ class Server {
                 $token_id,
                 $allowed_tools,
                 $observed_id,
-                function () use ( $tool, $approval_subject, $token_id, $params ) {
-                    return $this->evaluate_approval( $tool, $approval_subject, $token_id, $params );
+                function () use ( $tool, $approval_subject, $token_id, $params, $client_call ) {
+                    return $this->evaluate_approval( $tool, $approval_subject, $token_id, $params, $client_call );
                 }
             );
         } else {
-            $approval = $this->evaluate_approval( $tool, $approval_subject, $token_id, $params );
+            $approval = $this->evaluate_approval( $tool, $approval_subject, $token_id, $params, $client_call );
         }
         if ( 'replay' === $approval['kind'] ) {
             $result = $approval['result'];
@@ -1130,7 +1153,7 @@ class Server {
             self::observe_off_schema( $off_schema, $observed_id, $tool_name, $replayed_audit_id );
             return JSON_RPC::success_response( $id, self::without_inner_tools( $approval['result'] ) );
         }
-        if ( 'ask_form' === $approval['kind'] || 'ask' === $approval['kind'] ) {
+        if ( in_array( $approval['kind'], array( 'ask_form', 'ask_url', 'ask' ), true ) ) {
             $this->last_approval = array( 'kind' => 'paused', 'approval_id' => $approval['row']['approval_id'] );
             $paused_audit_id = $this->log_tool_call( $token_id, $tool_name, $sent_arguments, 'approval_required' );
             $this->note_audit_approval( $paused_audit_id, $approval['row'] );
@@ -1138,6 +1161,9 @@ class Server {
             self::observe_off_schema( $off_schema, $observed_id, $tool_name, $paused_audit_id );
             if ( 'ask_form' === $approval['kind'] ) {
                 return $this->get_approval_gate()->build_input_required( $id, $approval['row'] );
+            }
+            if ( 'ask_url' === $approval['kind'] ) {
+                return $this->get_approval_gate()->build_url_input_required( $id, $approval['row'] );
             }
             return JSON_RPC::success_response( $id, $this->get_approval_gate()->build_approval_result( $approval['row'], $this->client_declared_apps() ) );
         }
@@ -1176,7 +1202,7 @@ class Server {
                 'oauth_client_id' => $this->request_client_id,
                 'wp_user_id'      => $this->request_wp_user_id,
                 'ip_address'      => self::get_client_ip(),
-                'tool_args'       => self::record_redaction( $tool, $sent_arguments ),
+                'tool_args'       => (array) $this->redact_for_tool( $tool_name, $sent_arguments ),
                 'approval_id'     => $approval_row ? $approval_row['approval_id'] : null,
                 'privileged'      => null === $privileged_group ? '' : $privileged_group,
                 'own_history'     => method_exists( $tool, 'records_own_history' ) && $tool->records_own_history(),
@@ -1230,12 +1256,28 @@ class Server {
                     \do_action( 'easy_mcp_ai_before_tool_call', $tool_name, $hook_arguments, $call_context );
                 }
             );
+            Inner_Request_Method::end_since( $frames );
             $exec_started = microtime( true );
-            $result       = $run(
-                static function () use ( $tool, $arguments ) {
-                    return $tool->execute( $arguments );
-                }
-            );
+            $execute      = static function () use ( $tool, $arguments, $tool_name ) {
+                return Wp_Die_Trap::run(
+                    static function () use ( $tool, $arguments ) {
+                        return $tool->execute( $arguments );
+                    },
+                    $tool_name
+                );
+            };
+            $acf_reply = \Easy_MCP_AI\Tools\ACF\Acf_Rest_Reply::start();
+            try {
+                $result = $run(
+                    $tool instanceof \Easy_MCP_AI\Tools\Privileged_Tool
+                        ? static function () use ( $id, $execute ) {
+                            return Reply_Guard::run( $id, $execute );
+                        }
+                        : $execute
+                );
+            } finally {
+                $acf_reply->stop();
+            }
             if ( $strict_armed && ! $composite && \Easy_MCP_AI\Drafts\Strict_Ceiling::save_refused_since( $strict_save_mark ) ) {
                 throw \Easy_MCP_AI\Drafts\Strict_Ceiling::last_save_refusal();
             }
@@ -1247,6 +1289,11 @@ class Server {
             }
             if ( is_array( $result ) && isset( $result['error'] ) && is_string( $result['error'] ) && '' !== trim( $result['error'] ) ) {
                 $result['error'] = self::sanitize_error_message( self::written_over( $result['error'], $this->masked_values_of( $tool_name, $arguments ) ) );
+            }
+            $result = $acf_reply->mask( $result );
+            $result = \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::mask_reply( $tool_name, $result, $arguments );
+            if ( in_array( $tool_name, \Easy_MCP_AI\Nested_Secrets::REPLY_TOOLS, true ) ) {
+                $result = self::scrubbed_reply( $result, \Easy_MCP_AI\Nested_Secrets::REPLY_MEMBERS[ $tool_name ] ?? null );
             }
             $output_schema  = method_exists( $tool, 'get_output_schema' ) ? $tool->get_output_schema() : null;
             $has_structured = null !== $output_schema && is_array( $result );
@@ -1269,14 +1316,15 @@ class Server {
             if ( null !== $file_block ) {
                 $response['content'][] = $file_block;
             }
-            if ( $has_structured ) {
-                $response['structuredContent'] = $structured_value;
+            $structured_content = $has_structured ? self::structured_content( $structured_value ) : null;
+            if ( null !== $structured_content ) {
+                $response['structuredContent'] = $structured_content;
             }
             $approval_outcome = $response;
             return JSON_RPC::success_response( $id, $response );
         } catch ( \Exception $e ) {
             $final_status = 'error';
-            if ( $strict_armed && ! $composite && ! $e instanceof \Easy_MCP_AI\Drafts\Strict_Refusal && \Easy_MCP_AI\Drafts\Strict_Ceiling::refused_since( $strict_mark ) && \Easy_MCP_AI\Drafts\Strict_Refusal::is_permission_refusal( $e ) ) {
+            if ( $strict_armed && ! $composite && ! $e instanceof \Easy_MCP_AI\Drafts\Strict_Refusal && ! $e instanceof \Easy_MCP_AI\Tools\Ability_Request_Error && \Easy_MCP_AI\Drafts\Strict_Ceiling::refused_since( $strict_mark ) && \Easy_MCP_AI\Drafts\Strict_Refusal::is_permission_refusal( $e ) ) {
                 $e = \Easy_MCP_AI\Drafts\Strict_Refusal::for_answer( $e->getMessage(), \Easy_MCP_AI\Drafts\Strict_Ceiling::last_post() );
             }
             if ( defined( 'WP_DEBUG' ) && WP_DEBUG && ! self::is_argument_refusal( $e ) ) {
@@ -1342,6 +1390,10 @@ class Server {
                 }
                 \Easy_MCP_AI\Cache\Page_Cache_Queue::flush();
 
+                if ( 'success' === $final_status ) {
+                    \Easy_MCP_AI\Usage\Connect_Counters::tool_call_succeeded( $this->request_auth_source, $this->request_client_id, (int) $this->request_wp_user_id );
+                }
+
                 if ( 'success' === $final_status && ! $composite ) {
                     if ( ! self::call_is_read_only( $tool, $arguments ) ) {
                         try {
@@ -1365,6 +1417,7 @@ class Server {
                 if ( $stack_entered ) {
                     self::fire_after_tool_call( $tool_name, $hook_arguments, $call_context, $final_status, $result, $approval_outcome, $duration_ms );
                 }
+                $this->last_rows_written = $rows_written;
                 self::observe_after_call( $cleanup_finished ? $final_status : 'error', $rows_written, $observed_id, $tool_name, $audit_id );
             }
         }
@@ -1808,7 +1861,7 @@ class Server {
                 'status'      => 'integration_inactive',
                 'integration' => $integration,
             )
-            : array( 'status' => 'needs_' . ( \Easy_MCP_AI\Tools\Tool_Directories::REQUIREMENT_STATUS[ $requirement ] ?? $requirement ) );
+            : array( 'status' => \Easy_MCP_AI\Tools\Tool_Directories::requirement_status( $requirement ) );
     }
 
     private function token_may_reach( $token_id, ?array $allowed_tools, string $tool_name ): bool {
@@ -1894,18 +1947,114 @@ class Server {
         return null !== $why ? array( 'status' => 'privileged', 'message' => $why ) : null;
     }
 
-    private function evaluate_approval( $tool, array $arguments, $token_id, array $params ) {
+    private function evaluate_approval( $tool, array $arguments, $token_id, array $params, bool $client_call ) {
         if ( ! \Easy_MCP_AI\Approvals\Approval_Gate::requires_approval( $tool, $arguments ) ) {
             return array( 'kind' => 'run' );
         }
+        $gate = $this->get_approval_gate();
+        $scrubs = method_exists( $gate, 'scrub_text_with' );
+        if ( $scrubs ) {
+            $gate->scrub_text_with( self::preview_scrubber( $arguments ) );
+        }
         try {
-            return $this->get_approval_gate()->evaluate( $tool, $arguments, $this->request_identity( $token_id ), $params, $this->request_client_caps, $this->request_client_protocol );
+            return $gate->evaluate( $tool, $arguments, $this->request_identity( $token_id ), $params, $this->request_client_caps, $this->request_client_protocol, $client_call );
         } catch ( \Throwable $e ) {
             if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
                 error_log( sprintf( 'Easy MCP AI approval gate failed for %s: %s', $tool->get_name(), $e->getMessage() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional debug logging
             }
             return array( 'kind' => 'refused', 'reason' => 'unavailable', 'message' => 'the approval system could not record this request, so the operation was not run. Try again shortly.' );
+        } finally {
+            if ( $scrubs ) {
+                $gate->scrub_text_with( null );
+            }
         }
+    }
+
+    public static function preview_scrubber( array $arguments ): callable {
+        $masked = self::masked_values( $arguments, self::redact_sensitive_args( $arguments ) )['values'];
+        return static function ( string $text ) use ( $masked ): string {
+            return array() === $masked ? $text : str_replace( $masked, '[REDACTED]', $text );
+        };
+    }
+
+    private static function placeholder_refusal( \Easy_MCP_AI\Tools\Base_Tool $tool, array $arguments ): ?Detailed_Tool_Error {
+        try {
+            if ( $tool->is_read_only_call( $arguments ) ) {
+                return null;
+            }
+        } catch ( \Throwable $e ) {
+            unset( $e );
+        }
+        $path = \Easy_MCP_AI\Nested_Secrets::placeholder_path( $arguments );
+        if ( \Easy_MCP_AI\Nested_Secrets::UNCHECKABLE === $path ) {
+            return new Detailed_Tool_Error( \Easy_MCP_AI\Nested_Secrets::UNCHECKABLE_REFUSAL, \Easy_MCP_AI\Nested_Secrets::PLACEHOLDER_DETAILS );
+        }
+        if ( null !== $path && strlen( $path ) > 60 ) {
+            $path = '…' . substr( $path, -59 );
+        }
+        return null === $path ? null : new Detailed_Tool_Error( sprintf( \Easy_MCP_AI\Nested_Secrets::PLACEHOLDER_REFUSAL, $path ), \Easy_MCP_AI\Nested_Secrets::PLACEHOLDER_DETAILS );
+    }
+
+    private static function scrubbed_reply( $result, ?array $members = null ) {
+        if ( ! is_array( $result ) || ( array() !== $result && array_keys( $result ) === range( 0, count( $result ) - 1 ) ) ) {
+            return $result;
+        }
+        if ( null === $members ) {
+            list( $scrubbed, $paths ) = \Easy_MCP_AI\Nested_Secrets::for_reply( $result, \Easy_MCP_AI\Credential_Options::value_masks() );
+        } else {
+            list( $scrubbed, $paths ) = self::scrubbed_members( $result, $members );
+        }
+        if ( array() === $paths ) {
+            return $result;
+        }
+        if ( ! is_array( $scrubbed ) ) {
+            $scrubbed = array( 'result' => $scrubbed );
+        }
+        $listed = isset( $result['redacted'] ) && is_array( $result['redacted'] ) ? array_values( $result['redacted'] ) : array();
+        $scrubbed['redacted'] = array_values( array_unique( array_merge( $listed, \Easy_MCP_AI\Nested_Secrets::listed( $paths ) ) ) );
+        return $scrubbed;
+    }
+
+    private static function scrubbed_members( array $result, array $members ): array {
+        $masks = \Easy_MCP_AI\Credential_Options::value_masks();
+        $paths = array();
+        foreach ( $members as $member ) {
+            $result = self::scrubbed_member( $result, explode( '.', $member ), '', $masks, $paths );
+        }
+        return array( $result, $paths );
+    }
+
+    private static function scrubbed_member( array $node, array $keys, string $at, array $masks, array &$paths ): array {
+        $key  = array_shift( $keys );
+        $hits = '*' === $key ? array_keys( $node ) : ( array_key_exists( $key, $node ) ? array( $key ) : array() );
+        $changes = array();
+        foreach ( $hits as $hit ) {
+            $where = '' === $at ? (string) $hit : $at . '.' . $hit;
+            $found = array();
+            if ( array() === $keys ) {
+                list( $value, $found ) = \Easy_MCP_AI\Nested_Secrets::for_reply( $node[ $hit ], $masks, $where );
+            } elseif ( is_array( $node[ $hit ] ) ) {
+                $value = self::scrubbed_member( $node[ $hit ], $keys, $where, $masks, $found );
+            } elseif ( is_object( $node[ $hit ] ) ) {
+                $encoded = \wp_json_encode( $node[ $hit ] );
+                $decoded = is_string( $encoded ) ? json_decode( $encoded, true ) : null;
+                if ( is_array( $decoded ) ) {
+                    $value = self::scrubbed_member( $decoded, $keys, $where, $masks, $found );
+                }
+            }
+            if ( array() !== $found ) {
+                $changes[ $hit ] = $value;
+                $paths           = array_merge( $paths, $found );
+            }
+        }
+        if ( array() === $changes ) {
+            return $node;
+        }
+        $copy = array();
+        foreach ( $node as $k => $v ) {
+            $copy[ $k ] = array_key_exists( $k, $changes ) ? $changes[ $k ] : $v;
+        }
+        return $copy;
     }
 
     public static function sanitize_error_message( $message, int $max_length = Detailed_Tool_Error::MAX_MESSAGE ) {
@@ -2018,6 +2167,8 @@ class Server {
                 $this->log_tool_call( $token_id, '_skill_read', array( 'uri' => $uri ), 'success' );
             }
             return JSON_RPC::success_response( $id, array( 'contents' => array( $entry ) ) );
+        } catch ( \Easy_MCP_AI\Count_Unread $unread ) {
+            return JSON_RPC::error_response( $id, Error_Codes::INTERNAL_ERROR, $unread->getMessage() );
         } catch ( \Throwable $e ) {
             return JSON_RPC::error_response( $id, Error_Codes::INTERNAL_ERROR, 'Failed to read resource' );
         }
@@ -2379,7 +2530,7 @@ class Server {
     }
 
     public static function is_sensitive_argument( string $name ): bool {
-        return \Easy_MCP_AI\Ascii::matches( self::SENSITIVE_ARG_PATTERN, $name );
+        return \Easy_MCP_AI\Ascii::matches( self::SENSITIVE_ARG_PATTERN, $name ) || \Easy_MCP_AI\Nested_Secrets::is_secret_key( $name );
     }
 
     const SHORTEST_MASKED_VALUE = 4;
@@ -2447,6 +2598,50 @@ class Server {
             }
         );
         return $list;
+    }
+
+    private static function schema_maps_as_objects( $schema ) {
+        if ( $schema instanceof \stdClass ) {
+            $node = (array) $schema;
+            return array() === $node ? $schema : (object) self::schema_maps_as_objects( $node );
+        }
+        if ( ! is_array( $schema ) ) {
+            return $schema;
+        }
+        if ( array() === $schema ) {
+            return new \stdClass();
+        }
+        foreach ( array( 'properties', 'patternProperties', '$defs', 'definitions' ) as $map_key ) {
+            if ( isset( $schema[ $map_key ] ) && $schema[ $map_key ] instanceof \stdClass ) {
+                $schema[ $map_key ] = (object) array_map( array( self::class, 'schema_maps_as_objects' ), (array) $schema[ $map_key ] );
+            } elseif ( isset( $schema[ $map_key ] ) && is_array( $schema[ $map_key ] ) ) {
+                $map = array_map( array( self::class, 'schema_maps_as_objects' ), $schema[ $map_key ] );
+                $schema[ $map_key ] = array_values( $map ) === $map ? (object) $map : $map;
+            }
+        }
+        if ( isset( $schema['items'] ) && array() === $schema['items'] ) {
+            $schema['items'] = new \stdClass();
+        }
+        foreach ( array( 'allOf', 'anyOf', 'oneOf', 'prefixItems', 'items' ) as $list_key ) {
+            if ( isset( $schema[ $list_key ] ) && is_array( $schema[ $list_key ] ) ) {
+                $schema[ $list_key ] = array_values( $schema[ $list_key ] ) === $schema[ $list_key ]
+                    ? array_map( array( self::class, 'schema_maps_as_objects' ), $schema[ $list_key ] )
+                    : self::schema_maps_as_objects( $schema[ $list_key ] );
+            }
+        }
+        foreach ( array( 'additionalProperties', 'additionalItems', 'contains', 'propertyNames', 'not', 'if', 'then', 'else' ) as $sub_key ) {
+            if ( isset( $schema[ $sub_key ] ) ) {
+                $schema[ $sub_key ] = self::schema_maps_as_objects( $schema[ $sub_key ] );
+            }
+        }
+        return $schema;
+    }
+
+    public static function structured_content( $value ) {
+        if ( array() === $value ) {
+            return new \stdClass();
+        }
+        return is_array( $value ) && array_values( $value ) === $value ? null : $value;
     }
 
     private static function written_over( string $text, array $masked ): string {
@@ -3013,17 +3208,22 @@ class Server {
     }
 
     private static function redact_sensitive_args( $args ) {
+        return \Easy_MCP_AI\Nested_Secrets::for_record( self::redact_args_by_name( $args ) );
+    }
+
+    private static function redact_args_by_name( $args ) {
+        if ( is_string( $args ) ) {
+            return \Easy_MCP_AI\Nested_Secrets::for_record( $args );
+        }
         if ( ! is_array( $args ) ) {
             return $args;
         }
         $result = array();
         foreach ( $args as $key => $value ) {
             if ( self::is_sensitive_argument( (string) $key ) ) {
-                $result[ $key ] = '[REDACTED]';
-            } elseif ( is_array( $value ) ) {
-                $result[ $key ] = self::redact_sensitive_args( $value );
+                $result[ $key ] = \Easy_MCP_AI\Nested_Secrets::holds_nothing( $value ) ? $value : '[REDACTED]';
             } else {
-                $result[ $key ] = $value;
+                $result[ $key ] = self::redact_args_by_name( $value );
             }
         }
         return $result;

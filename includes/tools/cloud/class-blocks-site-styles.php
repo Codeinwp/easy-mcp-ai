@@ -35,7 +35,7 @@ class Blocks_Site_Styles extends Local_Block_Tool {
     }
 
     public function get_description() {
-        return "Read the styles this site's block editor offers (color palette, gradients, font families and sizes, spacing sizes, content and wide widths: core's, the theme's and the saved ones) to use their slugs in blocks, and whether Otter Blocks, Otter Pro's blocks and Atomic Wind (an Otter module) are available here.";
+        return "Read the styles this site's block editor offers (color palette, gradients, font families and sizes, spacing sizes, content and wide widths: core's, the theme's and the saved ones; a width is null when the theme sets none or WordPress does not apply it to a block that inherits the default layout) to use their slugs in blocks, and whether Otter Blocks, Otter Pro's blocks and Atomic Wind (an Otter module) are available here.";
     }
 
     public function get_input_schema() {

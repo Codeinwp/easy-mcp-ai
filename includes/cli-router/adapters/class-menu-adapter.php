@@ -32,6 +32,7 @@ final class Menu_Adapter extends Command_Handler {
     const FOLDED_MENU        = "wp_cli_run refuses the menu '%s': it matches the menu '%s' (ID %d) only through the database's accent- and case-insensitive comparison, so the menu this command changes may not be the one meant. Pass the menu's ID, or its name or slug exactly as `menu list` prints it.";
     const REFUSED_ITEM_NOTE  = '%s refused menu item %s: %s';
     const REFUSED_MENU_NOTE  = "%s refused the menu '%s': %s";
+    const UNLISTED_ITEM      = "wp_cli_run cannot print menu item %d: wp_list_menu_items lists only the published items of a menu, and this item is not one. WP-CLI prints any menu item.";
     const OVER_CAP           = "wp_cli_run runs at most %d items in one 'wp %s' command, and this one names %d. Run it in smaller groups.";
 
     private static $reader = null;
@@ -147,6 +148,51 @@ final class Menu_Adapter extends Command_Handler {
         $this->formatter( $ctx, $assoc, self::ITEM_FIELDS )->display_items( $items );
     }
 
+    public function item_get( Invocation $inv, Context $ctx ): void {
+        Fetchers::require_tool( $ctx, $inv, 'wp_list_menu_items' );
+        $db_id = (string) $inv->args[0];
+        if ( 'nav_menu_item' !== self::wp( 'post_type', array( $db_id ), array( __CLASS__, 'live_post_type' ) ) ) {
+            $ctx->out->error( 'Invalid menu item.' );
+        }
+        $item_id = (int) $db_id;
+        $menu_id = (int) self::wp( 'item_menu', array( $item_id ), array( __CLASS__, 'live_item_menu' ) );
+        $row     = $menu_id > 0 ? self::listed_item( $ctx, $menu_id, $item_id ) : null;
+        if ( null === $row ) {
+            $ctx->out->error( sprintf( self::UNLISTED_ITEM, $item_id ) );
+        }
+        $order            = self::int_field( $row, 'menu_order' );
+        $item             = self::item_row( $row, 0 === $order ? 1 : $order );
+        $item->menu_order = $order;
+
+        $this->formatter( $ctx, $inv->assoc, self::ITEM_FIELDS )->display_item( $item );
+    }
+
+    private static function listed_item( Context $ctx, int $menu_id, int $item_id ): ?array {
+        $page = 1;
+        do {
+            $result = $ctx->delegate(
+                'wp_list_menu_items',
+                array(
+                    'menu_id'  => $menu_id,
+                    'per_page' => self::PER_PAGE,
+                    'page'     => $page,
+                )
+            );
+            if ( ! $result['ok'] ) {
+                $ctx->out->error( (string) $result['error'] );
+            }
+            $payload = $result['payload'];
+            foreach ( isset( $payload['items'] ) ? (array) $payload['items'] : array() as $row ) {
+                if ( is_array( $row ) && isset( $row['id'] ) && $item_id === (int) $row['id'] ) {
+                    return $row;
+                }
+            }
+            $pages = isset( $payload['total_pages'] ) ? (int) $payload['total_pages'] : 1;
+            ++$page;
+        } while ( $page <= $pages );
+        return null;
+    }
+
     private static function all_pages( Invocation $inv, Context $ctx, string $tool, array $arguments, string $key ): array {
         $rows = array();
         $page = 1;
@@ -201,6 +247,10 @@ final class Menu_Adapter extends Command_Handler {
 
     public function item_add_post( Invocation $inv, Context $ctx ): void {
         $this->add_item( $inv, $ctx, 'post_type' );
+    }
+
+    public function item_add_post_type_archive( Invocation $inv, Context $ctx ): void {
+        $this->add_item( $inv, $ctx, 'post_type_archive' );
     }
 
     public function item_add_term( Invocation $inv, Context $ctx ): void {
@@ -363,6 +413,13 @@ final class Menu_Adapter extends Command_Handler {
         return (bool) \get_term_by( 'id', $term_id, $taxonomy );
     }
 
+    public static function live_post_type_archive( string $post_type ): ?bool {
+        if ( ! \get_post_type_object( $post_type ) ) {
+            return null;
+        }
+        return false !== \get_post_type_archive_link( $post_type );
+    }
+
     public static function live_item_menu( int $item_id ): int {
         $terms = \get_the_terms( $item_id, 'nav_menu' );
         return ( $terms && ! \is_wp_error( $terms ) ) ? (int) $terms[0]->term_id : 0;
@@ -415,6 +472,16 @@ final class Menu_Adapter extends Command_Handler {
             }
             $arguments['object']    = $post_type;
             $arguments['object_id'] = (int) $post_id;
+        } elseif ( 'post_type_archive' === $type ) {
+            $post_type = (string) $inv->args[1];
+            $archive   = self::wp( 'post_type_archive', array( $post_type ), array( __CLASS__, 'live_post_type_archive' ) );
+            if ( null === $archive ) {
+                $ctx->out->error( 'Invalid post type.' );
+            }
+            if ( false === $archive ) {
+                $ctx->out->error( 'Post type does not have an archive.' );
+            }
+            $arguments['object'] = $post_type;
         } elseif ( 'taxonomy' === $type ) {
             $taxonomy = (string) $inv->args[1];
             $term_id  = (string) $inv->args[2];

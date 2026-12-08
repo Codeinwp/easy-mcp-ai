@@ -145,6 +145,16 @@ class Cron_Adapter extends Command_Handler {
         );
     }
 
+    protected function ready_cron_jobs() {
+        return $this->seam(
+            'wp_get_ready_cron_jobs',
+            array(),
+            static function () {
+                return function_exists( 'wp_get_ready_cron_jobs' ) ? \wp_get_ready_cron_jobs() : \_get_cron_array();
+            }
+        );
+    }
+
     protected function schedules(): array {
         return (array) $this->seam(
             'wp_get_schedules',
@@ -229,8 +239,8 @@ class Cron_Adapter extends Command_Handler {
         $events = Cron_Handler::select_events(
             $inv->args,
             $inv->assoc,
-            function () use ( $out, $clock ) {
-                return Cron_Handler::cron_events( $this->cron_array(), $this->schedules(), $out, $clock );
+            function ( bool $due_now ) use ( $out, $clock ) {
+                return Cron_Handler::cron_events( $due_now ? $this->ready_cron_jobs() : $this->cron_array(), $this->schedules(), $out, $clock, $due_now );
             },
             $out
         );

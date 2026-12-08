@@ -114,6 +114,11 @@ class Vendor_Calls {
         return file_exists( $path );
     }
 
+    public function read_file( string $path ): string {
+        $contents = is_file( $path ) && is_readable( $path ) ? file_get_contents( $path ) : false;
+        return is_string( $contents ) ? $contents : '';
+    }
+
     public function is_dir( string $path ): bool {
         return is_dir( $path );
     }

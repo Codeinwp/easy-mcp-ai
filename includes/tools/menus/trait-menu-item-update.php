@@ -11,12 +11,22 @@ trait Menu_Item_Update {
     protected function update_menu_item( int $id, array $item, array $params ) {
         $lent    = Menu_Item_Stored_Fields::lend( $item, $params );
         $request = self::build_rest_request( 'POST', '/wp/v2/menu-items/' . $id, $params + $lent, array( 'id' ) );
-        return Menu_Item_Stored_Fields::around(
-            function () use ( $request ) {
-                return $this->dispatch_rest_request( $request );
-            },
-            $request,
-            array_keys( $lent )
+        $writes  = new Menu_Item_Meta_Writes();
+        $data    = $writes->during(
+            function () use ( $request, $lent ) {
+                return Menu_Item_Stored_Fields::around(
+                    function () use ( $request ) {
+                        return $this->dispatch_rest_request( $request );
+                    },
+                    $request,
+                    array_keys( $lent )
+                );
+            }
         );
+        $mismatch = Menu_Item_Stored_Fields::save_mismatch( $id, $params, $writes );
+        if ( null !== $mismatch ) {
+            throw new \RuntimeException( sprintf( 'WordPress answered the save of menu item %1$d, but %2$s.', $id, $mismatch ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        return $data;
     }
 }

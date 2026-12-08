@@ -4,6 +4,8 @@ namespace Easy_MCP_AI\Cli_Router\Handlers;
 use Easy_MCP_AI\Cli_Router\Command_Handler;
 use Easy_MCP_AI\Cli_Router\Context;
 use Easy_MCP_AI\Cli_Router\Invocation;
+use Easy_MCP_AI\Core_Counts;
+use Easy_MCP_AI\Count_Unread;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -38,9 +40,13 @@ class Comment_Handler extends Command_Handler {
     }
 
     public function count( Invocation $inv, Context $ctx ): void {
-        $post_id = isset( $inv->args[0] ) ? $inv->args[0] : 0;
+        $post_id = isset( $inv->args[0] ) ? $inv->args[0] : null;
 
-        $count = $this->count_comments( $post_id );
+        try {
+            $count = $this->count_comments( $post_id );
+        } catch ( Count_Unread $unread ) {
+            $ctx->out->error( $unread->getMessage() );
+        }
 
         $total = $count->total_comments;
         unset( $count->total_comments );
@@ -101,7 +107,7 @@ class Comment_Handler extends Command_Handler {
     }
 
     protected function count_comments( $post_id ): object {
-        return \wp_count_comments( $post_id );
+        return Core_Counts::comments( (int) $post_id );
     }
 
     protected function update_count( string $post_id ): bool {

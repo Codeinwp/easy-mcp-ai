@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Privileged\Search_Replace;
 
+use Easy_MCP_AI\Nested_Secrets;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -28,12 +30,15 @@ final class Replacer {
     private $logging = false;
     private $regex_error = false;
     private $log_data = array();
+    private $shown = null;
+    private $kept = 0;
 
     public function __construct( string $old, string $new, array $options = array() ) {
         $this->old             = $old;
         $this->new             = $new;
         $this->recurse_objects = ! array_key_exists( 'recurse_objects', $options ) || (bool) $options['recurse_objects'];
         $this->logging         = ! empty( $options['log'] );
+        $this->shown           = $options['shown'] ?? null;
         $this->new_json        = self::json_inner( $new );
         if ( ! empty( $options['regex'] ) ) {
             $delimiter         = isset( $options['regex_delimiter'] ) && '' !== (string) $options['regex_delimiter'] ? (string) $options['regex_delimiter'] : chr( 1 );
@@ -84,15 +89,78 @@ final class Replacer {
     public function replace( string $value ): array {
         $this->reset_cell();
 
+        $shown = $this->as_shown( $value );
+        if ( $shown !== $value && null === $this->pattern && null === $this->first_match( $shown ) ) {
+            return $this->result( $value, 'unchanged' );
+        }
         if ( self::looks_serialized( $value ) ) {
-            return $this->replace_serialized( $value );
+            return $this->replace_serialized( $value, $shown );
         }
 
-        $out = $this->replace_string( $value );
+        $out = $shown === $value ? $this->replace_string( $value ) : $this->replace_shown( $value, $shown );
         if ( $this->regex_error ) {
             return $this->result( $value, 'regex_error' );
         }
         return $this->result( $out, $out === $value ? 'unchanged' : 'changed' );
+    }
+
+    public function as_shown( string $value ): string {
+        return null === $this->shown ? $value : ( $this->shown )( $value );
+    }
+
+    public function shows( string $value ): bool {
+        $shown = $this->as_shown( $value );
+        return null !== ( $shown === $value ? $this->first_match( $shown ) : $this->visible_match( $shown ) );
+    }
+
+    public function visible_match( string $shown ): ?int {
+        $masks = array();
+        $at    = strpos( $shown, Nested_Secrets::MASK );
+        while ( false !== $at ) {
+            $masks[] = array( $at, $at + strlen( Nested_Secrets::MASK ) );
+            $at      = strpos( $shown, Nested_Secrets::MASK, $at + strlen( Nested_Secrets::MASK ) );
+        }
+        $first = null;
+        foreach ( null !== $this->pattern ? array( null ) : $this->needles() as $needle ) {
+            $from = 0;
+            while ( $from <= strlen( $shown ) ) {
+                if ( null === $needle ) {
+                    $found = @preg_match( (string) $this->pattern, $shown, $m, PREG_OFFSET_CAPTURE, $from ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a PCRE error is answered as no match, as first_match() answers it.
+                    if ( 1 !== $found ) {
+                        break;
+                    }
+                    $start = (int) $m[0][1];
+                    $end   = $start + strlen( $m[0][0] );
+                } else {
+                    $found = strpos( $shown, $needle, $from );
+                    if ( false === $found ) {
+                        break;
+                    }
+                    $start = $found;
+                    $end   = $start + strlen( $needle );
+                }
+                if ( ! self::in_a_mask( $start, $end, $masks, null !== $needle ) ) {
+                    $first = null === $first ? $start : min( $first, $start );
+                    break;
+                }
+                $from = $start + 1;
+            }
+        }
+        return $first;
+    }
+
+    private static function in_a_mask( int $start, int $end, array $masks, bool $touching ): bool {
+        foreach ( $masks as $mask ) {
+            if ( $start === $end ) {
+                $inside = $start > $mask[0] && $start < $mask[1];
+            } else {
+                $inside = $touching ? $start < $mask[1] && $end > $mask[0] : $start >= $mask[0] && $end <= $mask[1];
+            }
+            if ( $inside ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function reset_cell(): void {
@@ -105,14 +173,21 @@ final class Replacer {
         $this->seen_references = array();
         $this->regex_error     = false;
         $this->log_data        = array();
+        $this->kept            = 0;
     }
 
-    private function replace_serialized( string $value ): array {
+    private function replace_serialized( string $value, string $shown ): array {
         $data = self::unserialize( $value );
         if ( false === $data && ! self::is_serialized_false( $value ) ) {
             return $this->result( $value, 'corrupt' );
         }
-        $walked  = $this->walk( $data, 1 );
+        $beside = $shown !== $value;
+        $mirror = $beside ? self::unserialize( $shown ) : null;
+        if ( $beside && false === $mirror && ! self::is_serialized_false( $shown ) ) {
+            $this->kept += null === $this->visible_match( $shown ) ? 0 : 1;
+            return $this->result( $value, 'unchanged' );
+        }
+        $walked  = $this->walk( $data, 1, $mirror, $beside );
         $refused = $this->walk_refusal( $value );
         if ( null !== $refused ) {
             return $this->result( $value, $refused );
@@ -145,19 +220,22 @@ final class Replacer {
         return ( false !== $back || self::is_serialized_false( $out ) ) && gettype( $back ) === gettype( $data );
     }
 
-    private function walk( $data, int $depth ) {
+    private function walk( $data, int $depth, $shown = null, bool $beside = false ) {
         if ( $depth > self::MAX_DEPTH ) {
             $this->too_deep = true;
             return $data;
         }
         if ( is_string( $data ) ) {
-            return $this->walk_string( $data, $depth );
+            if ( ! $beside ) {
+                return $this->walk_string( $data, $depth );
+            }
+            return is_string( $shown ) ? $this->walk_string_beside( $data, $shown, $depth ) : $data;
         }
         if ( is_array( $data ) ) {
-            return $this->walk_array( $data, $depth );
+            return $beside && ! is_array( $shown ) ? $data : $this->walk_array( $data, $depth, $shown, $beside );
         }
         if ( is_object( $data ) ) {
-            return $this->walk_object( $data, $depth );
+            return $beside ? $this->leave_object( $data, $depth ) : $this->walk_object( $data, $depth );
         }
         return $data;
     }
@@ -172,10 +250,28 @@ final class Replacer {
         return $this->replace_string( $data );
     }
 
-    private function walk_nested_serialized( string $data, $inner, int $depth ): string {
+    private function walk_string_beside( string $data, string $shown, int $depth ): string {
+        if ( $shown === $data ) {
+            return $this->walk_string( $data, $depth );
+        }
+        if ( self::looks_serialized( $data ) ) {
+            $inner = self::unserialize( $data );
+            if ( false !== $inner || self::is_serialized_false( $data ) ) {
+                $mirror = self::unserialize( $shown );
+                if ( false === $mirror && ! self::is_serialized_false( $shown ) ) {
+                    $this->kept += null === $this->visible_match( $shown ) ? 0 : 1;
+                    return $data;
+                }
+                return $this->walk_nested_serialized( $data, $inner, $depth, $mirror, true );
+            }
+        }
+        return $this->replace_shown( $data, $shown );
+    }
+
+    private function walk_nested_serialized( string $data, $inner, int $depth, $shown = null, bool $beside = false ): string {
         $before  = $this->occurrences;
         $objects = $this->objects_left;
-        $walked  = $this->walk( $inner, $depth + 1 );
+        $walked  = $this->walk( $inner, $depth + 1, $shown, $beside );
         if ( $this->occurrences === $before ) {
             return $data;
         }
@@ -186,7 +282,7 @@ final class Replacer {
         return serialize( $walked ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- a value serialized twice keeps its outer layer.
     }
 
-    private function walk_array( array $data, int $depth ): array {
+    private function walk_array( array $data, int $depth, ?array $shown = null, bool $beside = false ): array {
         foreach ( array_keys( $data ) as $key ) {
             $ref = class_exists( 'ReflectionReference' ) ? \ReflectionReference::fromArrayElement( $data, $key ) : null;
             if ( null !== $ref ) {
@@ -196,9 +292,17 @@ final class Replacer {
                 }
                 $this->seen_references[ $id ] = true;
             }
-            $data[ $key ] = $this->walk( $data[ $key ], $depth + 1 );
+            $data[ $key ] = $this->walk( $data[ $key ], $depth + 1, $shown[ $key ] ?? null, $beside );
         }
         return $data;
+    }
+
+    private function leave_object( object $data, int $depth ): object {
+        if ( $data instanceof \stdClass ) {
+            $this->note_class( 'stdClass' );
+            return $data;
+        }
+        return $this->walk_object( $data, $depth );
     }
 
     private function walk_object( object $data, int $depth ): object {
@@ -232,35 +336,98 @@ final class Replacer {
     }
 
     private function replace_string( string $value ): string {
-        if ( null !== $this->pattern ) {
-            return $this->replace_pattern( $value );
-        }
-        $count = 0;
-        $out   = str_replace( $this->old, $this->new, $value, $count );
-        $this->occurrences += $count;
-        if ( null !== $this->old_json ) {
-            $json_count = 0;
-            $out        = str_replace( $this->old_json, $this->new_json, $out, $json_count );
-            $this->occurrences += $json_count;
-        }
-        if ( $this->logging && $out !== $value ) {
-            $this->log_data[] = $value;
-        }
-        return $out;
-    }
-
-    private function replace_pattern( string $value ): string {
-        $count = 0;
-        $out   = @preg_replace( (string) $this->pattern, $this->new, $value, $this->regex_limit, $count ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the error is read from preg_last_error() and reported as regex_error.
-        if ( null === $out || PREG_NO_ERROR !== preg_last_error() ) {
+        $done = $this->replaced( $value );
+        if ( null === $done ) {
             $this->regex_error = true;
             return $value;
         }
-        $this->occurrences += $count;
-        if ( $this->logging && $out !== $value ) {
+        if ( null !== $this->shown && $done[0] !== $value && $this->as_shown( $done[0] ) !== $done[0] ) {
+            ++$this->kept;
+            return $value;
+        }
+        $this->occurrences += $done[1];
+        if ( $this->logging && $done[0] !== $value ) {
             $this->log_data[] = $value;
         }
-        return $out;
+        return $done[0];
+    }
+
+    private function replace_shown( string $value, string $shown ): string {
+        $seen = $this->replaced( $shown );
+        if ( null === $seen ) {
+            $this->regex_error = true;
+            return $value;
+        }
+        if ( 0 === $seen[1] || null === $this->visible_match( $shown ) ) {
+            return $value;
+        }
+        $done = $this->replaced_between( $value, $shown, $seen[0] );
+        if ( null === $done ) {
+            ++$this->kept;
+            return $value;
+        }
+        $this->occurrences += $done[1];
+        if ( $this->logging ) {
+            $this->log_data[] = $shown;
+        }
+        return $done[0];
+    }
+
+    private function replaced_between( string $value, string $shown, string $seen ): ?array {
+        $texts  = explode( Nested_Secrets::MASK, $shown );
+        $hidden = self::hidden_parts( $value, $texts );
+        if ( null === $hidden ) {
+            return null;
+        }
+        $out    = '';
+        $masked = '';
+        $count  = 0;
+        foreach ( $texts as $i => $text ) {
+            $done = $this->replaced( $text );
+            if ( null === $done ) {
+                return null;
+            }
+            $count  += $done[1];
+            $out    .= $done[0] . ( $hidden[ $i ] ?? '' );
+            $masked .= $done[0] . ( isset( $hidden[ $i ] ) ? Nested_Secrets::MASK : '' );
+        }
+        return $masked === $seen && $this->as_shown( $out ) === $seen ? array( $out, $count ) : null;
+    }
+
+    private static function hidden_parts( string $value, array $texts ): ?array {
+        $last   = count( $texts ) - 1;
+        $hidden = array();
+        $at     = 0;
+        foreach ( $texts as $i => $text ) {
+            if ( 0 === $i ) {
+                $next = 0;
+            } else {
+                $next = $i === $last ? strlen( $value ) - strlen( $text ) : (int) strpos( $value, $text, $at );
+            }
+            if ( $next < $at || substr( $value, $next, strlen( $text ) ) !== $text ) {
+                return null;
+            }
+            if ( $i > 0 ) {
+                $hidden[] = substr( $value, $at, $next - $at );
+            }
+            $at = $next + strlen( $text );
+        }
+        return $hidden;
+    }
+
+    private function replaced( string $value ): ?array {
+        $count = 0;
+        if ( null !== $this->pattern ) {
+            $out = @preg_replace( $this->pattern, $this->new, $value, $this->regex_limit, $count ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the error is read from preg_last_error() and reported as regex_error.
+            return null === $out || PREG_NO_ERROR !== preg_last_error() ? null : array( $out, $count );
+        }
+        $out = str_replace( $this->old, $this->new, $value, $count );
+        if ( null !== $this->old_json ) {
+            $json_count = 0;
+            $out        = str_replace( $this->old_json, $this->new_json, $out, $json_count );
+            $count     += $json_count;
+        }
+        return array( $out, $count );
     }
 
     private function note_class( string $name ): void {
@@ -284,6 +451,9 @@ final class Replacer {
         }
         if ( $this->logging ) {
             $out['log_data'] = in_array( $status, array( 'changed', 'partial' ), true ) ? $this->log_data : array();
+        }
+        if ( null !== $this->shown ) {
+            $out['kept'] = $this->kept;
         }
         return $out;
     }

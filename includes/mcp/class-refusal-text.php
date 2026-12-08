@@ -28,10 +28,14 @@ final class Refusal_Text {
     }
 
     public static function length( string $message ): int {
+        return strlen( self::scrubbed( $message ) );
+    }
+
+    public static function scrubbed( string $text ): string {
         try {
-            return strlen( (string) Server::sanitize_error_message( $message, PHP_INT_MAX ) );
+            return (string) Server::sanitize_error_message( $text, PHP_INT_MAX );
         } catch ( \Throwable $e ) {
-            return strlen( $message );
+            return $text;
         }
     }
 

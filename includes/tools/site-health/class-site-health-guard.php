@@ -7,12 +7,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Site_Health_Guard {
 
+    public static function required_capability() {
+        return \is_multisite() ? 'manage_network_options' : 'manage_options';
+    }
+
     public static function require_network_admin_on_multisite( $what ) {
         if ( ! function_exists( 'is_multisite' ) || ! \is_multisite() ) {
             return;
         }
-        if ( \is_super_admin() && \current_user_can( 'manage_network_options' ) ) {
-            return;
+        if ( \is_super_admin() ) {
+            if ( \Easy_MCP_AI\Auth\Role_Ceiling::is_limited( \get_current_user_id() ) ) {
+                throw new \RuntimeException( sprintf( 'This connection is limited to a role, and no role grants network access. Connect again with another access level to %s on this multisite network.', $what ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+            if ( \current_user_can( 'manage_network_options' ) ) {
+                return;
+            }
         }
         throw new \RuntimeException( sprintf( 'On a multisite network only a network administrator (super admin) can %s: it affects every site on the network.', $what ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }

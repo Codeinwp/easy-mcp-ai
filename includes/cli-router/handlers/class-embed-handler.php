@@ -6,6 +6,7 @@ use Easy_MCP_AI\Cli_Router\Context;
 use Easy_MCP_AI\Cli_Router\Ids;
 use Easy_MCP_AI\Cli_Router\Invocation;
 use Easy_MCP_AI\Cli_Router\Read_Value;
+use Easy_MCP_AI\Http_Decode_Bound;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -23,6 +24,9 @@ class Embed_Handler extends Command_Handler {
             $ctx->out->error( self::SKIP_SANITIZATION );
         }
         $post_id = Read_Value::flag( $inv->assoc, 'post-id' );
+        if ( ! $raw && $post_id ) {
+            Ids::require_digits( $ctx, $post_id, 'a post ID' );
+        }
         if ( ! $raw && $post_id && null !== $this->post_row( (string) $post_id ) && ! $this->user_can( 'edit_post', (int) $post_id ) ) {
             $ctx->out->error( sprintf( 'Sorry, you are not allowed to do this: --post-id=%s caches the embed in that post\'s meta, and wp_cli_run needs the edit_post capability for post %d.', (string) $post_id, (int) $post_id ) );
         }
@@ -90,10 +94,10 @@ class Embed_Handler extends Command_Handler {
     private static function oembed_args( $width, $height, $discover ): array {
         $oembed_args = array();
         if ( null !== $width ) {
-            $oembed_args['width'] = $width;
+            $oembed_args['width'] = (int) $width;
         }
         if ( null !== $height ) {
-            $oembed_args['height'] = $height;
+            $oembed_args['height'] = (int) $height;
         }
         if ( null !== $discover ) {
             $oembed_args['discover'] = $discover ? '1' : '0';
@@ -364,18 +368,20 @@ class Embed_Handler extends Command_Handler {
         $this->call(
             __FUNCTION__,
             array( $post_id ),
-            static function () use ( $post_id ) {
-                global $wp_embed;
-                $post_id_before  = $wp_embed->post_ID;
-                $usecache_before = $wp_embed->usecache;
-                try {
-                    $wp_embed->cache_oembed( $post_id );
-                } finally {
-                    $wp_embed->post_ID  = $post_id_before;
-                    $wp_embed->usecache = $usecache_before;
+            self::bounded(
+                static function () use ( $post_id ) {
+                    global $wp_embed;
+                    $post_id_before  = $wp_embed->post_ID;
+                    $usecache_before = $wp_embed->usecache;
+                    try {
+                        $wp_embed->cache_oembed( $post_id );
+                    } finally {
+                        $wp_embed->post_ID  = $post_id_before;
+                        $wp_embed->usecache = $usecache_before;
+                    }
+                    return null;
                 }
-                return null;
-            }
+            )
         );
     }
 
@@ -429,12 +435,7 @@ class Embed_Handler extends Command_Handler {
             __FUNCTION__,
             array(),
             static function () {
-                $oembed = self::new_oembed();
-                try {
-                    return (array) $oembed->providers;
-                } finally {
-                    self::drop_oembed( $oembed );
-                }
+                return (array) \_wp_oembed_get_object()->providers;
             }
         );
     }
@@ -443,39 +444,33 @@ class Embed_Handler extends Command_Handler {
         return $this->call(
             __FUNCTION__,
             array( $url, $discover, $limit, $link_type ),
-            static function () use ( $url, $discover, $limit, $link_type ) {
-                $filters = array();
-                if ( $limit ) {
-                    $filters['oembed_remote_get_args'] = array(
-                        static function ( $args ) use ( $limit ) {
-                            $args['limit_response_size'] = $limit;
-                            return $args;
-                        },
-                        10,
-                    );
-                }
-                if ( $link_type ) {
-                    $filters['oembed_linktypes'] = array(
-                        static function ( $linktypes ) use ( $link_type ) {
-                            foreach ( $linktypes as $mime_type => $linktype_format ) {
-                                if ( $link_type !== $linktype_format ) {
-                                    unset( $linktypes[ $mime_type ] );
+            self::bounded(
+                static function () use ( $url, $discover, $limit, $link_type ) {
+                    $filters = array();
+                    if ( $limit ) {
+                        $filters['oembed_remote_get_args'] = array( self::limit_filter( (int) $limit ), 10 );
+                    }
+                    if ( $link_type ) {
+                        $filters['oembed_linktypes'] = array(
+                            static function ( $linktypes ) use ( $link_type ) {
+                                foreach ( $linktypes as $mime_type => $linktype_format ) {
+                                    if ( $link_type !== $linktype_format ) {
+                                        unset( $linktypes[ $mime_type ] );
+                                    }
                                 }
-                            }
-                            return $linktypes;
-                        },
-                        10,
-                    );
+                                return $linktypes;
+                            },
+                            10,
+                        );
+                    }
+                    self::add_filters( $filters );
+                    try {
+                        return \_wp_oembed_get_object()->get_provider( $url, array( 'discover' => $discover ) );
+                    } finally {
+                        self::remove_filters( $filters );
+                    }
                 }
-                $oembed = self::new_oembed();
-                self::add_filters( $filters );
-                try {
-                    return $oembed->get_provider( $url, array( 'discover' => $discover ) );
-                } finally {
-                    self::remove_filters( $filters );
-                    self::drop_oembed( $oembed );
-                }
-            }
+            )
         );
     }
 
@@ -483,49 +478,51 @@ class Embed_Handler extends Command_Handler {
         return (array) $this->call(
             __FUNCTION__,
             array( $url, $oembed_args, $limit ),
-            static function () use ( $url, $oembed_args, $limit ) {
-                $filters = array(
-                    'oembed_dataparse' => array(
-                        static function ( $ret, $data, $u ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
-                            return $data;
-                        },
-                        PHP_INT_MAX,
-                        3,
-                    ),
-                );
-                if ( $limit ) {
-                    $filters['oembed_remote_get_args'] = array( self::limit_filter( $limit ), PHP_INT_MAX );
-                }
-                $oembed = self::new_oembed();
-                self::add_filters( $filters );
-                try {
-                    // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's hook.
-                    $data = \apply_filters( 'pre_oembed_result', null, $url, $oembed_args );
-                    if ( null === $data ) {
-                        $provider = $oembed->get_provider( $url, $oembed_args );
-                        if ( ! $provider ) {
+            self::bounded(
+                static function () use ( $url, $oembed_args, $limit ) {
+                    $filters = array(
+                        'oembed_dataparse' => array(
+                            static function ( $ret, $data, $u ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+                                return $data;
+                            },
+                            PHP_INT_MAX,
+                            3,
+                        ),
+                    );
+                    if ( $limit ) {
+                        $filters['oembed_remote_get_args'] = array( self::limit_filter( $limit ), PHP_INT_MAX );
+                    }
+                    $oembed = self::new_oembed();
+                    self::add_filters( $filters );
+                    try {
+                        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's hook.
+                        $data = \apply_filters( 'pre_oembed_result', null, $url, $oembed_args );
+                        if ( null === $data ) {
+                            $provider = $oembed->get_provider( $url, $oembed_args );
+                            if ( ! $provider ) {
+                                return array(
+                                    'state' => 'no_provider',
+                                    'json'  => null,
+                                );
+                            }
+                            $data = $oembed->fetch( $provider, $url, $oembed_args );
+                        }
+                        if ( false === $data ) {
                             return array(
-                                'state' => 'no_provider',
+                                'state' => 'error',
                                 'json'  => null,
                             );
                         }
-                        $data = $oembed->fetch( $provider, $url, $oembed_args );
-                    }
-                    if ( false === $data ) {
                         return array(
-                            'state' => 'error',
-                            'json'  => null,
+                            'state' => 'ok',
+                            'json'  => json_encode( $data ), // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- the exact call WP-CLI makes.
                         );
+                    } finally {
+                        self::remove_filters( $filters );
+                        self::drop_oembed( $oembed );
                     }
-                    return array(
-                        'state' => 'ok',
-                        'json'  => json_encode( $data ), // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- the exact call WP-CLI makes.
-                    );
-                } finally {
-                    self::remove_filters( $filters );
-                    self::drop_oembed( $oembed );
                 }
-            }
+            )
         );
     }
 
@@ -533,9 +530,11 @@ class Embed_Handler extends Command_Handler {
         return $this->call(
             __FUNCTION__,
             array( $url, $oembed_args, $options ),
-            static function () use ( $url, $oembed_args, $options ) {
-                return self::shortcode_html( $url, $oembed_args, $options );
-            }
+            self::bounded(
+                static function () use ( $url, $oembed_args, $options ) {
+                    return self::shortcode_html( $url, $oembed_args, $options );
+                }
+            )
         );
     }
 
@@ -549,7 +548,7 @@ class Embed_Handler extends Command_Handler {
         try {
             if ( null !== $options['post_id'] ) {
                 // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- WP-CLI's own override, restored below.
-                $GLOBALS['post'] = \get_post( $options['post_id'] );
+                $GLOBALS['post'] = \get_post( (int) $options['post_id'] );
             }
             if ( $options['skip_sanitization'] ) {
                 $sanitizer_removed = \remove_filter( 'oembed_dataparse', 'wp_filter_oembed_result', 10 );
@@ -591,9 +590,11 @@ class Embed_Handler extends Command_Handler {
         return $filters;
     }
 
-    private static function limit_filter( string $limit ): callable {
+    private static function limit_filter( $limit ): callable {
         return static function ( $args ) use ( $limit ) {
-            $args['limit_response_size'] = $limit;
+            if ( Http_Decode_Bound::is_limit( $limit ) ) {
+                $args['limit_response_size'] = $limit;
+            }
             return $args;
         };
     }
@@ -608,6 +609,12 @@ class Embed_Handler extends Command_Handler {
         foreach ( $filters as $hook => $filter ) {
             \remove_filter( $hook, $filter[0], $filter[1] );
         }
+    }
+
+    private static function bounded( callable $real ): callable {
+        return static function () use ( $real ) {
+            return Http_Decode_Bound::around_every( $real );
+        };
     }
 
     private static function new_oembed(): \WP_oEmbed {

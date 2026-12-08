@@ -25,9 +25,9 @@ final class Cap_Handler extends Role_Handler {
 
         if ( $show_grant ) {
             $fields[]     = 'grant';
-            $capabilities = (array) $role_obj->capabilities;
+            $capabilities = self::stored_caps( $role_obj->capabilities );
         } else {
-            $capabilities = array_filter( (array) $role_obj->capabilities );
+            $capabilities = array_filter( self::stored_caps( $role_obj->capabilities ) );
         }
 
         $output_caps = array();
@@ -88,7 +88,7 @@ final class Cap_Handler extends Role_Handler {
         $grant = self::grant_of( $inv->assoc );
 
         if ( false === $grant ) {
-            $after = (array) $role_obj->capabilities;
+            $after = self::stored_caps( $role_obj->capabilities );
             foreach ( $args as $cap ) {
                 $after[ $cap ] = false;
             }
@@ -162,9 +162,10 @@ final class Cap_Handler extends Role_Handler {
 
         $role_obj = self::get_role_or_error( $ctx, $role );
 
-        $after = (array) $role_obj->capabilities;
+        $stored = self::stored_caps( $role_obj->capabilities );
+        $after  = $stored;
         foreach ( $args as $cap ) {
-            if ( isset( $role_obj->capabilities[ $cap ] ) && ! $role_obj->capabilities[ $cap ] && ! self::caller_holds( (string) $cap ) ) {
+            if ( isset( $stored[ $cap ] ) && ! $stored[ $cap ] && ! self::caller_holds( (string) $cap ) ) {
                 $ctx->out->error( sprintf( self::MSG_NOT_HELD_DENY, $cap, $role, $ctx->user_id() ) );
             }
             unset( $after[ $cap ] );
@@ -179,7 +180,8 @@ final class Cap_Handler extends Role_Handler {
             $roles,
             static function () use ( $args, $role_obj, &$count, &$not_set ): bool {
                 foreach ( $args as $cap ) {
-                    if ( ! isset( $role_obj->capabilities[ $cap ] ) ) {
+                    $now = self::stored_caps( $role_obj->capabilities );
+                    if ( ! isset( $now[ $cap ] ) ) {
                         $not_set[] = (string) $cap;
                         continue;
                     }
@@ -262,7 +264,7 @@ final class Cap_Handler extends Role_Handler {
     }
 
     private static function cap_state( object $role_obj, string $cap ): string {
-        $caps = (array) $role_obj->capabilities;
+        $caps = self::stored_caps( $role_obj->capabilities );
         if ( ! array_key_exists( $cap, $caps ) ) {
             return 'not set';
         }

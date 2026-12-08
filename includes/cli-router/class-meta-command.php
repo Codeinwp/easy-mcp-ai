@@ -74,6 +74,10 @@ abstract class Meta_Command extends Command_Handler {
 
     abstract protected function update_metadata( $object_id, string $meta_key, $meta_value ): bool;
 
+    protected function check_value( $object_id, string $meta_key, $meta_value ): void {
+        unset( $object_id, $meta_key, $meta_value );
+    }
+
     abstract protected function delete_metadata( $object_id, string $meta_key, string $meta_value = '' ): bool;
 
     protected function resolve_args( array $args, string $subcommand ): array {
@@ -89,6 +93,14 @@ abstract class Meta_Command extends Command_Handler {
 
     protected function key_is_secret( string $key ): bool {
         return Handlers\Option_Handler::key_is_secret( $key );
+    }
+
+    protected function value_is_secret( $object_id, string $key ): bool {
+        return $this->key_is_secret( $key ) || \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::hides( $this->meta_type, $object_id, $key );
+    }
+
+    private function stored_option( string $meta_key ): string {
+        return 'site' === $this->meta_type ? $meta_key : '';
     }
 
     protected function sanitize_meta( string $key, $value ) {
@@ -138,11 +150,15 @@ abstract class Meta_Command extends Command_Handler {
     private function single_value( $object_id, string $meta_key, $rows ) {
         if ( is_array( $rows ) ) {
             if ( array() === $rows ) {
-                return '';
+                return $this->absent_value();
             }
             return function_exists( 'maybe_unserialize' ) ? \maybe_unserialize( $rows[0] ) : $rows[0];
         }
         return $this->get_metadata( $object_id, $meta_key, true );
+    }
+
+    protected function absent_value() {
+        return '';
     }
 
     private function reads_as( $object_id, string $meta_key, $meta_value ): bool {
@@ -170,6 +186,19 @@ abstract class Meta_Command extends Command_Handler {
         throw new \LogicException( static::class . ' has no clean-duplicates backend.' );
     }
 
+    protected function refuse( string $message, ?string $whole = null ): void {
+        $cut  = strpos( $message, '…' );
+        $head = false === $cut ? $message : substr( $message, 0, $cut );
+        if ( null !== $whole && $whole !== $message && 0 === strpos( $whole, $head ) ) {
+            $this->ctx->out->warning( $whole );
+        }
+        $this->ctx->out->error( $message );
+    }
+
+    protected static function whole_refusal( \RuntimeException $e ): ?string {
+        return $e instanceof \Easy_MCP_AI\MCP\Detailed_Runtime_Error ? $e->get_details() : null;
+    }
+
     protected function delegate( string $tool, array $arguments ): array {
         return null !== $this->batch ? $this->batch->delegate( $tool, $arguments ) : $this->ctx->delegate( $tool, $arguments );
     }
@@ -192,6 +221,13 @@ abstract class Meta_Command extends Command_Handler {
         }
         foreach ( $redacted as $field ) {
             $ctx->redacted( $field );
+        }
+        if ( $prints_value ) {
+            foreach ( $items as $item ) {
+                if ( self::MASK !== $item->meta_value ) {
+                    $item->meta_value = $ctx->scrubbed( $item->meta_value, "meta_value of '{$item->meta_key}'", '', $this->stored_option( (string) $item->meta_key ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- an output field, not a query.
+                }
+            }
         }
         $this->warn_omitted( $omitted );
 
@@ -227,7 +263,7 @@ abstract class Meta_Command extends Command_Handler {
                 $omitted[] = (string) $key;
                 continue;
             }
-            $secret = $this->key_is_secret( (string) $key );
+            $secret = $this->value_is_secret( $object_id, (string) $key );
 
             foreach ( (array) $values as $item_value ) {
                 $items[] = $this->list_item( $object_id, $key, $item_value, $unserialize, $secret );
@@ -241,7 +277,7 @@ abstract class Meta_Command extends Command_Handler {
 
     private function list_item( $object_id, $key, $item_value, bool $unserialize, bool $secret ): object {
         if ( $unserialize ) {
-            $item_value = self::unserialize( $item_value );
+            $item_value = self::unserialize( is_scalar( $item_value ) || null === $item_value ? (string) $item_value : $item_value );
         }
         if ( $secret ) {
             $item_value = self::MASK;
@@ -260,7 +296,7 @@ abstract class Meta_Command extends Command_Handler {
 
         if ( 'id' !== $orderby ) {
             self::sort_items( $items, (string) $orderby, (string) $order );
-        } elseif ( 'id' === $orderby && 'desc' === $order ) {
+        } elseif ( 'desc' === $order ) {
             krsort( $items );
         }
     }
@@ -281,12 +317,23 @@ abstract class Meta_Command extends Command_Handler {
             $ctx->note( sprintf( self::NOTE_EMPTY, $meta_key ) );
             $ctx->out->halt( 1 );
         }
-        if ( $this->key_is_secret( $meta_key ) ) {
+        $option = $this->stored_option( $meta_key );
+        if ( $this->value_is_secret( $object_id, $meta_key ) ) {
             $value = self::MASK;
             $ctx->redacted( "meta_value of '{$meta_key}'" );
+        } elseif ( ! $single && ! $this->reads_one_value() && is_array( $value ) && null !== \Easy_MCP_AI\Credential_Options::member_store( $option ) ) {
+            foreach ( $value as $index => $item ) {
+                $value[ $index ] = $ctx->scrubbed( $item, "meta_value of '{$meta_key}'", '', $option );
+            }
+        } else {
+            $value = $ctx->scrubbed( $value, "meta_value of '{$meta_key}'", '', $option );
         }
 
         Values::print_value( $ctx->out, $value, $inv->assoc );
+    }
+
+    protected function reads_one_value(): bool {
+        return false;
     }
 
     public function delete( Invocation $inv, Context $ctx ): void {
@@ -361,6 +408,7 @@ abstract class Meta_Command extends Command_Handler {
         $meta_value = Read_Value::read( $ctx->out, $meta_value, $inv->assoc );
 
         $object_id = $this->check_object_id( $object_id, 'add' );
+        $this->check_value( $object_id, $meta_key, $meta_value );
 
         $meta_value = self::slash( $meta_value );
         $before     = $this->rows_before( $object_id, $meta_key );
@@ -389,6 +437,7 @@ abstract class Meta_Command extends Command_Handler {
         $meta_value = Read_Value::read( $ctx->out, $meta_value, $inv->assoc );
 
         $object_id = $this->check_object_id( $object_id, 'update' );
+        $this->check_value( $object_id, $meta_key, $meta_value );
 
         $meta_value = $this->sanitize_meta( $meta_key, $meta_value );
         $before     = $this->rows_before( $object_id, $meta_key );
@@ -424,7 +473,11 @@ abstract class Meta_Command extends Command_Handler {
         $object_id = $this->check_object_id( $object_id, 'pluck' );
         $key_path  = self::key_path( array_slice( array_values( $args ), 2 ) );
 
-        $value = $this->get_metadata( $object_id, $meta_key, true );
+        $value  = $this->get_metadata( $object_id, $meta_key, true );
+        $secret = $this->value_is_secret( $object_id, $meta_key );
+        if ( ! $secret ) {
+            $value = $ctx->scrubbed( $value, "meta_value of '{$meta_key}'", implode( '.', $key_path ), $this->stored_option( $meta_key ) );
+        }
 
         try {
             $value = self::pluck_value( $value, $key_path );
@@ -432,7 +485,7 @@ abstract class Meta_Command extends Command_Handler {
             $ctx->note( sprintf( self::NOTE_NO_PATH, $meta_key ) );
             $ctx->out->halt( 1 );
         }
-        if ( $this->key_is_secret( $meta_key ) ) {
+        if ( $secret ) {
             $value = self::MASK;
             $ctx->redacted( "meta_value of '{$meta_key}'" );
         }
@@ -474,6 +527,7 @@ abstract class Meta_Command extends Command_Handler {
             return;
         }
 
+        $this->check_value( $object_id, $meta_key, $patched );
         $patched_meta_value = $this->sanitize_meta( $meta_key, $patched );
 
         if ( $patched_meta_value === $old_meta_value ) {
@@ -535,46 +589,16 @@ abstract class Meta_Command extends Command_Handler {
     }
 
     private function watched( callable $write ): bool {
-        global $wpdb;
-        $table                 = function_exists( '_get_meta_table' ) ? strtolower( (string) \_get_meta_table( $this->meta_type ) ) : '';
         $this->wrote_elsewhere = false;
-        $pending               = null;
-        $settle                = function () use ( &$pending, &$wpdb ): void {
-            if ( null === $pending || ! is_object( $wpdb ) || $pending !== $wpdb->last_query ) {
-                return;
-            }
-            if ( '' === (string) $wpdb->last_error ) {
-                $this->wrote_elsewhere = true;
-            }
-            $pending = null;
-        };
-        $watch                 = static function ( $query ) use ( &$pending, $settle, $table ) {
-            $settle();
-            $target = is_string( $query ) ? self::written_table( $query ) : null;
-            if ( null !== $target && $target !== $table ) {
-                $pending = $query;
-            }
-            return $query;
-        };
-        \add_filter( 'query', $watch, PHP_INT_MAX );
+        $writes                = \Easy_MCP_AI\Meta\Other_Table_Writes::start( $this->meta_type );
         try {
             return $write();
         } finally {
-            \remove_filter( 'query', $watch, PHP_INT_MAX );
-            $settle();
+            $this->wrote_elsewhere = $writes->stop() > 0;
         }
     }
 
-    private static function written_table( string $query ): ?string {
-        $name    = '(?:`[^`]+`|[\w$]+)';
-        $pattern = '/^\s*(?:INSERT\s+(?:(?:LOW_PRIORITY|DELAYED|HIGH_PRIORITY|IGNORE)\s+)*(?:INTO\s+)?'
-            . '|REPLACE\s+(?:(?:LOW_PRIORITY|DELAYED)\s+)?(?:INTO\s+)?'
-            . '|UPDATE\s+(?:(?:LOW_PRIORITY|IGNORE)\s+)*)'
-            . '(?:' . $name . '\s*\.\s*)?(' . $name . ')/i';
-        return 1 === preg_match( $pattern, $query, $match ) ? strtolower( trim( $match[1], '`' ) ) : null;
-    }
-
-    private function stored_text( $object_id, string $meta_key, $slashed ): string {
+    protected function stored_text( $object_id, string $meta_key, $slashed ): string {
         $key   = function_exists( 'wp_unslash' ) ? (string) \wp_unslash( $meta_key ) : $meta_key;
         $value = function_exists( 'wp_unslash' ) ? \wp_unslash( $slashed ) : $slashed;
         if ( function_exists( 'sanitize_meta' ) ) {
@@ -669,7 +693,7 @@ abstract class Meta_Command extends Command_Handler {
 
     private function describe_delete( array $args, $id, string $key, array $rows, string $label ): array {
         $value  = isset( $args[2] ) ? (string) $args[2] : '';
-        $effect = '' === $value ? 'delete every value' : 'delete the values equal to ' . $this->preview( $key, $value );
+        $effect = '' === $value ? 'delete every value' : 'delete the values equal to ' . $this->preview( $id, $key, $value );
         return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, self::count_values( $rows ), $effect ) );
     }
 
@@ -688,9 +712,9 @@ abstract class Meta_Command extends Command_Handler {
         $path    = array_slice( $args, 3 );
         $value   = 'delete' === $action ? null : array_pop( $path );
         $current = $this->get_metadata( $id, $key, true );
-        $shown   = null === $value ? '' : ( $this->path_is_secret( $path ) ? self::MASK : $this->preview( $key, $value ) );
+        $shown   = null === $value ? '' : ( $this->path_is_secret( $path ) ? self::MASK : $this->preview( $id, $key, $value ) );
         $effect  = null === $value ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . $shown;
-        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, $this->preview( $key, $current, true ), $effect ) );
+        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, $this->preview( $id, $key, $current, true ), $effect ) );
     }
 
     private function describe_delete_all( $id, string $label ): array {
@@ -714,10 +738,10 @@ abstract class Meta_Command extends Command_Handler {
             $new     = null === $decoded ? $new : $decoded;
         }
         if ( 'add' === $sub ) {
-            return array( sprintf( "%s %s meta '%s': %s → add %s", $label, $id, $key, self::count_values( $rows ), $this->preview( $key, $new ) ) );
+            return array( sprintf( "%s %s meta '%s': %s → add %s", $label, $id, $key, self::count_values( $rows ), $this->preview( $id, $key, $new ) ) );
         }
-        $current = $rows ? $this->preview( $key, self::unserialize( reset( $rows ) ), true ) : '(not set)';
-        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, $current, $this->preview( $key, $new ) ) );
+        $current = $rows ? $this->preview( $id, $key, self::unserialize( reset( $rows ) ), true ) : '(not set)';
+        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, $current, $this->preview( $id, $key, $new ) ) );
     }
 
     public static function unsafe_key( string $key ): bool {
@@ -871,24 +895,12 @@ abstract class Meta_Command extends Command_Handler {
     }
 
     private static function sort_items( array &$items, string $orderby, string $order ): void {
-        if ( PHP_VERSION_ID >= 80000 ) {
-            usort(
-                $items,
-                static function ( object $a, object $b ) use ( $orderby, $order ): int {
-                    if ( 'asc' === $order ) {
-                        return $a->$orderby > $b->$orderby ? 1 : ( $b->$orderby > $a->$orderby ? -1 : 0 );
-                    }
-                    return $a->$orderby < $b->$orderby ? 1 : ( $b->$orderby < $a->$orderby ? -1 : 0 );
-                }
-            );
-            return;
-        }
         usort(
             $items,
-            static function ( object $a, object $b ) use ( $orderby, $order ): bool {
+            static function ( object $a, object $b ) use ( $orderby, $order ): int {
                 return 'asc' === $order
-                    ? $a->$orderby > $b->$orderby
-                    : $a->$orderby < $b->$orderby;
+                    ? $a->$orderby <=> $b->$orderby
+                    : $b->$orderby <=> $a->$orderby;
             }
         );
     }
@@ -914,17 +926,25 @@ abstract class Meta_Command extends Command_Handler {
             return $result;
         }
         if ( self::exists( $data, $current ) ) {
-            foreach ( $data as $key => &$key_data ) {
-                if ( $key === $current ) {
-                    return self::locate( $key_data, $key_path );
+            if ( is_array( $data ) ) {
+                foreach ( $data as $key => &$key_data ) {
+                    if ( $key === $current ) {
+                        return self::locate( $key_data, $key_path );
+                    }
                 }
+                unset( $key_data );
+            } elseif ( self::readable_property( $data, $current ) ) {
+                return self::locate( $data->{$current}, $key_path );
             }
-            unset( $key_data );
             return array( false, null, $current, 'unmatched' );
         }
         $result    = array( false, null, $current );
         $result[1] = &$data;
         return $result;
+    }
+
+    private static function readable_property( $data, $key ): bool {
+        return is_object( $data ) && array_key_exists( (string) $key, get_object_vars( $data ) );
     }
 
     private static function exists( $data, $key ): bool {
@@ -970,15 +990,10 @@ abstract class Meta_Command extends Command_Handler {
         }
         $last   = array_pop( $key_path );
         $parent = self::locate( $data, $key_path );
-        foreach ( $parent[1] as $key => $unused ) {
-            if ( $key === $last ) {
-                if ( is_array( $parent[1] ) ) {
-                    unset( $parent[1][ $key ] );
-                } else {
-                    unset( $parent[1]->$key );
-                }
-                return;
-            }
+        if ( is_array( $parent[1] ) ) {
+            unset( $parent[1][ $last ] );
+        } elseif ( is_object( $parent[1] ) ) {
+            unset( $parent[1]->{$last} );
         }
     }
 
@@ -995,8 +1010,8 @@ abstract class Meta_Command extends Command_Handler {
         return 1 === $n ? '1 value' : $n . ' values';
     }
 
-    private function preview( string $key, $value, bool $stored = false ): string {
-        if ( $this->key_is_secret( $key ) ) {
+    private function preview( $object_id, string $key, $value, bool $stored = false ): string {
+        if ( $this->value_is_secret( $object_id, $key ) ) {
             return self::MASK;
         }
         if ( $stored && '' === $value ) {

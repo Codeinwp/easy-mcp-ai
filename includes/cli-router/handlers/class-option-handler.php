@@ -9,6 +9,7 @@ use Easy_MCP_AI\Cli_Router\Meta_Command;
 use Easy_MCP_AI\Cli_Router\Read_Value;
 use Easy_MCP_AI\Cli_Router\Self_Protection;
 use Easy_MCP_AI\Cli_Router\Values;
+use Easy_MCP_AI\Database_Read;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -62,7 +63,7 @@ class Option_Handler extends Command_Handler {
     const OMITTED       = 'Self-protection: wp_cli_run left out %1$d %2$s it never prints: %3$s.';
     const NOTE_FALSE    = "WP-CLI exits 1 without output here: the option '%s' does not exist (or holds false).";
     const NOTE_NO_PATH  = "WP-CLI exits 1 without output here: the option '%s' has no value at that key path.";
-    const AUTOLOAD_NOT_WRITTEN = "The autoload value of '%s' option was not written: no row was updated (the option was deleted meanwhile, or the database refused the write).";
+    const AUTOLOAD_NOT_WRITTEN = "The autoload value of '%s' option was not written: no row was updated (the option was deleted, or given this value, meanwhile).";
 
     const WRITE_UNBASED  = 'Nothing was written: a database error stopped the %1$s being read before the write, so its outcome could not be confirmed. %2$s';
     const WRITE_UNREAD   = 'WordPress answered that the %1$s was written, but a database error stopped its row being read back, so whether it was is not known. %2$s';
@@ -77,6 +78,7 @@ class Option_Handler extends Command_Handler {
     const DELETE_UNREAD  = 'WordPress answered that the %1$s was deleted, but a database error stopped its row being read back, so whether it was is not known. %2$s';
     const DELETE_LEFT    = 'Failed to confirm %1$d of the %2$d options named were deleted: their rows are still stored or could not be read. A plugin or theme may have stored them again. Not confirmed: %3$s.';
     const READ_DIFFERS   = 'Nothing was written: WordPress already reads the %1$s as this value, but its row holds another (a filter on its reads, or an old cached copy). %2$s';
+    const VALUE_NOT_SENT = 'The value itself was not written, only its autoload setting was looked at: WordPress already reads the %1$s as this value, but its row holds another (a filter on its reads, or an old cached copy). %2$s';
     const FALSE_CHANGED  = 'WordPress answered that the %1$s was not written, but its stored row changed during the call: a plugin or theme on this site may have written it. %2$s';
     const FALSE_UNREAD   = 'WordPress answered that the %1$s was not written, but a database error stopped its row being read back, so whether it changed is not known. %2$s';
 
@@ -92,12 +94,14 @@ class Option_Handler extends Command_Handler {
     public function preflight_write( Invocation $inv, Context $ctx ): void {
         $key = (string) $this->arg( $inv, 0 );
         $this->guard( $key, true, $ctx );
+        $this->guard_member( $inv, $ctx );
         $this->guard_network( $key, $ctx );
     }
 
     public function preflight_patch( Invocation $inv, Context $ctx ): void {
         $key = (string) $this->arg( $inv, 1 );
         $this->guard( $key, true, $ctx );
+        $this->guard_member( $inv, $ctx );
         $this->guard_network( $key, $ctx );
     }
 
@@ -105,6 +109,23 @@ class Option_Handler extends Command_Handler {
         $keys = 'option delete' === $inv->command ? array_values( $inv->args ) : array( $this->arg( $inv, 0 ) );
         foreach ( $keys as $key ) {
             $this->guard( (string) $key, true, $ctx );
+        }
+        $this->guard_member( $inv, $ctx );
+    }
+
+    private function guard_member( Invocation $inv, Context $ctx ): void {
+        $args   = array_values( $inv->args );
+        $action = (string) substr( $inv->command, strlen( 'option ' ) );
+        if ( 'patch' === $action ) {
+            $refusal = \Easy_MCP_AI\Credential_Options::member_refusal( (string) ( $args[1] ?? '' ), 'patch', array_map( 'strval', array_slice( $args, 2 ) ) );
+        } else {
+            $refusal = null;
+            foreach ( 'delete' === $action ? $args : array_slice( $args, 0, 1 ) as $key ) {
+                $refusal = $refusal ?? \Easy_MCP_AI\Credential_Options::member_refusal( (string) $key, $action );
+            }
+        }
+        if ( null !== $refusal ) {
+            $ctx->out->error( Self_Protection::LABEL . $refusal );
         }
     }
 
@@ -117,9 +138,11 @@ class Option_Handler extends Command_Handler {
         if ( false === $value ) {
             $ctx->out->error( "Could not get '{$key}' option. Does it exist?" );
         }
-        if ( self::key_is_secret( $key ) ) {
+        if ( $this->value_is_secret( $key ) ) {
             $value = self::MASK;
             $ctx->redacted( "option_value of '{$key}'" );
+        } else {
+            $value = $ctx->scrubbed( $value, "option_value of '{$key}'", '', $key );
         }
 
         Values::print_value( $ctx->out, $value, $inv->assoc );
@@ -129,6 +152,7 @@ class Option_Handler extends Command_Handler {
         $args = $inv->args;
         $key  = (string) $this->arg( $inv, 0 );
         $this->guard( $key, true, $ctx );
+        $this->guard_member( $inv, $ctx );
 
         $value = Read_Value::from_arg_or_stdin( $ctx->out, $args, 1 );
         $value = Read_Value::read( $ctx->out, $value, $inv->assoc );
@@ -158,6 +182,7 @@ class Option_Handler extends Command_Handler {
         $args = $inv->args;
         $key  = (string) $this->arg( $inv, 0 );
         $this->guard( $key, true, $ctx );
+        $this->guard_member( $inv, $ctx );
 
         $value = Read_Value::from_arg_or_stdin( $ctx->out, $args, 1 );
         $value = Read_Value::read( $ctx->out, $value, $inv->assoc );
@@ -182,6 +207,17 @@ class Option_Handler extends Command_Handler {
             $ctx->out->success( "Value passed for '{$key}' option is unchanged." );
             return;
         }
+        if ( $value === $old_value ) {
+            $autoload_on = in_array( $autoload, array( 'on', 'yes' ), true );
+            if ( version_compare( str_replace( '-src', '', $this->wp_version() ), '6.6', '<' ) ) {
+                $autoload = $autoload_on ? 'yes' : 'no';
+            } else {
+                $autoload = $autoload_on ? 'on' : 'off';
+            }
+            $this->note_unless_row_holds( $ctx, $before, $key, $value, 'option', $named, self::VALUE_NOT_SENT );
+            $this->write_autoload( $key, $autoload, $ctx );
+            return;
+        }
         if ( $this->update_option( $key, $value, $autoload ) ) {
             $row = $this->stored_row( $key );
             self::refuse_unstored( $ctx, self::write_refusal( $row, $before, $this->written_value( $key, $value, $current ) ), 'option', $named );
@@ -201,6 +237,7 @@ class Option_Handler extends Command_Handler {
         $action = (string) $args[0];
         $key    = (string) $args[1];
         $this->guard( $key, true, $ctx );
+        $this->guard_member( $inv, $ctx );
         $key_path = Meta_Command::key_path( array_slice( $args, 2 ) );
 
         if ( 'delete' === $action ) {
@@ -258,6 +295,7 @@ class Option_Handler extends Command_Handler {
             $arg = (string) $arg;
             $this->guard( $arg, true, $ctx );
         }
+        $this->guard_member( $inv, $ctx );
         foreach ( array_values( $inv->args ) as $arg ) {
             $arg = (string) $arg;
             $this->note_recording( $arg, $ctx );
@@ -317,6 +355,10 @@ class Option_Handler extends Command_Handler {
         $autoload = (string) $this->arg( $inv, 1 );
         $this->guard( $option, true, $ctx );
 
+        $this->write_autoload( $option, $autoload, $ctx );
+    }
+
+    private function write_autoload( string $option, string $autoload, Context $ctx ): void {
         $db       = $this->db();
         $previous = $db->get_row(
             $db->prepare(
@@ -338,6 +380,10 @@ class Option_Handler extends Command_Handler {
             array( 'autoload' => $autoload ),
             array( 'option_name' => $option )
         );
+
+        if ( false === $updated ) {
+            $ctx->out->error( "Could not update autoload value for '{$option}' option." );
+        }
 
         $notoptions = $this->cache_get( 'notoptions', 'options' );
         if ( is_array( $notoptions ) && isset( $notoptions[ $option ] ) ) {
@@ -376,6 +422,10 @@ class Option_Handler extends Command_Handler {
         }
 
         $key_path = Meta_Command::key_path( array_slice( $args, 1 ) );
+        $secret   = $this->value_is_secret( $key );
+        if ( ! $secret ) {
+            $value = $ctx->scrubbed( $value, "option_value of '{$key}'", implode( '.', $key_path ), $key );
+        }
 
         try {
             $value = Meta_Command::pluck_value( $value, $key_path );
@@ -383,7 +433,7 @@ class Option_Handler extends Command_Handler {
             $ctx->note( sprintf( self::NOTE_NO_PATH, $key ) );
             $ctx->out->halt( 1 );
         }
-        if ( self::key_is_secret( $key ) ) {
+        if ( $secret ) {
             $value = self::MASK;
             $ctx->redacted( "option_value of '{$key}'" );
         }
@@ -429,12 +479,12 @@ class Option_Handler extends Command_Handler {
             $exclude = self::like_pattern( $db, (string) $assoc_args['exclude'] );
         }
 
-        $autoload_query = isset( $assoc_args['autoload'] ) ? self::autoload_clause( $assoc_args['autoload'], $ctx ) : '';
+        $autoload_query = isset( $assoc_args['autoload'] ) ? $this->autoload_clause( $db, $assoc_args['autoload'], $ctx ) : '';
 
         if ( Read_Value::flag( $assoc_args, 'transients', false ) ) {
             $transients_query = " AND (option_name LIKE '\_transient\_%' OR option_name LIKE '\_site\_transient\_%')";
         } else {
-            $transients_query = " AND option_name NOT LIKE '\_transient\_%' AND option_name NOT LIKE '\_site\_transient\_%'";
+            $transients_query = " AND (option_name NOT LIKE '\_transient\_%' AND option_name NOT LIKE '\_site\_transient\_%')";
         }
 
         $where = '';
@@ -454,12 +504,15 @@ class Option_Handler extends Command_Handler {
         return str_replace( '?', '_', $pattern );
     }
 
-    private static function autoload_clause( $autoload, Context $ctx ): string {
+    private function autoload_clause( object $db, $autoload, Context $ctx ): string {
+        $autoload_values = $this->autoload_values();
+        $placeholders    = implode( ', ', array_fill( 0, count( $autoload_values ), '%s' ) );
+
         if ( 'on' === $autoload || 'yes' === $autoload ) {
-            return " AND (autoload='on' OR autoload='yes')";
+            return (string) $db->prepare( ' AND autoload IN (' . $placeholders . ')', $autoload_values ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- one %s per value.
         }
         if ( 'off' === $autoload || 'no' === $autoload ) {
-            return " AND (autoload='off' OR autoload='no')";
+            return (string) $db->prepare( ' AND autoload NOT IN (' . $placeholders . ')', $autoload_values ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- one %s per value.
         }
         $ctx->out->error( "Value of '--autoload' should be 'on', 'off', 'yes', or 'no'." );
         return '';
@@ -497,19 +550,36 @@ class Option_Handler extends Command_Handler {
             }
         }
 
+        $listed = new Context( $ctx->out, static function () {}, static function () {
+            return true;
+        } );
+        $names  = self::prints_value( $assoc_args ) ? $ctx : $listed;
+        $acf = $this->acf_password_options( $db, $table, $results );
         foreach ( $results as $v ) {
-            if ( self::key_is_secret( (string) $v->option_name ) ) {
+            if ( self::key_is_secret( (string) $v->option_name ) || isset( $acf[ (string) $v->option_name ] ) ) {
                 $v->option_value = self::MASK;
-                $ctx->redacted( "option_value of '{$v->option_name}'" );
+                $names->redacted( "option_value of '{$v->option_name}'" );
+            } elseif ( isset( $v->option_value ) ) {
+                $v->option_value = $names->scrubbed( $v->option_value, "option_value of '{$v->option_name}'", '', (string) $v->option_name );
             }
         }
         return $results;
     }
 
+    private static function prints_value( array $assoc_args ): bool {
+        if ( isset( $assoc_args['field'] ) ) {
+            return 'option_value' === trim( (string) $assoc_args['field'] );
+        }
+        if ( ! isset( $assoc_args['fields'] ) ) {
+            return true;
+        }
+        return in_array( 'option_value', array_map( 'trim', explode( ',', (string) $assoc_args['fields'] ) ), true );
+    }
+
     private static function order_rows( array &$results, $orderby, $order ): void {
         if ( 'option_id' !== $orderby ) {
             self::sort_rows( $results, (string) $orderby, (string) $order );
-        } elseif ( 'option_id' === $orderby && 'desc' === $order ) {
+        } elseif ( 'desc' === $order ) {
             krsort( $results );
         }
     }
@@ -520,9 +590,9 @@ class Option_Handler extends Command_Handler {
         $autoload = in_array( Read_Value::flag( $inv->assoc, 'autoload' ), array( 'no', 'off' ), true ) ? 'no' : 'yes';
         $current  = $this->get_option( $key );
         if ( false !== $current ) {
-            return array( sprintf( "Option '%s': %s → add refused: it already exists", $key, self::preview( $key, $current ) ) );
+            return array( sprintf( "Option '%s': %s → add refused: it already exists", $key, $this->shown( $key, $current ) ) );
         }
-        return array( sprintf( "Option '%s': (not set) → add %s (autoload %s)", $key, self::preview( $key, $new ), $autoload ) );
+        return array( sprintf( "Option '%s': (not set) → add %s (autoload %s)", $key, $this->shown( $key, $new ), $autoload ) );
     }
 
     public function describe_update( Invocation $inv ): array {
@@ -530,7 +600,7 @@ class Option_Handler extends Command_Handler {
         $new      = self::described_value( $inv, $this->arg( $inv, 1 ) );
         $autoload = Read_Value::flag( $inv->assoc, 'autoload' );
         $current  = $this->get_option( $key );
-        $line     = sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : self::preview( $key, $current ), self::preview( $key, $new ) );
+        $line     = sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : $this->shown( $key, $current ), $this->shown( $key, $new ) );
         if ( in_array( $autoload, array( 'on', 'off', 'yes', 'no' ), true ) ) {
             $line .= ', autoload ' . $autoload;
         }
@@ -548,8 +618,9 @@ class Option_Handler extends Command_Handler {
             $value   = null === $decoded ? $value : $decoded;
         }
         $current = $this->get_option( $key );
-        $effect  = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . self::preview( $key, $value );
-        return array( sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : self::preview( $key, $current ), $effect ) );
+        $shown   = self::path_is_secret( $path ) ? self::MASK : $this->shown( $key, $value );
+        $effect  = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . $shown;
+        return array( sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : $this->shown( $key, $current ), $effect ) );
     }
 
     public function describe_delete( Invocation $inv ): array {
@@ -559,7 +630,7 @@ class Option_Handler extends Command_Handler {
             $current = $this->get_option( $key );
             $lines[] = false === $current
                 ? sprintf( "Option '%s': (not set) → nothing to delete", $key )
-                : sprintf( "Option '%s': %s → delete", $key, self::preview( $key, $current ) );
+                : sprintf( "Option '%s': %s → delete", $key, $this->shown( $key, $current ) );
         }
         return $lines;
     }
@@ -594,7 +665,47 @@ class Option_Handler extends Command_Handler {
         return null;
     }
 
+    private function value_is_secret( string $key ): bool {
+        return self::key_is_secret( $key ) || \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::is_password_reference( $this->get_option( '_' . $key ) );
+    }
+
+    private function shown( string $key, $value ): string {
+        return $this->value_is_secret( $key ) ? self::MASK : self::preview( $key, $value );
+    }
+
+    private function acf_password_options( object $db, string $table, array $rows ): array {
+        if ( array() === $rows || ( array() === \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::field_keys() && ! \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::keys_unread() ) ) {
+            return array();
+        }
+        $names = array();
+        foreach ( $rows as $row ) {
+            $names[ '_' . (string) $row->option_name ] = (string) $row->option_name;
+        }
+        $found = array();
+        foreach ( array_chunk( array_keys( $names ), 200 ) as $chunk ) {
+            $read = new \Easy_MCP_AI\Database_Read( $db );
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- the table name is quoted by ident(); one placeholder per name.
+            $references = (array) $db->get_results( $db->prepare( "SELECT `option_name`,`option_value` FROM {$table} WHERE `option_name` IN (" . implode( ',', array_fill( 0, count( $chunk ), '%s' ) ) . ')', $chunk ) );
+            if ( $read->failed() ) {
+                foreach ( $chunk as $reference_name ) {
+                    $found[ $names[ $reference_name ] ] = true;
+                }
+                continue;
+            }
+            foreach ( $references as $reference ) {
+                $name = (string) ( $reference->option_name ?? '' );
+                if ( isset( $names[ $name ] ) && \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::is_password_reference( $reference->option_value ?? null ) ) {
+                    $found[ $names[ $name ] ] = true;
+                }
+            }
+        }
+        return $found;
+    }
+
     public static function key_is_secret( string $key ): bool {
+        if ( \Easy_MCP_AI\Credential_Names::is_secret( $key ) ) {
+            return true;
+        }
         if ( class_exists( '\\Easy_MCP_AI\\Text_Redactor' ) && \Easy_MCP_AI\Text_Redactor::is_sensitive_key( $key ) ) {
             return true;
         }
@@ -638,6 +749,9 @@ class Option_Handler extends Command_Handler {
                 }
             }
         }
+        if ( $write && 1 !== preg_match( Self_Protection::NAMESPACE_PATTERN, $lc ) && \Easy_MCP_AI\Credential_Options::is_credential( $trimmed ) ) {
+            return 'credential';
+        }
         return 'plugin';
     }
 
@@ -665,6 +779,7 @@ class Option_Handler extends Command_Handler {
             'plugin' => array( '%d of the plugin that serves this MCP connection (its settings, state, MCP sessions and rate-limit counters)', null ),
             'secret' => array( "%d of WordPress's secret keys, salts and email confirmation keys", null ),
             'update' => array( '%d update offers WordPress fetches from WordPress.org (`plugin list`, `theme list` and `core check-update` refresh them)', '%d update offer WordPress fetches from WordPress.org (`plugin list`, `theme list` and `core check-update` refresh it)' ),
+            'credential' => array( '%d that store a credential (Akismet\'s key, a connector under Settings › Connectors)', '%d that stores a credential (Akismet\'s key, a connector under Settings › Connectors)' ),
             'bytes'  => array( '%d whose names are not plain ASCII', '%d whose name is not plain ASCII' ),
         );
         $parts  = array();
@@ -680,8 +795,20 @@ class Option_Handler extends Command_Handler {
         if ( self::key_is_secret( $key ) ) {
             return self::MASK;
         }
-        $text = is_string( $value ) ? "'" . $value . "'" : (string) json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+        $value = \Easy_MCP_AI\Nested_Secrets::for_record( \Easy_MCP_AI\Credential_Options::scrub_stored( $key, $value )[0] );
+        $text  = is_string( $value ) ? "'" . $value . "'" : (string) json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
         return strlen( $text ) > 120 ? Envelope::cut( $text, 117 ) . '...' : $text;
+    }
+
+    public static function path_is_secret( array $path ): bool {
+        $parent = '';
+        foreach ( $path as $element ) {
+            if ( \Easy_MCP_AI\Nested_Secrets::is_secret_member( (string) $element, $parent ) ) {
+                return true;
+            }
+            $parent = (string) $element;
+        }
+        return false;
     }
 
     public static function esc_like( object $db, string $text ): string {
@@ -720,9 +847,7 @@ class Option_Handler extends Command_Handler {
     }
 
     public static function raw_row( $db, string $name, bool $sitemeta, int $network_id ): ?array {
-        if ( isset( $db->last_error ) ) {
-            $db->last_error = '';
-        }
+        $read = new Database_Read( $db );
         if ( $sitemeta ) {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the stored row is the answer; the table name is $wpdb's.
             $column = $db->get_col( $db->prepare( "SELECT meta_value FROM `{$db->sitemeta}` WHERE meta_key = %s AND site_id = %d", $name, $network_id ) );
@@ -730,7 +855,7 @@ class Option_Handler extends Command_Handler {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the stored row is the answer; the table name is $wpdb's.
             $column = $db->get_col( $db->prepare( "SELECT option_value FROM `{$db->options}` WHERE option_name = %s", $name ) );
         }
-        if ( '' !== (string) ( $db->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         $column = is_array( $column ) ? array_values( $column ) : array();
@@ -738,13 +863,11 @@ class Option_Handler extends Command_Handler {
     }
 
     protected function named_row( string $name ): ?array {
-        $db = $this->db();
-        if ( isset( $db->last_error ) ) {
-            $db->last_error = '';
-        }
+        $db   = $this->db();
+        $read = new Database_Read( $db );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the stored row is the answer; the table name is $wpdb's.
         $rows = $db->get_results( $db->prepare( "SELECT option_value, autoload FROM `{$db->options}` WHERE option_name = %s", $name ), ARRAY_N );
-        if ( '' !== (string) ( $db->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         $rows = is_array( $rows ) ? array_values( $rows ) : array();
@@ -787,14 +910,14 @@ class Option_Handler extends Command_Handler {
         return array( self::WRITE_AUTOLOAD, true );
     }
 
-    private function note_unless_row_holds( Context $ctx, array $before, string $key, $value, string $noun, string $named ): void {
+    private function note_unless_row_holds( Context $ctx, array $before, string $key, $value, string $noun, string $named, string $format = self::READ_DIFFERS ): void {
         $stored = $this->sanitize_option( $key, $before[0] ? \maybe_unserialize( $before[1] ) : false );
-        self::note_unless_held( $ctx, $value, $stored, $noun, $named );
+        self::note_unless_held( $ctx, $value, $stored, $noun, $named, $format );
     }
 
-    public static function note_unless_held( Context $ctx, $value, $stored, string $noun, string $named ): void {
+    public static function note_unless_held( Context $ctx, $value, $stored, string $noun, string $named, string $format = self::READ_DIFFERS ): void {
         if ( serialize( $value ) !== serialize( $stored ) ) { // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize
-            $ctx->note( sprintf( self::READ_DIFFERS, $noun, $named ) );
+            $ctx->note( sprintf( $format, $noun, $named ) );
         }
     }
 
@@ -891,6 +1014,14 @@ class Option_Handler extends Command_Handler {
 
     protected function cache_set( string $key, $value, string $group ): void {
         \wp_cache_set( $key, $value, $group );
+    }
+
+    protected function autoload_values(): array {
+        return function_exists( 'wp_autoload_values_to_autoload' ) ? (array) \wp_autoload_values_to_autoload() : array( 'on', 'yes' );
+    }
+
+    protected function wp_version(): string {
+        return isset( $GLOBALS['wp_version'] ) ? (string) $GLOBALS['wp_version'] : '';
     }
 
     protected function load_alloptions(): array {
@@ -995,37 +1126,15 @@ class Option_Handler extends Command_Handler {
     }
 
     private static function sort_rows( array &$rows, string $orderby, string $order ): void {
-        if ( PHP_VERSION_ID >= 80000 ) {
-            usort(
-                $rows,
-                static function ( object $a, object $b ) use ( $orderby, $order ): int {
-                    return self::compare_rows( $a, $b, $orderby, $order );
-                }
-            );
-            return;
-        }
         usort(
             $rows,
-            static function ( object $a, object $b ) use ( $orderby, $order ): bool {
-                return self::compare_rows_as_bool( $a, $b, $orderby, $order );
+            static function ( object $a, object $b ) use ( $orderby, $order ): int {
+                $x = isset( $a->$orderby ) ? $a->$orderby : null;
+                $y = isset( $b->$orderby ) ? $b->$orderby : null;
+                return 'asc' === $order
+                    ? $x <=> $y
+                    : $y <=> $x;
             }
         );
-    }
-
-    private static function compare_rows( object $a, object $b, string $orderby, string $order ): int {
-        $x = isset( $a->$orderby ) ? $a->$orderby : null;
-        $y = isset( $b->$orderby ) ? $b->$orderby : null;
-        if ( 'asc' === $order ) {
-            return $x > $y ? 1 : ( $y > $x ? -1 : 0 );
-        }
-        return $x < $y ? 1 : ( $y < $x ? -1 : 0 );
-    }
-
-    private static function compare_rows_as_bool( object $a, object $b, string $orderby, string $order ): bool {
-        $x = isset( $a->$orderby ) ? $a->$orderby : null;
-        $y = isset( $b->$orderby ) ? $b->$orderby : null;
-        return 'asc' === $order
-            ? $x > $y
-            : $x < $y;
     }
 }

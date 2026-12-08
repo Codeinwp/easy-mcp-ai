@@ -58,7 +58,11 @@ class Device_Authorization {
             return self::device_error( 'invalid_request', __( 'Missing required parameter: client_id', 'easy-mcp-ai' ) );
         }
 
-        $client = ( new Client_Registry() )->find_client( $client_id );
+        $registry = new Client_Registry();
+        $client   = $registry->find_client( $client_id );
+        if ( null === $client && $registry->unread() ) {
+            return self::device_error( 'server_error', __( 'The database did not answer, so the client could not be checked. No code was issued. Send the request again.', 'easy-mcp-ai' ), 500 );
+        }
         if ( null === $client ) {
             return self::device_error( 'invalid_client', __( 'Client not found or inactive.', 'easy-mcp-ai' ), 401 );
         }
@@ -197,7 +201,7 @@ class Device_Authorization {
                 return $user_code;
             }
 
-            if ( null === self::find_by_user_code( $user_code ) ) {
+            if ( ! is_object( self::find_by_user_code( $user_code ) ) ) {
                 return null;
             }
         }
@@ -211,11 +215,15 @@ class Device_Authorization {
             return null;
         }
         $table = self::table();
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; the lookup must be fresh.
         $row = $wpdb->get_row(
             $wpdb->prepare( "SELECT * FROM {$table} WHERE user_code_hash = %s LIMIT 1", self::hash_user_code( $normalized ) )
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() ) {
+            return false;
+        }
         return is_object( $row ) ? $row : null;
     }
 
@@ -225,11 +233,15 @@ class Device_Authorization {
             return null;
         }
         $table = self::table();
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; the lookup must be fresh.
         $row = $wpdb->get_row(
             $wpdb->prepare( "SELECT * FROM {$table} WHERE device_code_hash = %s LIMIT 1", \Easy_MCP_AI\Auth\Token_Keys::hash_current( (string) $device_code ) )
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() ) {
+            return false;
+        }
         return is_object( $row ) ? $row : null;
     }
 

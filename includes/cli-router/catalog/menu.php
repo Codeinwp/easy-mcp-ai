@@ -310,6 +310,136 @@ return array(
         'shortdesc' => 'Adds a post as a menu item.',
         'synopsis' => '<menu> <post-id> [--title=<title>] [--link=<link>] [--description=<description>] [--attr-title=<attr-title>] [--target=<target>] [--classes=<classes>] [--position=<position>] [--parent-id=<parent-id>] [--porcelain]',
     ),
+    'menu item add-post-type-archive' => array(
+        'command' => 'menu item add-post-type-archive',
+        'fields' => null,
+        'longdesc' => '## OPTIONS
+
+<menu>
+: The name, slug, or term ID for the menu.
+
+<post-type>
+: Post type slug.
+
+[--title=<title>]
+: Set a custom title for the menu item.
+
+[--link=<link>]
+: Set a custom url for the menu item.
+
+[--description=<description>]
+: Set a custom description for the menu item.
+
+[--attr-title=<attr-title>]
+: Set a custom title attribute for the menu item.
+
+[--target=<target>]
+: Set a custom link target for the menu item.
+
+[--classes=<classes>]
+: Set a custom link classes for the menu item.
+
+[--position=<position>]
+: Specify the position of this menu item.
+
+[--parent-id=<parent-id>]
+: Make this menu item a child of another menu item.
+
+[--porcelain]
+: Output just the new menu item id.
+
+## EXAMPLES
+
+    $ wp menu item add-post-type-archive sidebar-menu post
+    Success: Menu item added.',
+        'name' => 'add-post-type-archive',
+        'params' => array(
+            array(
+                'name' => 'menu',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'post-type',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Set a custom title for the menu item.',
+                'name' => 'title',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Set a custom url for the menu item.',
+                'name' => 'link',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Set a custom description for the menu item.',
+                'name' => 'description',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Set a custom title attribute for the menu item.',
+                'name' => 'attr-title',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Set a custom link target for the menu item.',
+                'name' => 'target',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Set a custom link classes for the menu item.',
+                'name' => 'classes',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Specify the position of this menu item.',
+                'name' => 'position',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Make this menu item a child of another menu item.',
+                'name' => 'parent-id',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'porcelain',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Adds a post type archive as a menu item.',
+        'synopsis' => '<menu> <post-type> [--title=<title>] [--link=<link>] [--description=<description>] [--attr-title=<attr-title>] [--target=<target>] [--classes=<classes>] [--position=<position>] [--parent-id=<parent-id>] [--porcelain]',
+    ),
     'menu item add-term' => array(
         'command' => 'menu item add-term',
         'fields' => null,
@@ -472,6 +602,133 @@ return array(
         ),
         'shortdesc' => 'Deletes one or more items from a menu.',
         'synopsis' => '<db-id>...',
+    ),
+    'menu item get' => array(
+        'command' => 'menu item get',
+        'fields' => array(
+            'default' => array(
+                'db_id',
+                'type',
+                'title',
+                'link',
+                'position',
+            ),
+            'optional' => array(
+                'menu_item_parent',
+                'object_id',
+                'object',
+                'type_label',
+                'target',
+                'attr_title',
+                'description',
+                'classes',
+                'xfn',
+            ),
+        ),
+        'longdesc' => '## OPTIONS
+
+<db-id>
+: Database ID for the menu item.
+
+[--field=<field>]
+: Instead of returning the whole menu item, returns the value of a single field.
+
+[--fields=<fields>]
+: Limit the output to specific fields. Defaults to db_id, type, title, link, position.
+
+[--format=<format>]
+: Render output in a particular format.
+---
+default: table
+options:
+  - table
+  - csv
+  - json
+  - yaml
+---
+
+## AVAILABLE FIELDS
+
+These fields are available:
+
+* db_id
+* type
+* title
+* link
+* position
+* menu_item_parent
+* object_id
+* object
+* type_label
+* target
+* attr_title
+* description
+* classes
+* xfn
+
+## EXAMPLES
+
+    # Get details about a menu item with ID 45
+    $ wp menu item get 45
+    +-------------+----------------------------------+
+    | Field       | Value                            |
+    +-------------+----------------------------------+
+    | db_id       | 45                               |
+    | type        | custom                           |
+    | title       | WordPress                        |
+    | link        | https://wordpress.org            |
+    | position    | 1                                |
+    +-------------+----------------------------------+
+
+    # Get a specific field from a menu item
+    $ wp menu item get 45 --field=title
+    WordPress
+
+    # Get menu item data in JSON format
+    $ wp menu item get 45 --format=json
+    {"db_id":45,"type":"custom","title":"WordPress","link":"https://wordpress.org","position":1}',
+        'name' => 'get',
+        'params' => array(
+            array(
+                'name' => 'db-id',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Instead of returning the whole menu item, returns the value of a single field.',
+                'name' => 'field',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Limit the output to specific fields. Defaults to db_id, type, title, link, position.',
+                'name' => 'fields',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'table',
+                'desc' => 'Render output in a particular format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'yaml',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Gets details about a menu item.',
+        'synopsis' => '<db-id> [--field=<field>] [--fields=<fields>] [--format=<format>]',
     ),
     'menu item list' => array(
         'command' => 'menu item list',

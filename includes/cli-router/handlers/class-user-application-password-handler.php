@@ -38,7 +38,6 @@ final class User_Application_Password_Handler extends Command_Handler {
 
     const REFUSE_HASH_FILTER = 'it filters on the password hash, which wp_cli_run never prints';
     const REFUSE_UNKNOWN     = 'it is not a field of an application password (uuid, app_id, name, created, last_used, last_ip), and WP-CLI would ignore it';
-    const REFUSE_UPDATE      = 'only --name can be changed; WordPress ignores every other field';
 
     public function list_( Invocation $inv, Context $ctx ): void {
         $user_id    = $this->user_id( $inv, $ctx, 'list_app_passwords', self::MSG_CANNOT_LIST );
@@ -59,23 +58,22 @@ final class User_Application_Password_Handler extends Command_Handler {
 
         $fields = self::APPLICATION_PASSWORD_FIELDS;
 
-        foreach ( array( 'app-id', 'last-used', 'last-ip' ) as $flag ) {
-            if ( array_key_exists( $flag, $assoc_args ) ) {
-                $underscored_flag                = str_replace( '-', '_', $flag );
-                $assoc_args[ $underscored_flag ] = $assoc_args[ $flag ];
-                unset( $assoc_args[ $flag ] );
-            }
-        }
-
         foreach ( $fields as $field ) {
             if ( ! array_key_exists( $field, $assoc_args ) ) {
                 continue;
             }
-            $value                 = Read_Value::flag( $assoc_args, $field );
+            $value = Read_Value::flag( $assoc_args, $field );
+
+            $filter_value = is_scalar( $value ) ? (string) $value : '';
+
             $application_passwords = array_filter(
                 $application_passwords,
-                static function ( array $application_password ) use ( $field, $value ): bool {
-                    return $application_password[ $field ] === $value;
+                static function ( array $application_password ) use ( $field, $filter_value ): bool {
+                    $item_value = isset( $application_password[ $field ] ) && is_scalar( $application_password[ $field ] )
+                        ? (string) $application_password[ $field ]
+                        : '';
+
+                    return $item_value === $filter_value;
                 }
             );
         }
@@ -140,20 +138,7 @@ final class User_Application_Password_Handler extends Command_Handler {
         $ctx->out->halt( $result ? 0 : 1 );
     }
 
-    public function preflight_update( Invocation $inv, Context $ctx ): void {
-        $errors = array();
-        foreach ( array_keys( $inv->assoc ) as $key ) {
-            if ( 'name' !== (string) $key ) {
-                $errors[] = sprintf( ' --%s parameter is not available through wp_cli_run: %s', $key, self::REFUSE_UPDATE );
-            }
-        }
-        if ( $errors ) {
-            $ctx->out->error( "Parameter errors:\n" . implode( "\n", $errors ) );
-        }
-    }
-
     public function update( Invocation $inv, Context $ctx ): void {
-        $this->preflight_update( $inv, $ctx );
         $user_id = $this->user_id( $inv, $ctx, 'edit_app_password', self::MSG_CANNOT_EDIT );
         $uuid    = isset( $inv->args[1] ) ? (string) $inv->args[1] : '';
         $ctx->not_captured( self::NOT_CAPTURED );
@@ -355,7 +340,7 @@ final class User_Application_Password_Handler extends Command_Handler {
                 $errors[] = sprintf( ' --%s parameter is not available through wp_cli_run: %s', $key, self::REFUSE_HASH_FILTER );
                 continue;
             }
-            if ( ! in_array( str_replace( '-', '_', $key ), self::APPLICATION_PASSWORD_FIELDS, true ) ) {
+            if ( ! in_array( $key, self::APPLICATION_PASSWORD_FIELDS, true ) ) {
                 $errors[] = sprintf( ' --%s parameter is not available through wp_cli_run: %s', $key, self::REFUSE_UNKNOWN );
             }
         }
@@ -392,26 +377,12 @@ final class User_Application_Password_Handler extends Command_Handler {
     }
 
     private static function sort( array &$items, string $orderby, string $order ): void {
-        if ( PHP_VERSION_ID >= 80000 ) {
-            usort(
-                $items,
-                static function ( array $a, array $b ) use ( $orderby, $order ): int {
-                    $x = isset( $a[ $orderby ] ) ? $a[ $orderby ] : null;
-                    $y = isset( $b[ $orderby ] ) ? $b[ $orderby ] : null;
-                    if ( 'asc' === $order ) {
-                        return $x > $y ? 1 : ( $y > $x ? -1 : 0 );
-                    }
-                    return $x < $y ? 1 : ( $y < $x ? -1 : 0 );
-                }
-            );
-            return;
-        }
         usort(
             $items,
-            static function ( array $a, array $b ) use ( $orderby, $order ): bool {
-                return 'asc' === $order
-                    ? $a[ $orderby ] > $b[ $orderby ]
-                    : $a[ $orderby ] < $b[ $orderby ];
+            static function ( array $a, array $b ) use ( $orderby, $order ): int {
+                $x = isset( $a[ $orderby ] ) ? $a[ $orderby ] : null;
+                $y = isset( $b[ $orderby ] ) ? $b[ $orderby ] : null;
+                return 'asc' === $order ? $x <=> $y : $y <=> $x;
             }
         );
     }

@@ -8,7 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Values {
 
     public static function print_value( Output $out, $value, array $assoc_args = array() ): void {
-        $format = isset( $assoc_args['format'] ) ? $assoc_args['format'] : null;
+        $raw_format = isset( $assoc_args['format'] ) ? $assoc_args['format'] : '';
+        $format     = is_scalar( $raw_format ) ? (string) $raw_format : '';
         if ( 'json' === $format ) {
             $value = json_encode( $value ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- the exact call WP-CLI makes; wp_json_encode() changes the bytes.
         } elseif ( 'yaml' === $format ) {
@@ -54,7 +55,7 @@ final class Values {
             $verb = substr( $verb, 0, -1 );
         } elseif ( 'y' === $last && ! preg_match( '/[aeiou]y$/', $verb ) ) {
             $verb = substr( $verb, 0, -1 ) . 'i';
-        } elseif ( preg_match( '/^[^aeiou]*[aeiou][^aeiouhwxy]$/', $verb ) ) {
+        } elseif ( preg_match( '/^(un)?[^aeiou]*[aeiou][^aeiouhwxy]$/', $verb ) ) {
             $verb .= $last;
         }
         return $verb . 'ed';

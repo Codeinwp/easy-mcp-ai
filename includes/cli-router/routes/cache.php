@@ -31,7 +31,7 @@ return array(
     'cache flush-group' => $emai_cache( 'flush_group', true, array( 'group' ), 'preflight_group_first', 'describe_flush_group' ),
     'cache get'         => $emai_cache( 'get', false, array( 'key', 'group' ), 'preflight_group_second', null ),
     'cache incr'        => $emai_cache( 'incr', true, array( 'key', 'offset', 'group' ), 'preflight_group_third', 'describe_step' ),
-    'cache patch'       => $emai_cache( 'patch', true, array( 'action', 'key', 'key-path', 'value', 'group', 'format' ), 'preflight_group_flag', 'describe_patch' ),
+    'cache patch'       => $emai_cache( 'patch', true, array( 'action', 'key', 'key-path', 'value', 'group', 'expiration', 'format' ), 'preflight_group_flag', 'describe_patch' ),
     'cache pluck'       => $emai_cache( 'pluck', false, array( 'key', 'key-path', 'group', 'format' ), 'preflight_group_flag', null ),
     'cache replace'     => $emai_cache( 'replace', true, array( 'key', 'value', 'group', 'expiration' ), 'preflight_group_third', 'describe_store' ),
     'cache set'         => $emai_cache( 'set', true, array( 'key', 'value', 'group', 'expiration' ), 'preflight_group_third', 'describe_store' ),

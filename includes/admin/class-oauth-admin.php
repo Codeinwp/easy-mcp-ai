@@ -111,6 +111,7 @@ class OAuth_Admin {
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; name prefixed by $wpdb->prefix.
         $owner_sql = $owner_id > 0 ? $wpdb->prepare( ' AND wp_user_id = %d', $owner_id ) : '';
+        $read      = new \Easy_MCP_AI\Database_Read( $wpdb );
         $consent   = $wpdb->get_row(
             $wpdb->prepare(
                 "SELECT wp_user_id, client_id FROM {$consents_table} WHERE id = %d",
@@ -119,14 +120,14 @@ class OAuth_Admin {
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
+        if ( $read->failed() ) {
+            return new \WP_Error(
+                'easy_mcp_ai_grant_revoke_failed',
+                \__( 'The connection was not revoked: the database refused reading it, so nothing changed and it still works. Please try again.', 'easy-mcp-ai' ),
+                array( 'status' => 500 )
+            );
+        }
         if ( ! $consent ) {
-            if ( '' !== (string) $wpdb->last_error ) {
-                return new \WP_Error(
-                    'easy_mcp_ai_grant_revoke_failed',
-                    \__( 'The connection was not revoked: the database refused reading it, so nothing changed and it still works. Please try again.', 'easy-mcp-ai' ),
-                    array( 'status' => 500 )
-                );
-            }
             return null;
         }
 
@@ -204,6 +205,7 @@ class OAuth_Admin {
         $consents_table = $wpdb->prefix . 'easy_mcp_ai_oauth_consents';
         $tokens_table   = $wpdb->prefix . 'easy_mcp_ai_oauth_access_tokens';
 
+        $read = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; name prefixed by $wpdb->prefix.
         $consent = $wpdb->get_row(
             $wpdb->prepare(
@@ -213,14 +215,14 @@ class OAuth_Admin {
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
+        if ( $read->failed() ) {
+            return new \WP_Error(
+                'easy_mcp_ai_scope_not_saved',
+                \__( 'The grant was not narrowed: the database refused reading it, so nothing changed. Try again.', 'easy-mcp-ai' ),
+                array( 'status' => 500 )
+            );
+        }
         if ( ! $consent ) {
-            if ( '' !== (string) $wpdb->last_error ) {
-                return new \WP_Error(
-                    'easy_mcp_ai_scope_not_saved',
-                    \__( 'The grant was not narrowed: the database refused reading it, so nothing changed. Try again.', 'easy-mcp-ai' ),
-                    array( 'status' => 500 )
-                );
-            }
             return false;
         }
 
@@ -261,6 +263,7 @@ class OAuth_Admin {
         }
 
         if ( 0 === $consent_update_result ) {
+            $read_back = new \Easy_MCP_AI\Database_Read( $wpdb );
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; name prefixed by $wpdb->prefix.
             $still = $wpdb->get_row(
                 $wpdb->prepare(
@@ -269,14 +272,14 @@ class OAuth_Admin {
                 )
             );
             // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+            if ( $read_back->failed() ) {
+                return new \WP_Error(
+                    'easy_mcp_ai_scope_not_saved',
+                    \__( 'The change could not be confirmed: the database refused reading the grant back. Reload the grants to see whether it is still there and what it allows.', 'easy-mcp-ai' ),
+                    array( 'status' => 500 )
+                );
+            }
             if ( ! $still ) {
-                if ( '' !== (string) $wpdb->last_error ) {
-                    return new \WP_Error(
-                        'easy_mcp_ai_scope_not_saved',
-                        \__( 'The change could not be confirmed: the database refused reading the grant back. Reload the grants to see whether it is still there and what it allows.', 'easy-mcp-ai' ),
-                        array( 'status' => 500 )
-                    );
-                }
                 return false;
             }
         }

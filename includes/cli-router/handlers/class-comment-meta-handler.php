@@ -150,7 +150,7 @@ class Comment_Meta_Handler extends Meta_Command {
         if ( isset( self::WRITE_CAPS[ $subcommand ] ) ) {
             $this->check_write_keys( $subcommand, $id );
         }
-        return $comment->comment_ID;
+        return $id;
     }
 
     protected function get_metadata( $object_id, string $meta_key = '', bool $single = false ) {
@@ -229,26 +229,18 @@ class Comment_Meta_Handler extends Meta_Command {
     }
 
     private function key_refusal( string $cap, int $id, string $key ): ?string {
-        if ( \current_user_can( $cap, $id, $key ) ) {
-            return null;
-        }
-        $claimed = $this->key_is_claimed( $key );
-        if ( ! $claimed && \is_protected_meta( $key, 'comment' ) ) {
-            return \current_user_can( 'manage_options' ) ? null : sprintf( self::KEY_UNREGISTERED, $key );
-        }
-        return sprintf( self::KEY_DENIED, $cap, $key, $id );
-    }
-
-    private function key_is_claimed( string $key ): bool {
-        if ( function_exists( 'get_registered_meta_keys' ) ) {
-            foreach ( array( 'comment', '' ) as $subtype ) {
-                $registered = \get_registered_meta_keys( 'comment', $subtype );
-                if ( isset( $registered[ $key ] ) ) {
-                    return true;
-                }
+        $subtype = \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'comment', $id, 'comment' );
+        if ( ! \current_user_can( $cap, $id, $key ) ) {
+            $claimed = \Easy_MCP_AI\Meta\Meta_Key_Rule::is_claimed( 'comment', $subtype, $key );
+            if ( $claimed || ! \is_protected_meta( $key, 'comment' ) ) {
+                return sprintf( self::KEY_DENIED, $cap, $key, $id );
+            }
+            if ( ! \current_user_can( 'manage_options' ) ) {
+                return sprintf( self::KEY_UNREGISTERED, $key );
             }
         }
-        return function_exists( 'has_filter' ) && ( \has_filter( "auth_comment_meta_{$key}_for_comment" ) || \has_filter( "auth_comment_meta_{$key}" ) );
+        $lookalike = \Easy_MCP_AI\Meta\Meta_Key_Rule::lookalike_denial( 'comment', $subtype, $id, $key, $cap );
+        return null === $lookalike ? null : $lookalike->getMessage();
     }
 
     private function note_history( Context $ctx ): void {

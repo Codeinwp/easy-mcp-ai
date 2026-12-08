@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
 use Easy_MCP_AI\Cli_Router\Capability_Grants;
+use Easy_MCP_AI\Core_Counts;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -55,11 +56,11 @@ class Count_Terms extends Base_Tool {
             throw new \InvalidArgumentException( sprintf( 'Unknown taxonomy: %s', $taxonomy ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         $this->require_countable( $taxonomy );
-        $count = wp_count_terms( array( 'taxonomy' => $taxonomy, 'hide_empty' => false ) );
+        $count = Core_Counts::terms( $taxonomy );
         if ( is_wp_error( $count ) ) {
             throw new \RuntimeException( $count->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        return array( 'taxonomy' => $taxonomy, 'total' => (int) $count );
+        return array( 'taxonomy' => $taxonomy, 'total' => $count );
     }
 
     private function require_countable( string $taxonomy ): void {

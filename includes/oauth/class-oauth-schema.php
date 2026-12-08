@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class OAuth_Schema {
 
-    const DB_VERSION = '1.0.12';
+    const DB_VERSION = '1.0.13';
     const VERSION_OPTION = 'easy_mcp_ai_oauth_db_version';
 
     public static function create_tables() {
@@ -95,6 +95,7 @@ class OAuth_Schema {
             client_id varchar(64) NOT NULL,
             scope text NOT NULL,
             role_limit text DEFAULT NULL,
+            ends_at datetime DEFAULT NULL,
             granted_at datetime NOT NULL,
             updated_at datetime DEFAULT NULL,
             PRIMARY KEY  (id),
@@ -180,6 +181,7 @@ class OAuth_Schema {
         ),
         'consents' => array(
             'role_limit',
+            'ends_at',
         ),
     );
 

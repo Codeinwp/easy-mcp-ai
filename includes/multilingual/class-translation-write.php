@@ -177,7 +177,7 @@ final class Translation_Write {
         }
         $error = is_object( $wpdb ) ? (string) ( $wpdb->last_error ?? '' ) : '';
         if ( '' !== $error ) {
-            return sprintf( 'the database refused the check that this call still held the translation lock (%s), so whether another call changed the group at the same time is unknown. Check the group with wp_get_translations.', $error );
+            return 'the database refused the check that this call still held the translation lock, so whether another call changed the group at the same time is unknown. Check the group with wp_get_translations.';
         }
         return sprintf( 'the write took longer than the translation lock lasts (%d seconds) and another call took the lock over meanwhile, so that call may have changed the group at the same time. Check the group with wp_get_translations.', self::LOCK_TTL );
     }

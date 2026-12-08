@@ -67,9 +67,10 @@ class Activity_Controller extends Admin_Rest_Controller {
         $rows   = $this->audit->attach_labels( $rows );
         $counts = $this->change_counts( array_column( $rows, 'id' ) );
 
-        $out = array();
+        $out   = array();
+        $masks = \Easy_MCP_AI\Credential_Options::value_masks();
         foreach ( $rows as $row ) {
-            $out[] = self::audit_row( $row, $counts[ (int) $row['id'] ] ?? 0 );
+            $out[] = self::audit_row( $row, $counts[ (int) $row['id'] ] ?? 0, $masks );
         }
 
         return $this->ok( array(
@@ -169,13 +170,14 @@ class Activity_Controller extends Admin_Rest_Controller {
         return null;
     }
 
-    public static function audit_row( array $row, $count ) {
+    public static function audit_row( array $row, $count, ?array $masks = null ) {
         $credential = \Easy_MCP_AI\Audit_Log_Repository::credential_label( $row );
         $status     = strtolower( (string) ( $row['result_status'] ?? 'success' ) );
         $arguments  = null;
         if ( ! empty( $row['arguments'] ) ) {
             $decoded   = json_decode( (string) $row['arguments'], true );
-            $arguments = is_array( $decoded ) ? $decoded : null;
+            $arguments = is_array( $decoded ) ? \Easy_MCP_AI\Audit_Log_Repository::shown_arguments( $decoded, $masks ?? \Easy_MCP_AI\Credential_Options::value_masks() ) : null;
+            $arguments = is_array( $arguments ) ? $arguments : null;
         }
         $error = null;
         if ( 'error' === $status && isset( $row['error_message'] ) && is_string( $row['error_message'] ) && '' !== $row['error_message'] ) {

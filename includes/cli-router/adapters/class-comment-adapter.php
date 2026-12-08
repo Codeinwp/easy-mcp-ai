@@ -72,7 +72,7 @@ class Comment_Adapter extends Db_Object_Command {
     const FIELD_REFUSED = array(
         'comment_type'  => 'the comment tools cannot set a comment type: WordPress\'s REST API takes only comment and note',
         'comment_karma' => 'WordPress\'s REST API has no karma field, so the comment tools cannot set it',
-        'comment_meta'  => 'WP-CLI passes it as a string, which WordPress ignores; use `comment meta add` or `comment meta update`',
+        'comment_meta'  => 'WP-CLI writes its JSON object as comment meta, which the comment tools cannot do; leave it out and set each key with `comment meta add` or `comment meta update`',
     );
 
     const STATUS_MAP = array(
@@ -129,8 +129,12 @@ class Comment_Adapter extends Db_Object_Command {
         'comment_type'     => 'type',
     );
 
+    const POST_FIELDS = array( 'post_author', 'post_date', 'post_date_gmt', 'post_content', 'post_title', 'post_excerpt', 'post_status', 'comment_status', 'ping_status', 'post_name', 'to_ping', 'pinged', 'post_modified', 'post_modified_gmt', 'post_content_filtered', 'post_parent', 'guid', 'menu_order', 'post_type', 'post_mime_type', 'comment_count' );
+
+    const LIST_POST_FIELD = "wp_cli_run refuses the field '%s' for comment list: WP-CLI reads %s from the comment's post, and wp_list_comments returns only the comment. Leave it out, and read the post with 'wp post get'.";
+
     const LIST_REFUSED = array(
-        'count'                     => 'it changes what the query returns; use --format=count',
+        'count'                     => 'WP-CLI ignores it for table, csv, json and yaml output and prints nothing for ids; use --format=count',
         'fields'                    => 'it is the output field list here',
         'hierarchical'              => 'it changes the shape of the result',
         'no_found_rows'             => 'it is an internal switch of WP_Comment_Query',
@@ -173,6 +177,7 @@ class Comment_Adapter extends Db_Object_Command {
 
     public function preflight_list( Invocation $inv, Context $ctx ): void {
         self::list_arguments( $ctx, self::query_vars( $inv ) );
+        self::refuse_post_fields( $ctx, $inv );
     }
 
     public function plan_moderate( Invocation $inv ): array {
@@ -363,7 +368,7 @@ class Comment_Adapter extends Db_Object_Command {
             return;
         }
         if ( $this->comment_missing( $ctx, 'wp_get_comment', $id ) ) {
-            $ctx->note( "Comment {$raw} does not exist: WP-CLI 2.12.0 prints nothing and exits 0 here." );
+            $ctx->note( "Comment {$raw} does not exist: WP-CLI prints nothing and exits 0 here." );
             return;
         }
         $ctx->out->error( (string) $result['error'] );
@@ -605,19 +610,23 @@ class Comment_Adapter extends Db_Object_Command {
     }
 
     private static function fields( Invocation $inv ): array {
-        $named = array();
+        $switches = array();
         foreach ( isset( $inv->leaf['params'] ) ? (array) $inv->leaf['params'] : array() as $param ) {
-            if ( in_array( $param['type'], array( 'assoc', 'flag' ), true ) ) {
-                $named[ (string) $param['name'] ] = true;
+            if ( in_array( $param['type'], array( 'assoc', 'flag' ), true ) && ! self::is_field( (string) $param['name'] ) ) {
+                $switches[ (string) $param['name'] ] = true;
             }
         }
         $fields = array();
         foreach ( $inv->assoc as $key => $value ) {
-            if ( ! isset( $named[ (string) $key ] ) ) {
+            if ( ! isset( $switches[ (string) $key ] ) ) {
                 $fields[ (string) $key ] = $value;
             }
         }
         return $fields;
+    }
+
+    private static function is_field( string $name ): bool {
+        return isset( self::FIELD_MAP[ $name ] ) || isset( self::FIELD_REFUSED[ $name ] );
     }
 
     private static function map_fields( Context $ctx, array $fields, bool $create ): array {
@@ -688,6 +697,23 @@ class Comment_Adapter extends Db_Object_Command {
         $vars = $inv->assoc;
         unset( $vars['format'], $vars['fields'], $vars['field'] );
         return $vars;
+    }
+
+    private static function refuse_post_fields( Context $ctx, Invocation $inv ): void {
+        $assoc  = $inv->assoc;
+        $fields = array();
+        if ( isset( $assoc['field'] ) && is_string( $assoc['field'] ) && '' !== $assoc['field'] ) {
+            $fields = array( $assoc['field'] );
+        } elseif ( isset( $assoc['fields'] ) && is_string( $assoc['fields'] ) && ! in_array( isset( $assoc['format'] ) ? $assoc['format'] : 'table', array( 'ids', 'count' ), true ) ) {
+            $fields = array_map( 'trim', explode( ',', $assoc['fields'] ) );
+        }
+        foreach ( $fields as $field ) {
+            foreach ( array( $field, 'comment_' . $field ) as $key ) {
+                if ( in_array( $key, self::POST_FIELDS, true ) ) {
+                    $ctx->out->error( sprintf( self::LIST_POST_FIELD, $field, $key ) );
+                }
+            }
+        }
     }
 
     private static function list_arguments( Context $ctx, array $vars ): array {

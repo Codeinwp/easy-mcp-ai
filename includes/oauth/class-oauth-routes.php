@@ -169,7 +169,11 @@ class OAuth_Routes {
             return $response;
         }
 
-        $client = ( new Client_Registry() )->find_client( $client_id );
+        $registry = new Client_Registry();
+        $client   = $registry->find_client( $client_id );
+        if ( null === $client && $registry->unread() ) {
+            return self::revoke_unavailable( __( 'The token was not revoked: the database did not answer when the client was looked up. Please try again.', 'easy-mcp-ai' ) );
+        }
         if ( null !== $client ) {
             $auth_error = Token_Endpoint::authenticate_client( $request, $client, $basic );
             if ( null !== $auth_error ) {
@@ -196,17 +200,7 @@ class OAuth_Routes {
             }
         }
         if ( null === $revoked ) {
-            $response = new \WP_REST_Response(
-                array(
-                    'error'             => 'temporarily_unavailable',
-                    'error_description' => __( 'The token was not revoked: the database refused the change. Please try again.', 'easy-mcp-ai' ),
-                ),
-                503
-            );
-            $response->header( 'Referrer-Policy', 'no-referrer' );
-            $response->header( 'X-Content-Type-Options', 'nosniff' );
-            $response->header( 'Cache-Control', 'no-store' );
-            return $response;
+            return self::revoke_unavailable( __( 'The token was not revoked: the database refused the change. Please try again.', 'easy-mcp-ai' ) );
         }
 
         $response = new \WP_REST_Response( '', 200 );
@@ -215,6 +209,20 @@ class OAuth_Routes {
         $response->header( 'X-Content-Type-Options', 'nosniff' );
         $response->header( 'Cache-Control', 'no-store' );
 
+        return $response;
+    }
+
+    private static function revoke_unavailable( string $description ): \WP_REST_Response {
+        $response = new \WP_REST_Response(
+            array(
+                'error'             => 'temporarily_unavailable',
+                'error_description' => $description,
+            ),
+            503
+        );
+        $response->header( 'Referrer-Policy', 'no-referrer' );
+        $response->header( 'X-Content-Type-Options', 'nosniff' );
+        $response->header( 'Cache-Control', 'no-store' );
         return $response;
     }
 }

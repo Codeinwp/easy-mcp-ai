@@ -84,12 +84,12 @@ class Language_Handler extends Command_Handler {
     }
 
     public function render_install( Invocation $inv, Context $ctx, array $result, array &$state ): bool {
-        return $this->render_install_part( $ctx, $result, $state, null );
+        return $this->render_install_part( $inv, $ctx, $result, $state, null );
     }
 
     public function render_install_active( Invocation $inv, Context $ctx, array $result, array &$state ): bool {
         $code = (string) array_values( $inv->args )[0];
-        return $this->render_install_part( $ctx, $result, $state, 'en_US' === $code ? '' : $code );
+        return $this->render_install_part( $inv, $ctx, $result, $state, 'en_US' === $code ? '' : $code );
     }
 
     public function render_activate( Invocation $inv, Context $ctx, array $result, array &$state ): bool {
@@ -105,16 +105,25 @@ class Language_Handler extends Command_Handler {
             $ctx->note( sprintf( self::NOTE_UNCHANGED, '' === $language ? 'en_US' : $language ) );
         }
         $ctx->out->success( 'Language activated.' );
+        $this->print_install_row( $inv, $ctx, isset( $state['status'] ) ? (string) $state['status'] : null );
         $ctx->out->out( isset( $state['summary'] ) ? (string) $state['summary'] : '' );
         return true;
     }
 
-    private function render_install_part( Context $ctx, array $result, array &$state, ?string $active_code ): bool {
+    private function render_install_part( Invocation $inv, Context $ctx, array $result, array &$state, ?string $active_code ): bool {
+        $quiet = self::is_quiet_format( $inv->assoc );
+        if ( $quiet ) {
+            $ctx->out->set_quiet( true );
+        }
         $part = isset( $result['part'] ) ? $result['part'] : null;
         if ( ! $part instanceof Context ) {
-            return self::render_stored_install( $ctx, $result );
+            return $this->render_stored_install( $inv, $ctx, $result, $state, null === $active_code );
         }
         list( $stdout, $summary ) = self::split_summary( $part->out->stdout() );
+        if ( $quiet ) {
+            $stdout  = '';
+            $summary = '';
+        }
         if ( empty( $result['ok'] ) ) {
             $ctx->out->out( $stdout );
             foreach ( $part->out->warnings() as $warning ) {
@@ -124,23 +133,49 @@ class Language_Handler extends Command_Handler {
             return false;
         }
         Router::merge_part( $ctx, $part, $stdout );
+        $status = $part->changed() ? 'installed' : 'already installed';
         if ( null === $active_code ) {
             $state['summary'] = $summary;
+            $state['status']  = $status;
             return true;
         }
         $ctx->out->warning( "Language '{$active_code}' already active." );
+        $this->print_install_row( $inv, $ctx, $status );
         $ctx->out->out( $summary );
         return true;
     }
 
-    private static function render_stored_install( Context $ctx, array $result ): bool {
+    private function print_install_row( Invocation $inv, Context $ctx, ?string $status ): void {
+        if ( null === $status || ! isset( $inv->assoc['format'] ) || 'summary' === $inv->assoc['format'] ) {
+            return;
+        }
+        $row = array(
+            'locale' => (string) array_values( $inv->args )[0],
+            'status' => $status,
+        );
+        $this->format_items( $ctx, (string) $inv->assoc['format'], array( (object) $row ), array( 'locale', 'status' ) );
+    }
+
+    private static function is_quiet_format( array $assoc_args ): bool {
+        return isset( $assoc_args['format'] ) && in_array( $assoc_args['format'], array( 'json', 'csv' ), true );
+    }
+
+    private function render_stored_install( Invocation $inv, Context $ctx, array $result, array &$state, bool $activation ): bool {
         if ( empty( $result['ok'] ) ) {
             return false;
         }
         $payload = (array) $result['payload'];
-        $ctx->out->out( isset( $payload['output'] ) && is_string( $payload['output'] ) ? $payload['output'] : '' );
+        if ( ! self::is_quiet_format( $inv->assoc ) ) {
+            $ctx->out->out( isset( $payload['output'] ) && is_string( $payload['output'] ) ? $payload['output'] : '' );
+        }
         if ( ! empty( $payload['changed'] ) ) {
             $ctx->mark_changed();
+        }
+        $status = ! empty( $payload['changed'] ) ? 'installed' : 'already installed';
+        if ( $activation ) {
+            $state['status'] = $status;
+        } else {
+            $this->print_install_row( $inv, $ctx, $status );
         }
         return true;
     }
@@ -259,16 +294,24 @@ class Language_Handler extends Command_Handler {
             $ctx->out->error( 'Only a single language can be active.' );
         }
 
+        $has_format_flag = isset( $inv->assoc['format'] );
+        if ( self::is_quiet_format( $inv->assoc ) ) {
+            $ctx->out->set_quiet( true );
+        }
+
         $available = $this->get_installed_languages( 'core' );
 
+        $results   = array();
         $successes = 0;
         $errors    = 0;
         $skips     = 0;
         $missing   = 0;
         foreach ( $language_codes as $language_code ) {
+            $result = array( 'locale' => $language_code );
 
             if ( in_array( $language_code, $available, true ) ) {
                 $ctx->out->log( "Language '{$language_code}' already installed." );
+                $result['status'] = 'already installed';
                 ++$skips;
             } else {
                 $response = $this->download_language_pack( 'core', $language_code, null, $ctx );
@@ -278,17 +321,25 @@ class Language_Handler extends Command_Handler {
                     $ctx->out->log( "Language '{$language_code}' not installed." );
 
                     if ( 'not_found' === $response['code'] ) {
+                        $result['status'] = 'not available';
                         ++$skips;
                         ++$missing;
                     } else {
+                        $result['status'] = 'not installed';
                         ++$errors;
                     }
                 } else {
                     $ctx->out->log( "Language '{$language_code}' installed." );
+                    $result['status'] = 'installed';
                     ++$successes;
                 }
             }
 
+            $results[] = (object) $result;
+        }
+
+        if ( $has_format_flag && 'summary' !== $inv->assoc['format'] ) {
+            $this->format_items( $ctx, (string) $inv->assoc['format'], $results, array( 'locale', 'status' ) );
         }
 
         $this->finish_install( $ctx, $count, $successes, $errors, $skips, $missing, 'WordPress core' );
@@ -313,6 +364,7 @@ class Language_Handler extends Command_Handler {
             }
 
             if ( $this->delete_core_pack( $language_code, $files, $dir, $ctx ) ) {
+                $this->wp( 'clear_translation_files_cache', array( $dir ) );
                 $ctx->out->success( 'Language uninstalled.' );
             } else {
                 $ctx->out->error( "Couldn't uninstall language." );
@@ -359,8 +411,8 @@ class Language_Handler extends Command_Handler {
                 continue;
             }
 
-            $deleted = (bool) $this->wp( 'delete_file', array( $dir . '/' . $file ) );
-            if ( $deleted ) {
+            if ( $this->wp( 'delete_file', array( $dir . '/' . $file ) ) ) {
+                $deleted = true;
                 $ctx->mark_changed();
                 $ctx->not_captured( self::NOT_CAPTURED_FILES );
             }
@@ -579,6 +631,9 @@ class Language_Handler extends Command_Handler {
 
         list( $result['status'], $counted ) = self::uninstall_outcome( $to_remove, $removed, $language_code, $object, $job['noun'], $ctx );
         ++$tally[ $counted ];
+        if ( in_array( $result['status'], array( 'uninstalled', 'partial uninstall' ), true ) ) {
+            $this->wp( 'clear_translation_files_cache', array( $job['dir'] ) );
+        }
 
         return (object) $result;
     }
@@ -741,9 +796,18 @@ class Language_Handler extends Command_Handler {
     private function update( string $type, array $args, Invocation $inv, Context $ctx ): void {
         $dry_run = (bool) Read_Value::flag( $inv->assoc, 'dry-run' );
         $updates = $this->get_translation_updates( $type, $ctx );
+        $format  = Read_Value::flag( $inv->assoc, 'format' );
+        $rows_only = $format && in_array( $format, array( 'json', 'csv' ), true );
+        $final     = ! $format || in_array( $format, array( 'table', 'summary' ), true );
 
         if ( empty( $updates ) ) {
-            $ctx->out->success( 'Translations are up to date.' );
+            if ( $rows_only ) {
+                $this->format_items( $ctx, (string) $format, array(), array() );
+            }
+
+            if ( $final ) {
+                $ctx->out->success( 'Translations are up to date.' );
+            }
 
             return;
         }
@@ -752,8 +816,14 @@ class Language_Handler extends Command_Handler {
             $args = array( null );
         }
 
+        if ( $rows_only ) {
+            $ctx->out->set_quiet( true );
+        }
+
         $results       = array();
+        $results_data  = array();
         $num_to_update = 0;
+        $slug_key      = 'core' === $type ? 'version' : 'slug';
 
         foreach ( $args as $slug ) {
             $available_updates = $this->updates_for( $type, $slug, $updates, $ctx );
@@ -765,17 +835,31 @@ class Language_Handler extends Command_Handler {
             $num_to_update += count( $available_updates );
 
             if ( ! $dry_run ) {
-                $results = array_merge( $results, $this->apply_updates( $available_updates, $ctx ) );
+                foreach ( $this->apply_updates( $available_updates, $ctx ) as $index => $result ) {
+                    $update         = $available_updates[ $index ];
+                    $results[]      = $result;
+                    $results_data[] = (object) array(
+                        $slug_key  => 'version' === $slug_key ? $update->Version : $update->slug, // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
+                        'language' => $update->language,
+                        'status'   => $result ? 'updated' : 'failed',
+                    );
+                }
             }
         }
 
         if ( $dry_run ) {
-            $this->print_dry_run( $updates, $ctx );
+            $this->print_dry_run( $updates, $format, $ctx );
 
             return;
         }
 
-        self::report_updates( $results, $num_to_update, $ctx );
+        if ( $format && 'summary' !== $format ) {
+            $this->format_items( $ctx, (string) $format, $results_data, array( $slug_key, 'language', 'status' ) );
+        }
+
+        if ( $final ) {
+            self::report_updates( $results, $num_to_update, $ctx );
+        }
     }
 
     private function updates_for( string $type, ?string $slug, array $updates, Context $ctx ): ?array {
@@ -818,16 +902,13 @@ class Language_Handler extends Command_Handler {
         $update->Name    = $name; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
         $update->Version = $update->version; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
 
-        if ( isset( $translation->english_name ) ) {
-            $update->Language = $translation->english_name; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
-        }
+        $update->Language = isset( $translation->english_name ) ? $translation->english_name : $update->language; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
     }
 
     private function apply_updates( array $available_updates, Context $ctx ): array {
         $results = array();
         foreach ( $available_updates as $update ) {
-            $language = property_exists( $update, 'Language' ) ? $update->Language : ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
-            $ctx->out->line( "Updating '{$language}' translation for {$update->Name} {$update->Version}..." ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
+            $ctx->out->log( "Updating '{$update->Language}' translation for {$update->Name} {$update->Version}..." ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
 
             $upgraded = (array) $this->wp( 'upgrade_language_pack', array( (array) $update, array() ) );
             self::print_feedback( $ctx, (array) ( $upgraded['feedback'] ?? array() ) );
@@ -842,7 +923,15 @@ class Language_Handler extends Command_Handler {
         return $results;
     }
 
-    private function print_dry_run( array $updates, Context $ctx ): void {
+    private function print_dry_run( array $updates, $format, Context $ctx ): void {
+        if ( $format && in_array( $format, array( 'json', 'csv' ), true ) ) {
+            $this->format_items( $ctx, (string) $format, $updates, array( 'Type', 'Name', 'Version', 'Language' ) );
+            return;
+        }
+        if ( $format && 'table' !== $format ) {
+            return;
+        }
+
         $update_count = count( $updates );
 
         $ctx->out->line(
@@ -881,9 +970,20 @@ class Language_Handler extends Command_Handler {
     }
 
     private function get_installed_languages( string $type, string $slug = 'default' ): array {
-        $available   = (array) $this->wp( 'installed_translations', array( $type ) );
-        $available   = ! empty( $available[ $slug ] ) ? array_map( 'strval', array_keys( (array) $available[ $slug ] ) ) : array();
-        $available[] = 'en_US';
+        $available = (array) $this->wp( 'installed_translations', array( $type ) );
+
+        $text_domain = $slug;
+        if ( 'default' !== $slug && 'core' !== $type ) {
+            $header = (string) $this->wp( 'text_domain', array( $type, $slug ) );
+            if ( '' !== $header ) {
+                $text_domain = $header;
+            }
+        }
+
+        $available = ! empty( $available[ $text_domain ] ) ? array_map( 'strval', array_keys( (array) $available[ $text_domain ] ) ) : array();
+        if ( 'core' === $type ) {
+            $available[] = 'en_US';
+        }
 
         return $available;
     }
@@ -1344,6 +1444,28 @@ class Language_Handler extends Command_Handler {
         return (array) \wp_get_installed_translations( $type );
     }
 
+    protected function call_text_domain( string $type, string $slug ): string {
+        if ( 'plugins' === $type ) {
+            self::load_plugin_functions();
+            $plugins = \get_plugins( '/' . $slug );
+            if ( ! empty( $plugins ) ) {
+                $plugin_data = array_shift( $plugins );
+                if ( ! empty( $plugin_data['TextDomain'] ) ) {
+                    return (string) $plugin_data['TextDomain'];
+                }
+            }
+            return '';
+        }
+        $theme_data = \wp_get_theme( $slug );
+        if ( $theme_data->exists() ) {
+            $theme_text_domain = $theme_data->get( 'TextDomain' );
+            if ( ! empty( $theme_text_domain ) ) {
+                return (string) $theme_text_domain;
+            }
+        }
+        return '';
+    }
+
     protected function call_locale(): string {
         return (string) \get_locale();
     }
@@ -1476,6 +1598,11 @@ class Language_Handler extends Command_Handler {
     protected function call_delete_file( string $path ): bool {
         global $wp_filesystem;
         return is_object( $wp_filesystem ) && (bool) $wp_filesystem->delete( $path );
+    }
+
+    protected function call_clear_translation_files_cache( string $dir ): bool {
+        $path = rtrim( $dir, '/' ) . '/';
+        return (bool) \wp_cache_delete( md5( $path ), 'translation_files' );
     }
 
     protected function call_filesystem_method(): string {

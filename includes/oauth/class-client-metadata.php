@@ -1,6 +1,9 @@
 <?php
 namespace Easy_MCP_AI\OAuth;
 
+use Easy_MCP_AI\Ascii;
+use Easy_MCP_AI\Http_Decode_Bound;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -23,12 +26,19 @@ final class Client_Metadata {
 
     const GRANT_TYPES = array( 'authorization_code', 'refresh_token' );
 
+    const JSON_FIELD = '#^[ \t]*application/(?:[!\#$%&\'*+.^_`|~0-9a-z-]+\+)?json[ \t]*+(?:;[ \t]*+(?:[!\#$%&\'*+.^_`|~0-9a-z-]++=(?:[!\#$%&\'*+.^_`|~0-9a-z-]++|"(?:[^"\\\\\x00-\x08\x0a-\x1f\x7f]++|\\\\[^\x00-\x08\x0a-\x1f\x7f])*+"))?[ \t]*+)*+\z#';
+
+    const CHECKED_SINCE_OPTION = 'easy_mcp_ai_oauth_cimd_checked_since';
+
+    const CHECKED_SINCE_MARGIN = 300;
+
     const REASON_INVALID_URL      = 'cimd_invalid_url';
     const REASON_FETCH_FAILED     = 'cimd_fetch_failed';
     const REASON_INVALID          = 'cimd_invalid';
     const REASON_UNSUPPORTED_AUTH = 'cimd_unsupported_auth';
     const REASON_CLIENT_CAP       = 'cimd_client_cap';
     const REASON_STORE_FAILED     = 'cimd_store_failed';
+    const REASON_UNREAD           = 'cimd_unread';
 
     const SPECIAL_USE = array(
         '0.0.0.0/8',
@@ -106,14 +116,18 @@ final class Client_Metadata {
         if ( ! self::valid_url( $url ) ) {
             return self::refusal( self::REASON_INVALID_URL, '', $url );
         }
-        $id     = hash( 'sha256', $url );
-        $row    = self::stored_row( $id );
+        $since = self::checked_since();
+        $id    = hash( 'sha256', $url );
+        $row   = self::stored_row( $id );
+        if ( false === $row ) {
+            return self::unread_refusal( $url );
+        }
         $usable = null !== $row && self::is_usable( $row, $url );
         if ( ! $usable && ! $accept_new ) {
             return null;
         }
         $now = time();
-        if ( $usable && self::is_fresh( $row, $now ) && self::lists( $row, $redirect_uri ) ) {
+        if ( $usable && self::is_checked( $row, $since ) && self::is_fresh( $row, $now ) && self::lists( $row, $redirect_uri ) ) {
             return $row;
         }
 
@@ -124,7 +138,7 @@ final class Client_Metadata {
             }
             if ( $fetched['retryable'] && $usable ) {
                 $current = self::stored_row( $id );
-                if ( null !== $current && self::is_usable( $current, $url ) && self::within_grace( $current, time() ) ) {
+                if ( is_object( $current ) && self::is_usable( $current, $url ) && self::is_checked( $current, $since ) && self::within_grace( $current, time() ) ) {
                     return $current;
                 }
             }
@@ -143,9 +157,16 @@ final class Client_Metadata {
         return self::store( $url, $id, $checked['fields'], $fetched['ttl'], $row );
     }
 
-    public static function is_stored( string $url ): bool {
+    public static function is_stored( string $url ): ?bool {
         $row = self::stored_row( hash( 'sha256', $url ) );
+        if ( false === $row ) {
+            return null;
+        }
         return null !== $row && self::is_usable( $row, $url );
+    }
+
+    public static function unread_refusal( string $url ): \WP_Error {
+        return self::refusal( self::REASON_UNREAD, '', $url );
     }
 
     public static function probe( string $url ): string {
@@ -259,15 +280,23 @@ final class Client_Metadata {
         if ( ! self::all_public( $addresses ) ) {
             return self::fetch_failure( 'host_not_public', false, false );
         }
-        $response = wp_safe_remote_get(
-            $url,
-            array(
-                'timeout'             => self::TIMEOUT,
-                'redirection'         => 0,
-                'limit_response_size' => self::MAX_BYTES + 1,
-                'user-agent'          => 'EasyMCPAI-OAuth/' . ( defined( 'EASY_MCP_AI_VERSION' ) ? EASY_MCP_AI_VERSION : '0' ),
-                'headers'             => array( 'Accept' => 'application/json' ),
-            )
+        $user_agent = 'EasyMCPAI-OAuth/' . ( defined( 'EASY_MCP_AI_VERSION' ) ? EASY_MCP_AI_VERSION : '0' );
+        $response = Http_Decode_Bound::around(
+            static function () use ( $url, $user_agent ) {
+                return wp_safe_remote_get(
+                    $url,
+                    array(
+                        'timeout'             => self::TIMEOUT,
+                        'redirection'         => 0,
+                        'limit_response_size' => self::MAX_BYTES + 1,
+                        'user-agent'          => $user_agent,
+                        'headers'             => array( 'Accept' => 'application/json' ),
+                    )
+                );
+            },
+            static function ( array $options ) use ( $user_agent ): bool {
+                return $user_agent === ( $options['useragent'] ?? null ) && self::MAX_BYTES + 1 === ( $options['max_bytes'] ?? null );
+            }
         );
         if ( is_wp_error( $response ) ) {
             return self::fetch_failure( 'no_response', true, true );
@@ -275,6 +304,9 @@ final class Client_Metadata {
         $code = (int) wp_remote_retrieve_response_code( $response );
         if ( 200 !== $code ) {
             return self::fetch_failure( 'http_' . $code, false, $code >= 500 || 429 === $code );
+        }
+        if ( ! self::names_json( wp_remote_retrieve_headers( $response ) ) ) {
+            return self::fetch_failure( 'not_json_media_type', false, false, self::REASON_INVALID );
         }
         $body = (string) wp_remote_retrieve_body( $response );
         if ( strlen( $body ) > self::MAX_BYTES ) {
@@ -295,6 +327,29 @@ final class Client_Metadata {
             'transport' => $transport,
             'retryable' => $retryable,
         );
+    }
+
+    private static function names_json( $headers ): bool {
+        if ( ! is_iterable( $headers ) ) {
+            return false;
+        }
+        $found = false;
+        foreach ( $headers as $name => $value ) {
+            if ( 0 !== strcasecmp( (string) $name, 'content-type' ) ) {
+                continue;
+            }
+            $fields = is_array( $value ) ? $value : array( $value );
+            if ( array() === $fields || array_keys( $fields ) !== range( 0, count( $fields ) - 1 ) ) {
+                return false;
+            }
+            foreach ( $fields as $field ) {
+                if ( ! is_string( $field ) || ! Ascii::matches( self::JSON_FIELD, $field ) ) {
+                    return false;
+                }
+            }
+            $found = true;
+        }
+        return $found;
     }
 
     private static function ttl( $header ): int {
@@ -359,7 +414,8 @@ final class Client_Metadata {
     }
 
     private static function refusal( string $reason, string $detail, string $url ): \WP_Error {
-        $host = self::host( $url );
+        $host   = self::host( $url );
+        $status = 400;
         switch ( $reason ) {
             case self::REASON_INVALID_URL:
                 $code    = 'invalid_client';
@@ -382,6 +438,11 @@ final class Client_Metadata {
                 $code    = 'server_error';
                 $message = __( 'This site could not save the application\'s registration. Please try again.', 'easy-mcp-ai' );
                 break;
+            case self::REASON_UNREAD:
+                $code    = 'server_error';
+                $status  = 503;
+                $message = __( 'The database did not answer, so the application could not be looked up. Nothing was approved. Start the sign-in again from the application.', 'easy-mcp-ai' );
+                break;
             default:
                 $code    = 'invalid_client';
                 /* translators: 1: host name, 2: what is wrong, such as client_id_mismatch */
@@ -391,12 +452,27 @@ final class Client_Metadata {
             $code,
             $message,
             array(
-                'status'      => 400,
+                'status'      => $status,
                 'no_redirect' => true,
                 'log_reason'  => $reason,
                 'log_detail'  => $detail,
             )
         );
+    }
+
+    private static function checked_since(): int {
+        $stored = get_option( self::CHECKED_SINCE_OPTION );
+        $limit  = time() + self::CHECKED_SINCE_MARGIN;
+        if ( ( is_int( $stored ) || ( is_string( $stored ) && ctype_digit( $stored ) ) ) && (int) $stored > 0 && (int) $stored <= $limit ) {
+            return (int) $stored;
+        }
+        update_option( self::CHECKED_SINCE_OPTION, (string) $limit, true );
+        return $limit;
+    }
+
+    private static function is_checked( $row, int $since ): bool {
+        $fetched = isset( $row->metadata_fetched_at ) ? strtotime( (string) $row->metadata_fetched_at . ' UTC' ) : false;
+        return false !== $fetched && $fetched > $since;
     }
 
     private static function invalid( string $detail ): array {
@@ -410,9 +486,13 @@ final class Client_Metadata {
     private static function stored_row( string $id ) {
         global $wpdb;
         $table = $wpdb->prefix . 'easy_mcp_ai_oauth_clients';
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; a sign-in must read the current row.
         $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE client_id = %s LIMIT 1", $id ) );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() ) {
+            return false;
+        }
         return is_object( $row ) ? $row : null;
     }
 
@@ -470,8 +550,15 @@ final class Client_Metadata {
         );
         $formats = array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d' );
 
-        if ( null === $row && self::at_client_cap() ) {
+        $at_cap = null === $row ? self::at_client_cap() : false;
+        if ( null === $at_cap ) {
+            return self::unread_refusal( $url );
+        }
+        if ( $at_cap ) {
             $row = self::stored_row( $id );
+            if ( false === $row ) {
+                return self::unread_refusal( $url );
+            }
             if ( null === $row ) {
                 return self::refusal( self::REASON_CLIENT_CAP, '', $url );
             }
@@ -491,6 +578,7 @@ final class Client_Metadata {
             );
             if ( false !== $inserted ) {
                 $data = array();
+                \Easy_MCP_AI\Usage\Connect_Counters::reached( 'registered' );
             }
         }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned table write.
@@ -500,16 +588,20 @@ final class Client_Metadata {
         }
 
         $stored = self::stored_row( $id );
-        return null !== $stored && self::is_usable( $stored, $url ) ? $stored : self::refusal( self::REASON_STORE_FAILED, '', $url );
+        return is_object( $stored ) && self::is_usable( $stored, $url ) ? $stored : self::refusal( self::REASON_STORE_FAILED, '', $url );
     }
 
-    private static function at_client_cap(): bool {
+    private static function at_client_cap(): ?bool {
         global $wpdb;
         $table = $wpdb->prefix . 'easy_mcp_ai_oauth_clients';
         $max   = (int) \Easy_MCP_AI\Config::get( 'easy_mcp_ai_oauth_max_clients', Client_Registry::DEFAULT_MAX_CLIENTS );
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; the cap needs a live count.
-        $count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE is_active = %d", 1 ) );
+        $count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE is_active = %d", 1 ) );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-        return $count >= $max;
+        if ( $read->failed() ) {
+            return null;
+        }
+        return (int) $count >= $max;
     }
 }

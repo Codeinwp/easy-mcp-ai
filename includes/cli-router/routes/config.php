@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 return array(
+    'config add' => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
     'config create'        => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
     'config delete'        => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
     'config edit'          => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
@@ -15,4 +16,5 @@ return array(
     'config path'          => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
     'config set'           => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
     'config shuffle-salts' => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
+    'config update' => array( 'route' => 'refuse', 'reason' => 'Edits or prints wp-config.php; config get returns the database password and salts.' ),
 );

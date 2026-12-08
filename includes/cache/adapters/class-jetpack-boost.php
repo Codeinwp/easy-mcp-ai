@@ -60,7 +60,7 @@ final class Jetpack_Boost extends Cache_Adapter {
 
     protected function purge_site( Purge_Request $request ): Layer_Result {
         if ( false === $this->calls()->has_action( self::ACTION_ALL ) ) {
-            return $this->helper_missing( self::ACTION_ALL . ' action' );
+            return $this->engine_not_loaded( self::ACTION_ALL );
         }
         $this->calls()->do_action( self::ACTION_ALL );
         return $this->sent( 'Jetpack Boost cleared its whole page cache.' );
@@ -68,7 +68,7 @@ final class Jetpack_Boost extends Cache_Adapter {
 
     protected function purge_urls( Purge_Request $request ): Layer_Result {
         if ( false === $this->calls()->has_action( self::ACTION_URL ) ) {
-            return $this->helper_missing( self::ACTION_URL . ' action' );
+            return $this->engine_not_loaded( self::ACTION_URL );
         }
         list( $sent, $left ) = $this->send_urls( $request->urls );
         return $this->report( sprintf( 'Jetpack Boost cleared %d page(s).', $sent ), $sent, $left );
@@ -78,7 +78,7 @@ final class Jetpack_Boost extends Cache_Adapter {
         $calls = $this->calls();
         foreach ( array( self::ACTION_POST, self::ACTION_URL ) as $action ) {
             if ( false === $calls->has_action( $action ) ) {
-                return $this->helper_missing( $action . ' action' );
+                return $this->engine_not_loaded( $action );
             }
         }
         $posts = 0;
@@ -94,6 +94,10 @@ final class Jetpack_Boost extends Cache_Adapter {
         list( $pages, $more ) = $this->send_urls( $request->urls );
         $detail               = sprintf( 'Jetpack Boost cleared %d post(s) and %d page(s).', $posts, $pages );
         return $this->report( $detail, $posts + $pages, array_merge( $left, $more ) );
+    }
+
+    private function engine_not_loaded( string $action ): Layer_Result {
+        return $this->skip( 'api_missing', sprintf( 'Jetpack Boost is active, but its page cache is not running: its cache engine, which registers the %s action, was not loaded in this request, so nothing was called.', $action ) );
     }
 
     private function send_urls( array $urls ): array {

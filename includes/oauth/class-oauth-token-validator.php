@@ -46,6 +46,14 @@ class OAuth_Token_Validator {
 
         $token_data = $this->token_manager->validate_access_token( $raw_token );
 
+        if ( null === $token_data ) {
+            return new \WP_Error(
+                \Easy_MCP_AI\Auth\Token_Manager::ERROR_UNREADABLE,
+                __( 'The database did not answer the token lookup.', 'easy-mcp-ai' ),
+                array( 'status' => 503 )
+            );
+        }
+
         if ( false === $token_data ) {
             return new \WP_Error(
                 'invalid_token',

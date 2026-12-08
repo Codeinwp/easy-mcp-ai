@@ -165,6 +165,7 @@ class Update_Page extends Base_Tool {
         );
 
         $meta_sent = $this->apply_meta_argument( $arguments, $params );
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', 'page' );
 
         if ( isset( $arguments['tax_input'] ) ) {
             $params += Create_CPT_Item::tax_input_params( $arguments['tax_input'], 'page', $params );
@@ -174,9 +175,17 @@ class Update_Page extends Base_Tool {
 
         $echoed = Update_Post::echoed_fields( $params, self::ECHOED_FIELDS );
         $fields = implode( ',', array_merge( array( 'id', 'title', 'status', 'modified', 'link' ), $echoed, $meta_sent ? array( 'meta' ) : array() ) );
-        $data   = $translation->alone( $params, $arguments )
-            ? $this->rest_request( 'GET', '/wp/v2/pages/' . $page_id, array( 'context' => 'edit' ), $fields )
-            : $this->rest_post_update( 'PUT', '/wp/v2/pages/' . $page_id, $params, $fields, $page_id, ! empty( $arguments['resave'] ) );
+        list( $data, $unstored ) = $translation->alone( $params, $arguments )
+            ? array( $this->rest_request( 'GET', '/wp/v2/pages/' . $page_id, array( 'context' => 'edit' ), $fields ), array() )
+            : $this->with_meta_watched(
+                $params,
+                'post',
+                'page',
+                $page_id,
+                function () use ( $page_id, $params, $fields, $arguments ) {
+                    return $this->rest_post_update( 'PUT', '/wp/v2/pages/' . $page_id, $params, $fields, $page_id, ! empty( $arguments['resave'] ) );
+                }
+            );
 
         $result = array(
             'id'       => $data['id'],
@@ -186,7 +195,7 @@ class Update_Page extends Base_Tool {
             'link'     => $data['link'],
         );
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'post', 'page' ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', 'page' ) );
         }
 
         $translated = $translation->finish( $page_id );

@@ -20,12 +20,17 @@ final class Mask_Guard {
     const JSON_TEXT = array( 'theme mod set' );
 
     public static function refusal( string $command, array $args, array $assoc ): ?string {
-        $where = self::flag_with_mask( $command, $assoc );
+        self::$inside = false;
+        $where        = self::flag_with_mask( $command, $assoc );
         if ( null === $where ) {
             $where = self::value_with_mask( $command, $args, $assoc );
         }
-        return null === $where ? null : sprintf( self::REFUSED, $where, Redactor::MASK );
+        return null === $where ? null : sprintf( self::$inside ? self::REFUSED_INSIDE : self::REFUSED, $where, Redactor::MASK );
     }
+
+    const REFUSED_INSIDE = "wp_cli_run refuses to store %1\$s: it holds '%2\$s' inside it, where a read masked part of a secret, not the secret. Nothing was written. Send the real value.";
+
+    private static $inside = false;
 
     private static function holds_mask( $value ): bool {
         if ( is_array( $value ) ) {
@@ -36,7 +41,18 @@ final class Mask_Guard {
             }
             return false;
         }
-        return is_string( $value ) && Redactor::MASK === trim( rawurldecode( $value ) );
+        if ( ! is_string( $value ) ) {
+            return false;
+        }
+        $decoded = rawurldecode( $value );
+        if ( Redactor::MASK === trim( $decoded ) ) {
+            return true;
+        }
+        if ( \Easy_MCP_AI\Nested_Secrets::holds_placed_mask( $decoded ) || ( \Easy_MCP_AI\Nested_Secrets::is_structured_text( $decoded ) && null !== \Easy_MCP_AI\Nested_Secrets::placeholder_path( array( $decoded ) ) ) ) {
+            self::$inside = true;
+            return true;
+        }
+        return false;
     }
 
     private static function flag_with_mask( string $command, array $assoc ): ?string {
@@ -48,8 +64,10 @@ final class Mask_Guard {
             if ( ! isset( $assoc[ $flag ] ) ) {
                 continue;
             }
-            if ( self::holds_mask( $json ? json_decode( (string) $assoc[ $flag ], true ) : $assoc[ $flag ] ) ) {
-                return '--' . $flag;
+            foreach ( is_array( $assoc[ $flag ] ) ? $assoc[ $flag ] : array( $assoc[ $flag ] ) as $value ) {
+                if ( self::holds_mask( $json && is_string( $value ) ? json_decode( $value, true ) : $value ) ) {
+                    return '--' . $flag;
+                }
             }
         }
         return null;

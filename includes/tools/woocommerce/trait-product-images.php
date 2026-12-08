@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Tools\WooCommerce;
 
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -98,6 +100,31 @@ trait Product_Images {
             unset( $param['name'] );
         }
         return $param;
+    }
+
+    protected function with_image_alt_watched( array $params, callable $request ): array {
+        $sent = isset( $params['image'] ) ? array( $params['image'] ) : ( $params['images'] ?? array() );
+        if ( array() === array_column( $sent, 'alt' ) ) {
+            return array( $request(), array() );
+        }
+        $watch    = new Meta_Write_Watch( 'post', array( '_wp_attachment_image_alt' => Meta_Write_Watch::ANY_VALUE ) );
+        $data     = $watch->during( $request );
+        $unstored = array();
+        foreach ( isset( $params['image'] ) ? array( $data['image'] ?? null ) : (array) ( $data['images'] ?? array() ) as $image ) {
+            $id = is_array( $image ) ? (int) ( $image['id'] ?? 0 ) : 0;
+            if ( $id > 0 && array() !== $watch->verdict( $id )[0] ) {
+                $unstored[] = $id;
+            }
+        }
+        return array( $data, array_values( array_unique( $unstored ) ) );
+    }
+
+    protected function with_unstored_alt( array $reply, array $unstored ): array {
+        if ( array() !== $unstored ) {
+            $reply['alt_not_saved'] = $unstored;
+            $reply['notice']        = sprintf( Meta_Write_Watch::REASON, 'the alt text of image' . ( count( $unstored ) > 1 ? 's ' : ' ' ) . implode( ', ', $unstored ) );
+        }
+        return $reply;
     }
 
     protected function variation_gallery_param( $raw ): array {

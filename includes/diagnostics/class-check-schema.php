@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Diagnostics;
 
+use Easy_MCP_AI\Database_Read;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -64,15 +66,13 @@ class Check_Schema {
             return null;
         }
 
-        if ( property_exists( $wpdb, 'last_error' ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; name is $wpdb->prefix-derived, index name is a class constant. SHOW INDEX cannot take a placeholder for the table.
         $found = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM `{$table}` WHERE Key_name = %s", $index_name ) );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-        if ( null === $found && property_exists( $wpdb, 'last_error' ) && '' !== (string) $wpdb->last_error ) {
+        if ( $read->failed() ) {
             return null;
         }
 
@@ -253,15 +253,13 @@ class Check_Schema {
         foreach ( self::TABLES as $suffix ) {
             $table = $wpdb->prefix . $suffix;
 
-            if ( property_exists( $wpdb, 'last_error' ) ) {
-                $wpdb->last_error = '';
-            }
+            $read = new Database_Read( $wpdb );
 
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; SHOW TABLES cannot take a placeholder for the name.
             $found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
             // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-            if ( null === $found && property_exists( $wpdb, 'last_error' ) && '' !== (string) $wpdb->last_error ) {
+            if ( $read->failed() ) {
                 return null;
             }
 

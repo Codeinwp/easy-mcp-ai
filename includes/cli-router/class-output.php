@@ -37,13 +37,13 @@ final class Output {
         $this->stderr .= $text;
     }
 
-    public function line( string $text = '' ): void {
-        $this->stdout .= $text . "\n";
+    public function line( string $text = '', bool $newline = true ): void {
+        $this->stdout .= $text . ( $newline ? "\n" : '' );
     }
 
-    public function log( string $text ): void {
+    public function log( string $text, bool $newline = true ): void {
         if ( ! $this->quiet ) {
-            $this->stdout .= $text . "\n";
+            $this->stdout .= $text . ( $newline ? "\n" : '' );
         }
     }
 

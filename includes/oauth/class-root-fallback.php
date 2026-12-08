@@ -69,8 +69,8 @@ class Root_Fallback {
     }
 
     public static function endpoint_for( $method, $path, array $query, array $body, $content_type, $home_path = '' ): ?string {
-        $path = \Easy_MCP_AI\Plugin::strip_home_path( (string) $path, (string) $home_path );
-        if ( ! isset( self::ENDPOINT_METHODS[ $path ] ) || strtoupper( (string) $method ) !== self::ENDPOINT_METHODS[ $path ] ) {
+        $path = self::endpoint_path( $method, $path, $home_path );
+        if ( null === $path ) {
             return null;
         }
 
@@ -86,6 +86,14 @@ class Root_Fallback {
                 $ok = isset( $body['grant_type'] ) && in_array( $body['grant_type'], self::GRANT_TYPES, true );
         }
         return $ok ? $endpoint : null;
+    }
+
+    private static function endpoint_path( $method, $path, $home_path ): ?string {
+        $path = \Easy_MCP_AI\Plugin::strip_home_path( (string) $path, (string) $home_path );
+        if ( ! isset( self::ENDPOINT_METHODS[ $path ] ) || strtoupper( (string) $method ) !== self::ENDPOINT_METHODS[ $path ] ) {
+            return null;
+        }
+        return $path;
     }
 
     private static function is_authorize_request( array $query ): bool {
@@ -138,14 +146,17 @@ class Root_Fallback {
     public static function dispatch( \WP $wp ): void {
         $uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) \wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never output.
         $path = (string) \wp_parse_url( $uri, PHP_URL_PATH );
-        if ( ! self::may_answer( $wp, $path ) ) {
+        $home_path = \Easy_MCP_AI\Plugin::home_path();
+        if ( null === self::endpoint_path( self::request_method(), $path, $home_path ) ) {
             return;
         }
 
         $request   = self::read_request();
-        $home_path = \Easy_MCP_AI\Plugin::home_path();
         $endpoint  = self::endpoint_for( $request['method'], $path, $request['query'], $request['body'], $request['content_type'], $home_path );
-        if ( null === $endpoint ) {
+        if ( 'authorize' === $endpoint ) {
+            \Easy_MCP_AI\Cache\Page_Cache_Opt_Out::apply_to_direct_response();
+        }
+        if ( null === $endpoint || ! self::may_answer( $wp ) ) {
             return;
         }
         if ( 'register' !== $endpoint && ! self::is_our_client( self::request_client_id( $request ) ) ) {
@@ -159,10 +170,7 @@ class Root_Fallback {
         $wp->query_vars['rest_route'] = '/easy-mcp-ai/v1/oauth/' . $endpoint;
     }
 
-    private static function may_answer( \WP $wp, string $path ): bool {
-        if ( ! preg_match( '#/(authorize|register|token)/?$#', $path ) ) {
-            return false;
-        }
+    private static function may_answer( \WP $wp ): bool {
         if ( ! \apply_filters( 'easy_mcp_ai_oauth_enabled', \Easy_MCP_AI\Config::get( 'oauth_enabled' ) ) ) {
             return false;
         }
@@ -174,7 +182,7 @@ class Root_Fallback {
     }
 
     private static function read_request(): array {
-        $method       = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+        $method       = self::request_method();
         $content_type = isset( $_SERVER['CONTENT_TYPE'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['CONTENT_TYPE'] ) ) : '';
         // phpcs:disable WordPress.Security.NonceVerification -- OAuth requests carry no WordPress nonce; the handlers they reach authenticate them.
         $query = isset( $_GET ) ? (array) \wp_unslash( $_GET ) : array();
@@ -190,6 +198,10 @@ class Root_Fallback {
             'query'        => $query,
             'body'         => $body,
         );
+    }
+
+    private static function request_method(): string {
+        return isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
     }
 
     private static function request_client_id( array $request ): string {

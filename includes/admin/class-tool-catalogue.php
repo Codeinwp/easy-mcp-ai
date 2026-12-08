@@ -65,7 +65,7 @@ class Tool_Catalogue {
 
     private static function not_overridden( array $names ) {
         return array_values( array_filter( $names, static function ( $name ) {
-            return null === self::override_of( $name );
+            return null === self::override_of( $name ) && '' === \Easy_MCP_AI\Privileged\Privileged_Groups::unavailable_reason( $name );
         } ) );
     }
 
@@ -352,6 +352,10 @@ class Tool_Catalogue {
                     }
                     $item['available'] = 'plugins' !== $section || ! empty( $group['installed'] );
                     $item['status'] = $group['status'] ?? 'active';
+                    if ( $item['available'] && 'plugins' === $section && null !== \Easy_MCP_AI\Tools\Tool_Directories::lacking_prerequisite( $item['name'] ) ) {
+                        $item['available'] = false;
+                        $item['status'] = 'not_active';
+                    }
                     $rows[ $item['name'] ] = $item;
                 }
             }
@@ -432,15 +436,69 @@ class Tool_Catalogue {
             } elseif ( isset( $state['choices'][ $name ]['requireApproval'] ) && ! \Easy_MCP_AI\Approvals\Approval_Gate::settings_deployed() ) {
                 $item['requireApproval'] = (bool) \apply_filters( 'easy_mcp_ai_requires_approval', $state['choices'][ $name ]['requireApproval'], $name, array(), 'explicit' );
             }
+            $item['unavailableReason'] = $item['available'] ? null : self::unavailable_reason( $name, (string) $item['status'] );
             $item['lock'] = self::policy_lock( $name, $patterns );
             $item['locked'] = null !== $item['lock'];
             $item['approvalLock'] = $approval_lock;
             $item['approvalLocked'] = null !== $approval_lock;
         }
         unset( $item );
+        $rows += $this->code_tools_rows( $rows, $patterns, $approval_lock );
         return array(
             'tools'      => array_values( $rows ),
         );
+    }
+
+    private static function unavailable_reason( string $name, string $status ): ?string {
+        if ( 'not_active' !== $status ) {
+            return null;
+        }
+        $requirement = \Easy_MCP_AI\Tools\Tool_Directories::missing_requirement( $name ) ?? \Easy_MCP_AI\Tools\Tool_Directories::lacking_prerequisite( $name );
+        if ( null === $requirement ) {
+            return null;
+        }
+        $predicate = \Easy_MCP_AI\MCP\Tool_Status::predicate( array( 'status' => \Easy_MCP_AI\Tools\Tool_Directories::requirement_status( $requirement ) ) );
+        return '' === $predicate ? null : ucfirst( $predicate );
+    }
+
+    private function code_tools_rows( array $rows, array $patterns, $approval_lock ): array {
+        $missing = \Easy_MCP_AI\Privileged\Code_Tools_Addon::missing();
+        if ( null === $missing ) {
+            return array();
+        }
+        $category = \Easy_MCP_AI\Privileged\Privileged_Groups::CATEGORY;
+        $added    = array();
+        foreach ( \Easy_MCP_AI\Privileged\Code_Tools_Addon::tools() as $name => $description ) {
+            if ( isset( $rows[ $name ] ) ) {
+                continue;
+            }
+            $lock           = self::policy_lock( $name, $patterns );
+            $added[ $name ] = array(
+                'name'               => $name,
+                'description'        => $description,
+                'access'             => 'write',
+                'requiredCapability' => '',
+                'provenance'         => 'core',
+                'enabled'            => false,
+                'pluginRestApi'      => false,
+                'override'           => self::override_of( $name ),
+                'section'            => 'core',
+                'group'              => $category,
+                'groupLabel'         => Tool_Groups::CORE_CATEGORY_LABELS[ $category ] ?? ucfirst( $category ),
+                'available'          => false,
+                'status'             => 'addon_' . $missing,
+                'category'           => 'destructive',
+                'recommended'        => array( 'enabled' => false, 'requireApproval' => true ),
+                'requireApproval'    => true,
+                'source'             => 'core',
+                'needs'              => null,
+                'lock'               => $lock,
+                'locked'             => null !== $lock,
+                'approvalLock'       => $approval_lock,
+                'approvalLocked'     => null !== $approval_lock,
+            );
+        }
+        return $added;
     }
 
     private function plan_policy_external( array $spec ) {
@@ -500,6 +558,10 @@ class Tool_Catalogue {
     }
 
     private static function policy_lock( $name, array $patterns ) {
+        $unavailable = \Easy_MCP_AI\Privileged\Privileged_Groups::unavailable( $name );
+        if ( null !== $unavailable ) {
+            return $unavailable;
+        }
         if ( $patterns && ! \Easy_MCP_AI\Config::is_locked( 'allowed_tool_patterns' ) && ! \Easy_MCP_AI\MCP\Server::matches_tool_patterns( $name, $patterns ) ) {
             return array( 'setting' => 'easy_mcp_ai_allowed_tool_patterns', 'source' => 'option', 'reason' => \__( 'Left out by the allowed tool patterns saved on this site, which a tool must match to be callable.', 'easy-mcp-ai' ) );
         }

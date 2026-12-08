@@ -73,17 +73,25 @@ class Delete_Theme_Mod extends Base_Tool {
         }
         Customizer_Settings::assert_can_customize();
 
-        $removed = Customizer_Settings::with_manager(
-            static function ( object $manager ) use ( $keys, $raw_ok ): array {
+        $stylesheet = get_option( 'stylesheet' );
+        $removed    = Customizer_Settings::with_manager(
+            static function ( object $manager ) use ( $keys, $raw_ok, $stylesheet ): array {
                 $targets = array();
                 foreach ( $keys as $key ) {
                     $targets[ $key ] = $raw_ok && ! self::is_registered( $manager, $key ) ? null : Customizer_Settings::resolve_writable_setting( $manager, $key );
                 }
-                $removed = array();
-                foreach ( $targets as $key => $setting ) {
-                    $removed[] = null === $setting ? self::remove_stored( (string) $key ) : self::remove_setting( $setting );
-                }
-                return $removed;
+                return Theme_Mods_Lock::hold(
+                    'wp_delete_theme_mod',
+                    $stylesheet,
+                    static function ( callable $before_write ) use ( $targets ): array {
+                        $removed = array();
+                        foreach ( $targets as $key => $setting ) {
+                            $before_write();
+                            $removed[] = null === $setting ? self::remove_stored( (string) $key ) : self::remove_setting( $setting );
+                        }
+                        return $removed;
+                    }
+                );
             }
         );
 

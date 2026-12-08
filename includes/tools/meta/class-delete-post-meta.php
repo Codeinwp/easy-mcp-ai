@@ -70,14 +70,15 @@ class Delete_Post_Meta extends Base_Tool {
             throw new \InvalidArgumentException( 'Key cannot be empty.' );
         }
         $this->refuse_missing_post( $post_id );
-        if ( ! current_user_can( 'edit_post', $post_id ) ) {
+        $parent    = wp_is_post_revision( $post_id );
+        $target_id = $parent ? (int) $parent : $post_id;
+        if ( ! current_user_can( 'edit_post', $target_id ) ) {
             throw new \RuntimeException( 'You do not have permission to edit this post.' );
         }
         $deleted_key = $exact_key ? $key : wp_unslash( $key );
-        $this->authorize_key( $deleted_key, $post_id );
-        $this->refuse_restricted_integration_field( $deleted_key, $post_id );
-        $parent = wp_is_post_revision( $post_id );
-        $this->refuse_builder_owned_write( $parent ? (int) $parent : $post_id, false, array( $deleted_key => null ) );
+        $this->authorize_key( $deleted_key, $target_id );
+        $this->refuse_restricted_integration_field( $deleted_key, $target_id );
+        $this->refuse_builder_owned_write( $target_id, false, array( $deleted_key => null ) );
         $this->refuse_delete_value_read_as_empty( $arguments );
         $target         = $exact_key ? wp_slash( $key ) : $key;
         $value_provided = array_key_exists( 'value', $arguments );
@@ -87,10 +88,10 @@ class Delete_Post_Meta extends Base_Tool {
             $deleted = delete_post_meta( $post_id, $target );
         }
         if ( $deleted ) {
-            Delete_Outcome::require_meta_gone( 'post', $parent ? (int) $parent : $post_id, $target, $value_provided ? $arguments['value'] : '', 'post ' . $post_id, $deleted_key );
+            Delete_Outcome::require_meta_gone( 'post', $target_id, $target, $value_provided ? $arguments['value'] : '', 'post ' . $post_id, $deleted_key );
         }
         if ( $deleted ) {
-            $this->clear_page_cache( array( $post_id ) );
+            $this->clear_page_cache( array( $target_id ) );
         }
         return array(
             'deleted'        => (bool) $deleted,
@@ -101,32 +102,23 @@ class Delete_Post_Meta extends Base_Tool {
     }
 
     private function authorize_key( string $key, int $post_id ): void {
-        $cap = 'delete_post_meta';
-        if ( current_user_can( $cap, $post_id, $key ) ) {
-            return;
-        }
-        if ( ! is_protected_meta( $key, 'post' ) ) {
-            throw new \RuntimeException( sprintf( 'WordPress refused %1$s for the key "%2$s" on post %3$d: an auth_post_meta filter denied your user. Nothing was deleted.', $cap, $key, $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
+        $cap       = 'delete_post_meta';
         $post_type = (string) get_post_type( $post_id );
-        if ( self::key_is_claimed( $key, $post_type ) ) {
-            throw new \RuntimeException( sprintf( 'WordPress refused %1$s for the protected key "%2$s" on post %3$d: the key is registered, and its auth callback or an auth_post_meta filter denied your user. Nothing was deleted.', $cap, $key, $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
-        if ( ! current_user_can( 'manage_options' ) ) {
-            throw new \RuntimeException( sprintf( 'Protected meta keys require administrator privileges when nothing has registered them, and nothing registers "%1$s" for post type %2$s.', $key, $post_type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
-    }
-
-    private static function key_is_claimed( string $key, string $post_type ): bool {
-        if ( function_exists( 'get_registered_meta_keys' ) ) {
-            foreach ( array( $post_type, '' ) as $subtype ) {
-                $registered = get_registered_meta_keys( 'post', $subtype );
-                if ( isset( $registered[ $key ] ) ) {
-                    return true;
-                }
+        if ( ! current_user_can( $cap, $post_id, $key ) ) {
+            if ( ! is_protected_meta( $key, 'post' ) ) {
+                throw new \RuntimeException( sprintf( 'WordPress refused %1$s for the key "%2$s" on post %3$d: an auth_post_meta filter denied your user. Nothing was deleted.', $cap, $key, $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+            if ( \Easy_MCP_AI\Meta\Meta_Key_Rule::is_claimed( 'post', \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'post', $post_id, $post_type ), $key ) ) {
+                throw new \RuntimeException( sprintf( 'WordPress refused %1$s for the protected key "%2$s" on post %3$d: the key is registered, and its auth callback or an auth_post_meta filter denied your user. Nothing was deleted.', $cap, $key, $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+            if ( ! current_user_can( 'manage_options' ) ) {
+                throw new \RuntimeException( sprintf( 'Protected meta keys require administrator privileges when nothing has registered them, and nothing registers "%1$s" for post type %2$s.', $key, $post_type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
         }
-        return (bool) has_filter( "auth_post_meta_{$key}_for_{$post_type}" ) || (bool) has_filter( "auth_post_meta_{$key}" );
+        $lookalike = \Easy_MCP_AI\Meta\Meta_Key_Rule::lookalike_denial( 'post', \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'post', $post_id, $post_type ), $post_id, $key, $cap );
+        if ( null !== $lookalike ) {
+            throw $lookalike;
+        }
     }
 
     private function refuse_restricted_integration_field( string $key, int $post_id ): void {
@@ -138,7 +130,7 @@ class Delete_Post_Meta extends Base_Tool {
                 continue;
             }
             if ( ! $provider->can_edit_field( $key, get_current_user_id(), $post_id ) ) {
-                throw new \RuntimeException( sprintf( 'You are not allowed to delete "%1$s" (%2$s restricts this field for your role). Nothing was deleted.', $key, $provider->get_label() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                throw new \RuntimeException( sprintf( 'You are not allowed to delete "%1$s" (%2$s). Nothing was deleted.', $key, $provider->edit_refusal( $key, get_current_user_id(), $post_id ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
         }
     }

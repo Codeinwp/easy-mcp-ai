@@ -24,9 +24,15 @@ class Job_Store {
         return is_array( $job ) ? $job : null;
     }
 
-    public function save( array $job ): void {
-        \update_option( self::JOB_PREFIX . $job['id'], $job, false );
+    public function save( array $job ): bool {
+        if ( ! \update_option( self::JOB_PREFIX . $job['id'], $job, false ) ) {
+            $stored = $this->get( (string) $job['id'], true );
+            if ( $job !== $stored && \maybe_serialize( $job ) !== \maybe_serialize( $stored ) ) {
+                return false;
+            }
+        }
         $this->index( $job );
+        return true;
     }
 
     public function delete( string $id ): void {

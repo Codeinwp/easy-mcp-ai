@@ -179,18 +179,41 @@ options:
     ),
     'cli alias get' => array(
         'command' => 'cli alias get',
-        'fields' => null,
+        'fields' => array(
+            'default' => array(
+                'user',
+                'url',
+                'path',
+                'ssh',
+                'http',
+            ),
+            'optional' => array(),
+        ),
         'hook' => 'before_wp_load',
         'longdesc' => '## OPTIONS
 
 <key>
 : Key for the alias.
 
+[--field=<field>]
+: Get the value of a specific field.
+
+[--raw]
+: Display alias without interpolating environment variables.
+
 ## EXAMPLES
 
     # Get alias.
     $ wp cli alias get @prod
-    ssh: dev@somedeve.env:12345/home/dev/',
+    ssh: dev@somedeve.env:12345/home/dev/
+
+    # Get a specific field of an alias.
+    $ wp cli alias get @prod --field=ssh
+    dev@somedeve.env:12345/home/dev/
+
+    # Get alias without environment variable interpolation.
+    $ wp cli alias get @prod --raw
+    ssh: ${env.PROD_USER}@${env.PROD_HOST}:${env.PROD_PATH}',
         'name' => 'get',
         'params' => array(
             array(
@@ -199,9 +222,23 @@ options:
                 'repeating' => false,
                 'type' => 'positional',
             ),
+            array(
+                'desc' => 'Get the value of a specific field.',
+                'name' => 'field',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'raw',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Gets the value for an alias.',
-        'synopsis' => '<key>',
+        'synopsis' => '<key> [--field=<field>] [--raw]',
     ),
     'cli alias is-group' => array(
         'command' => 'cli alias is-group',
@@ -244,7 +281,11 @@ options:
   - yaml
   - json
   - var_export
+  - plaintext
 ---
+
+[--raw]
+: Display aliases without interpolating environment variables.
 
 ## EXAMPLES
 
@@ -258,7 +299,10 @@ options:
       ssh: vagrant@192.168.50.10/srv/www/runcommand.dev
     @both:
       - @prod
-      - @dev',
+      - @dev
+
+    # List aliases without environment variable interpolation.
+    $ wp cli alias list --raw',
         'name' => 'list',
         'params' => array(
             array(
@@ -270,14 +314,21 @@ options:
                     'yaml',
                     'json',
                     'var_export',
+                    'plaintext',
                 ),
                 'repeating' => false,
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
+            array(
+                'name' => 'raw',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Lists available WP-CLI aliases.',
-        'synopsis' => '[--format=<format>]',
+        'synopsis' => '[--format=<format>] [--raw]',
     ),
     'cli alias update' => array(
         'command' => 'cli alias update',
@@ -439,6 +490,13 @@ options:
         'longdesc' => 'Queries the GitHub releases API. Returns available versions if there are
 updates available, or success message if using the latest release.
 
+Unauthenticated requests to the GitHub API are rate limited to 60 per hour
+per IP address. If you are experiencing rate limit issues, you can generate
+a GitHub personal access token and set the GITHUB_TOKEN environment variable
+before running this command. Authenticated requests have a higher rate limit
+of 5,000 per hour. The token only needs public repository read access (no
+specific scopes required for public data).
+
 ## OPTIONS
 
 [--patch]
@@ -480,7 +538,11 @@ options:
     | version | update_type | package_url                                                                   |
     +---------+-------------+-------------------------------------------------------------------------------+
     | 0.24.1  | patch       | https://github.com/wp-cli/wp-cli/releases/download/v0.24.1/wp-cli-0.24.1.phar |
-    +---------+-------------+-------------------------------------------------------------------------------+',
+    +---------+-------------+-------------------------------------------------------------------------------+
+
+    # Check for update using a GitHub token to increase rate limit.
+    $ GITHUB_TOKEN=ghp_... wp cli check-update
+    Success: WP-CLI is at the latest version.',
         'name' => 'check-update',
         'params' => array(
             array(
@@ -644,6 +706,8 @@ If the command doesn\'t exist, then it will exit with status 1.
 * Shell information.
 * PHP binary used.
 * PHP binary version.
+* PHP memory limit.
+* OS virtual memory limit (`ulimit -v`), where it can be determined.
 * php.ini configuration file used (which is typically different than web).
 * WP-CLI root dir: where WP-CLI is installed (if non-Phar install).
 * WP-CLI global config: where the global config YAML file is located.
@@ -672,6 +736,8 @@ options:
     Shell:   /usr/bin/zsh
     PHP binary:  /usr/bin/php
     PHP version: 7.1.12-1+ubuntu16.04.1+deb.sury.org+1
+    PHP memory limit: 512M
+    OS virtual memory limit (ulimit -v): unlimited
     php.ini used:    /etc/php/7.1/cli/php.ini
     WP-CLI root dir:    phar://wp-cli.phar
     WP-CLI packages dir:    /home/person/.wp-cli/packages/
@@ -707,11 +773,12 @@ options:
 : Display current values also.
 
 [--format=<format>]
-: Render output in a particular format.
+: Render output in a particular format. Note: `var_export` is an alias for `plaintext`.
 ---
 default: json
 options:
   - var_export
+  - plaintext
   - json
 ---
 
@@ -719,6 +786,7 @@ options:
 
     # Dump the list of global parameters.
     $ wp cli param-dump --format=var_export
+    $ wp cli param-dump --format=plaintext
     array (
       \'path\' =>
       array (
@@ -741,11 +809,12 @@ options:
             ),
             array(
                 'default' => 'json',
-                'desc' => 'Render output in a particular format.',
+                'desc' => 'Render output in a particular format. Note: `var_export` is an alias for `plaintext`.',
                 'name' => 'format',
                 'optional' => true,
                 'options' => array(
                     'var_export',
+                    'plaintext',
                     'json',
                 ),
                 'repeating' => false,
@@ -753,7 +822,7 @@ options:
                 'value_optional' => false,
             ),
         ),
-        'shortdesc' => 'Dumps the list of global parameters, as JSON or in var_export format.',
+        'shortdesc' => 'Dumps the list of global parameters, as JSON or in plaintext format.',
         'synopsis' => '[--with-values] [--format=<format>]',
     ),
     'cli update' => array(
@@ -763,14 +832,26 @@ options:
         'longdesc' => 'Default behavior is to check the releases API for the newest stable
 version, and prompt if one is available.
 
+By default the update stays within the current major version: a new major
+release is not offered unless `--major` is passed. This prevents unintentionally
+accepting breaking changes. When no update within the current major is available,
+a newer major is announced along with the `--major` flag needed to install it.
+
 Use `--stable` to install or reinstall the latest stable version.
 
-Use `--nightly` to install the latest built version of the master branch.
+Use `--nightly` to install the latest built version of the main branch.
 While not recommended for production, nightly contains the latest and
 greatest, and should be stable enough for development and staging
 environments.
 
 Only works for the Phar installation mechanism.
+
+Unauthenticated requests to the GitHub API are rate limited to 60 per hour
+per IP address. If you are experiencing rate limit issues, you can generate
+a GitHub personal access token and set the GITHUB_TOKEN environment variable
+before running this command. Authenticated requests have a higher rate limit
+of 5,000 per hour. The token only needs public repository read access (no
+specific scopes required for public data).
 
 ## OPTIONS
 
@@ -781,13 +862,13 @@ Only works for the Phar installation mechanism.
 : Only perform minor updates.
 
 [--major]
-: Only perform major updates.
+: Only perform major updates, and allow crossing a major-version boundary.
 
 [--stable]
-: Update to the latest stable release. Skips update check.
+: Update to the latest stable release. Skips update availability check.
 
 [--nightly]
-: Update to the latest built version of the master branch. Potentially unstable.
+: Update to the latest built version of the main branch. Potentially unstable.
 
 [--yes]
 : Do not prompt for confirmation.
@@ -802,7 +883,24 @@ Only works for the Phar installation mechanism.
     You are currently using WP-CLI version 0.24.0. Would you like to update to 0.24.1? [y/n] y
     Downloading from https://github.com/wp-cli/wp-cli/releases/download/v0.24.1/wp-cli-0.24.1.phar...
     New version works. Proceeding to replace.
-    Success: Updated WP-CLI to 0.24.1.',
+    Success: Updated WP-CLI to 0.24.1.
+
+    # Update CLI using a GitHub token to increase rate limit.
+    $ GITHUB_TOKEN=ghp_... wp cli update
+    You are currently using WP-CLI version 0.24.0. Would you like to update to 0.24.1? [y/n] y
+    Downloading from https://github.com/wp-cli/wp-cli/releases/download/v0.24.1/wp-cli-0.24.1.phar...
+    New version works. Proceeding to replace.
+    Success: Updated WP-CLI to 0.24.1.
+
+    # A new major version is available but withheld by default.
+    $ wp cli update
+    A new major version (3.0.0) is available. Run `wp cli update --major` to update across major versions.
+    Success: WP-CLI is at the latest version.
+
+    # Update across a major version explicitly.
+    $ wp cli update --major
+    You have version 2.12.0. Would you like to update to 3.0.0? [y/n] y
+    Success: Updated WP-CLI to 3.0.0.',
         'name' => 'update',
         'params' => array(
             array(

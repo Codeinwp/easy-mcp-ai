@@ -137,8 +137,17 @@ class Create_Comment extends Base_Tool {
 
         $params    = array_merge( $params, $this->extra_fields( $arguments, $params['post'] ) );
         $meta_sent = $this->apply_meta_argument( $arguments, $params );
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'comment', '' );
 
-        $data = $this->rest_request( 'POST', '/wp/v2/comments', $params );
+        list( $data, $unstored ) = $this->with_meta_watched(
+            $params,
+            'comment',
+            '',
+            0,
+            function () use ( $params ) {
+                return $this->rest_request( 'POST', '/wp/v2/comments', $params );
+            }
+        );
 
         $result = array(
             'id'      => $data['id'],
@@ -148,7 +157,7 @@ class Create_Comment extends Base_Tool {
         );
 
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'comment' ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'comment' ) );
         }
 
         return $result;

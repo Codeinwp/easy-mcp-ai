@@ -39,6 +39,8 @@ final class Context {
 
     private $redacted = array();
 
+    private $value_masks = null;
+
     private $missing_target = null;
 
     public function __construct( Output $out, ?callable $dispatcher = null, ?callable $may_use = null, bool $skip_inner_approval = false, ?callable $tool_status = null ) {
@@ -71,7 +73,11 @@ final class Context {
         if ( 'paused' === $kind ) {
             $this->pause( $tool, $dispatched );
         }
-        return self::delegated( is_array( $dispatched['response'] ?? null ) ? $dispatched['response'] : array(), $audit_id, $kind );
+        $delegated = self::delegated( is_array( $dispatched['response'] ?? null ) ? $dispatched['response'] : array(), $audit_id, $kind );
+        if ( ! $delegated['ok'] && ( $dispatched['rows_written'] ?? 0 ) > 0 ) {
+            $this->mark_changed();
+        }
+        return $delegated;
     }
 
     private function pause( string $tool, array $dispatched ): void {
@@ -190,6 +196,32 @@ final class Context {
         if ( ! in_array( $phrase, $this->not_captured, true ) ) {
             $this->not_captured[] = $phrase;
         }
+    }
+
+    public function scrubbed( $value, string $label, string $under = '', string $option = '' ) {
+        $stored = array();
+        if ( '' !== $option ) {
+            list( $value, $stored ) = \Easy_MCP_AI\Credential_Options::scrub_stored( $option, $value );
+        }
+        list( $value, $paths ) = \Easy_MCP_AI\Nested_Secrets::for_reply( $value, $this->value_masks() );
+        $paths                 = array_merge( $stored, $paths );
+        foreach ( $paths as $path ) {
+            if ( '' === $under || $path === $under || 0 === strpos( $path, $under . '.' ) || 0 === strpos( $under, $path . '.' ) ) {
+                $this->redacted( '(value)' === $path ? $label : $label . ' at ' . $path );
+            }
+        }
+        return $value;
+    }
+
+    public function scrubbed_unlisted( $value ) {
+        return \Easy_MCP_AI\Nested_Secrets::for_reply( $value, $this->value_masks() )[0];
+    }
+
+    private function value_masks(): array {
+        if ( null === $this->value_masks ) {
+            $this->value_masks = \Easy_MCP_AI\Credential_Options::value_masks();
+        }
+        return $this->value_masks;
     }
 
     public function redacted( string $field ): void {

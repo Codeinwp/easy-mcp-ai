@@ -33,7 +33,7 @@ class Upload_Media extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Uploads a file you hold to the WordPress media library, in one of two ways. Small file: `filename` plus `content_base64` (the bytes in base64, or a data:<mime>;base64,... URI); add `size` and `sha256` and the site refuses mistyped or cut-off content instead of storing it. Larger file, or base64 too long to type, when you can run a shell: call with `filename`, `size` (bytes) and `sha256` (hex) and no content. The reply holds a one-time `upload_url` and a ready `command` (curl -T, a PUT) that sends the raw file, and `post_command`, the same request sent with POST, for a site that refuses PUT (403, 405 or rest_no_route); run one within 15 minutes, then call again with `filename` and `upload_id` (plus any title, alt_text, caption) to create the attachment. The link takes only that exact file, from this connection. This site cannot read a local path (/mnt/data/..., C:\\..., file://). For a file at a public URL, or one your client hands off as a file reference, use wp_upload_media_from_url. Optional: `title`, `alt_text`, `caption`. Accepted types: image/* (jpeg/png/gif/webp), video/* (mp4/mov/avi), audio/* (mp3/wav/ogg), application/pdf, and others allowed by the site\'s upload settings. SVG is NOT accepted on a default WordPress install (no default MIME entry) unless a plugin enables it. File size limit: WordPress server `upload_max_filesize`. Returns { id, title, source_url, mime_type }; the link step returns { uploaded: false, upload_id, upload_url, command, post_command, expires_at }. Empty-string handling differs by field: an empty `title` is ignored (the attachment keeps its auto-generated title from the filename), while an empty `caption` or `alt_text` is applied as-is, clearing that field.';
+        return 'Uploads a file you hold to the WordPress media library, in one of two ways. Small file: `filename` plus `content_base64` (the bytes in base64, or a data:<mime>;base64,... URI); add `size` and `sha256` and the site refuses mistyped or cut-off content instead of storing it. Larger file, or base64 too long to type, when you can run a shell: call with `filename`, `size` (bytes) and `sha256` (hex) and no content. The reply holds a one-time `upload_url` and a ready `command` (curl -T, a PUT) that sends the raw file, and `post_command`, the same request sent with POST, for a site that refuses PUT (403, 405 or rest_no_route); run one within 15 minutes, then call again with `filename` and `upload_id` (plus any title, alt_text, caption) to create the attachment. The link takes only that exact file, from this connection. This site cannot read a local path (/mnt/data/..., C:\\..., file://). For a file at a public URL, or one your client hands off as a file reference, use wp_upload_media_from_url. Optional: `title`, `alt_text`, `caption`. Accepted files: what WordPress\'s own upload check accepts for your account on this site (unless a filter reads `$mimes`): an extension the site allows, with content of that type (an image of another type is stored under its own extension, and the reply\'s `note` says so). A file only a site plugin\'s rule accepts whose content is text or markup also needs an account with unfiltered_html. SVG is not allowed on a default WordPress install. File size limit: WordPress server `upload_max_filesize`. Returns { id, title, source_url, mime_type }, with `note` first when its extension was changed; the link step returns { uploaded: false, upload_id, upload_url, command, post_command, expires_at }. Empty-string handling differs by field: an empty `title` is ignored (the attachment keeps its auto-generated title from the filename), while an empty `caption` or `alt_text` is applied as-is, clearing that field. An `alt_text` WordPress did not store is an error naming the attachment the file was uploaded as.';
     }
 
     public function get_category() {
@@ -159,13 +159,18 @@ class Upload_Media extends Base_Tool {
             throw new \InvalidArgumentException( 'content_base64 decodes to bytes whose SHA-256 is not the one you declared: it was mistyped or cut off. Nothing was uploaded.' );
         }
 
+        $sent = sanitize_file_name( $arguments['filename'] );
         try {
-            list( $filename, $type ) = self::checked_type( sanitize_file_name( $arguments['filename'] ), $decoded );
+            list( $filename, $type, $checked ) = self::checked_type( $sent, $decoded );
         } catch ( \InvalidArgumentException $e ) {
+            if ( ! Local_Path::looks_like( $encoded ) ) {
+                throw $e;
+            }
             throw self::with_path_hint( $e->getMessage(), $encoded );
         }
 
-        return $this->sideload( $filename, $type, $decoded, $arguments );
+        $result = $this->sideload( $filename, $type, $decoded, $arguments, $checked );
+        return self::with_rename_note( $result, $sent, $filename, $type );
     }
 
     private function open_link( array $arguments ): array {
@@ -256,12 +261,14 @@ class Upload_Media extends Base_Tool {
         if ( strlen( $bytes ) > $max ) {
             throw self::too_large( $max );
         }
-        list( $filename, $type ) = self::checked_type( sanitize_file_name( $arguments['filename'] ), $bytes );
+        $sent                    = sanitize_file_name( $arguments['filename'] );
+        list( $filename, $type, $checked ) = self::checked_type( $sent, $bytes );
         if ( ! $sessions->remove( $session ) ) {
             throw new \InvalidArgumentException( 'This upload was already finished by another call.' );
         }
         try {
-            return $this->sideload( $filename, $type, $bytes, $arguments );
+            $result = $this->sideload( $filename, $type, $bytes, $arguments, $checked );
+            return self::with_rename_note( $result, $sent, $filename, $type );
         } finally {
             $sessions->delete_part( (string) $session['part'] );
         }
@@ -334,53 +341,61 @@ class Upload_Media extends Base_Tool {
     }
 
     private static function checked_type( string $filename, string $bytes ): array {
-        $filetype = wp_check_filetype( $filename );
-
-        if ( empty( $filetype['type'] ) ) {
-            $filename = self::renamed_image( $filename, $bytes );
-            $filetype = wp_check_filetype( $filename );
-        }
-        if ( empty( $filetype['type'] ) ) {
-            throw new \InvalidArgumentException( 'File type is not allowed.' );
-        }
-
-        if ( function_exists( 'finfo_buffer' ) ) {
-            $finfo         = finfo_open( FILEINFO_MIME_TYPE );
-            $sniffed_mime  = finfo_buffer( $finfo, $bytes );
-
-            $declared = $filetype['type'];
-            if ( $sniffed_mime !== $declared ) {
-                $safe_mismatches = array(
-                    'image/svg+xml' => array( 'text/xml', 'image/svg+xml' ),
-                    'text/csv'      => array( 'text/plain' ),
-                );
-                $allowed_sniffs  = isset( $safe_mismatches[ $declared ] ) ? $safe_mismatches[ $declared ] : array();
-                if ( ! in_array( $sniffed_mime, $allowed_sniffs, true ) ) {
-                    throw new \InvalidArgumentException(
-                        sprintf( 'File content does not match the declared file type (%s).', $declared ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-                    );
-                }
-            }
-        }
-
-        return array( $filename, $filetype['type'] );
-    }
-
-    private static function renamed_image( string $filename, string $bytes ): string {
         $probe = tempnam( function_exists( 'get_temp_dir' ) ? get_temp_dir() : sys_get_temp_dir(), 'emai' );
-        if ( false === $probe ) {
-            return $filename;
-        }
-        $renamed = null;
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-        if ( false !== file_put_contents( $probe, $bytes ) ) {
-            $renamed = self::image_filename_from_bytes( $filename, $probe );
+        if ( false === $probe || false === file_put_contents( $probe, $bytes ) ) {
+            if ( false !== $probe ) {
+                \wp_delete_file( $probe );
+            }
+            throw new \RuntimeException( 'Failed to write temporary file.' );
         }
-        \wp_delete_file( $probe );
-        return null !== $renamed ? $renamed : $filename;
+        try {
+            if ( empty( wp_check_filetype( $filename )['type'] ) ) {
+                $renamed  = self::image_filename_from_bytes( $filename, $probe );
+                $filename = null !== $renamed ? $renamed : $filename;
+            }
+            $checked = Upload_Type_Check::check( $probe, $filename, 'File type is not allowed.' );
+        } finally {
+            \wp_delete_file( $probe );
+        }
+        return array( $checked['name'], $checked['type'], $checked['sha256'] );
     }
 
-    protected function sideload( string $filename, string $type, string $bytes, array $arguments ): array {
+    private static function with_rename_note( array $result, string $sent, string $proposed, string $type ): array {
+        if ( $sent === $proposed ) {
+            return $result;
+        }
+        $by_plugin = strtolower( pathinfo( $sent, PATHINFO_EXTENSION ) ) === strtolower( pathinfo( $proposed, PATHINFO_EXTENSION ) );
+        $file      = isset( $result['id'] ) ? get_attached_file( (int) $result['id'] ) : false;
+        $stored    = is_string( $file ) && '' !== $file ? wp_basename( $file ) : '';
+        if ( '' === $stored ) {
+            $why = $by_plugin ? 'A plugin on this site renames uploaded files' : sprintf( 'The type check found this file\'s content to be %s, and WordPress names an image after its content', $type );
+            return array( 'note' => self::unread_name_note( $result, $sent, $why ) ) + $result;
+        }
+        if ( $sent === $stored ) {
+            return $result;
+        }
+        if ( $by_plugin ) {
+            return array( 'note' => sprintf( 'Stored as %1$s, not %2$s: a plugin on this site renames uploaded files.', $stored, $sent ) ) + $result;
+        }
+        $type = isset( $result['mime_type'] ) && is_string( $result['mime_type'] ) && '' !== $result['mime_type'] ? $result['mime_type'] : $type;
+        $note = sprintf( 'Stored as %1$s, not %2$s: the file\'s content is %3$s, and WordPress names an image after its content.', $stored, $sent, $type );
+        return array( 'note' => $note ) + $result;
+    }
+
+    private static function unread_name_note( array $result, string $sent, string $why ): string {
+        $note = sprintf( '%1$s, so it may not be stored as %2$s', $why, $sent );
+        return isset( $result['source_url'] ) && is_string( $result['source_url'] ) && '' !== $result['source_url']
+            ? $note . '; source_url is where the file is.'
+            : $note . '.';
+    }
+
+    protected function sideload( string $filename, string $type, string $bytes, array $arguments, ?string $sha256 = null ): array {
+        $attachment_id = $this->attach( $filename, $type, $bytes, $sha256 );
+        return $this->apply_fields( $attachment_id, $arguments );
+    }
+
+    protected function attach( string $filename, string $type, string $bytes, ?string $sha256 = null ): int {
         require_once ABSPATH . 'wp-admin/includes/file.php';
         if ( ! function_exists( 'media_handle_sideload' ) ) {
             require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -404,13 +419,16 @@ class Upload_Media extends Base_Tool {
             'size'     => strlen( $bytes ),
         );
 
-        $attachment_id = media_handle_sideload( $file_array, 0 );
+        $attachment_id = Upload_Type_Check::sideload( $file_array, 0, array(), $sha256 );
 
         if ( \is_wp_error( $attachment_id ) ) {
             \wp_delete_file( $tmp_file );
             throw new \RuntimeException( $attachment_id->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        return (int) $attachment_id;
+    }
 
+    protected function apply_fields( int $attachment_id, array $arguments ): array {
         $meta_update_failed = false;
         $post_update        = array( 'ID' => $attachment_id );
         if ( ! empty( $arguments['title'] ) ) {
@@ -427,7 +445,17 @@ class Upload_Media extends Base_Tool {
         }
 
         if ( isset( $arguments['alt_text'] ) ) {
-            \update_post_meta( $attachment_id, '_wp_attachment_image_alt', wp_slash( \sanitize_text_field( $arguments['alt_text'] ) ) );
+            $alt = wp_slash( \sanitize_text_field( $arguments['alt_text'] ) );
+            Alt_Text_Write::check(
+                $attachment_id,
+                $alt,
+                $meta_update_failed
+                    ? sprintf( 'Uploaded as attachment %d, without the title or caption sent; set them and its alt text again.', $attachment_id )
+                    : sprintf( 'Uploaded as attachment %d; set its alt text again.', $attachment_id ),
+                static function () use ( $attachment_id, $alt ) {
+                    \update_post_meta( $attachment_id, '_wp_attachment_image_alt', $alt );
+                }
+            );
         }
 
         $attachment = get_post( $attachment_id );

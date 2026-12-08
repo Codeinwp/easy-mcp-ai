@@ -348,6 +348,29 @@ options:
 [--<field>=<value>]
 : Filter the list by a specific field.
 
+[--uuid=<uuid>]
+: Filter by the universally unique ID of the application password.
+
+[--app_id=<app_id>|app-id]
+: Filter by the application ID. `--app-id` is accepted as an alias.
+
+[--name=<name>]
+: Filter by the name of the application password.
+
+[--password=<password>]
+: Filter by the hashed password.
+
+[--created=<created>]
+: Filter by the Unix timestamp the application password was created at.
+
+[--last_used=<last_used>|last-used]
+: Filter by the Unix timestamp the application password was last used at.
+`--last-used` is accepted as an alias.
+
+[--last_ip=<last_ip>|last-ip]
+: Filter by the IP address the application password was last used from.
+`--last-ip` is accepted as an alias.
+
 [--field=<field>]
 : Prints the value of a single field for each application password.
 
@@ -412,6 +435,71 @@ options:
                 'optional' => true,
                 'repeating' => false,
                 'type' => 'generic',
+            ),
+            array(
+                'desc' => 'Filter by the universally unique ID of the application password.',
+                'name' => 'uuid',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'aliases' => array(
+                    'app-id',
+                ),
+                'desc' => 'Filter by the application ID. `--app-id` is accepted as an alias.',
+                'name' => 'app_id',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by the name of the application password.',
+                'name' => 'name',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by the hashed password.',
+                'name' => 'password',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by the Unix timestamp the application password was created at.',
+                'name' => 'created',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'aliases' => array(
+                    'last-used',
+                ),
+                'desc' => 'Filter by the Unix timestamp the application password was last used at.',
+                'name' => 'last_used',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'aliases' => array(
+                    'last-ip',
+                ),
+                'desc' => 'Filter by the IP address the application password was last used from.',
+                'name' => 'last_ip',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
             ),
             array(
                 'desc' => 'Prints the value of a single field for each application password.',
@@ -479,7 +567,7 @@ options:
             ),
         ),
         'shortdesc' => 'Lists all application passwords associated with a user.',
-        'synopsis' => '<user> [--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>] [--orderby=<fields>] [--order=<order>]',
+        'synopsis' => '<user> [--<field>=<value>] [--uuid=<uuid>] [--app_id=<app_id>|app-id] [--name=<name>] [--password=<password>] [--created=<created>] [--last_used=<last_used>|last-used] [--last_ip=<last_ip>|last-ip] [--field=<field>] [--fields=<fields>] [--format=<format>] [--orderby=<fields>] [--order=<order>]',
     ),
     'user application-password record-usage' => array(
         'command' => 'user application-password record-usage',
@@ -526,8 +614,8 @@ options:
 <uuid>
 : The universally unique ID of the application password.
 
-[--<field>=<value>]
-: Update the <field> with a new <value>. Currently supported fields: name.
+[--name=<name>]
+: The new name of the application password.
 
 ## EXAMPLES
 
@@ -549,14 +637,16 @@ options:
                 'type' => 'positional',
             ),
             array(
-                'name' => '',
+                'desc' => 'The new name of the application password.',
+                'name' => 'name',
                 'optional' => true,
                 'repeating' => false,
-                'type' => 'generic',
+                'type' => 'assoc',
+                'value_optional' => false,
             ),
         ),
         'shortdesc' => 'Updates an existing application password.',
-        'synopsis' => '<user> <uuid> [--<field>=<value>]',
+        'synopsis' => '<user> <uuid> [--name=<name>]',
     ),
     'user check-password' => array(
         'command' => 'user check-password',
@@ -650,7 +740,14 @@ include \'administrator\', \'editor\', \'author\', \'contributor\', \'subscriber
 : A string containing content about the user.
 
 [--rich_editing=<rich_editing>]
-: A string for whether to enable the rich editor or not. False if not empty.
+: Whether to enable the rich editor for the user. Accepts \'true\' or \'false\',
+or their numeric forms 1 and 0.
+Default: true
+
+[--syntax_highlighting=<syntax_highlighting>]
+: Whether to enable the rich code editor for the user. Accepts \'true\' or \'false\',
+or their numeric forms 1 and 0.
+Default: true
 
 [--send-email]
 : Send an email to the user with their new account details.
@@ -763,8 +860,16 @@ include \'administrator\', \'editor\', \'author\', \'contributor\', \'subscriber
                 'value_optional' => false,
             ),
             array(
-                'desc' => 'A string for whether to enable the rich editor or not. False if not empty.',
+                'desc' => 'Whether to enable the rich editor for the user. Accepts \'true\' or \'false\',',
                 'name' => 'rich_editing',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to enable the rich code editor for the user. Accepts \'true\' or \'false\',',
+                'name' => 'syntax_highlighting',
                 'optional' => true,
                 'repeating' => false,
                 'type' => 'assoc',
@@ -784,7 +889,7 @@ include \'administrator\', \'editor\', \'author\', \'contributor\', \'subscriber
             ),
         ),
         'shortdesc' => 'Creates a new user.',
-        'synopsis' => '<user-login> <user-email> [--role=<role>] [--user_pass=<password>] [--user_registered=<yyyy-mm-dd-hh-ii-ss>] [--display_name=<name>] [--user_nicename=<nice_name>] [--user_url=<url>] [--nickname=<nickname>] [--first_name=<first_name>] [--last_name=<last_name>] [--description=<description>] [--rich_editing=<rich_editing>] [--send-email] [--porcelain]',
+        'synopsis' => '<user-login> <user-email> [--role=<role>] [--user_pass=<password>] [--user_registered=<yyyy-mm-dd-hh-ii-ss>] [--display_name=<name>] [--user_nicename=<nice_name>] [--user_url=<url>] [--nickname=<nickname>] [--first_name=<first_name>] [--last_name=<last_name>] [--description=<description>] [--rich_editing=<rich_editing>] [--syntax_highlighting=<syntax_highlighting>] [--send-email] [--porcelain]',
     ),
     'user delete' => array(
         'command' => 'user delete',
@@ -1120,7 +1225,6 @@ the user is updated unless the `--skip-update` flag is used.
                 'caps',
                 'cap_key',
                 'allcaps',
-                'filter',
                 'url',
             ),
         ),
@@ -1136,7 +1240,7 @@ the user is updated unless the `--skip-update` flag is used.
 : Control output by one or more arguments of WP_User_Query().
 
 [--network]
-: List all users in the network for multisite.
+: List all users in the network for multisite. Roles are not included when using this flag, as users can have different roles on different sites in a multisite network.
 
 [--field=<field>]
 : Prints the value of a single field for each user.
@@ -1180,7 +1284,6 @@ These fields are optionally available:
 * caps
 * cap_key
 * allcaps
-* filter
 * url
 
 ## EXAMPLES
@@ -1876,6 +1979,374 @@ options:
         'shortdesc' => 'Updates a meta field.',
         'synopsis' => '<user> <key> <value> [--format=<format>]',
     ),
+    'user privacy-request complete' => array(
+        'command' => 'user privacy-request complete',
+        'fields' => null,
+        'longdesc' => '## OPTIONS
+
+<request-id>...
+: One or more IDs of the privacy requests to complete.
+
+## EXAMPLES
+
+    # Mark request 1 as completed.
+    $ wp user privacy-request complete 1
+    Privacy request 1 completed.
+    Success: Completed 1 of 1 privacy requests.
+
+    # Mark multiple requests as completed.
+    $ wp user privacy-request complete 1 2
+    Privacy request 1 completed.
+    Privacy request 2 completed.
+    Success: Completed 2 of 2 privacy requests.',
+        'name' => 'complete',
+        'params' => array(
+            array(
+                'name' => 'request-id',
+                'optional' => false,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
+        ),
+        'shortdesc' => 'Marks one or more privacy requests as completed.',
+        'synopsis' => '<request-id>...',
+    ),
+    'user privacy-request create' => array(
+        'command' => 'user privacy-request create',
+        'fields' => null,
+        'longdesc' => '## OPTIONS
+
+<email>
+: The email address of the user to create the request for.
+
+<action-type>
+: The type of personal data request.
+---
+options:
+  - export_personal_data
+  - remove_personal_data
+---
+
+[--status=<status>]
+: The initial status of the request.
+---
+default: pending
+options:
+  - pending
+  - confirmed
+---
+
+[--send-email]
+: If set, sends a confirmation email to the user.
+
+[--porcelain]
+: Output just the new request ID.
+
+## EXAMPLES
+
+    # Create a new data export request with pending status.
+    $ wp user privacy-request create bob@example.com export_personal_data
+    Success: Created privacy request 1.
+
+    # Create a confirmed data erasure request.
+    $ wp user privacy-request create bob@example.com remove_personal_data --status=confirmed
+    Success: Created privacy request 2.
+
+    # Get just the new request ID.
+    $ wp user privacy-request create bob@example.com export_personal_data --porcelain
+    3',
+        'name' => 'create',
+        'params' => array(
+            array(
+                'name' => 'email',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'action-type',
+                'optional' => false,
+                'options' => array(
+                    'export_personal_data',
+                    'remove_personal_data',
+                ),
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'default' => 'pending',
+                'desc' => 'The initial status of the request.',
+                'name' => 'status',
+                'optional' => true,
+                'options' => array(
+                    'pending',
+                    'confirmed',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'send-email',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'porcelain',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Creates a privacy request for a user.',
+        'synopsis' => '<email> <action-type> [--status=<status>] [--send-email] [--porcelain]',
+    ),
+    'user privacy-request delete' => array(
+        'command' => 'user privacy-request delete',
+        'fields' => null,
+        'longdesc' => '## OPTIONS
+
+<request-id>...
+: One or more IDs of the privacy requests to delete.
+
+## EXAMPLES
+
+    # Delete privacy request 1.
+    $ wp user privacy-request delete 1
+    Privacy request 1 deleted.
+    Success: Deleted 1 of 1 privacy requests.
+
+    # Delete multiple privacy requests.
+    $ wp user privacy-request delete 1 2 3
+    Privacy request 1 deleted.
+    Privacy request 2 deleted.
+    Privacy request 3 deleted.
+    Success: Deleted 3 of 3 privacy requests.',
+        'name' => 'delete',
+        'params' => array(
+            array(
+                'name' => 'request-id',
+                'optional' => false,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
+        ),
+        'shortdesc' => 'Deletes one or more privacy requests.',
+        'synopsis' => '<request-id>...',
+    ),
+    'user privacy-request erase' => array(
+        'command' => 'user privacy-request erase',
+        'fields' => null,
+        'longdesc' => 'Runs all registered data erasers for the email address associated with the
+request, then marks the request as completed.
+
+## OPTIONS
+
+<request-id>
+: The ID of the remove_personal_data privacy request to process.
+
+## EXAMPLES
+
+    # Erase personal data for request 1.
+    $ wp user privacy-request erase 1
+    Success: Erased personal data for request 1.',
+        'name' => 'erase',
+        'params' => array(
+            array(
+                'name' => 'request-id',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+        ),
+        'shortdesc' => 'Erases personal data for a given privacy request.',
+        'synopsis' => '<request-id>',
+    ),
+    'user privacy-request export' => array(
+        'command' => 'user privacy-request export',
+        'fields' => null,
+        'longdesc' => 'Runs all registered data exporters for the email address associated with
+the request, generates a ZIP file containing the data, then marks the
+request as completed.
+
+## OPTIONS
+
+<request-id>
+: The ID of the export_personal_data privacy request to process.
+
+## EXAMPLES
+
+    # Export personal data for request 1.
+    $ wp user privacy-request export 1
+    Success: Exported personal data to: /var/www/html/wp-content/uploads/wp-personal-data-exports/wp-personal-data-export-bob-example-com-1.zip',
+        'name' => 'export',
+        'params' => array(
+            array(
+                'name' => 'request-id',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+        ),
+        'shortdesc' => 'Exports personal data for a given privacy request.',
+        'synopsis' => '<request-id>',
+    ),
+    'user privacy-request list' => array(
+        'command' => 'user privacy-request list',
+        'fields' => array(
+            'default' => array(
+                'ID',
+                'user_email',
+                'action_name',
+                'status',
+                'created_timestamp',
+            ),
+            'optional' => array(
+                'user_id',
+                'confirmed_timestamp',
+                'completed_timestamp',
+            ),
+        ),
+        'longdesc' => '## OPTIONS
+
+[--action-type=<action-type>]
+: Filter the list by action type.
+---
+options:
+  - export_personal_data
+  - remove_personal_data
+---
+
+[--status=<status>]
+: Filter the list by request status.
+---
+options:
+  - request-pending
+  - request-confirmed
+  - request-failed
+  - request-completed
+---
+
+[--field=<field>]
+: Prints the value of a single field for each request.
+
+[--fields=<fields>]
+: Limit the output to specific object fields.
+
+[--format=<format>]
+: Render output in a particular format.
+---
+default: table
+options:
+  - table
+  - csv
+  - ids
+  - json
+  - count
+  - yaml
+---
+
+## AVAILABLE FIELDS
+
+These fields will be displayed by default for each request:
+
+* ID
+* user_email
+* action_name
+* status
+* created_timestamp
+
+These fields are optionally available:
+
+* user_id
+* confirmed_timestamp
+* completed_timestamp
+
+## EXAMPLES
+
+    # List all privacy requests.
+    $ wp user privacy-request list
+    +----+-------------------+----------------------+-------------------+--------------------+
+    | ID | user_email        | action_name          | status            | created_timestamp  |
+    +----+-------------------+----------------------+-------------------+--------------------+
+    | 1  | bob@example.com   | export_personal_data | request-pending   | 1713779524         |
+    +----+-------------------+----------------------+-------------------+--------------------+
+
+    # List only export requests.
+    $ wp user privacy-request list --action-type=export_personal_data
+
+    # List only completed requests.
+    $ wp user privacy-request list --status=request-completed
+
+    # List request IDs only.
+    $ wp user privacy-request list --format=ids
+    1 2',
+        'name' => 'list',
+        'params' => array(
+            array(
+                'desc' => 'Filter the list by action type.',
+                'name' => 'action-type',
+                'optional' => true,
+                'options' => array(
+                    'export_personal_data',
+                    'remove_personal_data',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter the list by request status.',
+                'name' => 'status',
+                'optional' => true,
+                'options' => array(
+                    'request-pending',
+                    'request-confirmed',
+                    'request-failed',
+                    'request-completed',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Prints the value of a single field for each request.',
+                'name' => 'field',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Limit the output to specific object fields.',
+                'name' => 'fields',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'table',
+                'desc' => 'Render output in a particular format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'ids',
+                    'json',
+                    'count',
+                    'yaml',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Lists privacy requests.',
+        'synopsis' => '[--action-type=<action-type>] [--status=<status>] [--field=<field>] [--fields=<fields>] [--format=<format>]',
+    ),
     'user remove-cap' => array(
         'command' => 'user remove-cap',
         'fields' => null,
@@ -1936,15 +2407,25 @@ options:
 : User ID, user email, or user login.
 
 [<role>...]
-: Remove the specified role(s) from the user.
+: Remove the specified role(s) from the user. If not passed, all roles are
+removed from the user; on multisite, this removes the user from the current
+site/blog.
 
 ## EXAMPLES
 
     $ wp user remove-role 12 author
-    Success: Removed \'author\' role for johndoe (12).
+    Success: Removed \'author\' role from johndoe (12).
 
     $ wp user remove-role 12 author editor
-    Success: Removed \'author\', \'editor\' roles for johndoe (12).',
+    Success: Removed \'author\', \'editor\' roles from johndoe (12).
+
+    # On single-site: removes all roles from the user
+    $ wp user remove-role 12
+    Success: Removed all roles from johndoe (12) on http://example.com.
+
+    # On multisite: removes the user from the current site/blog
+    $ wp user remove-role 12
+    Success: Removed johndoe (12) from http://example.com.',
         'name' => 'remove-role',
         'params' => array(
             array(
@@ -2396,6 +2877,9 @@ options:
                 'title',
                 'activated',
                 'meta',
+                'add_to_blog',
+                'new_role',
+                'blog_id',
             ),
         ),
         'longdesc' => '## OPTIONS
@@ -2443,6 +2927,9 @@ These fields are optionally available:
 * title
 * activated
 * meta
+* add_to_blog
+* new_role
+* blog_id
 
 ## EXAMPLES
 
@@ -2851,7 +3338,7 @@ options:
     # Remove user from spam.
     $ wp user unspam 123
     User 123 removed from spam.
-    Success: Unspamed 1 of 1 users.',
+    Success: Unspammed 1 of 1 users.',
         'name' => 'unspam',
         'params' => array(
             array(
@@ -2900,13 +3387,44 @@ options:
 : A string containing content about the user.
 
 [--rich_editing=<rich_editing>]
-: A string for whether to enable the rich editor or not. False if not empty.
+: Whether to enable the rich editor for the user. Accepts \'true\' or \'false\',
+or their numeric forms 1 and 0.
+
+[--syntax_highlighting=<syntax_highlighting>]
+: Whether to enable the rich code editor for the user. Accepts \'true\' or \'false\',
+or their numeric forms 1 and 0.
+
+[--comment_shortcuts=<comment_shortcuts>]
+: Whether to enable comment moderation keyboard shortcuts for the user.
+Accepts \'true\' or \'false\' as a string literal, not boolean.
+
+[--admin_color=<admin_color>]
+: Admin color scheme for the user.
+
+[--use_ssl=<use_ssl>]
+: Whether the user should always access the admin over https.
 
 [--user_registered=<yyyy-mm-dd-hh-ii-ss>]
 : The date the user registered.
 
+[--user_activation_key=<user_activation_key>]
+: Password reset key.
+
+[--spam=<spam>]
+: Multisite only. Whether the user is marked as spam.
+
+[--show_admin_bar_front=<show_admin_bar_front>]
+: Whether to display the admin bar for the user on the site\'s front end.
+Accepts \'true\' or \'false\' as a string literal, not boolean.
+
 [--role=<role>]
 : A string used to set the user\'s role.
+
+[--locale=<locale>]
+: The user\'s locale.
+
+[--meta_input=<meta_input>]
+: Array in JSON format of user meta values keyed by their user meta key.
 
 --<field>=<value>
 : One or more fields to update. For accepted fields, see wp_update_user().
@@ -3000,8 +3518,40 @@ options:
                 'value_optional' => false,
             ),
             array(
-                'desc' => 'A string for whether to enable the rich editor or not. False if not empty.',
+                'desc' => 'Whether to enable the rich editor for the user. Accepts \'true\' or \'false\',',
                 'name' => 'rich_editing',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to enable the rich code editor for the user. Accepts \'true\' or \'false\',',
+                'name' => 'syntax_highlighting',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to enable comment moderation keyboard shortcuts for the user.',
+                'name' => 'comment_shortcuts',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Admin color scheme for the user.',
+                'name' => 'admin_color',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether the user should always access the admin over https.',
+                'name' => 'use_ssl',
                 'optional' => true,
                 'repeating' => false,
                 'type' => 'assoc',
@@ -3016,8 +3566,48 @@ options:
                 'value_optional' => false,
             ),
             array(
+                'desc' => 'Password reset key.',
+                'name' => 'user_activation_key',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Multisite only. Whether the user is marked as spam.',
+                'name' => 'spam',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to display the admin bar for the user on the site\'s front end.',
+                'name' => 'show_admin_bar_front',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'desc' => 'A string used to set the user\'s role.',
                 'name' => 'role',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'The user\'s locale.',
+                'name' => 'locale',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Array in JSON format of user meta values keyed by their user meta key.',
+                'name' => 'meta_input',
                 'optional' => true,
                 'repeating' => false,
                 'type' => 'assoc',
@@ -3037,6 +3627,6 @@ options:
             ),
         ),
         'shortdesc' => 'Updates an existing user.',
-        'synopsis' => '<user>... [--user_pass=<password>] [--user_nicename=<nice_name>] [--user_url=<url>] [--user_email=<email>] [--display_name=<display_name>] [--nickname=<nickname>] [--first_name=<first_name>] [--last_name=<last_name>] [--description=<description>] [--rich_editing=<rich_editing>] [--user_registered=<yyyy-mm-dd-hh-ii-ss>] [--role=<role>] --<field>=<value> [--skip-email]',
+        'synopsis' => '<user>... [--user_pass=<password>] [--user_nicename=<nice_name>] [--user_url=<url>] [--user_email=<email>] [--display_name=<display_name>] [--nickname=<nickname>] [--first_name=<first_name>] [--last_name=<last_name>] [--description=<description>] [--rich_editing=<rich_editing>] [--syntax_highlighting=<syntax_highlighting>] [--comment_shortcuts=<comment_shortcuts>] [--admin_color=<admin_color>] [--use_ssl=<use_ssl>] [--user_registered=<yyyy-mm-dd-hh-ii-ss>] [--user_activation_key=<user_activation_key>] [--spam=<spam>] [--show_admin_bar_front=<show_admin_bar_front>] [--role=<role>] [--locale=<locale>] [--meta_input=<meta_input>] --<field>=<value> [--skip-email]',
     ),
 );

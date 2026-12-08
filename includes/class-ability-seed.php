@@ -85,15 +85,8 @@ class Ability_Seed {
             if ( ! is_object( $ability ) ) {
                 continue;
             }
-            $name = method_exists( $ability, 'get_name' ) ? (string) $ability->get_name() : (string) $key;
-            if ( method_exists( $ability, 'get_meta_item' ) ) {
-                $annotations = $ability->get_meta_item( 'annotations' );
-            } elseif ( method_exists( $ability, 'get_annotations' ) ) {
-                $annotations = $ability->get_annotations();
-            } else {
-                $annotations = null;
-            }
-            $out[ $name ] = is_array( $annotations ) ? $annotations : array();
+            $name         = method_exists( $ability, 'get_name' ) ? (string) $ability->get_name() : (string) $key;
+            $out[ $name ] = Tools\Dynamic_Tool_Registrar::annotations_meta( $ability );
         }
         return $out;
     }

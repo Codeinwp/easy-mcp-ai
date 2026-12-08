@@ -36,7 +36,11 @@ final class Post_Meta_Handler extends Meta_Command {
 
     const MSG_REFUSED_KEY = "WordPress refused %s for the key '%s' on post %d: an auth_post_meta filter denied your user.";
 
-    const MSG_REFUSED_INTEGRATION = "You are not allowed to change '%s' (%s restricts this field for your role). Nothing was changed.";
+    const MSG_REFUSED_INTEGRATION = "You are not allowed to change '%s' (%s). Nothing was changed.";
+
+    const MSG_REFUSED_VALUE = '%s Nothing was changed.';
+
+    const MSG_REVISION_ORPHAN = "Could not find the post with ID %2\$d, the parent of revision %1\$d. WordPress writes a revision's meta on its parent, so wp_cli_run cannot check your capabilities for it.";
 
     const MSG_ORPHAN_ROWS = "Could not find the post with ID %d. wp_cli_run does not clean meta rows of a post that does not exist: it cannot check your capabilities on a missing post.";
 
@@ -92,8 +96,13 @@ final class Post_Meta_Handler extends Meta_Command {
     }
 
     protected function write_object_id( $object_id ) {
-        $parent = function_exists( 'wp_is_post_revision' ) ? \wp_is_post_revision( (int) $object_id ) : false;
-        return $parent ? (int) $parent : $object_id;
+        $parent = self::rows_owner( (int) $object_id );
+        return $parent === (int) $object_id ? $object_id : $parent;
+    }
+
+    public static function rows_owner( int $post_id ): int {
+        $parent = function_exists( 'wp_is_post_revision' ) ? \wp_is_post_revision( $post_id ) : false;
+        return $parent ? (int) $parent : $post_id;
     }
 
     protected function delete_metadata( $object_id, string $meta_key, $meta_value = '' ): bool {
@@ -120,26 +129,41 @@ final class Post_Meta_Handler extends Meta_Command {
     }
 
     private function gate( object $post, string $subcommand ): void {
+        if ( 'clean-duplicates' !== $subcommand ) {
+            $parent = function_exists( 'wp_is_post_revision' ) ? \wp_is_post_revision( $post ) : false;
+            $owner  = $parent ? \get_post( (int) $parent ) : null;
+            if ( $parent && ! $owner ) {
+                $this->ctx->out->error( sprintf( self::MSG_REVISION_ORPHAN, (int) $post->ID, (int) $parent ) );
+            }
+            $post = $owner ? $owner : $post;
+        }
         $post_id = (int) $post->ID;
         $this->ctx->require_cap( 'edit_post', $post_id );
 
         $args = array_values( $this->inv->args );
         $key  = isset( self::KEY_INDEX[ $subcommand ], $args[ self::KEY_INDEX[ $subcommand ] ] ) ? (string) $args[ self::KEY_INDEX[ $subcommand ] ] : '';
         $cap  = isset( self::META_CAPS[ $subcommand ] ) ? self::META_CAPS[ $subcommand ] : 'edit_post_meta';
+        $subtype = \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'post', $post_id, (string) $post->post_type );
 
         $registered = self::registered_case_variant( $key, (string) $post->post_type );
         if ( null !== $registered ) {
             $this->ctx->out->error( sprintf( self::MSG_KEY_CASE, $key, $post_id, $registered, (string) $post->post_type ) );
         }
 
-        $this->require_meta_cap( $cap, $key, $post_id, (string) $post->post_type );
+        $this->require_meta_cap( $cap, $key, $post_id, (string) $post->post_type, $subtype );
+        if ( '' !== $key ) {
+            $lookalike = \Easy_MCP_AI\Meta\Meta_Key_Rule::lookalike_denial( 'post', $subtype, $post_id, $key, $cap );
+            if ( null !== $lookalike ) {
+                $this->ctx->out->error( $lookalike->getMessage() );
+            }
+        }
         $this->require_integration_field( $key, $post_id );
     }
 
-    private function require_meta_cap( string $cap, string $key, int $post_id, string $post_type ): void {
+    private function require_meta_cap( string $cap, string $key, int $post_id, string $post_type, string $subtype ): void {
         if ( \is_protected_meta( $key, 'post' ) ) {
             if ( ! \current_user_can( $cap, $post_id, $key ) ) {
-                if ( self::key_is_registered( $key, $post_type ) ) {
+                if ( \Easy_MCP_AI\Meta\Meta_Key_Rule::is_claimed( 'post', $subtype, $key ) ) {
                     $this->ctx->out->error( sprintf( self::MSG_REFUSED_REGISTERED, $cap, $key, $post_id ) );
                 }
                 if ( ! \current_user_can( 'manage_options' ) ) {
@@ -157,8 +181,20 @@ final class Post_Meta_Handler extends Meta_Command {
         }
         foreach ( \Easy_MCP_AI\Meta\Meta_Exposure::enabled_providers() as $provider ) {
             if ( array_key_exists( $key, $provider->get_fields() ) && ! $provider->can_edit_field( $key, \get_current_user_id(), $post_id ) ) {
-                $this->ctx->out->error( sprintf( self::MSG_REFUSED_INTEGRATION, $key, $provider->get_label() ) );
+                $this->ctx->out->error( sprintf( self::MSG_REFUSED_INTEGRATION, $key, $provider->edit_refusal( $key, \get_current_user_id(), $post_id ) ) );
             }
+        }
+    }
+
+    protected function check_value( $object_id, string $meta_key, $meta_value ): void {
+        if ( ! class_exists( '\\Easy_MCP_AI\\Meta\\Meta_Exposure' ) ) {
+            return;
+        }
+        $post_id  = self::rows_owner( (int) $object_id );
+        $provider = \Easy_MCP_AI\Meta\Meta_Exposure::exposing_provider( (string) \get_post_type( $post_id ), $meta_key );
+        $why      = null === $provider ? '' : (string) $provider->value_refusal( $meta_key, $meta_value, $post_id );
+        if ( '' !== $why ) {
+            $this->ctx->out->error( sprintf( self::MSG_REFUSED_VALUE, $why ) );
         }
     }
 
@@ -187,17 +223,5 @@ final class Post_Meta_Handler extends Meta_Command {
             }
         }
         return null;
-    }
-
-    private static function key_is_registered( string $key, string $post_type ): bool {
-        if ( function_exists( 'get_registered_meta_keys' ) ) {
-            foreach ( array( $post_type, '' ) as $subtype ) {
-                $registered = \get_registered_meta_keys( 'post', $subtype );
-                if ( isset( $registered[ $key ] ) ) {
-                    return true;
-                }
-            }
-        }
-        return (bool) \has_filter( "auth_post_meta_{$key}_for_{$post_type}" ) || (bool) \has_filter( "auth_post_meta_{$key}" );
     }
 }

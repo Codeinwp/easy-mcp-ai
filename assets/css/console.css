@@ -732,6 +732,77 @@ body.emcp-page {
 	cursor: pointer;
 }
 
+/* When an OAuth grant ends (GitHub #594): a quiet line on the left of the
+   footer, opening the choice above it like a menu. */
+.emcp-footer {
+	flex-wrap: wrap;
+}
+
+.emcp-grant-end {
+	position: relative;
+	margin-inline-end: auto;
+}
+
+.emcp-grant-end__summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 2px;
+	font-size: var(--emcp-text-sm);
+	color: var(--emcp-fg-muted);
+	list-style: none;
+	cursor: pointer;
+	border-radius: var(--emcp-radius);
+}
+
+.emcp-grant-end__summary::-webkit-details-marker {
+	display: none;
+}
+
+.emcp-grant-end__summary:hover,
+.emcp-grant-end[open] > .emcp-grant-end__summary {
+	color: var(--emcp-ink-900);
+}
+
+.emcp-grant-end__summary:focus-visible {
+	outline: none;
+	box-shadow: var(--emcp-focus-ring);
+}
+
+.emcp-grant-end__icon {
+	flex: none;
+}
+
+.emcp-grant-end__edit {
+	opacity: 0.7;
+}
+
+.emcp-grant-end__panel {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 0;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	box-sizing: border-box;
+	width: 300px;
+	max-width: calc(100vw - 32px);
+	padding: 12px;
+	background: var(--emcp-white);
+	border: 1px solid var(--emcp-border);
+	border-radius: var(--emcp-radius);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.emcp-grant-end__panel .emcp-select {
+	width: 100%;
+}
+
+.emcp-grant-end__panel p {
+	margin: 0;
+}
+
 /* The tools the site has switched off (GitHub #196): one line, its list
    behind Show. A native disclosure, so it works without the script. */
 .emcp-switched-off > summary {

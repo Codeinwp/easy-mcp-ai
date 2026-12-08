@@ -9,50 +9,70 @@ final class Help {
 
     const WIDTH = 80;
 
-    public static function render( array $path ): string {
+    public static function render( array $path, bool $full = false ): string {
         $words = array();
         foreach ( $path as $word ) {
             $words[] = (string) $word;
         }
 
         if ( ! $words ) {
-            $root = Catalog::root();
-            return self::show_help(
-                self::man( 'wp', (string) $root['shortdesc'], 'wp <command>', '', self::render_subcommands( '', $root['subcommands'] ) ),
-                (string) $root['longdesc']
-            );
+            return $full ? self::help_full( '' ) : self::help_as_string( '' );
         }
 
         $found = Catalog::find( $words );
         if ( null !== $found['leaf'] ) {
-            $leaf = $found['leaf'];
-            $name = 'wp ' . $leaf['command'];
-            return self::show_help(
-                self::man(
-                    $name,
-                    self::shortdesc_with_hook( (string) $leaf['shortdesc'], isset( $leaf['hook'] ) ? (string) $leaf['hook'] : '', false ),
-                    $name . ' ' . $leaf['synopsis'],
-                    isset( $leaf['alias'] ) ? (string) $leaf['alias'] : '',
-                    null
-                ),
-                $leaf['longdesc'] . Catalog::global_help()
-            );
+            return self::help_as_string( (string) $found['leaf']['command'] );
         }
         if ( null !== $found['composite'] && ! $found['rest'] ) {
-            $composite = $found['composite'];
-            $name      = 'wp ' . $composite['command'];
-            return self::show_help(
-                self::man(
-                    $name,
-                    self::shortdesc_with_hook( (string) $composite['shortdesc'], isset( $composite['hook'] ) ? (string) $composite['hook'] : '', true ),
-                    $name . ' <command>',
-                    '',
-                    self::render_subcommands( (string) $composite['command'], $composite['subcommands'] )
-                ),
-                $composite['longdesc'] . $composite['global_prefix'] . Catalog::global_help()
-            );
+            $command = (string) $found['composite']['command'];
+            return $full ? self::help_full( $command ) : self::help_as_string( $command );
         }
         return '';
+    }
+
+    private static function help_full( string $command ): string {
+        $out = self::help_as_string( $command );
+
+        if ( '' === $command ) {
+            $children = Catalog::root()['subcommands'];
+        } else {
+            $composites = Catalog::composites();
+            $children   = isset( $composites[ $command ] ) ? $composites[ $command ]['subcommands'] : array();
+        }
+        foreach ( $children as $child ) {
+            $out .= "\n---\n\n" . self::help_full( '' === $command ? (string) $child : $command . ' ' . $child );
+        }
+
+        return $out;
+    }
+
+    private static function help_as_string( string $command ): string {
+        if ( '' === $command ) {
+            $root = Catalog::root();
+            return self::show_help( 'wp', (string) $root['shortdesc'], 'wp <command>', '', self::render_subcommands( '', $root['subcommands'] ), (string) $root['longdesc'], true );
+        }
+
+        $leaf = Catalog::leaf( $command );
+        if ( null !== $leaf ) {
+            $name      = 'wp ' . $leaf['command'];
+            $shortdesc = self::shortdesc_with_hook( (string) $leaf['shortdesc'], isset( $leaf['hook'] ) ? (string) $leaf['hook'] : '', false );
+            if ( isset( $leaf['deprecated'] ) ) {
+                $shortdesc .= "\n\nDeprecated" . ( '' !== $leaf['deprecated'] ? ': ' . $leaf['deprecated'] : '.' );
+            }
+            return self::show_help( $name, $shortdesc, $name . ' ' . $leaf['synopsis'], isset( $leaf['alias'] ) ? (string) $leaf['alias'] : '', null, $leaf['longdesc'] . Catalog::global_help(), false );
+        }
+
+        $composite = Catalog::composites()[ $command ];
+        $name      = 'wp ' . $composite['command'];
+        return self::show_help(
+            $name,
+            self::shortdesc_with_hook( (string) $composite['shortdesc'], isset( $composite['hook'] ) ? (string) $composite['hook'] : '', true ),
+            $name . ' <command>',
+            '',
+            self::render_subcommands( (string) $composite['command'], $composite['subcommands'] ),
+            $composite['longdesc'] . $composite['global_prefix'] . Catalog::global_help(),
+            false
+        );
     }
 
     private static function shortdesc_with_hook( string $shortdesc, string $hook, bool $has_subcommands ): string {
@@ -75,10 +95,14 @@ final class Help {
         return $shortdesc;
     }
 
-    private static function man( string $name, string $shortdesc, string $synopsis, string $alias, ?array $subcommands ): string {
+    private static function man( string $name, string $shortdesc, string $synopsis, string $alias, ?array $subcommands, bool $root_command ): string {
         $out = "## NAME\n\n\t" . $name . "\n\n";
         if ( ! empty( $shortdesc ) ) {
-            $out .= "## DESCRIPTION\n\n\t" . $shortdesc . "\n\n";
+            $out .= "## DESCRIPTION\n\n\t" . $shortdesc . "\n";
+            if ( $root_command ) {
+                $out .= "\n\tRun 'wp help <command>' to get more information on a specific command.\n\n\tSee the handbook for more information on WP-CLI:\n\thttps://make.wordpress.org/cli/handbook/\n\n";
+            }
+            $out .= "\n";
         }
         $out .= "## SYNOPSIS\n\n\t" . $synopsis . "\n\n";
         if ( ! empty( $alias ) ) {
@@ -125,8 +149,15 @@ final class Help {
         return $lines;
     }
 
-    private static function show_help( string $initial_markdown, string $longdesc ): string {
-        $out = $initial_markdown;
+    private static function show_help( string $name, string $shortdesc, string $synopsis, string $alias, ?array $subcommands, string $longdesc, bool $root_command ): string {
+        $longdesc_with_links = self::parse_reference_links( $longdesc );
+
+        $longdesc_description = trim( self::extract_before_sections( $longdesc_with_links ) );
+        if ( $longdesc_description ) {
+            $shortdesc .= "\n\n" . $longdesc_description;
+        }
+
+        $out = self::man( $name, $shortdesc, $synopsis, $alias, $subcommands, $root_command );
 
         $subcommands        = '';
         $subcommands_header = "## SUBCOMMANDS\n";
@@ -138,7 +169,7 @@ final class Help {
             $out         = substr_replace( $out, $subcommands_header, $matches[1][1], strlen( $subcommands ) );
         }
 
-        $out .= self::parse_reference_links( $longdesc );
+        $out .= self::get_longdesc_sections( $longdesc_with_links );
 
         $out = self::check( preg_replace_callback( '/([^\n]+)\n: (.+?)(\n\n|$)/s', array( __CLASS__, 'rewrap_param_desc' ), $out ) );
 
@@ -197,44 +228,67 @@ final class Help {
     }
 
     private static function parse_reference_links( string $longdesc ): string {
-        $description = '';
-        foreach ( explode( "\n", $longdesc ) as $line ) {
-            if ( 0 === strpos( $line, '#' ) ) {
-                break;
-            }
-            $description .= $line . "\n";
-        }
+        $description = self::extract_before_sections( $longdesc );
 
-        if ( $description ) {
+        if ( trim( $description ) ) {
             $links   = array();
             $count   = 0;
-            $pattern = '/\[.+?\]\((https?:\/\/.+?)\)/';
+            $pattern = '/\[([^\]]+)\]\((https?:\/\/.+?)\)/';
             $newdesc = self::check(
                 preg_replace_callback(
                     $pattern,
                     static function ( array $matches ) use ( &$links, &$count ): string {
                         ++$count;
-                        $links[] = $matches[1];
-                        return str_replace( '(' . $matches[1] . ')', '[' . $count . ']', $matches[0] );
+                        $links[] = $matches[2];
+                        return '[' . $matches[1] . '][' . $count . ']';
                     },
                     $description
                 )
             );
 
-            $footnote   = '';
-            $link_count = count( $links );
-            for ( $i = 0; $i < $link_count; $i++ ) {
+            $footnote = '';
+            foreach ( $links as $i => $link ) {
                 $n         = $i + 1;
-                $footnote .= '[' . $n . '] ' . $links[ $i ] . "\n";
+                $footnote .= '[' . $n . '] ' . $link . "\n";
             }
 
             if ( $footnote ) {
-                $newdesc  = trim( $newdesc ) . "\n\n---\n" . $footnote;
+                $newdesc = trim( $newdesc ) . "\n\n---\n" . $footnote;
+            }
+
+            if ( trim( $description ) !== trim( $newdesc ) ) {
                 $longdesc = str_replace( trim( $description ), trim( $newdesc ), $longdesc );
             }
         }
 
         return $longdesc;
+    }
+
+    private static function get_longdesc_sections( string $longdesc ): string {
+        $sections    = '';
+        $in_sections = false;
+        foreach ( explode( "\n", $longdesc ) as $line ) {
+            if ( ! $in_sections && 0 === strpos( $line, '##' ) ) {
+                $in_sections = true;
+            }
+            if ( $in_sections ) {
+                $sections .= $line . "\n";
+            }
+        }
+
+        return $sections;
+    }
+
+    private static function extract_before_sections( string $text ): string {
+        $before_sections = '';
+        foreach ( explode( "\n", $text ) as $line ) {
+            if ( 0 === strpos( $line, '##' ) ) {
+                break;
+            }
+            $before_sections .= $line . "\n";
+        }
+
+        return $before_sections;
     }
 
     private static function check( $result ) {

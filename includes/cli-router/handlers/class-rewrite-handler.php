@@ -32,6 +32,15 @@ class Rewrite_Handler extends Command_Handler {
     const STRUCTURE_UNKNOWN = 'A database error stopped the permalink settings being read back after the write, so whether WordPress stored them is not known.';
 
     const STRUCTURE_BEFORE_UNREAD = 'Nothing was written: a database error stopped the permalink settings being read before the write, so their state is not known.';
+
+    const RULES_NOT_STORED = 'WordPress rebuilt the rewrite rules but did not store them: the stored rules are the ones from before the flush, so the site still answers with those.';
+
+    const RULES_UNKNOWN = 'A database error stopped the stored rewrite rules being read back, so whether WordPress stored them is not known.';
+
+    const RULES_BEFORE_UNREAD = 'Nothing was flushed: a database error stopped the stored rewrite rules being read before the flush, so their state is not known.';
+
+    const RULES_NOT_DELETED = 'The permalink settings were stored, but WordPress did not delete the stored rewrite rules, so the site still answers with the rules of the old settings. Run rewrite flush to rebuild them.';
+
     const MULTISITE_WARNING = "WordPress can't generate .htaccess file for a multisite install.";
     const EMPTY_WARNING     = "Rewrite rules are empty, possibly because of a missing permalink_structure option. Use 'wp rewrite list' to verify, or 'wp rewrite structure' to update permalink_structure.";
 
@@ -47,23 +56,65 @@ class Rewrite_Handler extends Command_Handler {
 
         if ( $hard ) {
             $this->hard_warnings( $ctx );
+            $ctx->note( self::NOTE_HARD );
         }
+        $this->soft_flush( $ctx );
+    }
 
-        $before = serialize( $this->get_option( 'rewrite_rules' ) );
+    private function soft_flush( Context $ctx ): void {
+        $before     = serialize( $this->get_option( 'rewrite_rules' ) );
+        $row_before = $this->stored_rules();
+        if ( null === $row_before ) {
+            $ctx->out->error( self::RULES_BEFORE_UNREAD );
+        }
         $this->flush_rewrite_rules();
         $after = $this->get_option( 'rewrite_rules' );
         if ( serialize( $after ) !== $before ) {
             $ctx->mark_changed();
         }
-        if ( $hard ) {
-            $ctx->note( self::NOTE_HARD );
-        }
+        $this->require_rules_stored( $row_before, $after, $ctx );
 
         if ( ! $after ) {
             $ctx->out->warning( self::EMPTY_WARNING );
         } else {
             $ctx->out->success( 'Rewrite rules flushed.' );
         }
+    }
+
+    private function require_rules_stored( array $row_before, $read_after, Context $ctx ): void {
+        $built = $this->built_rules();
+        if ( null === $built ) {
+            return;
+        }
+        $row = $this->stored_rules();
+        if ( null === $row ) {
+            $ctx->not_known( self::RULES_UNKNOWN );
+        }
+        if ( $row === $row_before && ! self::same_value( $built, $row[1] ) && ! self::same_value( $built, $read_after ) && ! $this->rules_write_filtered() ) {
+            $ctx->out->error( self::RULES_NOT_STORED );
+        }
+    }
+
+    private static function same_value( $a, $b ): bool {
+        return $a === $b || maybe_serialize( $a ) === maybe_serialize( $b );
+    }
+
+    protected function stored_rules(): ?array {
+        return \Easy_MCP_AI\Tools\Delete_Outcome::stored_option( 'rewrite_rules' );
+    }
+
+    protected function built_rules() {
+        global $wp_rewrite;
+        return is_object( $wp_rewrite ) && isset( $wp_rewrite->rules ) ? $wp_rewrite->rules : null;
+    }
+
+    private function rules_write_filtered(): bool {
+        foreach ( array( 'sanitize_option_rewrite_rules', 'pre_update_option_rewrite_rules', 'pre_update_option' ) as $hook ) {
+            if ( \has_filter( $hook ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function structure( Invocation $inv, Context $ctx ): void {
@@ -153,7 +204,7 @@ class Rewrite_Handler extends Command_Handler {
             if ( $hard ) {
                 $this->hard_warnings( $ctx );
             }
-            $this->delete_option( 'rewrite_rules' );
+            $this->delete_stored_rules( $ctx );
             $ctx->note( self::NOTE_DEFERRED );
             $ctx->out->success( 'Rewrite rules flushed.' );
             return;
@@ -162,16 +213,18 @@ class Rewrite_Handler extends Command_Handler {
         if ( $hard ) {
             $this->hard_warnings( $ctx );
         }
-        $rules_before = serialize( $this->get_option( 'rewrite_rules' ) );
-        $this->flush_rewrite_rules();
-        $rules_after = $this->get_option( 'rewrite_rules' );
-        if ( serialize( $rules_after ) !== $rules_before ) {
-            $ctx->mark_changed();
+        $this->soft_flush( $ctx );
+    }
+
+    private function delete_stored_rules( Context $ctx ): void {
+        $row_before = $this->stored_rules();
+        $this->delete_option( 'rewrite_rules' );
+        $row = $this->stored_rules();
+        if ( null === $row ) {
+            $ctx->not_known( self::RULES_UNKNOWN );
         }
-        if ( ! $rules_after ) {
-            $ctx->out->warning( self::EMPTY_WARNING );
-        } else {
-            $ctx->out->success( 'Rewrite rules flushed.' );
+        if ( $row[0] && $row === $row_before ) {
+            $ctx->out->error( self::RULES_NOT_DELETED );
         }
     }
 
@@ -395,7 +448,6 @@ class Rewrite_Handler extends Command_Handler {
     private function structure_values( string $raw, array $assoc_args ): array {
 
         $blog_prefix = '';
-        $prefix      = $blog_prefix;
         if ( $this->blog_prefix_applies() ) {
             $blog_prefix = '/blog';
         }
@@ -404,11 +456,7 @@ class Rewrite_Handler extends Command_Handler {
 
         if ( ! empty( $permalink_structure ) ) {
             $permalink_structure = preg_replace( '#/+#', '/', '/' . str_replace( '#', '', $permalink_structure ) );
-            if ( $prefix && $blog_prefix ) {
-                $permalink_structure = $prefix . preg_replace( '#^/?index\.php#', '', (string) $permalink_structure );
-            } else {
-                $permalink_structure = $blog_prefix . $permalink_structure;
-            }
+            $permalink_structure = $blog_prefix . $permalink_structure;
         }
         $values = array( 'permalink_structure' => (string) $permalink_structure );
 

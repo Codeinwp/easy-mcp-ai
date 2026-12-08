@@ -91,7 +91,7 @@ class Dynamic_Tool extends Base_Tool {
         return call_user_func( $this->executor, $arguments );
     }
 
-    public function refusal( array $arguments ): ?string {
+    public function refusal( array $arguments ): ?\RuntimeException {
         return null === $this->refusal ? null : call_user_func( $this->refusal, $arguments );
     }
 }

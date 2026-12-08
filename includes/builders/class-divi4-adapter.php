@@ -161,6 +161,17 @@ final class Divi4_Adapter extends Shortcode_Adapter {
         return array() === $modules ? null : new Divi4_Rules( $modules, $this->version() );
     }
 
+    public function edit_refusal( object $post ): ?string {
+        if ( $this->is_present() && Divi5_Adapter::divi5_active() ) {
+            $note = 'This layout is still stored in Divi 4\'s format, which Easy MCP AI does not edit on a Divi 5 site, so it can be read but not changed here.';
+            if ( ( new Divi5_Adapter() )->writes_here() ) {
+                return $note . ' Open it in Divi\'s Visual Builder and save it once: Divi then stores it as a Divi 5 layout, which can be edited here.';
+            }
+            return $note . ' Easy MCP AI cannot save Divi 5 layouts on version ' . $this->version() . ' yet either, so make the change in Divi itself, or check for an Easy MCP AI update.';
+        }
+        return parent::edit_refusal( $post );
+    }
+
     protected function builder_access_refusal( object $post ): ?string {
         if ( array() === $this->modules() ) {
             return 'Divi\'s module registry could not be loaded on this site, so this layout can be read but not edited.';

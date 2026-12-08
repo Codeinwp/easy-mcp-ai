@@ -72,6 +72,33 @@ class Transport {
 
         \add_filter( 'rest_pre_serve_request', array( $this, 'serve_listen_stream' ), 10, 4 );
         \add_filter( 'rest_pre_serve_request', array( $this, 'send_rest_content_type' ), 10, 4 );
+        \add_filter( 'rest_request_after_callbacks', array( $this, 'answer_invalid_json' ), PHP_INT_MAX, 3 );
+    }
+
+    public function answer_invalid_json( $response, $handler, $request = null ) {
+        if ( ! \is_wp_error( $response ) || array( 'rest_invalid_json' ) !== $response->get_error_codes() ) {
+            return $response;
+        }
+        if ( ! is_array( $handler ) || array( $this, 'handle_post' ) !== ( $handler['callback'] ?? null ) ) {
+            return $response;
+        }
+        $json_error = (array) $response->get_error_data( 'rest_invalid_json' );
+        $body       = self::refusal_body(
+            null,
+            Error_Codes::PARSE_ERROR,
+            Error_Codes::get_message( Error_Codes::PARSE_ERROR ),
+            'parse_error',
+            array_intersect_key( $json_error, array_flip( array( 'json_error_code', 'json_error_message' ) ) )
+        );
+        if ( $request instanceof \WP_REST_Request && self::names_modern_version( $request ) ) {
+            unset( $body['id'] );
+        }
+        return new \WP_REST_Response( $body, 400 );
+    }
+
+    private static function names_modern_version( \WP_REST_Request $request ): bool {
+        $version = $request->get_header( 'mcp-protocol-version' );
+        return $version && ! in_array( $version, Server::LEGACY_PROTOCOL_VERSIONS, true );
     }
 
     public function filter_cors_allowed_headers( $headers, $request = null ) {
@@ -227,6 +254,7 @@ class Transport {
         }
 
         if ( ! $request->get_header( 'authorization' ) ) {
+            \Easy_MCP_AI\Usage\Connect_Counters::request_without_credentials();
             return $this->make_unauthorized_response( null );
         }
 
@@ -237,14 +265,13 @@ class Transport {
 
         $accept = $request->get_header( 'accept' );
         if ( $accept && false === strpos( $accept, 'application/json' ) && false === strpos( $accept, '*/*' ) && false === strpos( $accept, 'text/event-stream' ) ) {
-            return new \WP_REST_Response( null, 406 );
+            return self::refusal( 406, null, Error_Codes::INVALID_REQUEST, self::NOT_ACCEPTABLE_MESSAGE, 'not_acceptable' );
         }
 
         $parsed = JSON_RPC::parse_request( $request->get_body() );
         if ( \is_wp_error( $parsed ) ) {
             $error_code = is_int( $parsed->get_error_data() ) ? $parsed->get_error_data() : Error_Codes::PARSE_ERROR;
-            $version = $request->get_header( 'mcp-protocol-version' );
-            if ( $version && ! in_array( $version, Server::LEGACY_PROTOCOL_VERSIONS, true ) ) {
+            if ( self::names_modern_version( $request ) ) {
                 json_decode( $request->get_body() );
                 if ( Error_Codes::PARSE_ERROR === $error_code && JSON_ERROR_NONE === json_last_error() ) {
                     return $this->modern_error( null, Error_Codes::INVALID_REQUEST, 'Expected a JSON-RPC request object' );
@@ -300,6 +327,9 @@ class Transport {
                 $this->server->log_auth_failure( $ip, Token_Manager::ERROR_SITE_MISMATCH, $this->site_mismatch_identity( $result ) );
                 return $this->make_unauthorized_response( null, 401, 'invalid_token', self::SITE_MISMATCH_DESCRIPTION );
             }
+            if ( $this->is_unreadable( $result ) || $this->is_unreadable( $oauth_verdict ) ) {
+                return self::refusal( 503, self::parsed_id( $parsed ), Error_Codes::INTERNAL_ERROR, self::CREDENTIAL_UNREADABLE_MESSAGE, Token_Manager::ERROR_UNREADABLE );
+            }
             if ( $this->is_invalid_audience( $oauth_verdict ) ) {
                 $this->server->log_auth_failure( $ip, OAuth_Token_Validator::ERROR_INVALID_AUDIENCE, $this->invalid_audience_identity( $oauth_verdict ) );
                 return $this->make_unauthorized_response( null, 401, 'invalid_token' );
@@ -314,7 +344,7 @@ class Transport {
             }
 
             if ( $new_fails > 20 ) {
-                return new \WP_REST_Response( array( 'error' => 'Too many failed authentication attempts. Try again later.' ), 429 );
+                return self::refusal( 429, self::parsed_id( $parsed ), Error_Codes::RATE_LIMITED, 'Too many failed authentication attempts. Try again later.', 'too_many_failed_attempts' );
             }
             $this->server->log_auth_failure( $ip, $result->get_error_message() );
         }
@@ -336,7 +366,7 @@ class Transport {
 
         $is_initialize = isset( $parsed['method'] ) && 'initialize' === $parsed['method'];
         if ( ! $is_initialize ) {
-            $header_error = $this->validate_protocol_version_header( $request );
+            $header_error = $this->validate_protocol_version_header( $request, self::parsed_id( $parsed ) );
             if ( $header_error ) {
                 return $header_error;
             }
@@ -360,6 +390,7 @@ class Transport {
 
     private function call_handle_message_with_identity( $message, $token_id, $allowed_tools, $auth_source, $wp_user_id, $oauth_client_id, $omit_allowed_tools = false ) {
         $this->server->set_request_identity( $auth_source, $wp_user_id, $oauth_client_id, 'oauth' === $auth_source ? $this->oauth_scope : null );
+        \Easy_MCP_AI\Usage\Connect_Counters::request_accepted( $auth_source, $oauth_client_id, (int) $wp_user_id );
         try {
             return $omit_allowed_tools
                 ? $this->server->handle_message( $message, $token_id )
@@ -470,6 +501,8 @@ class Transport {
         $this->token_manager->update_last_used( $token_id );
         $message = json_decode( $request->get_body(), true );
         $this->server->set_request_identity( $auth_source, $wp_user_id, $client_id, 'oauth' === $auth_source ? $this->oauth_scope : null );
+        \Easy_MCP_AI\Usage\Connect_Counters::request_accepted( $auth_source, $client_id, (int) $wp_user_id );
+        \Easy_MCP_AI\Usage\Connect_Counters::note_app( $auth_source, $token_id, $client_id, isset( $meta->{'io.modelcontextprotocol/clientInfo'}->name ) ? $meta->{'io.modelcontextprotocol/clientInfo'}->name : null, $request->get_header( 'user_agent' ) );
         try {
             $body = $this->server->handle_modern_message( $message, $token_id, $allowed_tools );
         } finally {
@@ -624,7 +657,7 @@ class Transport {
 
         if ( null === $revalidated && $session_id ) {
             if ( ! self::is_valid_session_id_format( $session_id ) ) {
-                return new \WP_REST_Response( null, 400 );
+                return self::refusal( 400, self::parsed_id( $message ), Error_Codes::INVALID_REQUEST, self::INVALID_SESSION_ID_MESSAGE, 'invalid_session_id' );
             }
             $revalidated = $this->revalidate_session( $session_id );
             if ( false === $revalidated ) {
@@ -688,7 +721,7 @@ class Transport {
         $revalidated = null;
         if ( $session_id ) {
             if ( ! self::is_valid_session_id_format( $session_id ) ) {
-                return new \WP_REST_Response( null, 400 );
+                return self::refusal( 400, null, Error_Codes::INVALID_REQUEST, self::INVALID_SESSION_ID_MESSAGE, 'invalid_session_id' );
             }
             $revalidated = $this->revalidate_session( $session_id );
             if ( false === $revalidated ) {
@@ -741,7 +774,7 @@ class Transport {
             return $origin_error;
         }
 
-        $response = new \WP_REST_Response( array( 'error' => 'SSE streaming not supported. Use POST for MCP communication.' ), 405 );
+        $response = self::refusal( 405, null, Error_Codes::INVALID_REQUEST, 'SSE streaming not supported. Use POST for MCP communication.', 'method_not_allowed' );
         $response->header( 'Allow', 'POST, DELETE, OPTIONS' );
         $response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, private' );
         $response->header( 'Pragma', 'no-cache' );
@@ -785,17 +818,22 @@ class Transport {
                 $auth_source = 'legacy';
             }
         }
+        if ( null === $token_id && ( $this->is_unreadable( $legacy_result ?? null ) || $this->is_unreadable( $oauth_result ?? null ) ) ) {
+            $response = self::refusal( 503, null, Error_Codes::INTERNAL_ERROR, self::CREDENTIAL_UNREADABLE_MESSAGE, Token_Manager::ERROR_UNREADABLE );
+            $this->add_cors_headers( $response );
+            return $response;
+        }
         if ( null === $token_id && isset( $legacy_result ) && $this->is_site_mismatch( $legacy_result ) ) {
             $ip = class_exists( '\\Easy_MCP_AI\\Client_IP' ) ? (string) \Easy_MCP_AI\Client_IP::get() : '';
             $this->server->log_auth_failure( $ip, Token_Manager::ERROR_SITE_MISMATCH, $this->site_mismatch_identity( $legacy_result ) );
             return $this->make_unauthorized_response( null, 401, 'invalid_token', self::SITE_MISMATCH_DESCRIPTION );
         }
         if ( null === $token_id ) {
-            return $this->make_unauthorized_response( array( 'error' => 'Authentication required' ) );
+            return $this->make_unauthorized_response( self::refusal_body( null, Error_Codes::UNAUTHORIZED, 'Authentication required', 'authentication_required' ) );
         }
 
         if ( Server::PROTOCOL_VERSION === $request->get_header( 'mcp-protocol-version' ) ) {
-            $response = new \WP_REST_Response( null, 405 );
+            $response = self::refusal( 405, null, Error_Codes::INVALID_REQUEST, self::MODERN_DELETE_MESSAGE, 'method_not_allowed' );
             $response->header( 'Allow', 'POST, OPTIONS' );
             $this->add_cors_headers( $response );
             return $response;
@@ -882,40 +920,40 @@ class Transport {
             return null;
         }
 
-        return new \WP_REST_Response(
+        return self::refusal(
+            403,
+            null,
+            Error_Codes::FORBIDDEN,
+            'The Origin header on this request is not permitted for this site. This is the plugin refusing the request, not the web server. Browser-based clients must be served from an allowed origin; non-browser clients should send no Origin header at all. Site owners can extend the list with the easy_mcp_ai_allowed_origins filter.',
+            'origin_not_allowed',
             array(
-                'error'            => 'origin_not_allowed',
-                'message'          => 'The Origin header on this request is not permitted for this site. This is the plugin refusing the request, not the web server. Browser-based clients must be served from an allowed origin; non-browser clients should send no Origin header at all. Site owners can extend the list with the easy_mcp_ai_allowed_origins filter.',
-                'received_origin'  => \sanitize_text_field( $origin ),
-                'allowed_origins'  => $allowed,
-            ),
-            403
+                'received_origin' => \sanitize_text_field( $origin ),
+                'allowed_origins' => $allowed,
+            )
         );
     }
 
-    private function validate_protocol_version_header( \WP_REST_Request $request ) {
+    private function validate_protocol_version_header( \WP_REST_Request $request, $id ) {
         $header_version = $request->get_header( 'mcp-protocol-version' );
         if ( empty( $header_version ) ) {
             return null;
         }
         if ( ! in_array( $header_version, Server::SUPPORTED_PROTOCOL_VERSIONS, true ) ) {
-            return new \WP_REST_Response(
+            return self::refusal(
+                400,
+                $id,
+                Error_Codes::UNSUPPORTED_PROTOCOL_VERSION,
+                'Unsupported protocol version',
+                'unsupported_protocol_version',
                 array(
-                    'error'     => 'unsupported_protocol_version',
                     'supported' => Server::SUPPORTED_PROTOCOL_VERSIONS,
-                ),
-                400
+                    'requested' => $header_version,
+                )
             );
         }
         $session_version = $this->get_session_protocol_version( $request );
         if ( $session_version && $header_version !== $session_version ) {
-            return new \WP_REST_Response(
-                array(
-                    'error'   => 'protocol_version_mismatch',
-                    'message' => 'MCP-Protocol-Version header does not match the negotiated session version.',
-                ),
-                400
-            );
+            return self::refusal( 400, $id, Error_Codes::HEADER_MISMATCH, 'MCP-Protocol-Version header does not match the negotiated session version.', 'protocol_version_mismatch' );
         }
         return null;
     }
@@ -1040,14 +1078,23 @@ class Transport {
             ? (string) \Easy_MCP_AI\Client_IP::get()
             : ( isset( $_SERVER['REMOTE_ADDR'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' );
         if ( $this->refusal_log_budget_allows( 'easy_mcp_ai_ipreflog_', md5( $ip ) ) ) {
-            $this->server->log_auth_failure( $ip, 'ip_forbidden' );
+            $this->server->log_auth_failure( $ip, self::ERROR_IP_FORBIDDEN );
         }
-        $response = new \WP_REST_Response( array(
-            'error'             => 'ip_forbidden',
-            'error_description' => 'Requests from your IP address are not permitted by the site\'s IP whitelist.',
-        ), 403 );
+        $response = self::refusal( 403, null, Error_Codes::FORBIDDEN, self::IP_FORBIDDEN_MESSAGE, self::ERROR_IP_FORBIDDEN );
         $this->add_cors_headers( $response );
         return $response;
+    }
+
+    private static function refusal( int $status, $id, int $code, string $message, string $reason, array $fields = array() ): \WP_REST_Response {
+        return new \WP_REST_Response( self::refusal_body( $id, $code, $message, $reason, $fields ), $status );
+    }
+
+    private static function refusal_body( $id, int $code, string $message, string $reason, array $fields = array() ): array {
+        return JSON_RPC::error_response( $id, $code, $message, array( 'reason' => $reason ) + $fields );
+    }
+
+    private static function parsed_id( array $parsed ) {
+        return isset( $parsed['id'] ) && ( is_int( $parsed['id'] ) || is_string( $parsed['id'] ) ) ? $parsed['id'] : null;
     }
 
     private function refusal_log_budget_allows( string $family, string $subject ): bool {
@@ -1073,6 +1120,22 @@ class Transport {
     const URL_KEY_DESCRIPTION = 'This site accepts API keys only in the Authorization header, never in the URL';
 
     const ERROR_URL_KEY = 'api_key_in_url';
+
+    const IP_FORBIDDEN_MESSAGE = 'Requests from your IP address are not permitted by the site\'s IP whitelist. A site administrator can change the IP whitelist in the plugin\'s Settings, under Advanced.';
+
+    const ERROR_IP_FORBIDDEN = 'ip_forbidden';
+
+    const NOT_ACCEPTABLE_MESSAGE = 'The Accept header on this request does not allow a JSON reply. Send Accept: application/json, text/event-stream.';
+
+    const INVALID_SESSION_ID_MESSAGE = 'The Mcp-Session-Id header is not a session id this server issues. Send the id from the initialize reply, or no Mcp-Session-Id header.';
+
+    const MODERN_DELETE_MESSAGE = 'MCP protocol 2026-07-28 has no session to end, so DELETE is not allowed. Send requests with POST.';
+
+    const CREDENTIAL_UNREADABLE_MESSAGE = 'The site\'s database did not answer, so the key or token could not be checked. It was not refused. Send the request again.';
+
+    private function is_unreadable( $result ) {
+        return \is_wp_error( $result ) && Token_Manager::ERROR_UNREADABLE === $result->get_error_code();
+    }
 
     private function is_site_mismatch( $result ) {
         return \is_wp_error( $result ) && Token_Manager::ERROR_SITE_MISMATCH === $result->get_error_code();

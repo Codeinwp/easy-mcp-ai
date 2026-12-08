@@ -35,6 +35,14 @@ class Cron_Handler extends Command_Handler {
 
     const UNSCHEDULE_FAILED = "Failed to unschedule events for hook '%s'.";
 
+    const SCHEDULE_KEPT = "WordPress did not schedule the event for hook '%s': it answered that it had, and no event with that hook and those arguments is scheduled. A pre_schedule_event filter that answers in WordPress's place does this.";
+
+    const UNSCHEDULE_KEPT = "WordPress did not unschedule the events for hook '%1\$s': %2\$d of %3\$d %4\$s still scheduled. A pre_unschedule_hook filter that answers in WordPress's place does this.";
+
+    const MATCH_ARGS_ONE_HOOK = 'The --match-args parameter requires exactly one hook name.';
+
+    const MATCH_ARGS_ALONE = 'The --match-args parameter cannot be combined with --all or --due-now.';
+
     const NOT_RECORDED = 'Cron: change history does not record the cron option (scheduled events), by design.';
 
     public function preflight_hook( Invocation $inv, Context $ctx ): void {
@@ -85,6 +93,17 @@ class Cron_Handler extends Command_Handler {
 
         if ( null === $events ) {
             $events = array();
+        }
+
+        if ( in_array( 'actions', (array) $formatter->fields, true ) ) {
+            $actions = array();
+            foreach ( $events as $event ) {
+                $hook = (string) $event->hook;
+                if ( ! isset( $actions[ $hook ] ) ) {
+                    $actions[ $hook ] = $this->hook_actions( $hook );
+                }
+                $event->actions = $actions[ $hook ];
+            }
         }
 
         $events = self::filter_events( $events, $assoc_args );
@@ -160,11 +179,15 @@ class Cron_Handler extends Command_Handler {
             $event = $this->schedule_single_event( (int) $timestamp, (string) $hook, $assoc_args );
 
         }
-        if ( serialize( $this->cron_array() ) !== $before ) {
+        $changed = serialize( $this->cron_array() ) !== $before;
+        if ( $changed ) {
             $ctx->mark_changed();
         }
 
         if ( false !== $event ) {
+            if ( ! $changed && ! $this->is_scheduled( (string) $hook, $assoc_args ) ) {
+                $ctx->out->error( sprintf( self::SCHEDULE_KEPT, $hook ) );
+            }
             $ctx->out->success( sprintf( "Scheduled event with hook '%s' for %s GMT.", $hook, $this->date( self::TIME_FORMAT, (int) $timestamp ) ) );
         } else {
             $ctx->out->error( 'Event not scheduled.' );
@@ -176,31 +199,55 @@ class Cron_Handler extends Command_Handler {
         $this->guard( $hook, $ctx );
 
         $ctx->not_captured( self::NOT_RECORDED );
-        $before      = serialize( $this->cron_array() );
+        $crons = $this->cron_array();
+
+        $event_count = self::count_hook_events( $crons, $hook );
+
+        if ( 0 === $event_count ) {
+            $ctx->out->error( sprintf( "No events found for hook '%s'.", $hook ) );
+        }
+
+        $before      = serialize( $crons );
         $unscheduled = $this->unschedule_hook( $hook );
-        if ( serialize( $this->cron_array() ) !== $before ) {
+        $after       = $this->cron_array();
+        if ( serialize( $after ) !== $before ) {
             $ctx->mark_changed();
         }
 
-        if ( empty( $unscheduled ) ) {
-            $message = self::UNSCHEDULE_FAILED;
-
-            if ( 0 === $unscheduled ) {
-                $message = "No events found for hook '%1\$s'.";
-            }
-
-            $ctx->out->error( sprintf( $message, $hook ) );
-
-        } else {
-            $ctx->out->success(
-                sprintf(
-                    'Unscheduled %1$d %2$s for hook \'%3$s\'.',
-                    $unscheduled,
-                    self::pluralize( 'event', (int) $unscheduled ),
-                    $hook
-                )
-            );
+        if ( false === $unscheduled ) {
+            $ctx->out->error( sprintf( self::UNSCHEDULE_FAILED, $hook ) );
         }
+
+        $kept = self::count_hook_events( $after, $hook );
+        if ( $kept > 0 ) {
+            $ctx->out->error( sprintf( self::UNSCHEDULE_KEPT, $hook, $kept, $event_count, 1 === $kept ? 'is' : 'are' ) );
+        }
+
+        $count = ( is_int( $unscheduled ) && $unscheduled > 0 ) ? $unscheduled : $event_count;
+
+        $ctx->out->success(
+            sprintf(
+                'Unscheduled %1$d %2$s for hook \'%3$s\'.',
+                $count,
+                self::pluralize( 'event', $count ),
+                $hook
+            )
+        );
+    }
+
+    private static function count_hook_events( $crons, string $hook ): int {
+        $event_count = 0;
+        if ( is_array( $crons ) ) {
+            foreach ( $crons as $cron ) {
+                if ( ! is_array( $cron ) ) {
+                    continue;
+                }
+                if ( isset( $cron[ $hook ] ) ) {
+                    $event_count += count( (array) $cron[ $hook ] );
+                }
+            }
+        }
+        return $event_count;
     }
 
     public function delete( Invocation $inv, Context $ctx ): void {
@@ -304,14 +351,18 @@ class Cron_Handler extends Command_Handler {
         return $lines;
     }
 
-    public static function cron_events( $crons, array $schedules, Output $out, array $clock ): ?array {
+    public static function cron_events( $crons, array $schedules, Output $out, array $clock, bool $due_now = false ): ?array {
         $events = array();
 
-        if ( empty( $crons ) ) {
+        if ( empty( $crons ) && ! $due_now ) {
             return null;
         }
 
-        foreach ( (array) $crons as $time => $hooks ) {
+        if ( ! is_array( $crons ) ) {
+            return array();
+        }
+
+        foreach ( $crons as $time => $hooks ) {
 
             if ( is_string( $time ) ) {
                 $out->warning( sprintf( 'Ignoring incorrectly registered cron event "%s".', $time ) );
@@ -351,7 +402,7 @@ class Cron_Handler extends Command_Handler {
 
         self::usage_errors( $args, $due_now, $all, $out );
 
-        $events = $read();
+        $events = $read( $due_now );
 
         if ( null === $events ) {
             return null;
@@ -509,6 +560,60 @@ class Cron_Handler extends Command_Handler {
         return $noun . 's';
     }
 
+    public static function actions_of( $hook ): string {
+        if ( null === $hook ) {
+            return 'None';
+        }
+
+        if ( $hook instanceof \WP_Hook ) {
+            $callbacks = $hook->callbacks;
+        } else {
+            $callbacks = $hook;
+        }
+
+        if ( empty( $callbacks ) || ! is_array( $callbacks ) ) {
+            return 'None';
+        }
+
+        ksort( $callbacks );
+
+        $actions = array();
+
+        foreach ( $callbacks as $priority_callbacks ) {
+            foreach ( (array) $priority_callbacks as $callback_info ) {
+                if ( ! isset( $callback_info['function'] ) ) {
+                    continue;
+                }
+                $actions[] = self::format_callback( $callback_info['function'] );
+            }
+        }
+
+        return empty( $actions ) ? 'None' : implode( ', ', $actions );
+    }
+
+    public static function format_callback( $callback ): string {
+        if ( is_string( $callback ) ) {
+            return $callback;
+        } elseif ( is_array( $callback ) && count( $callback ) === 2 ) {
+            $class  = $callback[0];
+            $method = $callback[1];
+
+            if ( is_object( $class ) ) {
+                $class_name = get_class( $class );
+            } else {
+                $class_name = $class;
+            }
+
+            return $class_name . '::' . $method;
+        } elseif ( $callback instanceof \Closure ) {
+            return 'Closure';
+        } elseif ( is_object( $callback ) ) {
+            return get_class( $callback ) . '::__invoke';
+        }
+
+        return 'Unknown';
+    }
+
     public static function sorted_schedules( array $schedules ): array {
         if ( ! empty( $schedules ) ) {
             uasort(
@@ -539,6 +644,27 @@ class Cron_Handler extends Command_Handler {
             array(),
             static function () {
                 return \_get_cron_array();
+            }
+        );
+    }
+
+    protected function ready_cron_jobs() {
+        return $this->seam(
+            'wp_get_ready_cron_jobs',
+            array(),
+            static function () {
+                return function_exists( 'wp_get_ready_cron_jobs' ) ? \wp_get_ready_cron_jobs() : \_get_cron_array();
+            }
+        );
+    }
+
+    protected function hook_actions( string $hook ): string {
+        return (string) $this->seam(
+            'hook_actions',
+            array( $hook ),
+            static function ( $hook ) {
+                global $wp_filter;
+                return self::actions_of( isset( $wp_filter[ $hook ] ) ? $wp_filter[ $hook ] : null );
             }
         );
     }
@@ -613,6 +739,16 @@ class Cron_Handler extends Command_Handler {
         );
     }
 
+    protected function is_scheduled( string $hook, array $args ): bool {
+        return false !== $this->seam(
+            'wp_get_scheduled_event',
+            array( $hook, $args ),
+            static function ( $hook, $args ) {
+                return \wp_get_scheduled_event( $hook, $args );
+            }
+        );
+    }
+
     protected function unschedule_hook( string $hook ) {
         return $this->seam(
             'wp_unschedule_hook',
@@ -661,18 +797,61 @@ class Cron_Handler extends Command_Handler {
     }
 
     private function selection( Invocation $inv, Output $out ): array {
+        $match_args = self::match_args( $inv->args, $inv->assoc, $out );
+
         $events = self::select_events(
             $inv->args,
             $inv->assoc,
-            function () use ( $out ) {
-                return self::cron_events( $this->cron_array(), $this->schedules(), $out, $this->clock() );
+            function ( bool $due_now ) use ( $out ) {
+                return self::cron_events( $due_now ? $this->ready_cron_jobs() : $this->cron_array(), $this->schedules(), $out, $this->clock(), $due_now );
             },
             $out
         );
         if ( null === $events ) {
             $out->error( self::NO_EVENTS );
         }
-        return (array) $events;
+        $events = (array) $events;
+
+        if ( null !== $match_args ) {
+            $events = array_values(
+                array_filter(
+                    $events,
+                    static function ( $event ) use ( $match_args ) {
+                        return $event->args === $match_args;
+                    }
+                )
+            );
+        }
+        return $events;
+    }
+
+    public static function match_args( array $args, array $assoc_args, Output $out ): ?array {
+        $match_args = Read_Value::flag( $assoc_args, 'match-args' );
+
+        if ( null === $match_args ) {
+            return null;
+        }
+
+        if ( 1 !== count( $args ) ) {
+            $out->error( self::MATCH_ARGS_ONE_HOOK );
+        }
+
+        if ( Read_Value::flag( $assoc_args, 'all' ) || Read_Value::flag( $assoc_args, 'due-now' ) ) {
+            $out->error( self::MATCH_ARGS_ALONE );
+        }
+
+        $trimmed_match_args = is_string( $match_args ) ? ltrim( $match_args ) : '';
+
+        if ( '' !== $trimmed_match_args && ( '[' === $trimmed_match_args[0] || '"' === $trimmed_match_args[0] ) ) {
+            $decoded_args = json_decode( (string) $match_args, true );
+            if ( null === $decoded_args && JSON_ERROR_NONE !== json_last_error() ) {
+                $decoded_args = array( $match_args );
+            } elseif ( ! is_array( $decoded_args ) ) {
+                $decoded_args = array( $decoded_args );
+            }
+            return $decoded_args;
+        }
+        return array( $match_args );
     }
 
     private function delete_event( object $event, Context $ctx ): bool {
@@ -720,16 +899,21 @@ class Cron_Handler extends Command_Handler {
         $event->next_run          = call_user_func( $clock['local'], call_user_func( $clock['date'], self::TIME_FORMAT, (int) $event->time ) );
         $event->next_run_gmt      = call_user_func( $clock['date'], self::TIME_FORMAT, (int) $event->time );
         $event->next_run_relative = self::interval( (int) $event->time - (int) call_user_func( $clock['now'] ) );
+        $event->actions           = '';
     }
 
     private static function redact_args( array $events, Context $ctx ): array {
         foreach ( $events as $key => $event ) {
-            $masked = \Easy_MCP_AI\Text_Redactor::redact_value( $event->args );
+            $label  = "args of cron event '{$event->hook}' at {$event->time}";
+            $named  = \Easy_MCP_AI\Text_Redactor::redact_value( $event->args );
+            $masked = $ctx->scrubbed( $named, $label );
             if ( $masked !== $event->args ) {
                 $copy           = clone $event;
                 $copy->args     = $masked;
                 $events[ $key ] = $copy;
-                $ctx->redacted( "args of cron event '{$event->hook}' at {$event->time}" );
+            }
+            if ( $named !== $event->args ) {
+                $ctx->redacted( $label );
             }
         }
         return $events;
@@ -766,7 +950,7 @@ class Cron_Handler extends Command_Handler {
     }
 
     private static function args_preview( array $args ): string {
-        $text = (string) json_encode( \Easy_MCP_AI\Text_Redactor::redact_value( $args ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+        $text = (string) json_encode( \Easy_MCP_AI\Text_Redactor::redact_value( \Easy_MCP_AI\Nested_Secrets::for_record( $args ) ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
         return strlen( $text ) > 200 ? \Easy_MCP_AI\Cli_Router\Envelope::cut( $text, 197 ) . '...' : $text;
     }
 }

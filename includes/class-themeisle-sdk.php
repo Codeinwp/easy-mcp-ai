@@ -20,10 +20,6 @@ final class Themeisle_SDK {
 
     const CONSENT_OPTION = 'easy_mcp_ai_logger_flag';
 
-    const USAGE_WINDOW_DAYS = 30;
-
-    const USAGE_MAX_TOOLS = 50;
-
     private static $basefile = '';
 
     public static function register( $basefile ) {
@@ -41,6 +37,8 @@ final class Themeisle_SDK {
 
         \add_filter( self::PRODUCT_KEY . '_about_us_metadata', array( __CLASS__, 'about_us_metadata' ) );
         \add_filter( self::PRODUCT_KEY . '_logger_data', array( __CLASS__, 'logger_data' ) );
+        \add_filter( 'themeisle_sdk_uninstall_feedback_data', array( __CLASS__, 'uninstall_feedback_data' ), 10, 2 );
+        \add_filter( self::PRODUCT_SLUG . '_themeisle_sdk_disclosure_content_labels', array( __CLASS__, 'uninstall_disclosure' ), 10, 2 );
         \add_filter( self::PRODUCT_KEY . '_support_hub_metadata', array( __CLASS__, 'support_hub_metadata' ) );
         \add_action( 'admin_menu', array( __CLASS__, 'move_about_us_submenu_last' ), 999 );
         \add_filter( 'themeisle_sdk_blackfriday_data', array( __CLASS__, 'black_friday_data' ), self::BLACK_FRIDAY_PRIORITY );
@@ -101,7 +99,7 @@ final class Themeisle_SDK {
                 array(
                     'icon' => 'book-alt',
                     'text' => \__( 'Documentation', 'easy-mcp-ai' ),
-                    'url'  => 'https://easymcpai.com/docs',
+                    'url'  => 'https://docs.easymcpai.com/',
                 ),
                 array(
                     'icon' => 'groups',
@@ -123,138 +121,45 @@ final class Themeisle_SDK {
             return $data;
         }
 
-        $clients = self::client_counts();
-        if ( ! empty( $clients ) ) {
-            $data['clients'] = $clients;
-        }
-
-        $tools = self::tool_usage_counts();
-        if ( ! empty( $tools ) ) {
-            $data['tools'] = $tools;
-        }
-
-        return $data;
+        return array_merge( $data, Usage\Usage_Report::data() );
     }
 
-    private static function client_counts() {
-        global $wpdb;
-
-        if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
-            return array();
+    public static function uninstall_feedback_data( $attributes, $product = null ) {
+        if ( ! is_array( $attributes ) || ! self::is_this_product( $product ) ) {
+            return $attributes;
         }
 
-        $now   = \gmdate( 'Y-m-d H:i:s' );
-        $out   = array();
-        $specs = array(
-            'api_keys'      => array(
-                'easy_mcp_ai_tokens',
-                'WHERE is_active = 1 AND ( expires_at IS NULL OR expires_at > %s )',
-                array( $now ),
-            ),
-            'oauth_clients' => array(
-                'easy_mcp_ai_oauth_clients',
-                'WHERE is_active = 1',
-                array(),
-            ),
-            'oauth_grants'  => array(
-                'easy_mcp_ai_oauth_access_tokens',
-                'WHERE is_active = 1 AND expires_at > %s',
-                array( $now ),
+        return array_merge( $attributes, Usage\Usage_Report::connection() );
+    }
+
+    public static function uninstall_disclosure( $labels, $product = null ) {
+        if ( ! is_array( $labels ) || ! self::is_this_product( $product ) || ! class_exists( '\ThemeisleSDK\Loader' ) ) {
+            return $labels;
+        }
+        $sdk = isset( \ThemeisleSDK\Loader::$labels['uninstall']['disclosure'] ) ? \ThemeisleSDK\Loader::$labels['uninstall']['disclosure'] : null;
+        if ( ! is_array( $sdk ) || ! isset( $sdk['version'], $sdk['website'], $sdk['usage'], $sdk['reason'], $sdk['diagnostics'] ) ) {
+            return $labels;
+        }
+
+        $labels['items'] = array(
+            sprintf( $sdk['version'], '<strong>', ucwords( $product->get_type() ), '</strong>', '<code>', $product->get_version(), '</code>' ),
+            sprintf( $sdk['website'], '<strong>', '</strong>', '<code>', \get_site_url(), '</code>' ),
+            sprintf( $sdk['usage'], '<strong>', '</strong>', '<code>', ( time() - $product->get_install_time() ), 's</code>' ),
+            sprintf( $sdk['reason'], '<strong>', '</strong>', '<i>', '</i>' ),
+            sprintf( $sdk['diagnostics'], '<strong>', '</strong>' ),
+            sprintf(
+                /* translators: 1: opening strong tag, 2: closing strong tag */
+                \__( '%1$sConnection:%2$s how soon after install an AI client first ran a tool and, if none has, the step where connecting stopped.', 'easy-mcp-ai' ),
+                '<strong>',
+                '</strong>'
             ),
         );
 
-        foreach ( $specs as $key => $spec ) {
-            list( $suffix, $where, $args ) = $spec;
-
-            $table = $wpdb->prefix . $suffix;
-            if ( ! self::table_exists( $table ) ) {
-                continue;
-            }
-
-            $sql = "SELECT COUNT(*) FROM `{$table}` {$where}";
-            if ( ! empty( $args ) ) {
-                if ( ! method_exists( $wpdb, 'prepare' ) ) {
-                    continue;
-                }
-                $sql = $wpdb->prepare( $sql, $args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Plugin-owned table name; every value is bound.
-            }
-
-            self::clear_error( $wpdb );
-            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned table, aggregate count, runs at most once per day.
-            $count = $wpdb->get_var( $sql );
-            if ( null === $count || self::has_error( $wpdb ) ) {
-                continue;
-            }
-
-            $out[ $key ] = (int) $count;
-        }
-
-        return $out;
+        return $labels;
     }
 
-    private static function tool_usage_counts() {
-        global $wpdb;
-
-        if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_results' ) || ! method_exists( $wpdb, 'prepare' ) ) {
-            return array();
-        }
-
-        $table = $wpdb->prefix . 'easy_mcp_ai_audit_log';
-        if ( ! self::table_exists( $table ) ) {
-            return array();
-        }
-
-        $since = \gmdate( 'Y-m-d H:i:s', time() - ( self::USAGE_WINDOW_DAYS * DAY_IN_SECONDS ) );
-        $sql   = $wpdb->prepare(
-            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin-owned table name; the cutoff and the cap are bound.
-            "SELECT tool_name, COUNT(*) AS calls FROM `{$table}` WHERE created_at >= %s AND tool_name NOT LIKE %s GROUP BY tool_name ORDER BY calls DESC LIMIT %d",
-            array( $since, $wpdb->esc_like( '_' ) . '%', self::USAGE_MAX_TOOLS )
-        );
-
-        self::clear_error( $wpdb );
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned table, aggregate count, runs at most once per day.
-        $rows = $wpdb->get_results( $sql, ARRAY_A );
-        if ( ! is_array( $rows ) || self::has_error( $wpdb ) ) {
-            return array();
-        }
-
-        $out = array();
-        foreach ( $rows as $row ) {
-            if ( ! is_array( $row ) || ! isset( $row['tool_name'] ) ) {
-                continue;
-            }
-            $name = (string) $row['tool_name'];
-            if ( 1 !== preg_match( '/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/', $name ) ) {
-                continue;
-            }
-            $out[ $name ] = isset( $row['calls'] ) ? (int) $row['calls'] : 0;
-        }
-
-        return $out;
-    }
-
-    private static function table_exists( $table ) {
-        global $wpdb;
-
-        if ( ! method_exists( $wpdb, 'prepare' ) || ! method_exists( $wpdb, 'esc_like' ) ) {
-            return false;
-        }
-
-        self::clear_error( $wpdb );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- existence check on a plugin-owned table.
-        $found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-
-        return ! self::has_error( $wpdb ) && Schema_Guard::table_found( $found, $table );
-    }
-
-    private static function clear_error( $wpdb ) {
-        if ( property_exists( $wpdb, 'last_error' ) ) {
-            $wpdb->last_error = '';
-        }
-    }
-
-    private static function has_error( $wpdb ) {
-        return isset( $wpdb->last_error ) && '' !== $wpdb->last_error;
+    private static function is_this_product( $product ): bool {
+        return is_object( $product ) && method_exists( $product, 'get_slug' ) && self::PRODUCT_SLUG === $product->get_slug();
     }
 
     public static function register_product( $products ) {

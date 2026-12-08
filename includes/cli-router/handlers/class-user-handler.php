@@ -10,6 +10,7 @@ use Easy_MCP_AI\Cli_Router\Output;
 use Easy_MCP_AI\Cli_Router\Read_Value;
 use Easy_MCP_AI\Cli_Router\Self_Protection;
 use Easy_MCP_AI\Cli_Router\Values;
+use Easy_MCP_AI\Database_Read;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -122,12 +123,10 @@ final class User_Handler extends Command_Handler {
 
     public static function stored_user_meta( int $user_id, string $key ): ?array {
         global $wpdb;
-        if ( isset( $wpdb->last_error ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored row itself is the answer; a cache or filter could stand in for it.
         $row = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s ORDER BY umeta_id ASC LIMIT 1", $user_id, $key ) );
-        if ( '' !== (string) ( $wpdb->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         return null === $row ? array( false, null ) : array( true, \maybe_unserialize( $row ) );
@@ -319,12 +318,10 @@ final class User_Handler extends Command_Handler {
 
     private static function stored_flag( string $table, string $column, int $id ): ?string {
         global $wpdb;
-        if ( isset( $wpdb->last_error ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the stored row is the answer; the table and column are $wpdb's own, never input.
         $flag = $wpdb->get_var( $wpdb->prepare( "SELECT spam FROM {$wpdb->$table} WHERE {$column} = %d LIMIT 1", $id ) );
-        if ( '' !== (string) ( $wpdb->last_error ?? '' ) || null === $flag ) {
+        if ( $read->failed() || null === $flag ) {
             return null;
         }
         return (string) (int) $flag;

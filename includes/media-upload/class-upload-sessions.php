@@ -15,6 +15,11 @@ class Upload_Sessions {
 
     const FOLDER = 'easy-mcp-ai-incoming';
 
+    const GUARDS = array(
+        'index.php' => "<?php\n// Silence is golden.\n",
+        '.htaccess' => "# Easy MCP AI: files waiting for wp_upload_media. Never served.\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n",
+    );
+
     const ORPHAN_AGE = 3600;
 
     const SWEEP_PAGE = 500;
@@ -220,17 +225,34 @@ class Upload_Sessions {
             return '';
         }
         $folder = rtrim( (string) $uploads['basedir'], '/\\' ) . '/' . self::FOLDER;
-        if ( is_dir( $folder ) ) {
-            return $folder;
+        if ( ! $create ) {
+            return is_dir( $folder ) ? $folder : '';
         }
-        if ( ! $create || ! \wp_mkdir_p( $folder ) ) {
+        if ( ! is_dir( $folder ) && ! \wp_mkdir_p( $folder ) ) {
             return '';
         }
-        // phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- two small guard files in a folder this class owns.
-        file_put_contents( $folder . '/index.php', "<?php\n// Silence is golden.\n" );
-        file_put_contents( $folder . '/.htaccess', "# Easy MCP AI: files waiting for wp_upload_media. Never served.\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" );
-        // phpcs:enable
+        foreach ( self::GUARDS as $name => $content ) {
+            if ( ! self::guard_in_place( $folder . '/' . $name, $content ) ) {
+                return '';
+            }
+        }
         return $folder;
+    }
+
+    private static function guard_in_place( string $file, string $content ): bool {
+        // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- two small guard files in a folder this class owns; a full disk's warning is the answer.
+        if ( is_file( $file ) && ! is_link( $file ) && @file_get_contents( $file ) === $content ) {
+            return true;
+        }
+        $copy = $file . '.' . bin2hex( random_bytes( 4 ) ) . '.tmp';
+        if ( false === @file_put_contents( $copy, $content ) || ! @rename( $copy, $file ) ) {
+            @unlink( $copy );
+            return false;
+        }
+        clearstatcache( true, $file );
+        $in_place = is_file( $file ) && ! is_link( $file ) && @file_get_contents( $file ) === $content;
+        // phpcs:enable
+        return $in_place;
     }
 
     public static function new_part( string $id ): string {

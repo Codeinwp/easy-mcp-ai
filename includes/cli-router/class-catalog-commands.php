@@ -54,8 +54,10 @@ final class Catalog_Commands extends Command_Handler {
         'user generate'              => 'Dummy-content generator.',
     );
 
+    const MEMORY_LIMIT_WARNING_THRESHOLD = 536870912;
+
     public function help( Invocation $inv, Context $ctx ): void {
-        $text = Help::render( $inv->args );
+        $text = Help::render( $inv->args, ! empty( $inv->get( 'full' ) ) );
         if ( '' === $text ) {
             $found = Catalog::find( $inv->args );
             if ( ! $found['path'] ) {
@@ -75,10 +77,12 @@ final class Catalog_Commands extends Command_Handler {
     }
 
     public function cli_info( Invocation $inv, Context $ctx ): void {
-        $system_os = function_exists( 'php_uname' )
+        $system_os    = function_exists( 'php_uname' )
             ? sprintf( '%s %s %s %s', php_uname( 's' ), php_uname( 'r' ), php_uname( 'v' ), php_uname( 'm' ) )
             : '';
-        $version   = Catalog::version();
+        $version      = Catalog::version();
+        $memory_limit = (string) ini_get( 'memory_limit' );
+        $os_memory    = 'n/a';
 
         if ( 'json' === $inv->get( 'format' ) ) {
             $info = array(
@@ -86,6 +90,8 @@ final class Catalog_Commands extends Command_Handler {
                 'shell'                    => false,
                 'php_binary_path'          => '',
                 'php_version'              => PHP_VERSION,
+                'php_memory_limit'         => $memory_limit,
+                'os_virtual_memory_limit'  => $os_memory,
                 'php_ini_used'             => false,
                 'mysql_binary_path'        => '',
                 'mysql_version'            => '',
@@ -95,8 +101,8 @@ final class Catalog_Commands extends Command_Handler {
                 'wp_cli_phar_path'         => '',
                 'wp_cli_packages_dir_path' => null,
                 'wp_cli_cache_dir_path'    => '',
-                'global_config_path'       => false,
-                'project_config_path'      => false,
+                'global_config_path'       => '',
+                'project_config_path'      => '',
                 'wp_cli_version'           => $version,
             );
             $ctx->out->line( (string) json_encode( $info ) );
@@ -105,6 +111,8 @@ final class Catalog_Commands extends Command_Handler {
             $ctx->out->line( "Shell:\t" );
             $ctx->out->line( "PHP binary:\t" );
             $ctx->out->line( "PHP version:\t" . PHP_VERSION );
+            $ctx->out->line( "PHP memory limit:\t" . $memory_limit );
+            $ctx->out->line( "OS virtual memory limit (ulimit -v):\t" . $os_memory );
             $ctx->out->line( "php.ini used:\t" );
             $ctx->out->line( "MySQL binary:\t" );
             $ctx->out->line( "MySQL version:\t" );
@@ -118,7 +126,54 @@ final class Catalog_Commands extends Command_Handler {
             $ctx->out->line( "WP-CLI project config:\t" );
             $ctx->out->line( "WP-CLI version:\t" . $version );
         }
-        $ctx->note( 'wp_cli_run runs inside a web request: there is no shell, PHP or MySQL binary, WP-CLI install, cache, package or config file, so those values are empty, and no server path is shown.' );
+
+        self::check_memory_limit( $ctx->out, $memory_limit );
+        $ctx->note( 'wp_cli_run runs inside a web request: there is no shell, PHP or MySQL binary, WP-CLI install, cache, package or config file, so those values are empty, and no server path is shown. The PHP memory limit is the one this web request runs under.' );
+    }
+
+    private static function check_memory_limit( Output $out, string $memory_limit ): void {
+        $php_limit_bytes = ( '-1' === $memory_limit ) ? -1 : self::convert_to_bytes( $memory_limit );
+
+        if ( $php_limit_bytes > 0 && $php_limit_bytes < self::MEMORY_LIMIT_WARNING_THRESHOLD ) {
+            $out->warning(
+                sprintf(
+                    'PHP memory limit is set to %s. This may be too low for some WP-CLI operations. Consider increasing it to at least 512M or setting it to -1 (unlimited) for CLI usage.',
+                    $memory_limit
+                )
+            );
+        }
+    }
+
+    private static function convert_to_bytes( string $value ): int {
+        $value = trim( $value );
+
+        if ( '-1' === $value ) {
+            return -1;
+        }
+
+        if ( empty( $value ) ) {
+            return 0;
+        }
+
+        $last = strtolower( $value[ strlen( $value ) - 1 ] );
+
+        if ( ! is_numeric( $last ) ) {
+            $numeric_value = (float) substr( $value, 0, -1 );
+        } else {
+            $numeric_value = (float) $value;
+            $last          = '';
+        }
+
+        switch ( $last ) {
+            case 'g':
+                $numeric_value *= 1024;
+            case 'm':
+                $numeric_value *= 1024;
+            case 'k':
+                $numeric_value *= 1024;
+        }
+
+        return (int) $numeric_value;
     }
 
     public function cli_cmd_dump( Invocation $inv, Context $ctx ): void {
@@ -307,13 +362,17 @@ final class Catalog_Commands extends Command_Handler {
         if ( null === $leaf || ! $keep( $path ) ) {
             return null;
         }
-        return array(
+        $dump = array(
             'name'        => $leaf['name'],
             'description' => $leaf['shortdesc'],
             'longdesc'    => $leaf['longdesc'] . Catalog::global_help(),
             'hook'        => isset( $leaf['hook'] ) ? $leaf['hook'] : null,
-            'synopsis'    => (string) $leaf['synopsis'],
         );
+        if ( ! empty( $leaf['alias'] ) ) {
+            $dump['alias'] = (string) $leaf['alias'];
+        }
+        $dump['synopsis'] = (string) $leaf['synopsis'];
+        return $dump;
     }
 
     private static function last_word( string $path ): string {

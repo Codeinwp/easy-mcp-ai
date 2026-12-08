@@ -18,7 +18,7 @@ network|site cache, please see docs for `wp transient`.
 
 [--network]
 : Delete the value of a network|site transient. On single site, this is
-is a specially-named cache key. On multisite, this is a global cache
+a specially-named cache key. On multisite, this is a global cache
 (instead of local to the site).
 
 [--all]
@@ -105,7 +105,7 @@ options:
 
 [--network]
 : Get the value of a network|site transient. On single site, this is
-is a specially-named cache key. On multisite, this is a global cache
+a specially-named cache key. On multisite, this is a global cache
 (instead of local to the site).
 
 ## EXAMPLES
@@ -310,6 +310,9 @@ options:
 
 [--expiration=<expiration>]
 : Time until expiration, in seconds.
+---
+default: 0
+---
 
 [--network]
 : Get the value of a network|site transient. On single site, this is
@@ -360,6 +363,7 @@ a specially-named cache key. On multisite, this is a global cache
                 'value_optional' => false,
             ),
             array(
+                'default' => 0,
                 'desc' => 'Time until expiration, in seconds.',
                 'name' => 'expiration',
                 'optional' => true,
@@ -461,7 +465,7 @@ network|site cache, please see docs for `wp transient`.
 
 [--network]
 : Set the value of a network|site transient. On single site, this is
-is a specially-named cache key. On multisite, this is a global cache
+a specially-named cache key. On multisite, this is a global cache
 (instead of local to the site).
 
 ## EXAMPLES

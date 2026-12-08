@@ -30,23 +30,28 @@ final class Tabular {
         $split_lines = array();
 
         foreach ( $row as $col => $value ) {
-            $value       = isset( $value ) ? (string) $value : '';
+            $value       = ( isset( $value ) && ( is_scalar( $value ) || ( is_object( $value ) && method_exists( $value, '__toString' ) ) ) ) ? (string) $value : '';
             $value       = str_replace( "\t", '    ', $value );
             $split_lines = preg_split( '/\r\n|\n/', $value );
+            if ( false === $split_lines ) {
+                $split_lines = array( $value );
+            }
             $row[ $col ] = array_shift( $split_lines );
         }
 
         $rows[] = $row;
 
-        foreach ( is_array( $split_lines ) ? $split_lines : array() as $i => $line ) {
-            if ( ! isset( $rows[ $i + 1 ] ) ) {
-                $rows[ $i + 1 ] = array_fill_keys( array_keys( $row ), '' );
+        if ( null !== $col ) {
+            foreach ( $split_lines as $i => $line ) {
+                if ( ! isset( $rows[ $i + 1 ] ) ) {
+                    $rows[ $i + 1 ] = array_fill_keys( array_keys( $row ), '' );
+                }
+                $rows[ $i + 1 ][ $col ] = $line;
             }
-            $rows[ $i + 1 ][ $col ] = $line;
         }
 
         foreach ( $rows as $r ) {
-            $output .= implode( "\t", array_values( $r ) ) . PHP_EOL;
+            $output .= implode( "\t", $r ) . PHP_EOL;
         }
         return rtrim( $output, PHP_EOL );
     }

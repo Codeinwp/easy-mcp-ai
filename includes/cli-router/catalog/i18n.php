@@ -5,6 +5,168 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 return array(
+    'i18n audit' => array(
+        'command' => 'i18n audit',
+        'fields' => null,
+        'hook' => 'before_wp_load',
+        'longdesc' => 'Scans PHP, Blade-PHP and JavaScript files for translatable strings to find possible mistakes.
+
+## OPTIONS
+
+<source>
+: Directory to scan for string extraction.
+
+[--slug=<slug>]
+: Plugin or theme slug. Defaults to the source directory\'s basename.
+
+[--domain=<domain>]
+: Text domain to look for in the source code, unless the `--ignore-domain` option is used.
+By default, the "Text Domain" header of the plugin or theme is used.
+If none is provided, it falls back to the project slug.
+
+[--ignore-domain]
+: Ignore the text domain completely and extract strings with any text domain.
+
+[--include=<paths>]
+: Comma-separated list of files and paths that should be used for string extraction.
+If provided, only these files and folders will be taken into account.
+
+[--exclude=<paths>]
+: Comma-separated list of files and paths that should be ignored for string extraction.
+For example, `--exclude=.github,myfile.php` would ignore any strings found within `myfile.php` or the `.github`
+folder. Simple glob patterns can be used, i.e. `--exclude="foo-*.php"` excludes any PHP file with the `foo-`
+prefix. Leading and trailing slashes are ignored, i.e. `/my/directory/` is the same as `my/directory`. The
+following files and folders are always excluded: node_modules, .git, .svn, .CVS, .hg, vendor, *.min.js, test, tests.
+
+[--skip-js]
+: Skips JavaScript string extraction.
+
+[--skip-php]
+: Skips PHP string extraction.
+
+[--skip-blade]
+: Skips Blade-PHP string extraction.
+
+[--skip-block-json]
+: Skips string extraction from block.json files.
+
+[--skip-theme-json]
+: Skips string extraction from theme.json files.
+
+[--format=<format>]
+: Output format for the audit results.
+---
+default: plaintext
+options:
+  - plaintext
+  - json
+  - github-actions
+---
+
+## EXAMPLES
+
+    # Audit a plugin for possible translation issues.
+    $ wp i18n audit wp-content/plugins/hello-world
+
+    # Audit a plugin and output results as JSON.
+    $ wp i18n audit wp-content/plugins/hello-world --format=json
+
+    # Audit a plugin with GitHub Actions annotations format.
+    $ wp i18n audit wp-content/plugins/hello-world --format=github-actions',
+        'name' => 'audit',
+        'params' => array(
+            array(
+                'name' => 'source',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Plugin or theme slug. Defaults to the source directory\'s basename.',
+                'name' => 'slug',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Text domain to look for in the source code, unless the `--ignore-domain` option is used.',
+                'name' => 'domain',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'ignore-domain',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'desc' => 'Comma-separated list of files and paths that should be used for string extraction.',
+                'name' => 'include',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Comma-separated list of files and paths that should be ignored for string extraction.',
+                'name' => 'exclude',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'skip-js',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'skip-php',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'skip-blade',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'skip-block-json',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'skip-theme-json',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'default' => 'plaintext',
+                'desc' => 'Output format for the audit results.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'plaintext',
+                    'json',
+                    'github-actions',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Audit strings in a project.',
+        'synopsis' => '<source> [--slug=<slug>] [--domain=<domain>] [--ignore-domain] [--include=<paths>] [--exclude=<paths>] [--skip-js] [--skip-php] [--skip-blade] [--skip-block-json] [--skip-theme-json] [--format=<format>]',
+    ),
     'i18n make-json' => array(
         'command' => 'i18n make-json',
         'fields' => null,
@@ -29,13 +191,6 @@ about WordPress JavaScript internationalization.
 [--extensions=<extensions>]
 : Additional custom JS extensions, comma separated list. By default searches for .min.js and .js extensions.
 
-[--purge]
-: Whether to purge the strings that were extracted from the original source file. Defaults to true, use `--no-purge` to skip the removal.
-
-[--update-mo-files]
-: Whether MO files should be updated as well after updating PO files.
-Only has an effect when used in combination with `--purge`.
-
 [--pretty-print]
 : Pretty-print resulting JSON files.
 
@@ -48,8 +203,8 @@ Each element can either be a string (file path) or object (map).
     # Create JSON files for all PO files in the languages directory
     $ wp i18n make-json languages
 
-    # Create JSON files for my-plugin-de_DE.po and leave the PO file untouched.
-    $ wp i18n make-json my-plugin-de_DE.po /tmp --no-purge
+    # Create JSON files for my-plugin-de_DE.po
+    $ wp i18n make-json my-plugin-de_DE.po /tmp
 
     # Create JSON files with mapping
     $ wp i18n make-json languages --use-map=build/map.json
@@ -90,18 +245,6 @@ Each element can either be a string (file path) or object (map).
                 'value_optional' => false,
             ),
             array(
-                'name' => 'purge',
-                'optional' => true,
-                'repeating' => false,
-                'type' => 'flag',
-            ),
-            array(
-                'name' => 'update-mo-files',
-                'optional' => true,
-                'repeating' => false,
-                'type' => 'flag',
-            ),
-            array(
                 'name' => 'pretty-print',
                 'optional' => true,
                 'repeating' => false,
@@ -117,7 +260,7 @@ Each element can either be a string (file path) or object (map).
             ),
         ),
         'shortdesc' => 'Extract JavaScript strings from PO files and add them to individual JSON files.',
-        'synopsis' => '<source> [<destination>] [--domain=<domain>] [--extensions=<extensions>] [--purge] [--update-mo-files] [--pretty-print] [--use-map=<paths_or_maps>]',
+        'synopsis' => '<source> [<destination>] [--domain=<domain>] [--extensions=<extensions>] [--pretty-print] [--use-map=<paths_or_maps>]',
     ),
     'i18n make-mo' => array(
         'command' => 'i18n make-mo',
@@ -171,6 +314,9 @@ Each element can either be a string (file path) or object (map).
 [<destination>]
 : Path to the destination directory for the resulting PHP files. Defaults to the source directory.
 
+[--pretty-print]
+: Pretty-print resulting PHP files.
+
 ## EXAMPLES
 
     # Create PHP files for all PO files in the current directory.
@@ -179,6 +325,10 @@ Each element can either be a string (file path) or object (map).
 
     # Create a PHP file from a single PO file in a specific directory.
     $ wp i18n make-php example-plugin-de_DE.po languages
+    Success: Created 1 file.
+
+    # Create a pretty-printed PHP file.
+    $ wp i18n make-php example-plugin-de_DE.po languages --pretty-print
     Success: Created 1 file.',
         'name' => 'make-php',
         'params' => array(
@@ -194,9 +344,15 @@ Each element can either be a string (file path) or object (map).
                 'repeating' => false,
                 'type' => 'positional',
             ),
+            array(
+                'name' => 'pretty-print',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Create PHP files from PO files.',
-        'synopsis' => '<source> [<destination>]',
+        'synopsis' => '<source> [<destination>] [--pretty-print]',
     ),
     'i18n make-pot' => array(
         'command' => 'i18n make-pot',
@@ -241,14 +397,14 @@ used for subtraction. Warning: this modifies the files passed to `--subtract`!
 [--include=<paths>]
 : Comma-separated list of files and paths that should be used for string extraction.
 If provided, only these files and folders will be taken into account for string extraction.
-For example, `--include="src,my-file.php` will ignore anything besides `my-file.php` and files in the `src`
-directory. Simple glob patterns can be used, i.e. `--include=foo-*.php` includes any PHP file with the `foo-`
+For example, `--include="src,my-file.php"` will ignore anything besides `my-file.php` and files in the `src`
+directory. Simple glob patterns can be used, i.e. `--include="foo-*.php"` includes any PHP file with the `foo-`
 prefix. Leading and trailing slashes are ignored, i.e. `/my/directory/` is the same as `my/directory`.
 
 [--exclude=<paths>]
 : Comma-separated list of files and paths that should be skipped for string extraction.
 For example, `--exclude=.github,myfile.php` would ignore any strings found within `myfile.php` or the `.github`
-folder. Simple glob patterns can be used, i.e. `--exclude=foo-*.php` excludes any PHP file with the `foo-`
+folder. Simple glob patterns can be used, i.e. `--exclude="foo-*.php"` excludes any PHP file with the `foo-`
 prefix. Leading and trailing slashes are ignored, i.e. `/my/directory/` is the same as `my/directory`. The
 following files and folders are always excluded: node_modules, .git, .svn, .CVS, .hg, vendor, *.min.js.
 
@@ -347,7 +503,7 @@ Overrides plugin or theme name, if applicable.
                 'type' => 'flag',
             ),
             array(
-                'desc' => '',
+                'desc' => 'Comma-separated list of POT files whose contents should be merged with the extracted strings.',
                 'name' => 'merge',
                 'optional' => true,
                 'repeating' => false,
@@ -469,6 +625,11 @@ Overrides plugin or theme name, if applicable.
 : PO file to update or a directory containing multiple PO files.
   Defaults to all PO files in the source directory.
 
+[--purge]
+: Remove obsolete strings and replace translator comments. Defaults to true.
+  By default, strings not found in the POT file are removed, and translator comments are replaced with those from the POT file.
+  Use `--no-purge` to preserve obsolete translations (marked with #~) and existing translator comments like copyright notices.
+
 ## EXAMPLES
 
     # Update all PO files from a POT file in the current directory.
@@ -481,7 +642,15 @@ Overrides plugin or theme name, if applicable.
 
     # Update all PO files in a given directory from a POT file.
     $ wp i18n update-po example-plugin.pot languages
-    Success: Updated 2 files.',
+    Success: Updated 2 files.
+
+    # Update PO files while keeping obsolete strings and translator comments.
+    $ wp i18n update-po example-plugin.pot --no-purge
+    Success: Updated 3 files.
+
+    # Shows message when some files don\'t need updating.
+    $ wp i18n update-po example-plugin.pot languages
+    Success: Updated 2 files. 1 file unchanged.',
         'name' => 'update-po',
         'params' => array(
             array(
@@ -496,8 +665,14 @@ Overrides plugin or theme name, if applicable.
                 'repeating' => false,
                 'type' => 'positional',
             ),
+            array(
+                'name' => 'purge',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Update PO files from a POT file.',
-        'synopsis' => '<source> [<destination>]',
+        'synopsis' => '<source> [<destination>] [--purge]',
     ),
 );

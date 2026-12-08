@@ -72,13 +72,13 @@ class Get_Post_Full extends Base_Tool {
                 ),
                 'context'   => array(
                     'type'        => 'string',
-                    'description' => 'Response context. `edit` exposes protected fields/meta and requires edit_post.',
+                    'description' => 'Response context. `edit` exposes protected fields/meta and requires edit_post. A set post password reads [REDACTED].',
                     'enum'        => array( 'view', 'edit' ),
                     'default'     => 'view',
                 ),
                 'raw_post'  => array(
                     'type'        => 'boolean',
-                    'description' => 'Edit context only. Adds raw_post: every database column of the post as WordPress stores it (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count, filter). Default false.',
+                    'description' => 'Edit context only. Adds raw_post: every database column of the post as WordPress stores it (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password (masked when set), post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count, filter). Default false.',
                     'default'     => false,
                 ),
                 'meta_keys' => array(
@@ -147,11 +147,22 @@ class Get_Post_Full extends Base_Tool {
         if ( isset( $post['meta'] ) && is_array( $post['meta'] ) ) {
             list( $post['meta'], $left_out ) = self::split_layout_meta( $post['meta'], $layout );
         }
+        $redacted = array();
+        if ( isset( $post['password'] ) && is_string( $post['password'] ) && '' !== $post['password'] ) {
+            $post['password'] = \Easy_MCP_AI\Nested_Secrets::MASK;
+            $redacted[]       = 'post.password';
+        }
         $result  = array( 'post' => $post );
         $result += current_user_can( 'edit_post', $post_id ) ? Content_Hash::of_object( $post_object ) : Content_Hash::none();
 
         if ( $options['raw_post'] ) {
-            $result['raw_post'] = get_object_vars( $post_object );
+            $result['raw_post'] = \Easy_MCP_AI\Tools\CPT\List_CPT_Items::raw_post( $post_object );
+            if ( \Easy_MCP_AI\Nested_Secrets::MASK === ( $result['raw_post']['post_password'] ?? null ) ) {
+                $redacted[] = 'raw_post.post_password';
+            }
+        }
+        if ( array() !== $redacted ) {
+            $result['redacted'] = $redacted;
         }
 
         if ( null !== $options['terms_taxonomies'] ) {

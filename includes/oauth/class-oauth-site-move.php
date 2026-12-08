@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\OAuth;
 
+use Easy_MCP_AI\Database_Read;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -24,11 +26,14 @@ class OAuth_Site_Move {
         return is_string( $stored ) ? Token_Endpoint::canonicalize_resource_uri( $stored ) : '';
     }
 
-    public static function record_current(): void {
+    public static function record_current(): bool {
         $current = self::current_resource();
-        if ( '' !== $current ) {
-            \update_option( self::OPTION, $current, false );
+        if ( '' === $current ) {
+            return false;
         }
+        \update_option( self::OPTION, $current, false );
+        $recorded = self::recorded();
+        return '' !== $recorded && Token_Endpoint::resource_matches( $recorded, $current );
     }
 
     public static function ensure_recorded(): bool {
@@ -53,9 +58,10 @@ class OAuth_Site_Move {
         }
         $table = self::tables()['tokens'];
         $where = 'is_active = 1' . ( $idle_only ? ' AND ' . self::idle_predicate() : '' );
+        $read  = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- plugin-owned table; bounded by the active token count; the predicate is built from class constants.
         $rows = $wpdb->get_results( "SELECT id, client_id, wp_user_id, resource, expires_at, refresh_expires_at, refresh_hash FROM `{$table}` WHERE {$where}", ARRAY_A );
-        if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+        if ( $read->failed() || ! is_array( $rows ) ) {
             return null;
         }
         $verdict = array();

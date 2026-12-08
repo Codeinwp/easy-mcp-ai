@@ -9,6 +9,7 @@ $headings = array(
     __( 'Access', 'easy-mcp-ai' ),
     __( 'Connected (UTC)', 'easy-mcp-ai' ),
     __( 'Last used (UTC)', 'easy-mcp-ai' ),
+    __( 'Expires (UTC)', 'easy-mcp-ai' ),
     __( 'Actions', 'easy-mcp-ai' ),
 );
 ?>
@@ -52,6 +53,8 @@ $headings = array(
                 <?php endif; ?>
                 <?php if ( ! $oauth_on ) : ?>
                 <br><span class="description"><?php esc_html_e( 'Not connected now: AI app sign-in (OAuth) is switched off on this site.', 'easy-mcp-ai' ); ?></span>
+                <?php elseif ( ! empty( $grant['expired'] ) ) : ?>
+                <br><span class="description"><?php esc_html_e( 'Not connected now: access reached the end date chosen when you approved the app. Connect the app again to use it.', 'easy-mcp-ai' ); ?></span>
                 <?php elseif ( $grant['issuedElsewhere'] ) : ?>
                 <br><span class="description"><?php esc_html_e( 'Issued for a previous site address. Connect the app again to use it.', 'easy-mcp-ai' ); ?></span>
                 <?php elseif ( false === $grant['connected'] && null === $grant['lastUsedAt'] ) : ?>
@@ -63,6 +66,7 @@ $headings = array(
             <td><?php echo esc_html( \Easy_MCP_AI\Admin\Self_Service_Connections::access_label( $grant ) ); ?></td>
             <td><?php echo esc_html( \Easy_MCP_AI\Admin\Self_Service_Connections::utc( $grant['grantedAt'] ) ); ?></td>
             <td><?php echo esc_html( \Easy_MCP_AI\Admin\Self_Service_Connections::utc( $grant['lastUsedAt'] ) ); ?></td>
+            <td><?php echo null === $grant['endsAt'] ? esc_html__( 'Never', 'easy-mcp-ai' ) : esc_html( \Easy_MCP_AI\Admin\Self_Service_Connections::utc( $grant['endsAt'] ) ); ?></td>
             <td>
                 <button type="submit" class="button" form="<?php echo esc_attr( 'easy-mcp-self-revoke-connection-' . (int) $grant['id'] ); ?>"><?php esc_html_e( 'Revoke', 'easy-mcp-ai' ); ?></button>
             </td>
@@ -70,7 +74,7 @@ $headings = array(
         <?php endforeach; ?>
         <?php if ( ! $grants ) : ?>
         <tr>
-            <td colspan="5"><?php esc_html_e( 'You have not connected any AI app.', 'easy-mcp-ai' ); ?></td>
+            <td colspan="6"><?php esc_html_e( 'You have not connected any AI app.', 'easy-mcp-ai' ); ?></td>
         </tr>
         <?php endif; ?>
     </tbody>

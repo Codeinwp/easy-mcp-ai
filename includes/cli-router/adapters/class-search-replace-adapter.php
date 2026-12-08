@@ -32,23 +32,66 @@ class Search_Replace_Adapter extends Command_Handler {
     const LOG_MORE        = '%d more changed %s not in the log: the search-replace tool keeps the first 200 entries (16 KB).';
     const CHECKED_MORE    = 'The report leaves out %d searched %s: the search-replace tool names at most 1,000.';
     const REPORT_MORE     = 'The report shows 0 for %d changed %s past the 200 the search-replace tool counts one by one; the total above is exact.';
+    const CREDENTIAL_MORE = 'The report leaves out %d %s the search-replace tool did not search, for the credential stored there: it names at most 20.';
+
+    const WP_CLI_SKIPS = 'user_pass';
 
     const SKIPPED = array(
         'protected'          => 'Self-protection: %1$d %2$s of the plugin that serves this MCP connection (its settings, and the search-replace job record itself) matched and %3$s left unchanged.',
         'partial'            => '%1$d %2$s kept a match inside an object the search-replace tool does not open (a class other than stdClass, or any object with --no-recurse-objects); WP-CLI would have replaced %4$s there: %5$s.',
         'too_long'           => '%1$d %2$s %3$s left unchanged because the replacement would not fit the column: %5$s.',
         'primary_key_column' => '%1$d primary-key %6$s %7$s not searched, because rewriting a key moves the row: %5$s.',
+        'credential_values'  => '%1$d %2$s %3$s left unchanged because the text could not be replaced around the credential the value holds; WP-CLI would have replaced %4$s: %5$s.',
+        'credential_columns' => '%1$d %6$s %7$s not searched, because search-replace never searches a column that stores a credential: %5$s. Any report row for one shows 0. WP-CLI searches every such column but user_pass.',
     );
 
     public function preflight_run( Invocation $inv, Context $ctx ): void {
-        $assoc = $inv->assoc;
+        $assoc  = $inv->assoc;
+        $values = self::old_and_new( $inv, $ctx );
         self::check_regex_limit( $assoc, $ctx );
         if ( ! empty( Read_Value::flag( $assoc, 'regex', false ) ) ) {
-            self::check_regex( (string) $inv->args[0], $assoc, $ctx );
+            self::check_regex( $values['old'], $assoc, $ctx );
         } else {
             self::refuse_regex_only( $assoc, $ctx );
         }
         self::check_log( $assoc, $ctx );
+    }
+
+    private static function old_and_new( Invocation $inv, Context $ctx ): array {
+        $args     = array_values( array_map( 'strval', $inv->args ) );
+        $old_flag = Read_Value::flag( $inv->assoc, 'old' );
+        $new_flag = Read_Value::flag( $inv->assoc, 'new' );
+
+        if ( null !== $old_flag && null !== $new_flag && ! empty( $args ) ) {
+            $ctx->out->error( 'Cannot use both positional arguments and --old/--new flags. Please use one method or the other.' );
+        }
+
+        $old = null !== $old_flag ? (string) $old_flag : array_shift( $args );
+        $new = null !== $new_flag ? (string) $new_flag : array_shift( $args );
+
+        if ( null === $old || null === $new || '' === $old ) {
+            $missing = array();
+            if ( null === $old || '' === $old ) {
+                $missing[] = '<old>';
+            }
+            if ( null === $new ) {
+                $missing[] = '<new>';
+            }
+            $error_msg = 2 === count( $missing )
+                ? 'Please provide both <old> and <new> arguments.'
+                : sprintf( 'Please provide the %s argument.', $missing[0] );
+
+            $error_msg .= "\n\nNote: If your search or replacement string starts with '--', use the flag syntax instead:"
+                . "\n  wp search-replace --old='--text' --new='replacement'";
+
+            $ctx->out->error( $error_msg );
+        }
+
+        return array(
+            'old'    => (string) $old,
+            'new'    => (string) $new,
+            'tables' => $args,
+        );
     }
 
     private static function check_regex_limit( array $assoc, Context $ctx ): void {
@@ -110,9 +153,10 @@ class Search_Replace_Adapter extends Command_Handler {
 
     public function run( Invocation $inv, Context $ctx ): void {
         $assoc   = $inv->assoc;
-        $args    = array_values( array_map( 'strval', $inv->args ) );
-        $old     = (string) array_shift( $args );
-        $new     = (string) array_shift( $args );
+        $values  = self::old_and_new( $inv, $ctx );
+        $old     = $values['old'];
+        $new     = $values['new'];
+        $args    = $values['tables'];
         $dry_run = (bool) Read_Value::flag( $assoc, 'dry-run' );
 
         if ( $old === $new && ! Read_Value::flag( $assoc, 'regex', false ) ) {
@@ -311,8 +355,10 @@ class Search_Replace_Adapter extends Command_Handler {
 
     private function report_rows( array $tables, array $views, array $summary, bool $report_on, bool $changed_only, Context $ctx ): array {
         $cells   = self::cells_by_column( $summary );
-        $checked = self::checked_columns( $tables, $summary );
+        $checked = self::columns_by_table( $tables, (array) ( $summary['checked'] ?? array() ) );
         $no_key  = array_merge( $views, (array) ( $summary['skipped']['no_primary_key']['items'] ?? array() ) );
+        $unsearched = $report_on && ! $changed_only ? (array) ( $summary['skipped']['credential_columns'] ?? array() ) : array();
+        $credential = self::columns_by_table( $tables, (array) ( $unsearched['items'] ?? array() ) );
 
         $rows = array();
         foreach ( $tables as $table ) {
@@ -320,7 +366,7 @@ class Search_Replace_Adapter extends Command_Handler {
                 $rows = array_merge( $rows, self::no_key_rows( $table, $report_on, $changed_only, $ctx ) );
                 continue;
             }
-            foreach ( $checked[ $table ] ?? array() as $column ) {
+            foreach ( $this->report_columns( $table, $checked[ $table ] ?? array(), $credential[ $table ] ?? array() ) as $column ) {
                 $count = $cells[ $table . "\0" . $column ] ?? 0;
                 if ( $report_on && ( $count || ! $changed_only ) ) {
                     $rows[] = array( $table, $column, (string) $count, 'PHP' );
@@ -328,7 +374,21 @@ class Search_Replace_Adapter extends Command_Handler {
             }
         }
         self::report_more_warnings( $summary, $ctx );
+        $unnamed = (int) ( $unsearched['count'] ?? 0 ) - count( (array) ( $unsearched['items'] ?? array() ) );
+        if ( $unnamed > 0 ) {
+            $ctx->out->warning( sprintf( self::CREDENTIAL_MORE, $unnamed, 1 === $unnamed ? 'column' : 'columns' ) );
+        }
         return $rows;
+    }
+
+    private function report_columns( string $table, array $searched, array $credential ): array {
+        $credential = array_diff( $credential, array( self::WP_CLI_SKIPS ) );
+        if ( ! $credential ) {
+            return $searched;
+        }
+        $columns = array_merge( $searched, $credential );
+        $ordered = array_intersect( $this->tables_helper()->column_names( $table ), $columns );
+        return array_values( array_merge( $ordered, array_diff( $columns, $ordered ) ) );
     }
 
     private static function cells_by_column( array $summary ): array {
@@ -339,18 +399,18 @@ class Search_Replace_Adapter extends Command_Handler {
         return $cells;
     }
 
-    private static function checked_columns( array $tables, array $summary ): array {
-        $checked = array();
-        foreach ( (array) ( $summary['checked'] ?? array() ) as $item ) {
+    private static function columns_by_table( array $tables, array $items ): array {
+        $columns = array();
+        foreach ( $items as $item ) {
             $item = (string) $item;
             foreach ( $tables as $table ) {
                 if ( 0 === strpos( $item, $table . '.' ) ) {
-                    $checked[ $table ][] = (string) substr( $item, strlen( $table ) + 1 );
+                    $columns[ $table ][] = (string) substr( $item, strlen( $table ) + 1 );
                     break;
                 }
             }
         }
-        return $checked;
+        return $columns;
     }
 
     private static function no_key_rows( string $table, bool $report_on, bool $changed_only, Context $ctx ): array {
@@ -381,8 +441,12 @@ class Search_Replace_Adapter extends Command_Handler {
             if ( ! $count || in_array( $bucket, array( 'no_primary_key', 'network_tables' ), true ) ) {
                 continue;
             }
-            $items = implode( ', ', array_map( 'strval', (array) ( $list['items'] ?? array() ) ) );
-            $ctx->out->warning( self::skipped_text( (string) $bucket, $count, $items ) );
+            $text = self::skipped_text( (string) $bucket, $count, implode( ', ', array_map( 'strval', (array) ( $list['items'] ?? array() ) ) ) );
+            if ( 'credential_columns' === $bucket ) {
+                $ctx->note( $text );
+                continue;
+            }
+            $ctx->out->warning( $text );
         }
     }
 

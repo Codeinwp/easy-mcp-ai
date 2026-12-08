@@ -98,15 +98,17 @@ final class Term_Meta_Adapter extends Meta_Command {
 
     private function authorize_write( string $key, object $term ): void {
         $refusal = Term_Meta_Handler::integration_refusal( $key );
+        $whole   = null;
         if ( null === $refusal ) {
             try {
                 $this->assert_term_meta_key_allowed( $key, $term, 'edit_term_meta' );
             } catch ( \RuntimeException $e ) {
                 $refusal = $e->getMessage();
+                $whole   = self::whole_refusal( $e );
             }
         }
         if ( null !== $refusal ) {
-            $this->ctx->out->error( $refusal );
+            $this->refuse( $refusal, $whole );
         }
     }
 
@@ -156,7 +158,7 @@ final class Term_Meta_Adapter extends Meta_Command {
         }
         $result = $this->delegate( 'wp_update_term_meta', $arguments );
         if ( ! $result['ok'] ) {
-            $this->ctx->out->error( (string) $result['error'] );
+            $this->refuse( (string) $result['error'], $result['details'] );
         }
         return ! empty( $result['payload']['updated'] );
     }
@@ -178,7 +180,7 @@ final class Term_Meta_Adapter extends Meta_Command {
                 $this->ctx->out->warning( (string) $result['error'] );
                 return false;
             }
-            $this->ctx->out->error( (string) $result['error'] );
+            $this->refuse( (string) $result['error'], $result['details'] );
         }
         return ! empty( $result['payload']['deleted'] );
     }

@@ -5,6 +5,132 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 return array(
+    'config add' => array(
+        'command' => 'config add',
+        'fields' => null,
+        'hook' => 'before_wp_load',
+        'longdesc' => '## OPTIONS
+
+<name>
+: Name of the wp-config.php constant or variable.
+
+<value>
+: Value to set the wp-config.php constant or variable to.
+
+[--raw]
+: Place the value into the wp-config.php file as is, instead of as a quoted string.
+
+[--anchor=<anchor>]
+: Anchor string where additions of new values are anchored around.
+Defaults to "/* That\'s all, stop editing!".
+The special case "EOF" string uses the end of the file as the anchor.
+
+[--placement=<placement>]
+: Where to place the new values in relation to the anchor string.
+---
+default: \'before\'
+options:
+  - before
+  - after
+---
+
+[--separator=<separator>]
+: Separator string to put between an added value and its anchor string.
+The following escape sequences will be recognized and properly interpreted: \'\\n\' => newline, \'\\r\' => carriage return, \'\\t\' => tab.
+Defaults to a single EOL ("\\n" on *nix and "\\r\\n" on Windows).
+
+[--type=<type>]
+: Type of the config value to add. Defaults to \'constant\'.
+---
+default: constant
+options:
+  - constant
+  - variable
+---
+
+[--config-file=<path>]
+: Specify the file path to the config file to be modified. Defaults to the root of the
+WordPress installation and the filename "wp-config.php".
+
+## EXAMPLES
+
+    # Add the WP_DEBUG constant to the wp-config.php file.
+    $ wp config add WP_DEBUG true --raw
+    Success: Added the constant \'WP_DEBUG\' to the \'wp-config.php\' file with the raw value \'true\'.',
+        'name' => 'add',
+        'params' => array(
+            array(
+                'name' => 'name',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'value',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'raw',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'desc' => 'Anchor string where additions of new values are anchored around.',
+                'name' => 'anchor',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'before',
+                'desc' => 'Where to place the new values in relation to the anchor string.',
+                'name' => 'placement',
+                'optional' => true,
+                'options' => array(
+                    'before',
+                    'after',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Separator string to put between an added value and its anchor string.',
+                'name' => 'separator',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'constant',
+                'desc' => 'Type of the config value to add. Defaults to \'constant\'.',
+                'name' => 'type',
+                'optional' => true,
+                'options' => array(
+                    'constant',
+                    'variable',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Specify the file path to the config file to be modified. Defaults to the root of the',
+                'name' => 'config-file',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Adds a new constant or variable to the wp-config.php file.',
+        'synopsis' => '<name> <value> [--raw] [--anchor=<anchor>] [--placement=<placement>] [--separator=<separator>] [--type=<type>] [--config-file=<path>]',
+    ),
     'config create' => array(
         'command' => 'config create',
         'fields' => null,
@@ -13,14 +139,17 @@ the database constants are correct.
 
 ## OPTIONS
 
---dbname=<dbname>
-: Set the database name.
+[--dbname=<dbname>]
+: Set the database name. Required unless `--skip-check` is used or the SQLite integration drop-in is detected.
 
---dbuser=<dbuser>
-: Set the database user.
+[--dbuser=<dbuser>]
+: Set the database user. Required unless `--skip-check` is used or the SQLite integration drop-in is detected.
 
-[--dbpass=<dbpass>]
+[--dbpass|db_password=<dbpass>]
 : Set the database user password.
+---
+sensitive: true
+---
 
 [--dbhost=<dbhost>]
 : Set the database host.
@@ -68,6 +197,9 @@ WordPress installation and the filename "wp-config.php".
 [--insecure]
 : Retry API download without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
 
+[--ssl]
+: Use SSL when checking the database connection.
+
 ## EXAMPLES
 
     # Standard wp-config.php file
@@ -88,23 +220,26 @@ WordPress installation and the filename "wp-config.php".
         'name' => 'create',
         'params' => array(
             array(
-                'desc' => 'Set the database name.',
+                'desc' => 'Set the database name. Required unless `--skip-check` is used or the SQLite integration drop-in is detected.',
                 'name' => 'dbname',
-                'optional' => false,
+                'optional' => true,
                 'repeating' => false,
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
             array(
-                'desc' => 'Set the database user.',
+                'desc' => 'Set the database user. Required unless `--skip-check` is used or the SQLite integration drop-in is detected.',
                 'name' => 'dbuser',
-                'optional' => false,
+                'optional' => true,
                 'repeating' => false,
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
             array(
-                'desc' => 'Set the database user password.',
+                'aliases' => array(
+                    'db_password',
+                ),
+                'desc' => '',
                 'name' => 'dbpass',
                 'optional' => true,
                 'repeating' => false,
@@ -193,9 +328,15 @@ WordPress installation and the filename "wp-config.php".
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'ssl',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Generates a wp-config.php file.',
-        'synopsis' => '--dbname=<dbname> --dbuser=<dbuser> [--dbpass=<dbpass>] [--dbhost=<dbhost>] [--dbprefix=<dbprefix>] [--dbcharset=<dbcharset>] [--dbcollate=<dbcollate>] [--locale=<locale>] [--extra-php] [--skip-salts] [--skip-check] [--force] [--config-file=<path>] [--insecure]',
+        'synopsis' => '[--dbname=<dbname>] [--dbuser=<dbuser>] [--dbpass|db_password=<dbpass>] [--dbhost=<dbhost>] [--dbprefix=<dbprefix>] [--dbcharset=<dbcharset>] [--dbcollate=<dbcollate>] [--locale=<locale>] [--extra-php] [--skip-salts] [--skip-check] [--force] [--config-file=<path>] [--insecure] [--ssl]',
     ),
     'config delete' => array(
         'command' => 'config delete',
@@ -839,5 +980,135 @@ WordPress installation and the filename "wp-config.php".
         ),
         'shortdesc' => 'Refreshes the salts defined in the wp-config.php file.',
         'synopsis' => '[<keys>...] [--force] [--config-file=<path>] [--insecure]',
+    ),
+    'config update' => array(
+        'command' => 'config update',
+        'fields' => null,
+        'hook' => 'before_wp_load',
+        'longdesc' => 'This command will add the constant or variable if it doesn\'t exist, or update it if it does.
+
+## OPTIONS
+
+<name>
+: Name of the wp-config.php constant or variable.
+
+<value>
+: Value to set the wp-config.php constant or variable to.
+
+[--raw]
+: Place the value into the wp-config.php file as is, instead of as a quoted string.
+
+[--anchor=<anchor>]
+: Anchor string where additions of new values are anchored around.
+Defaults to "/* That\'s all, stop editing!".
+The special case "EOF" string uses the end of the file as the anchor.
+
+[--placement=<placement>]
+: Where to place the new values in relation to the anchor string.
+---
+default: \'before\'
+options:
+  - before
+  - after
+---
+
+[--separator=<separator>]
+: Separator string to put between an added value and its anchor string.
+The following escape sequences will be recognized and properly interpreted: \'\\n\' => newline, \'\\r\' => carriage return, \'\\t\' => tab.
+Defaults to a single EOL ("\\n" on *nix and "\\r\\n" on Windows).
+
+[--type=<type>]
+: Type of the config value to update. Defaults to \'all\'.
+---
+default: all
+options:
+  - constant
+  - variable
+  - all
+---
+
+[--config-file=<path>]
+: Specify the file path to the config file to be modified. Defaults to the root of the
+WordPress installation and the filename "wp-config.php".
+
+## EXAMPLES
+
+    # Update or add the WP_DEBUG constant to the wp-config.php file.
+    $ wp config update WP_DEBUG true --raw
+    Success: Updated the constant \'WP_DEBUG\' in the \'wp-config.php\' file with the raw value \'true\'.',
+        'name' => 'update',
+        'params' => array(
+            array(
+                'name' => 'name',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'value',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'raw',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'desc' => 'Anchor string where additions of new values are anchored around.',
+                'name' => 'anchor',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'before',
+                'desc' => 'Where to place the new values in relation to the anchor string.',
+                'name' => 'placement',
+                'optional' => true,
+                'options' => array(
+                    'before',
+                    'after',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Separator string to put between an added value and its anchor string.',
+                'name' => 'separator',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'all',
+                'desc' => 'Type of the config value to update. Defaults to \'all\'.',
+                'name' => 'type',
+                'optional' => true,
+                'options' => array(
+                    'constant',
+                    'variable',
+                    'all',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Specify the file path to the config file to be modified. Defaults to the root of the',
+                'name' => 'config-file',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Updates or adds a constant or variable in the wp-config.php file.',
+        'synopsis' => '<name> <value> [--raw] [--anchor=<anchor>] [--placement=<placement>] [--separator=<separator>] [--type=<type>] [--config-file=<path>]',
     ),
 );

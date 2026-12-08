@@ -37,7 +37,7 @@ class List_Posts extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists WordPress posts. Optional filters: `status` (publish/draft/pending/private/future/trash — default publish; use "any" to get all statuses), `statuses` (array of statuses, instead of status), `search`, `categories` (array of category IDs), `tags` (array of tag IDs), `author` (user ID), `author_exclude` (array of user IDs to exclude), `include` / `exclude` (arrays of post IDs; exclude and sticky false cannot be combined with include, which WordPress lets override them), `slug` (array of slugs), `sticky` (boolean), `has_password` (boolean), `post_mime_type`, `comment_count` (exact number of comments), `year` / `monthnum` / `day`, `after` / `before` (ISO 8601 date-time range on publish date), `date_query`, `tax_query`, `meta_key` / `meta_value` / `meta_compare`, `meta_query` (WP_Query structures from an allowlist; meta filters only on keys this caller could read: a protected key needs the right to edit every post, a status other than publish needs the right to read other authors\' posts in it, and a caller who cannot edit every post must also leave password-protected posts out: see has_password), `per_page` (max 100, default 10), `page`, `offset`, `orderby` (date/id/title/slug/modified/author/include/parent/menu_order/comment_count/meta_value/meta_value_num/rand — default date), `order` (asc/desc), `context` (view|edit — edit lists only posts you can edit), `raw_columns` (boolean, edit context only: each post also carries `raw`, every database column as stored — raw post_title, post_content and the rest). Returns { posts: [{ id, title, status, date, modified, slug, excerpt, has_excerpt, author, author_name, sticky, categories (array of IDs), tags (array of IDs), featured_media, link }], total, total_pages, page, per_page }. `excerpt` is the stored excerpt, whole; without one it is the first ' . self::AUTO_EXCERPT_WORDS . ' words of the excerpt WordPress builds from the content, and `has_excerpt` is false. For CPT items use `wp_list_cpt_items`.';
+        return 'Lists WordPress posts. Optional filters: `status` (publish/draft/pending/private/future/trash — default publish; use "any" to get all statuses), `statuses` (array of statuses, instead of status), `search`, `categories` (array of category IDs), `tags` (array of tag IDs), `author` (user ID), `author_exclude` (array of user IDs to exclude), `include` / `exclude` (arrays of post IDs; exclude and sticky false cannot be combined with include, which WordPress lets override them), `slug` (array of slugs), `sticky` (boolean), `has_password` (boolean), `post_mime_type`, `comment_count` (exact number of comments), `year` / `monthnum` / `day`, `after` / `before` (ISO 8601 date-time range on publish date), `date_query`, `tax_query`, `meta_key` / `meta_value` / `meta_compare`, `meta_query` (WP_Query structures from an allowlist; meta filters only on keys this caller could read: a protected key needs the right to edit every post, a status other than publish needs the right to read other authors\' posts in it, and a caller who cannot edit every post must also leave password-protected posts out: see has_password), `per_page` (max 100, default 10), `page`, `offset`, `orderby` (date/id/title/slug/modified/author/include/parent/menu_order/comment_count/meta_value/meta_value_num/rand — default date), `order` (asc/desc), `context` (view|edit — edit lists only posts you can edit), `raw_columns` (boolean, edit context only: each post also carries `raw`, every database column as stored, post_password masked — raw post_title, post_content and the rest). Returns { posts: [{ id, title, status, date, modified, slug, excerpt, has_excerpt, author, author_name, sticky, categories (array of IDs), tags (array of IDs), featured_media, link }], total, total_pages, page, per_page }. `excerpt` is the stored excerpt, whole; without one it is the first ' . self::AUTO_EXCERPT_WORDS . ' words of the excerpt WordPress builds from the content, and `has_excerpt` is false. For CPT items use `wp_list_cpt_items`.';
     }
 
     public function get_category() {
@@ -213,7 +213,7 @@ class List_Posts extends Base_Tool {
                 ),
                 'raw_columns' => array(
                     'type'        => 'boolean',
-                    'description' => 'Edit context only. Each post also carries raw: every database column as WordPress stores it (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count, filter). Default false.',
+                    'description' => 'Edit context only. Each post also carries raw: every database column as WordPress stores it (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password (masked when set), post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count, filter). Default false.',
                     'default'     => false,
                 ),
             ),
@@ -265,9 +265,12 @@ class List_Posts extends Base_Tool {
 
         $posts = $response->get_data();
 
-        return array_merge(
-            array( 'posts' => Translation_Read::label_rows( self::post_rows( $posts, $context, $raw_columns ) ) ),
-            $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $posts ) )
+        return \Easy_MCP_AI\Tools\CPT\List_CPT_Items::with_raw_redacted(
+            array_merge(
+                array( 'posts' => Translation_Read::label_rows( self::post_rows( $posts, $context, $raw_columns ) ) ),
+                $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $posts ) )
+            ),
+            'posts'
         );
     }
 
@@ -516,7 +519,7 @@ class List_Posts extends Base_Tool {
                 'link'           => $post['link'],
             );
             if ( $raw_columns ) {
-                $item['raw'] = is_object( $object ) ? get_object_vars( $object ) : null;
+                $item['raw'] = is_object( $object ) ? \Easy_MCP_AI\Tools\CPT\List_CPT_Items::raw_post( $object ) : null;
             }
             $result[] = $item;
         }

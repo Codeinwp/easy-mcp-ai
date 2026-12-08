@@ -16,7 +16,7 @@ class Update_Theme_Mod extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Changes one theme mod of the active theme, as publishing it in Appearance → Customize does: the setting\'s own validation and sanitizing run. `key` must be a Customizer setting the theme or a plugin registers (wp_get_theme_mods with include_editable: true lists them, with defaults and choices); send `value` in the shape the setting stores (see its default): an object or list when the default is one (it replaces the stored value whole), otherwise a string, number or boolean. Refused, with nothing written: unknown keys, site options, menu locations, custom_css_post_id, Additional CSS (use wp_update_custom_css), values of another shape and values the setting rejects. Live: { published: true, changed, key, previous, value, stored, warning? } — `changed` is false when nothing stored changed. Not live: { published: false, staged: true, key, value, checked, preview_url, share_url, message, reason? } — with publish: false, or when this site stops the Customizer outside its own screen (`reason`), the change waits in the Customizer draft for a person to publish at preview_url (login required); share_url shows it on the site to anyone with the link, until it is published.';
+        return 'Changes one theme mod of the active theme, as publishing it in Appearance → Customize does: the setting\'s own validation and sanitizing run. `key` must be a Customizer setting the theme or a plugin registers (wp_get_theme_mods with include_editable: true lists them, with defaults and choices); send `value` in the shape the setting stores (see its default): an object or list when the default is one (it replaces the stored value whole), otherwise a string, number or boolean. Refused, with nothing written: unknown keys, site options, menu locations, custom_css_post_id, Additional CSS (use wp_update_custom_css), values of another shape and values the setting rejects. Live: { published: true, changed, key, previous, value, stored, warning? } — `changed` is whether the setting\'s own theme mod changed: false when the value, as the setting sanitizes it, was already stored. Not live: { published: false, staged: true, key, value, checked, preview_url, share_url, message, reason? } — with publish: false, or when this site stops the Customizer outside its own screen or the setting stores nothing for a changed value (`reason`), the change waits in the Customizer draft for a person to publish at preview_url (login required); share_url shows it on the site to anyone with the link, until it is published.';
     }
 
     public function get_category() {
@@ -115,21 +115,32 @@ class Update_Theme_Mod extends Base_Tool {
     }
 
     private static function publish( object $manager, object $setting, $value, bool &$unknown ): array {
-        $id        = (string) $setting->id;
-        $previous  = Customizer_Settings::effective_value( $setting );
-        $before    = Customizer_Settings::stored_value( $setting );
-        $changeset = Customizer_Changeset::create( $id, $value );
-        $warnings  = array();
-        $saved     = false;
+        $id         = (string) $setting->id;
+        $previous   = Customizer_Settings::effective_value( $setting );
+        $before     = Customizer_Settings::stored_value( $setting );
+        $word       = self::header_word( $setting, $value );
+        $header     = null === $word ? null : self::stored_header();
+        $changeset  = Customizer_Changeset::create( $id, $value );
+        $warnings   = array();
+        $saved      = false;
+        $failed     = false;
+        $after      = null;
+        $header_now = null;
+        $read       = false;
         try {
             if ( ! Customizer_Settings::publish_changeset( $manager, $changeset, $setting, array( $id => $value ), $saved ) ) {
                 throw new \RuntimeException( sprintf( 'WordPress did not save "%s" (the value was invalid after sanitizing, or the setting refused the write).', $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
         } catch ( \Throwable $e ) {
+            $failed = true;
             Customizer_Changeset::discard( $changeset );
             try {
-                $after = Customizer_Settings::stored_value( $setting );
-                $live  = $after !== $before || ( $saved && null !== $after && $setting->sanitize( $value ) === $after );
+                $after      = Customizer_Settings::stored_value( $setting );
+                $header_now = null === $word ? null : self::stored_header();
+                $read       = true;
+                $live       = null === $word
+                    ? self::is_live( $setting, $value, $before, $after, $saved )
+                    : self::is_live( $setting, $value, $header, $header_now, $saved, $word );
             } catch ( \Throwable $read ) {
                 $unknown = true;
                 throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error(
@@ -151,10 +162,31 @@ class Update_Theme_Mod extends Base_Tool {
             'value'     => null,
             'stored'    => null,
         );
+        if ( ! $read ) {
+            try {
+                $after      = Customizer_Settings::stored_value( $setting );
+                $header_now = null === $word ? null : self::stored_header();
+            } catch ( \Throwable $e ) {
+                $warnings[]        = 'The setting saved, but reading back what is stored failed, so it was not checked that the value is live: ' . $e->getMessage();
+                $result['warning'] = implode( ' ', $warnings );
+                return $result;
+            }
+        }
+
+        if ( ! $failed && self::writes_its_own_theme_mod( $setting ) && ! self::checked_live( $setting, $value, $before, $after, $unknown ) ) {
+            Customizer_Changeset::discard( $changeset );
+            throw new \RuntimeException( sprintf( 'WordPress did not store "%s": the setting saved, but the theme mod still holds its previous value.', $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        if ( ! $failed && null !== $word && ! self::is_live( $setting, $value, $header, $header_now, true, $word ) ) {
+            Customizer_Changeset::discard( $changeset );
+            $removed = serialize( $after ) !== serialize( $before ) ? ' WordPress removed the header\'s image data, which this theme mod holds, all the same.' : '';
+            throw new \RuntimeException( sprintf( 'WordPress did not store "%1$s": the setting saved, but the header_image theme mod does not hold "%2$s".%3$s', $id, $word, $removed ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $result['stored'] = $after;
+        $result['changed'] = $after !== $before || $header_now !== $header;
         try {
-            $result['stored'] = Customizer_Settings::stored_value( $setting );
-            $result['changed'] = $result['stored'] !== $before;
-            $result['value']   = Customizer_Settings::effective_value( $setting );
+            $result['value'] = Customizer_Settings::effective_value( $setting );
         } catch ( \Throwable $e ) {
             $warnings[] = 'The value was saved, but reading it back failed: ' . $e->getMessage();
         }
@@ -162,6 +194,64 @@ class Update_Theme_Mod extends Base_Tool {
             $result['warning'] = implode( ' ', $warnings );
         }
         return $result;
+    }
+
+    private static function writes_its_own_theme_mod( object $setting ): bool {
+        foreach ( array( 'update', 'set_root_value', '_update_theme_mod' ) as $method ) {
+            if ( method_exists( $setting, $method ) && 'WP_Customize_Setting' !== ( new \ReflectionMethod( $setting, $method ) )->getDeclaringClass()->getName() ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private const HEADER_WORDS = array( 'remove-header', 'random-default-image', 'random-uploaded-image' );
+
+    private static function header_word( object $setting, $value ): ?string {
+        return $setting instanceof \WP_Customize_Header_Image_Setting && in_array( $value, self::HEADER_WORDS, true ) ? $value : null;
+    }
+
+    private static function stored_header() {
+        $mods = get_theme_mods();
+        return is_array( $mods ) && isset( $mods['header_image'] ) ? $mods['header_image'] : null;
+    }
+
+    private static function checked_live( object $setting, $value, $before, $after, bool &$unknown ): bool {
+        try {
+            return self::is_live( $setting, $value, $before, $after, true );
+        } catch ( \Throwable $check ) {
+            $unknown = true;
+            throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error(
+                sprintf( 'Whether this change is live is unknown: it was published, but checking what was stored failed. Check what is stored%s before trying again.', \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_get_theme_mods' ) ? ' with wp_get_theme_mods' : '' ),
+                sprintf( 'Checking "%1$s" failed: %2$s', (string) $setting->id, $check->getMessage() )
+            );
+        }
+    }
+
+    private static function is_live( object $setting, $value, $before, $after, bool $saved, ?string $word = null ): bool {
+        if ( null === $after ) {
+            return false;
+        }
+        if ( $after !== $before && ! ( null === $before && false === $after ) ) {
+            return true;
+        }
+        if ( ! $saved ) {
+            return false;
+        }
+        if ( null !== $word ) {
+            return $word === $after;
+        }
+        $sanitized = $setting->sanitize( self::as_published( $value ) );
+        if ( null === $sanitized || is_wp_error( $sanitized ) ) {
+            throw new \RuntimeException( 'the setting\'s sanitizer returned no value for the value it had accepted.' );
+        }
+        return $sanitized === $after;
+    }
+
+    private static function as_published( $value ) {
+        $json    = wp_json_encode( array( $value ), JSON_UNESCAPED_SLASHES );
+        $decoded = is_string( $json ) ? json_decode( $json, true ) : null;
+        return is_array( $decoded ) && array_key_exists( 0, $decoded ) ? $decoded[0] : $value;
     }
 
     private static function staged( string $key, $value, bool $checked, ?\Throwable $why ): array {

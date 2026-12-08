@@ -45,6 +45,16 @@ return array(
 [--activate]
 : If set, the language will be activated immediately after install.
 
+[--format=<format>]
+: Render output in a particular format (for one or more languages).
+---
+options:
+  - table
+  - csv
+  - json
+  - summary
+---
+
 ## EXAMPLES
 
     # Install the Brazilian Portuguese language.
@@ -70,9 +80,23 @@ return array(
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Render output in a particular format (for one or more languages).',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'summary',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Installs a given language.',
-        'synopsis' => '<language>... [--activate]',
+        'synopsis' => '<language>... [--activate] [--format=<format>]',
     ),
     'language core is-installed' => array(
         'command' => 'language core is-installed',
@@ -234,6 +258,18 @@ These fields will be displayed by default for each translation:
 [--dry-run]
 : Preview which translations would be updated.
 
+[--format=<format>]
+: Render output in a particular format. When not specified, updates show
+  progress messages and success/warning/error messages. When specified,
+  the output format changes based on the selected format.
+---
+options:
+  - table
+  - csv
+  - json
+  - summary
+---
+
 ## EXAMPLES
 
     # Update installed core languages packs.
@@ -250,9 +286,23 @@ These fields will be displayed by default for each translation:
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Render output in a particular format. When not specified, updates show',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'summary',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Updates installed languages for core.',
-        'synopsis' => '[--dry-run]',
+        'synopsis' => '[--dry-run] [--format=<format>]',
     ),
     'language plugin install' => array(
         'command' => 'language plugin install',
@@ -576,6 +626,18 @@ options:
 [--dry-run]
 : Preview which translations would be updated.
 
+[--format=<format>]
+: Render output in a particular format. When not specified, updates show
+  progress messages and success/warning/error messages. When specified,
+  the output format changes based on the selected format.
+---
+options:
+  - table
+  - csv
+  - json
+  - summary
+---
+
 ## EXAMPLES
 
     # Update all installed language packs for all plugins.
@@ -604,9 +666,23 @@ options:
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Render output in a particular format. When not specified, updates show',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'summary',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Updates installed languages for one or more plugins.',
-        'synopsis' => '[<plugin>...] [--all] [--dry-run]',
+        'synopsis' => '[<plugin>...] [--all] [--dry-run] [--format=<format>]',
     ),
     'language theme install' => array(
         'command' => 'language theme install',
@@ -929,6 +1005,18 @@ options:
 [--dry-run]
 : Preview which translations would be updated.
 
+[--format=<format>]
+: Render output in a particular format. When not specified, updates show
+  progress messages and success/warning/error messages. When specified,
+  the output format changes based on the selected format.
+---
+options:
+  - table
+  - csv
+  - json
+  - summary
+---
+
 ## EXAMPLES
 
     # Update all installed language packs for all themes.
@@ -957,8 +1045,22 @@ options:
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Render output in a particular format. When not specified, updates show',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'summary',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Updates installed languages for one or more themes.',
-        'synopsis' => '[<theme>...] [--all] [--dry-run]',
+        'synopsis' => '[<theme>...] [--all] [--dry-run] [--format=<format>]',
     ),
 );

@@ -373,6 +373,7 @@ options:
                 'count',
             ),
             'optional' => array(
+                'term_group',
                 'url',
             ),
         ),
@@ -417,6 +418,7 @@ These fields will be displayed by default for each term:
 
 These fields are optionally available:
 
+* term_group
 * url
 
 ## EXAMPLES
@@ -1066,6 +1068,57 @@ options:
         ),
         'shortdesc' => 'Migrate a term of a taxonomy to another taxonomy.',
         'synopsis' => '<term> [--by=<field>] [--from=<taxonomy>] [--to=<taxonomy>]',
+    ),
+    'term prune' => array(
+        'command' => 'term prune',
+        'fields' => null,
+        'longdesc' => 'Useful for cleaning up large sites with many unused or barely-used terms.
+The term count is based on the number of published posts assigned to each
+term.
+
+## OPTIONS
+
+<taxonomy>...
+: One or more taxonomies to prune.
+
+[--dry-run]
+: Preview the terms to be pruned, without actually deleting them.
+
+## EXAMPLES
+
+    # Prune post tags with 0 or 1 published posts.
+    $ wp term prune post_tag
+    Deleted post_tag 15.
+    Success: Pruned 1 of 5 terms.
+
+    # Dry run to preview which terms would be pruned.
+    $ wp term prune post_tag --dry-run
+    Would delete post_tag 15.
+    Success: 1 post_tag term would be pruned.
+
+    # Prune multiple taxonomies at once.
+    $ wp term prune category post_tag
+    Deleted category 8.
+    Success: Pruned 1 of 3 terms.
+    Deleted post_tag 15.
+    Success: Pruned 1 of 5 terms.',
+        'name' => 'prune',
+        'params' => array(
+            array(
+                'name' => 'taxonomy',
+                'optional' => false,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'dry-run',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Removes terms with 0 or 1 published posts from one or more taxonomies.',
+        'synopsis' => '<taxonomy>... [--dry-run]',
     ),
     'term recount' => array(
         'command' => 'term recount',

@@ -23,15 +23,32 @@ class Core_Handler extends Command_Handler {
 
     const REASON_FILE_MODS  = "File modifications are disabled on this site (DISALLOW_FILE_MODS in wp-config.php, or a file_mod_allowed filter): WordPress then withholds the %2\$s capability from every user, administrators included, so wp_cli_run does not run 'wp %1\$s'.";
     const REASON_NETWORK_CAP = "wp_cli_run upgrades at most %1\$d sites in one 'wp core update-db --network' command, and this network has %2\$d sites to upgrade. Upgrade them from Network Admin › Upgrade Network in wp-admin.";
+    const REASON_NETWORK_CHECK_CAP = "wp_cli_run checks at most %1\$d sites in one 'wp core check-update-db --network' command, and this network has %2\$d sites. Network Admin › Upgrade Network in wp-admin upgrades every site that needs it.";
     const NOTE_VERSION_CHECK = "WordPress's update check ran (wp_version_check()) and may have refreshed the %s site transient, a cache WordPress refreshes on its own; nothing else was written.";
 
     const NOT_CAPTURED_UPGRADE = 'Database upgrade: change history does not record the table changes wp_upgrade() makes (dbDelta) and records its option writes only where its capture settings allow; an upgrade cannot be undone from change history.';
+
+    const DB_VERSION_NOT_STORED = 'The database upgrade ran, but WordPress did not store db version %1$d: the stored db version is %2$d, so WordPress still asks for the upgrade.';
+
+    const DB_VERSION_UNKNOWN = 'The database upgrade ran, but a database error stopped the stored db version being read back, so whether WordPress stored db version %1$d is not known.';
+
+    const NETWORK_NOT_MARKED = 'Every site was upgraded, but WordPress did not store that for the network: wpmu_upgrade_site holds %2$d, not %1$d, so the Network Admin still asks for the upgrade.';
+
+    const NETWORK_MARK_UNKNOWN = 'Every site was upgraded, but a database error stopped wpmu_upgrade_site being read back, so whether WordPress stored db version %1$d for the network is not known.';
 
     public function preflight_update_core( Invocation $inv, Context $ctx ): void {
         self::require_update_core( $inv->command, $ctx );
     }
 
     public function preflight_update_db( Invocation $inv, Context $ctx ): void {
+        $this->require_db_upgrade_access( $inv, $ctx, self::REASON_NETWORK_CAP );
+    }
+
+    public function preflight_check_update_db( Invocation $inv, Context $ctx ): void {
+        $this->require_db_upgrade_access( $inv, $ctx, self::REASON_NETWORK_CHECK_CAP );
+    }
+
+    private function require_db_upgrade_access( Invocation $inv, Context $ctx, string $over_cap ): void {
         $network = Read_Value::flag( $inv->assoc, 'network' );
         if ( $network && ! \is_multisite() ) {
             $ctx->out->error( 'This is not a multisite installation.' );
@@ -41,7 +58,7 @@ class Core_Handler extends Command_Handler {
             $ctx->require_network( 'upgrade_network' );
             $count = (int) $this->wp( 'network_blog_count' );
             if ( $count > self::NETWORK_SITE_CAP ) {
-                $ctx->out->error( sprintf( self::REASON_NETWORK_CAP, self::NETWORK_SITE_CAP, $count ) );
+                $ctx->out->error( sprintf( $over_cap, self::NETWORK_SITE_CAP, $count ) );
             }
         }
     }
@@ -61,15 +78,56 @@ class Core_Handler extends Command_Handler {
         $assoc  = $inv->assoc;
         $format = Read_Value::flag( $assoc, 'format', 'table' );
 
-        $updates = $this->get_updates( $assoc, $ctx );
+        list( $updates, $check_error ) = $this->get_updates( $assoc, $ctx );
 
         if ( $updates || 'table' !== $format ) {
             $updates   = array_reverse( $updates );
             $formatter = $this->formatter( $ctx, $assoc, self::UPDATE_FIELDS );
             $formatter->display_items( $updates );
+        } elseif ( null !== $check_error ) {
+            $ctx->out->warning( sprintf( 'Failed to check for updates: %s', $check_error ) );
         } else {
             $ctx->out->success( 'WordPress is at the latest version.' );
         }
+    }
+
+    public function check_update_db( Invocation $inv, Context $ctx ): void {
+        if ( Read_Value::flag( $inv->assoc, 'network' ) ) {
+            if ( ! \is_multisite() ) {
+                $ctx->out->error( 'This is not a multisite installation.' );
+            }
+            $this->check_update_db_network( $ctx );
+            return;
+        }
+
+        $versions = (array) $this->wp( 'db_versions' );
+        if ( $versions['target'] !== $versions['current'] ) {
+            $ctx->out->log( "WordPress database update required from db version {$versions['current']} to {$versions['target']}." );
+            $ctx->out->halt( 1 );
+        }
+        $ctx->out->success( 'WordPress database is up to date.' );
+    }
+
+    private function check_update_db_network( Context $ctx ): void {
+        $total                = 0;
+        $sites_needing_update = array();
+        foreach ( (array) $this->wp( 'network_blogs' ) as $blog ) {
+            ++$total;
+            $versions = (array) $this->wp( 'blog_db_versions', array( (int) $blog['blog_id'] ) );
+            if ( $versions['target'] !== $versions['current'] ) {
+                $sites_needing_update[] = $blog['domain'] . $blog['path'];
+            }
+        }
+
+        $needs_update = count( $sites_needing_update );
+        if ( $needs_update > 0 ) {
+            $ctx->out->log( "WordPress database update needed on {$needs_update}/{$total} sites:" );
+            foreach ( $sites_needing_update as $site_url ) {
+                $ctx->out->log( "  - {$site_url}" );
+            }
+            $ctx->out->halt( 1 );
+        }
+        $ctx->out->success( "WordPress databases are up to date on {$total}/{$total} sites." );
     }
 
     public function is_installed( Invocation $inv, Context $ctx ): void {
@@ -129,15 +187,47 @@ class Core_Handler extends Command_Handler {
             $ctx->mark_changed();
             $ctx->not_captured( self::NOT_CAPTURED_UPGRADE );
         }
+        $refusal = self::version_refusal( $result, self::DB_VERSION_NOT_STORED, self::DB_VERSION_UNKNOWN );
+        if ( null !== $refusal ) {
+            $ctx->out->error( $refusal );
+        }
         $ctx->out->success( (string) $result['success'] );
     }
 
+    private static function version_refusal( array $read, string $not_stored, string $unknown ): ?string {
+        if ( ! isset( $read['target'], $read['stored'] ) || $read['stored'] === $read['target'] ) {
+            return null;
+        }
+        return false === $read['stored'] ? sprintf( $unknown, $read['target'] ) : sprintf( $not_stored, $read['target'], $read['stored'] );
+    }
+
+    protected function stored_version( string $name, bool $network = false ) {
+        $row = \Easy_MCP_AI\Tools\Delete_Outcome::stored_option( $name, $network );
+        if ( null === $row ) {
+            return false;
+        }
+        return $row[0] && is_scalar( $row[1] ) ? (int) $row[1] : 0;
+    }
+
     public function verify_checksums( Invocation $inv, Context $ctx ): void {
-        list( $wp_version, $locale, $include_root, $exclude ) = $this->checksum_args( $inv->assoc, $ctx );
+        $assoc = $inv->assoc;
+        list( $wp_version, $locale, $include_root, $exclude ) = $this->checksum_args( $assoc, $ctx );
 
         $checksums  = $this->core_checksums( $wp_version, $locale, $ctx );
-        $has_errors = $this->verify_files( $checksums, $exclude, $ctx );
-        $this->warn_additional_files( $checksums, $include_root, $exclude, $ctx );
+        $errors     = $this->verify_files( $checksums, $exclude );
+        $has_errors = array() !== $errors;
+        $errors     = array_merge( $errors, $this->additional_files( $checksums, $include_root, $exclude, $ctx ) );
+
+        if ( array() !== $errors ) {
+            if ( ! isset( $assoc['format'] ) || 'plain' === $assoc['format'] ) {
+                foreach ( $errors as $error ) {
+                    $ctx->out->warning( sprintf( '%s: %s', $error['message'], $error['file'] ) );
+                }
+            } else {
+                $formatter = $this->formatter( $ctx, $assoc, array( 'file', 'message' ) );
+                $formatter->display_items( $errors );
+            }
+        }
 
         if ( ! $has_errors ) {
             $ctx->out->success( 'WordPress installation verifies against checksums.' );
@@ -159,7 +249,7 @@ class Core_Handler extends Command_Handler {
             $locale = $assoc_args['locale'];
         }
         if ( ! empty( $assoc_args['exclude'] ) ) {
-            $exclude = explode( ',', (string) Read_Value::flag( $assoc_args, 'exclude', '' ) );
+            $exclude = array_map( 'trim', explode( ',', (string) Read_Value::flag( $assoc_args, 'exclude', '' ) ) );
         }
 
         if ( empty( $wp_version ) ) {
@@ -197,10 +287,10 @@ class Core_Handler extends Command_Handler {
         return $to_hash;
     }
 
-    private function verify_files( array $checksums, array $exclude, Context $ctx ): bool {
+    private function verify_files( array $checksums, array $exclude ): array {
         $hashes = (array) $this->wp( 'file_hashes', array( self::files_to_hash( $checksums, $exclude ) ) );
 
-        $has_errors = false;
+        $errors = array();
         foreach ( $checksums as $file => $checksum ) {
             $file = (string) $file;
             if ( 'wp-content' === substr( $file, 0, 10 ) ) {
@@ -211,19 +301,23 @@ class Core_Handler extends Command_Handler {
             }
             $md5 = array_key_exists( $file, $hashes ) ? $hashes[ $file ] : false;
             if ( false === $md5 ) {
-                $ctx->out->warning( "File doesn't exist: {$file}" );
-                $has_errors = true;
+                $errors[] = array(
+                    'file'    => $file,
+                    'message' => "File doesn't exist",
+                );
                 continue;
             }
             if ( $md5 !== $checksum ) {
-                $ctx->out->warning( "File doesn't verify against checksum: {$file}" );
-                $has_errors = true;
+                $errors[] = array(
+                    'file'    => $file,
+                    'message' => "File doesn't verify against checksum",
+                );
             }
         }
-        return $has_errors;
+        return $errors;
     }
 
-    private function warn_additional_files( array $checksums, bool $include_root, array $exclude, Context $ctx ): void {
+    private function additional_files( array $checksums, bool $include_root, array $exclude, Context $ctx ): array {
         $core_checksums_files = array_filter(
             array_map( 'strval', array_keys( $checksums ) ),
             static function ( $file ) use ( $include_root ) {
@@ -235,12 +329,17 @@ class Core_Handler extends Command_Handler {
             $ctx->out->error( (string) $walked['error'] );
         }
         $additional_files = array_diff( (array) $walked['files'], $core_checksums_files );
+        $errors           = array();
         foreach ( $additional_files as $additional_file ) {
             if ( in_array( $additional_file, $exclude, true ) ) {
                 continue;
             }
-            $ctx->out->warning( "File should not exist: {$additional_file}" );
+            $errors[] = array(
+                'file'    => (string) $additional_file,
+                'message' => 'File should not exist',
+            );
         }
+        return $errors;
     }
 
     public function describe_update_db( Invocation $inv ): array {
@@ -255,7 +354,7 @@ class Core_Handler extends Command_Handler {
             $lines[]  = self::describe_versions( sprintf( 'Database of site %d (%s%s)', (int) $blog['blog_id'], $blog['domain'], $blog['path'] ), $versions, $dry_run );
         }
         if ( ! $dry_run ) {
-            $lines[] = sprintf( 'Network option wpmu_upgrade_site → db version %d on each network, once every site above upgraded', (int) ( $this->wp( 'db_versions' )['target'] ?? 0 ) );
+            $lines[] = sprintf( 'Network option wpmu_upgrade_site → db version %d on this network, once every site above upgraded', (int) ( $this->wp( 'db_versions' )['target'] ?? 0 ) );
         }
         return $lines;
     }
@@ -274,7 +373,11 @@ class Core_Handler extends Command_Handler {
         $from_api    = $this->wp( 'version_check', array( $force_check ) );
         $ctx->note( sprintf( self::NOTE_VERSION_CHECK, 'update_core' ) );
         if ( ! $from_api ) {
-            return array();
+            return array( array(), null );
+        }
+        $check_error = isset( $from_api['error'] ) ? (string) $from_api['error'] : null;
+        if ( ! isset( $from_api['updates'] ) ) {
+            return array( array(), $check_error );
         }
 
         $compare_version = str_replace( '-src', '', (string) $this->wp( 'running_wp_version' ) );
@@ -282,10 +385,10 @@ class Core_Handler extends Command_Handler {
 
         foreach ( array( 'major', 'minor' ) as $type ) {
             if ( true === Read_Value::flag( $assoc_args, $type ) ) {
-                return ! empty( $updates[ $type ] ) ? array( $updates[ $type ] ) : array();
+                return array( ! empty( $updates[ $type ] ) ? array( $updates[ $type ] ) : array(), $check_error );
             }
         }
-        return array_values( $updates );
+        return array( array_values( $updates ), $check_error );
     }
 
     private static function newest_offers( array $offers, string $compare_version ): array {
@@ -391,14 +494,14 @@ class Core_Handler extends Command_Handler {
         }
         $result = array();
         foreach ( array( 'wp_version', 'wp_db_version', 'tinymce_version', 'wp_local_package' ) as $var_name ) {
-            $result[ $var_name ] = self::find_var( $var_name, (string) $version_content );
+            $result[ $var_name ] = self::find_var( $var_name, (string) $version_content, 'install' === $noun );
         }
         return $result;
     }
 
-    private static function find_var( string $var_name, string $code ): ?string {
+    private static function find_var( string $var_name, string $code, bool $at_zero ): ?string {
         $start = strpos( $code, '$' . $var_name . ' = ' );
-        if ( ! $start ) {
+        if ( false === $start || ( 0 === $start && ! $at_zero ) ) {
             return null;
         }
         $start = $start + strlen( $var_name ) + 3;
@@ -429,6 +532,10 @@ class Core_Handler extends Command_Handler {
                 $ctx->out->log( $message );
                 ++$success;
             } else {
+                if ( ! empty( $result['changed'] ) ) {
+                    $ctx->mark_changed();
+                    $ctx->not_captured( self::NOT_CAPTURED_UPGRADE );
+                }
                 $ctx->out->warning( "Database failed to upgrade on {$url}" );
             }
         }
@@ -436,8 +543,20 @@ class Core_Handler extends Command_Handler {
             if ( $this->wp( 'mark_network_upgraded', array( array_values( array_unique( $site_ids ) ) ) ) ) {
                 $ctx->mark_changed();
             }
+            $refusal = self::version_refusal( $this->network_mark(), self::NETWORK_NOT_MARKED, self::NETWORK_MARK_UNKNOWN );
+            if ( null !== $refusal ) {
+                $ctx->out->error( $refusal );
+            }
         }
         $ctx->out->success( "WordPress database upgraded on {$success}/{$total} sites." );
+    }
+
+    protected function network_mark(): array {
+        global $wp_db_version;
+        return array(
+            'target' => (int) $wp_db_version,
+            'stored' => $this->stored_version( 'wpmu_upgrade_site', true ),
+        );
     }
 
     protected function wp( string $call, array $args = array() ) {
@@ -456,17 +575,57 @@ class Core_Handler extends Command_Handler {
         if ( ! function_exists( 'wp_version_check' ) ) {
             require_once ABSPATH . WPINC . '/update.php';
         }
-        \wp_version_check( array(), $force );
+
+        $error       = null;
+        $pre_request = static function ( $response, $args, $url ) use ( &$error ) {
+            if ( self::is_version_check_url( $url ) && false !== $response ) {
+                $error = self::version_check_error( $response );
+            }
+            return $response;
+        };
+        $answered    = static function ( $response, $context, $transport, $args, $url ) use ( &$error ) {
+            if ( self::is_version_check_url( $url ) && 'response' === $context ) {
+                $error = self::version_check_error( $response );
+            }
+        };
+        \add_filter( 'pre_http_request', $pre_request, PHP_INT_MAX, 3 );
+        \add_action( 'http_api_debug', $answered, 10, 5 );
+        try {
+            \wp_version_check( array(), $force );
+        } finally {
+            \remove_filter( 'pre_http_request', $pre_request, PHP_INT_MAX );
+            \remove_action( 'http_api_debug', $answered, 10 );
+        }
+
+        $out      = null === $error ? array() : array( 'error' => $error );
         $from_api = \get_site_transient( 'update_core' );
         if ( ! $from_api ) {
-            return false;
+            return $out ? $out : false;
         }
-        $updates = array();
-        $offers  = ( is_object( $from_api ) && isset( $from_api->updates ) && is_array( $from_api->updates ) ) ? $from_api->updates : array();
+        $out['updates'] = array();
+        $offers         = ( is_object( $from_api ) && isset( $from_api->updates ) && is_array( $from_api->updates ) ) ? $from_api->updates : array();
         foreach ( $offers as $offer ) {
-            $updates[] = self::offer_row( is_object( $offer ) ? $offer : new \stdClass() );
+            $out['updates'][] = self::offer_row( is_object( $offer ) ? $offer : new \stdClass() );
         }
-        return array( 'updates' => $updates );
+        return $out;
+    }
+
+    public static function is_version_check_url( $url ): bool {
+        return is_string( $url ) && false !== strpos( $url, 'api.wordpress.org/core/version-check' );
+    }
+
+    public static function version_check_error( $response ): ?string {
+        if ( \is_wp_error( $response ) ) {
+            return (string) $response->get_error_message();
+        }
+        if ( is_array( $response ) && isset( $response['response']['code'] ) && $response['response']['code'] >= 400 ) {
+            return sprintf(
+                'HTTP request failed with status %d: %s',
+                $response['response']['code'],
+                isset( $response['response']['message'] ) ? $response['response']['message'] : 'Unknown error'
+            );
+        }
+        return null;
     }
 
     private static function offer_row( object $offer ): array {
@@ -536,6 +695,8 @@ class Core_Handler extends Command_Handler {
         return array(
             'success' => "WordPress database upgraded successfully from db version {$current} to {$target}.",
             'changed' => true,
+            'target'  => $target,
+            'stored'  => $this->stored_version( 'db_version' ),
         );
     }
 
@@ -543,6 +704,12 @@ class Core_Handler extends Command_Handler {
         \switch_to_blog( $blog_id );
         try {
             $result = $this->call_update_db_site( $dry_run );
+            if ( null !== self::version_refusal( $result, self::DB_VERSION_NOT_STORED, self::DB_VERSION_UNKNOWN ) ) {
+                return array(
+                    'ok'      => false,
+                    'changed' => $result['changed'],
+                );
+            }
             return array(
                 'ok'      => true,
                 'success' => $result['success'],

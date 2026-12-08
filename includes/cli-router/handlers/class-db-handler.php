@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Cli_Router\Handlers;
 
 use Easy_MCP_AI\Cli_Router\Command_Handler;
 use Easy_MCP_AI\Cli_Router\Context;
+use Easy_MCP_AI\Cli_Router\Formatter;
 use Easy_MCP_AI\Cli_Router\Invocation;
 use Easy_MCP_AI\Cli_Router\Output;
 use Easy_MCP_AI\Cli_Router\Read_Value;
@@ -50,6 +51,14 @@ class Db_Handler extends Command_Handler {
         'repair'   => array( 'REPAIR', 'Database repaired.' ),
     );
 
+    const SQLITE_UNSUPPORTED = array(
+        'check'    => 'Database check is not supported for SQLite databases.',
+        'optimize' => 'Database optimization is not supported for SQLite databases. SQLite automatically optimizes on VACUUM.',
+        'repair'   => 'Database repair is not supported for SQLite databases.',
+    );
+
+    const SIZE_FIELDS = array( 'Data', 'Index', 'Size' );
+
     public function preflight_maintenance( Invocation $inv, Context $ctx ): void {
         $verb  = $this->verb( $inv );
         $op    = self::MAINTENANCE[ $verb ][0];
@@ -58,6 +67,9 @@ class Db_Handler extends Command_Handler {
             if ( ! in_array( (string) $key, $known, true ) ) {
                 $ctx->out->error( sprintf( self::EXTRA_ARGUMENT, (string) $key, $op ) );
             }
+        }
+        if ( $this->is_sqlite() ) {
+            return;
         }
         $count = count( $this->base_tables() );
         if ( $count > self::MAINTENANCE_CAP ) {
@@ -85,6 +97,10 @@ class Db_Handler extends Command_Handler {
         if ( $this->multisite() && ! $this->is_own_table( $table ) ) {
             $ctx->require_network( 'manage_network_options' );
         }
+    }
+
+    public function runs_nothing( Invocation $inv ): bool {
+        return $this->is_sqlite();
     }
 
     public function prefix( Invocation $inv, Context $ctx ): void {
@@ -125,43 +141,47 @@ class Db_Handler extends Command_Handler {
         $size_format    = Read_Value::flag( $assoc_args, 'size_format' );
         $human_readable = Read_Value::flag( $assoc_args, 'human-readable', false );
         $tables         = ! empty( Read_Value::flag( $assoc_args, 'tables' ) );
+        $fields         = Read_Value::flag( $assoc_args, 'fields', '' );
 
-        $assoc_args = self::size_scope( $args, $assoc_args, $size_format, $human_readable, $ctx );
-
-        $default_unit = ( empty( $size_format ) && ! $human_readable ) ? ' B' : '';
-        $rows         = $this->size_rows( $args, $assoc_args, $tables, $default_unit, $ctx );
-
-        $size_format_display = '';
-        if ( ! empty( $size_format ) || $human_readable ) {
-            $size_format_display = self::format_sizes( $rows, $size_format, (bool) $human_readable, Read_Value::flag( $assoc_args, 'decimals', 0 ) );
-        }
-
-        if ( self::prints_bare_size( $size_format, $tables, $format, $human_readable, $assoc_args ) ) {
-            $ctx->out->line( str_replace( " {$size_format_display}", '', (string) $rows[0]['Size'] ) );
-            return;
-        }
-
-        self::sort_size_rows( $rows, Read_Value::flag( $assoc_args, 'order', 'asc' ), Read_Value::flag( $assoc_args, 'orderby', null ) );
-
-        $formatter_args = array( 'format' => $format );
-        $this->formatter( $ctx, $formatter_args, array( 'Name', 'Size' ) )->display_items( $rows );
-    }
-
-    private static function size_scope( array $args, array $assoc_args, $size_format, $human_readable, Context $ctx ): array {
         if ( ! is_null( $size_format ) && $human_readable ) {
             $ctx->out->error( 'Cannot use --size_format and --human-readable arguments at the same time.' );
         }
 
-        unset( $assoc_args['format'], $assoc_args['size_format'], $assoc_args['human-readable'], $assoc_args['tables'] );
+        $custom_fields = '' !== $fields;
+        $fields        = $custom_fields ? array_map( 'trim', explode( ',', (string) $fields ) ) : array( 'Name', 'Size' );
+        $show_details  = (bool) array_intersect( array( 'Data', 'Index' ), $fields );
+
+        unset( $assoc_args['format'], $assoc_args['size_format'], $assoc_args['human-readable'], $assoc_args['tables'], $assoc_args['fields'] );
 
         if ( empty( $args ) && empty( $assoc_args ) ) {
             $assoc_args['scope'] = 'all';
         }
-        return $assoc_args;
+
+        $rows = $this->size_rows( $args, $assoc_args, $tables, $show_details, $ctx );
+
+        $decimals = (int) Read_Value::flag( $assoc_args, 'decimals', $human_readable ? 2 : 0 );
+
+        if ( ! empty( $size_format ) && ! $tables && ! $format && ! $human_readable && ! $custom_fields
+            && true !== Read_Value::flag( $assoc_args, 'all-tables' ) && true !== Read_Value::flag( $assoc_args, 'all-tables-with-prefix' ) ) {
+            $ctx->out->line( (string) round( $rows[0]['Bytes'] / self::divisor( (string) $size_format ), $decimals ) );
+            return;
+        }
+
+        $rows = self::format_sizes( $rows, $size_format, (bool) $human_readable, $decimals );
+
+        self::sort_size_rows( $rows, Read_Value::flag( $assoc_args, 'order', 'asc' ), Read_Value::flag( $assoc_args, 'orderby', null ) );
+
+        $formatter_args = array(
+            'format'     => $format,
+            'fields'     => $fields,
+            'alignments' => array_fill_keys( array_values( array_intersect( self::SIZE_FIELDS, $fields ) ), Formatter::ALIGN_RIGHT ),
+        );
+        $this->formatter( $ctx, $formatter_args, $fields )->display_items( $rows );
     }
 
-    private function size_rows( array $args, array $assoc_args, bool $tables, string $default_unit, Context $ctx ): array {
-        $db_name = $this->db_name();
+    private function size_rows( array $args, array $assoc_args, bool $tables, bool $show_details, Context $ctx ): array {
+        $db_name   = $this->db_name();
+        $is_sqlite = $this->is_sqlite();
 
         if ( $tables || Read_Value::flag( $assoc_args, 'all-tables' ) || Read_Value::flag( $assoc_args, 'all-tables-with-prefix' ) ) {
             $table_names = $this->table_names( $args, $assoc_args, $ctx->out );
@@ -170,51 +190,114 @@ class Db_Handler extends Command_Handler {
             }
             $rows = array();
             foreach ( $table_names as $table_name ) {
-                $table_bytes = $this->q_var(
-                    'SELECT SUM(data_length + index_length) FROM information_schema.TABLES where table_schema = %s and Table_Name = %s GROUP BY Table_Name LIMIT 1',
-                    array( $db_name, $table_name )
-                );
-                $rows[]      = array(
-                    'Name'  => $table_name,
-                    'Size'  => strtoupper( (string) $table_bytes ) . $default_unit,
-                    'Bytes' => strtoupper( (string) $table_bytes ),
-                );
+                if ( $is_sqlite ) {
+                    $sizes = $this->sqlite_sizes( $table_name, $ctx );
+                } else {
+                    $sizes = self::size_values(
+                        $this->q_row(
+                            'SELECT SUM(data_length) AS data_length, SUM(index_length) AS index_length FROM information_schema.TABLES where table_schema = %s and Table_Name = %s GROUP BY Table_Name LIMIT 1',
+                            array( $db_name, $table_name )
+                        )
+                    );
+                }
+                $rows[] = self::size_row( $table_name, $sizes['data'], $sizes['index'], $sizes['data'] + $sizes['index'] );
             }
             return $rows;
         }
 
-        $db_bytes = $this->q_var(
-            'SELECT SUM(data_length + index_length) FROM information_schema.TABLES where table_schema = %s GROUP BY table_schema;',
-            array( $db_name )
-        );
-        return array(
-            array(
-                'Name'  => $db_name,
-                'Size'  => strtoupper( (string) $db_bytes ) . $default_unit,
-                'Bytes' => strtoupper( (string) $db_bytes ),
-            ),
-        );
-    }
-
-    private static function format_sizes( array &$rows, $size_format, bool $human_readable, $decimals ): string {
-        $size_format_display = '';
-        foreach ( $rows as $index => $row ) {
-            if ( $human_readable ) {
-                $bytes       = (float) $row['Size'];
-                $size_key    = $bytes > 0 ? (int) floor( log( $bytes ) / log( 1000 ) ) : 0;
-                $sizes       = array( 'B', 'KB', 'MB', 'GB', 'TB' );
-                $size_format = isset( $sizes[ $size_key ] ) ? $sizes[ $size_key ] : $sizes[0];
+        if ( $is_sqlite ) {
+            $file = $this->sqlite_file();
+            if ( ':memory:' === $file['path'] ) {
+                $ctx->out->error( 'This command does not support in-memory SQLite databases.' );
             }
-            $divisor                = self::divisor( (string) $size_format );
-            $size_format_display    = (string) preg_replace( '/IB$/u', 'iB', strtoupper( (string) $size_format ) );
-            $rows[ $index ]['Size'] = round( (int) $row['Bytes'] / $divisor, (int) $decimals ) . ' ' . $size_format_display;
+            $sizes = $show_details ? $this->sqlite_sizes( '', $ctx ) : array(
+                'data'  => 0,
+                'index' => 0,
+            );
+            return array( self::size_row( '' !== $file['path'] ? basename( $file['path'] ) : '', $sizes['data'], $sizes['index'], $file['bytes'] ) );
         }
-        return $size_format_display;
+
+        $sizes = self::size_values(
+            $this->q_row(
+                'SELECT SUM(data_length) AS data_length, SUM(index_length) AS index_length FROM information_schema.TABLES where table_schema = %s GROUP BY table_schema;',
+                array( $db_name )
+            )
+        );
+        return array( self::size_row( $db_name, $sizes['data'], $sizes['index'], $sizes['data'] + $sizes['index'] ) );
     }
 
-    private static function prints_bare_size( $size_format, bool $tables, $format, $human_readable, array $assoc_args ): bool {
-        return ! empty( $size_format ) && ! $tables && ! $format && ! $human_readable
-            && true !== Read_Value::flag( $assoc_args, 'all-tables' ) && true !== Read_Value::flag( $assoc_args, 'all-tables-with-prefix' );
+    private static function size_row( string $name, int $data, int $index, int $size ): array {
+        return array(
+            'Name'  => $name,
+            'Data'  => $data,
+            'Index' => $index,
+            'Size'  => $size,
+            'Bytes' => $size,
+        );
+    }
+
+    private static function size_values( ?array $result ): array {
+        $sizes = array();
+        foreach ( array( 'data' => 'data_length', 'index' => 'index_length' ) as $key => $column ) {
+            $sizes[ $key ] = is_array( $result ) && isset( $result[ $column ] ) && is_numeric( $result[ $column ] ) ? (int) $result[ $column ] : 0;
+        }
+        return $sizes;
+    }
+
+    private function sqlite_sizes( string $table_name, Context $ctx ): array {
+        $rows = $this->sqlite_dbstat( $table_name );
+        if ( null === $rows ) {
+            $ctx->out->error( 'Could not determine the data and index size of the database. This requires the dbstat extension, which is not available for this SQLite installation.' );
+        }
+        $sizes = array(
+            'data'  => 0,
+            'index' => 0,
+        );
+        foreach ( (array) $rows as $row ) {
+            if ( ! is_array( $row ) || ! isset( $row['type'], $row['size_in_bytes'] ) || ! is_numeric( $row['size_in_bytes'] ) ) {
+                continue;
+            }
+            if ( 'table' === $row['type'] ) {
+                $sizes['data'] = (int) $row['size_in_bytes'];
+            } elseif ( 'index' === $row['type'] ) {
+                $sizes['index'] = (int) $row['size_in_bytes'];
+            }
+        }
+        return $sizes;
+    }
+
+    private static function format_sizes( array $rows, $size_format, bool $human_readable, int $decimals ): array {
+        $formatted = array();
+        foreach ( $rows as $row ) {
+            foreach ( self::SIZE_FIELDS as $field ) {
+                $bytes = (int) $row[ $field ];
+
+                if ( empty( $size_format ) && ! $human_readable ) {
+                    $row[ $field ] = $bytes . ' B';
+                    continue;
+                }
+
+                $field_size_format = $human_readable ? self::human_readable_size_format( $bytes, $decimals ) : (string) $size_format;
+                $size_format_label = (string) preg_replace( '/IB$/u', 'iB', strtoupper( $field_size_format ) );
+
+                $row[ $field ] = round( $bytes / self::divisor( $field_size_format ), $decimals ) . ' ' . $size_format_label;
+            }
+            $formatted[] = $row;
+        }
+        return $formatted;
+    }
+
+    private static function human_readable_size_format( int $bytes, int $decimals ): string {
+        $sizes = array( 'B', 'KB', 'MB', 'GB', 'TB' );
+
+        $size_key = $bytes > 0 ? (int) floor( log( $bytes ) / log( 1000 ) ) : 0;
+        $size_key = min( $size_key, count( $sizes ) - 1 );
+
+        if ( $size_key < count( $sizes ) - 1 && round( $bytes / pow( 1000, $size_key ), $decimals ) >= 1000 ) {
+            ++$size_key;
+        }
+
+        return $sizes[ $size_key ];
     }
 
     private static function sort_size_rows( array &$rows, $order, $orderby ): void {
@@ -226,7 +309,7 @@ class Db_Handler extends Command_Handler {
             static function ( array $a, array $b ) use ( $order, $orderby ): int {
                 list( $first, $second ) = 'asc' === $order ? array( $a, $b ) : array( $b, $a );
                 if ( 'size' === $orderby ) {
-                    return (int) ( $first['Bytes'] > $second['Bytes'] );
+                    return $first['Bytes'] <=> $second['Bytes'];
                 }
                 return strcmp( $first['Name'], $second['Name'] );
             }
@@ -250,12 +333,10 @@ class Db_Handler extends Command_Handler {
     }
 
     public function optimize( Invocation $inv, Context $ctx ): void {
-        $ctx->not_captured( self::NOT_CAPTURED_MAINTENANCE );
         $this->maintenance( 'optimize', $ctx );
     }
 
     public function repair( Invocation $inv, Context $ctx ): void {
-        $ctx->not_captured( self::NOT_CAPTURED_MAINTENANCE );
         $this->maintenance( 'repair', $ctx );
     }
 
@@ -309,8 +390,23 @@ class Db_Handler extends Command_Handler {
         if ( ! $wp_tables ) {
             return array();
         }
-        $placeholders = implode( ', ', array_fill( 0, count( $wp_tables ), '%s' ) );
-        return $this->q_col( 'SHOW TABLES WHERE ' . self::ident( 'Tables_in_' . (string) $this->wpdb_value( 'dbname' ) ) . " IN ({$placeholders})", array_values( $wp_tables ) );
+
+        $driver = $this->sqlite_driver();
+        $dbname = (string) $this->wpdb_value( 'dbname' );
+        if ( '' === $dbname && null === $driver ) {
+            $dbname = (string) $this->q_var( 'SELECT DATABASE()' );
+        }
+        if ( empty( $dbname ) ) {
+            $tables = array_values( array_intersect( $this->q_col( 'SHOW TABLES' ), $wp_tables ) );
+        } else {
+            $placeholders = implode( ', ', array_fill( 0, count( $wp_tables ), '%s' ) );
+            $tables       = $this->q_col( 'SHOW TABLES WHERE ' . self::ident( 'Tables_in_' . $dbname ) . " IN ({$placeholders})", array_values( $wp_tables ) );
+        }
+
+        if ( null !== $driver && ( '' === $driver || version_compare( $driver, '3.0.0', '<' ) ) ) {
+            $tables = array_values( array_intersect( $tables, $wp_tables ) );
+        }
+        return $tables;
     }
 
     private function network_tables( $scope ): array {
@@ -355,6 +451,10 @@ class Db_Handler extends Command_Handler {
         return array_values( array_map( 'strval', $this->q_col( "SHOW FULL TABLES WHERE Table_type = 'VIEW'" ) ) );
     }
 
+    public function column_names( string $table ): array {
+        return array_values( array_map( 'strval', array_column( $this->q_results( 'SHOW COLUMNS FROM ' . self::ident( $table ) ), 'Field' ) ) );
+    }
+
     public function is_own_table( string $table ): bool {
         $prefix  = (string) $this->blog_prefix();
         $base    = (string) $this->wpdb_value( 'base_prefix' );
@@ -370,17 +470,25 @@ class Db_Handler extends Command_Handler {
 
     private function maintenance( string $verb, Context $ctx ): void {
         list( $op, $success ) = self::MAINTENANCE[ $verb ];
+        if ( $this->is_sqlite() ) {
+            $ctx->out->warning( self::SQLITE_UNSUPPORTED[ $verb ] );
+            return;
+        }
+        if ( 'check' !== $verb ) {
+            $ctx->not_captured( self::NOT_CAPTURED_MAINTENANCE );
+        }
+        $silent = $ctx->out->is_quiet();
         foreach ( $this->base_tables() as $name ) {
             $result = $this->maintain( $op, $name );
             if ( null === $result ) {
                 $ctx->out->error( sprintf( "Couldn't execute '%s TABLE %s' on the database.", $op, self::ident( $name ) ) );
             }
-            self::print_result( $result, $ctx->out );
+            self::print_result( $result, $ctx->out, $silent );
         }
         $ctx->out->success( $success );
     }
 
-    public static function print_result( array $rows, Output $out ): void {
+    public static function print_result( array $rows, Output $out, bool $silent = false ): void {
         $prev = '';
         foreach ( $rows as $row ) {
             $table   = (string) $row[0];
@@ -388,6 +496,9 @@ class Db_Handler extends Command_Handler {
             $text    = (string) $row[3];
             $changed = 0 !== strcmp( $prev, $table );
             $status  = 'status' === $type;
+            if ( $status && $silent ) {
+                continue;
+            }
             if ( $status && $changed ) {
                 $out->out( sprintf( "%-50s %s\n", $table, $text ) );
             } elseif ( ! $status && $changed ) {
@@ -472,6 +583,19 @@ class Db_Handler extends Command_Handler {
                 return $wpdb->get_var( $params ? $wpdb->prepare( $sql, $params ) : $sql );
             }
         );
+    }
+
+    protected function q_row( string $sql, array $params = array() ): ?array {
+        $row = $this->call(
+            __FUNCTION__,
+            array( $sql, $params ),
+            static function () use ( $sql, $params ) {
+                global $wpdb;
+                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- identifiers are quoted by ident(), values prepared.
+                return $wpdb->get_row( $params ? $wpdb->prepare( $sql, $params ) : $sql, 'ARRAY_A' );
+            }
+        );
+        return is_array( $row ) ? $row : null;
     }
 
     protected function q_results( string $sql, array $params = array(), string $output = 'ARRAY_A' ): array {
@@ -569,6 +693,95 @@ class Db_Handler extends Command_Handler {
                 return isset( $GLOBALS['wp_version'] ) ? (string) $GLOBALS['wp_version'] : '';
             }
         );
+    }
+
+    protected function is_sqlite(): bool {
+        return (bool) $this->call(
+            __FUNCTION__,
+            array(),
+            static function () {
+                return ( defined( 'DB_ENGINE' ) && 'sqlite' === constant( 'DB_ENGINE' ) ) || defined( 'SQLITE_DB_DROPIN_VERSION' );
+            }
+        );
+    }
+
+    protected function sqlite_driver(): ?string {
+        $driver = $this->call(
+            __FUNCTION__,
+            array(),
+            static function () {
+                if ( ! defined( 'SQLITE_DB_DROPIN_VERSION' ) ) {
+                    return null;
+                }
+                return defined( 'SQLITE_DRIVER_VERSION' ) ? (string) constant( 'SQLITE_DRIVER_VERSION' ) : '';
+            }
+        );
+        return null === $driver ? null : (string) $driver;
+    }
+
+    protected function sqlite_file(): array {
+        return (array) $this->call(
+            __FUNCTION__,
+            array(),
+            static function () {
+                $path  = self::sqlite_db_path();
+                $bytes = ':memory:' !== $path && file_exists( $path ) ? filesize( $path ) : false;
+                return array(
+                    'path'  => $path,
+                    'bytes' => false === $bytes ? 0 : (int) $bytes,
+                );
+            }
+        );
+    }
+
+    private static function sqlite_db_path(): string {
+        foreach ( array( 'DB_PATH', 'FQDB' ) as $constant ) {
+            if ( defined( $constant ) ) {
+                return (string) constant( $constant );
+            }
+        }
+        $wp_content_dir = defined( 'WP_CONTENT_DIR' ) ? (string) constant( 'WP_CONTENT_DIR' ) : ABSPATH . 'wp-content';
+        $db_dir         = defined( 'FQDBDIR' ) ? (string) constant( 'FQDBDIR' ) : $wp_content_dir . '/database';
+        if ( defined( 'DB_FILE' ) ) {
+            return rtrim( $db_dir, '/' ) . '/' . ltrim( (string) constant( 'DB_FILE' ), '/' );
+        }
+        $db_path = rtrim( $db_dir, '/' ) . '/.ht.sqlite';
+        if ( file_exists( $db_path ) ) {
+            return $db_path;
+        }
+        foreach ( array( $wp_content_dir . '/database/.ht.sqlite', $wp_content_dir . '/.ht.sqlite', ABSPATH . '.ht.sqlite' ) as $alt_path ) {
+            if ( file_exists( $alt_path ) ) {
+                return $alt_path;
+            }
+        }
+        return $db_path;
+    }
+
+    protected function sqlite_dbstat( string $table_name ): ?array {
+        $rows = $this->call(
+            __FUNCTION__,
+            array( $table_name ),
+            static function () use ( $table_name ) {
+                global $wpdb;
+                $suppress_errors = $wpdb->suppress_errors( true );
+                if ( '' !== $table_name ) {
+                    $rows = $wpdb->get_results(
+                        $wpdb->prepare(
+                            "SELECT sqlite_master.type as type, SUM(dbstat.pgsize) as size_in_bytes FROM dbstat JOIN sqlite_master ON sqlite_master.name = dbstat.name WHERE sqlite_master.name = %s OR ( sqlite_master.type = 'index' AND sqlite_master.tbl_name = %s ) GROUP BY sqlite_master.type",
+                            $table_name,
+                            $table_name
+                        ),
+                        'ARRAY_A'
+                    );
+                } else {
+                    $rows = $wpdb->get_results( 'SELECT sqlite_master.type as type, SUM(dbstat.pgsize) as size_in_bytes FROM dbstat JOIN sqlite_master ON sqlite_master.name = dbstat.name GROUP BY sqlite_master.type', 'ARRAY_A' );
+                }
+                $last_error = (string) $wpdb->last_error;
+                $wpdb->suppress_errors( $suppress_errors );
+                return '' !== $last_error ? null : array_values( (array) $rows );
+            }
+        );
+        return is_array( $rows ) ? $rows : null;
     }
 
     protected function global_terms_enabled(): bool {

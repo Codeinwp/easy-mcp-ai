@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Tools\Menus;
 
+use Easy_MCP_AI\Tools\Delete_Outcome;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -135,5 +137,55 @@ final class Menu_Item_Stored_Fields {
         }
         unset( self::$kept[ $id ] );
         return $data;
+    }
+
+    public static function position_mismatch( int $id, array $sent ): ?string {
+        $wanted = array_filter(
+            array_intersect_key( $sent, array_flip( array( 'parent', 'menu_order' ) ) ),
+            static function ( $value ) {
+                return null !== $value;
+            }
+        );
+        if ( array() === $wanted ) {
+            return null;
+        }
+        $post = self::stored_post( $id );
+        if ( null === $post ) {
+            return 'it is no longer stored';
+        }
+        $stored = array( 'menu_order' => (string) $post->menu_order );
+        if ( isset( $wanted['parent'] ) ) {
+            $rows = Delete_Outcome::stored_meta_values( 'post', $id, '_menu_item_menu_item_parent' );
+            if ( null === $rows ) {
+                return 'its parent could not be read back';
+            }
+            $stored['parent'] = array() === $rows ? null : $rows[0];
+        }
+        foreach ( $wanted as $field => $value ) {
+            if ( (string) (int) $value !== $stored[ $field ] ) {
+                $shown = null === $stored[ $field ] ? 'nothing' : ( is_numeric( $stored[ $field ] ) ? $stored[ $field ] : 'other text' );
+                return sprintf( 'its %s is stored as %s, not %d', $field, $shown, (int) $value );
+            }
+        }
+        return null;
+    }
+
+    public static function save_mismatch( int $id, array $sent, Menu_Item_Meta_Writes $writes ): ?string {
+        return self::position_mismatch( $id, $sent ) ?? ( $writes->wrote( $id ) ? self::gone( $id ) : null ) ?? $writes->unstored( $id );
+    }
+
+    private static function gone( int $id ): ?string {
+        return null === self::stored_post( $id ) ? 'it is no longer stored' : null;
+    }
+
+    private static function stored_post( int $id ) {
+        wp_cache_delete( $id, 'posts' );
+        $post = Delete_Outcome::read_back(
+            static function () use ( $id ) {
+                return get_post( $id );
+            },
+            'menu item ' . $id
+        );
+        return is_object( $post ) && 'trash' !== $post->post_status && 'nav_menu_item' === $post->post_type ? $post : null;
     }
 }

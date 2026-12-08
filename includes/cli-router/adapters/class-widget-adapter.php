@@ -21,6 +21,7 @@ final class Widget_Adapter extends Command_Handler {
     const LEGACY_TYPE  = "wp_cli_run refuses 'wp widget add' for the widget type '%s': it has no REST representation (show_instance_in_rest), so wp_create_widget cannot store its settings. Add it in Appearance > Widgets.";
     const BAD_POSITION = "wp_cli_run refuses the position %s for 'wp %s': positions count from 1. WP-CLI subtracts 1 from it, so 0 places the widget before the last one and a word stops with a PHP error.";
     const STRING_FLAG  = "--%s needs a value (--%s=<%s>) when wp_cli_run runs 'wp %s'.";
+    const RESERVED     = "Sidebar 'wp_inactive_widgets' is reserved for inactive widgets and cannot be reset with this command. The --inactive flag only targets widgets from orphaned or unregistered sidebars, not 'wp_inactive_widgets' itself.";
     const OVER_CAP     = "wp_cli_run moves at most %d widgets in one 'wp %s' command, and these sidebars hold %d. Reset fewer sidebars at a time.";
 
     private static $reader = null;
@@ -229,22 +230,21 @@ final class Widget_Adapter extends Command_Handler {
 
     public function reset( Invocation $inv, Context $ctx ): void {
         Fetchers::require_tool( $ctx, $inv, 'wp_delete_widget' );
-        $all        = Read_Value::flag( $inv->assoc, 'all', false );
         $registered = self::registered_sidebars();
-        $sidebars   = array_values( array_map( 'strval', $inv->args ) );
-        if ( ! $all && empty( $sidebars ) ) {
-            $ctx->out->error( 'Please specify one or more sidebars, or use --all.' );
+        if ( ! Read_Value::flag( $inv->assoc, 'all', false ) && empty( $inv->args ) ) {
+            $ctx->out->error( 'Please specify one or more sidebars, or use --all or --inactive.' );
         }
-        if ( $all ) {
-            $sidebars = array_map( 'strval', array_keys( $registered ) );
+        if ( self::names_inactive( $inv ) ) {
+            $ctx->out->error( self::RESERVED );
         }
+        $sidebars = self::reset_sidebars( $inv, $registered );
         if ( empty( $sidebars ) ) {
             $ctx->out->error( 'No sidebar registered.' );
         }
 
         $stored = self::sidebars_widgets();
         $moving = 0;
-        foreach ( array_unique( $sidebars ) as $sidebar_id ) {
+        foreach ( $sidebars as $sidebar_id ) {
             $moving += count( self::resettable_widgets( $sidebar_id, $registered, $stored ) );
         }
         $cap = Batch::cap( $inv );
@@ -263,6 +263,15 @@ final class Widget_Adapter extends Command_Handler {
             }
         );
         $batch->report();
+    }
+
+    private static function names_inactive( Invocation $inv ): bool {
+        return in_array( self::INACTIVE, array_map( 'strval', $inv->args ), true );
+    }
+
+    private static function reset_sidebars( Invocation $inv, array $registered ): array {
+        $sidebars = Read_Value::flag( $inv->assoc, 'all', false ) ? array_keys( $registered ) : $inv->args;
+        return array_values( array_unique( array_diff( array_map( 'strval', $sidebars ), array( self::INACTIVE ) ) ) );
     }
 
     private static function reset_one( string $sidebar_id, array $registered, Batch $batch, Context $ctx ): string {
@@ -304,11 +313,13 @@ final class Widget_Adapter extends Command_Handler {
         if ( ! self::plan_may_read() ) {
             return array();
         }
+        if ( self::names_inactive( $inv ) ) {
+            return array();
+        }
         $registered = self::registered_sidebars();
-        $sidebars   = Read_Value::flag( $inv->assoc, 'all', false ) ? array_map( 'strval', array_keys( $registered ) ) : array_values( array_map( 'strval', $inv->args ) );
         $stored     = self::sidebars_widgets();
         $plan       = array();
-        foreach ( array_unique( $sidebars ) as $sidebar_id ) {
+        foreach ( self::reset_sidebars( $inv, $registered ) as $sidebar_id ) {
             foreach ( self::resettable_widgets( $sidebar_id, $registered, $stored ) as $widget_id ) {
                 $plan[] = array(
                     'tool'      => 'wp_delete_widget',

@@ -51,6 +51,7 @@ class Feedback_Availability {
         'seopress'            => array( 'seopress' ),
         'slim-seo'            => array( 'slim seo' ),
         'the-seo-framework'   => array( 'seo framework' ),
+        'squirrly-seo'        => array( 'squirrly' ),
     );
 
     const PROVIDER_PHRASES = array(
@@ -118,19 +119,22 @@ class Feedback_Availability {
     }
 
     private static function tool_match( string $name, array $status ): array {
-        return in_array( $status['status'], array( 'off', 'off_locked' ), true )
-            ? array(
-                'case'  => self::OFF,
-                'name'  => $name,
-                'label' => $name,
-                'where' => 'off' === $status['status'] ? Tool_Status::in_admin( $status['where'] ) : self::IN_CONFIGURATION,
-            )
-            : array(
-                'case'  => self::access_case( $status['status'] ),
-                'name'  => $name,
-                'label' => $name,
-                'why'   => rtrim( Tool_Status::predicate( $status ), '.' ),
-            );
+        $match = array(
+            'case'  => self::OFF,
+            'name'  => $name,
+            'label' => $name,
+        );
+        if ( 'off' === $status['status'] ) {
+            $match['where'] = Tool_Status::in_admin( $status['where'] );
+        } elseif ( 'off_locked' === $status['status'] && ! isset( $status['reason'] ) ) {
+            $match['where'] = self::IN_CONFIGURATION;
+        } else {
+            $match['why'] = rtrim( Tool_Status::predicate( $status ), '.' );
+            if ( 'off_locked' !== $status['status'] ) {
+                $match['case'] = self::access_case( $status['status'] );
+            }
+        }
+        return $match;
     }
 
     public static function out_of_reach( string $query, ?object $registry, callable $status_of, string $self ): array {
@@ -176,12 +180,17 @@ class Feedback_Availability {
     public static function refusal( array $found, bool $list_tool = false ): Detailed_Tool_Error {
         $items        = array();
         $switched_off = false;
-        $blocked = array() !== $found && array( self::BLOCKED ) === array_values( array_unique( array_column( $found, 'case' ) ) );
+        $blocked = array() !== $found;
+        foreach ( $found as $match ) {
+            $blocked = $blocked && ( self::BLOCKED === $match['case'] || ( self::OFF === $match['case'] && isset( $match['why'] ) ) );
+        }
         foreach ( array_slice( $found, 0, 5 ) as $match ) {
             $switched_off = $switched_off || ! in_array( $match['case'], array( self::NO_ACCESS, self::BLOCKED ), true );
             switch ( $match['case'] ) {
                 case self::OFF:
-                    $items[] = sprintf( '%s exists but is switched off (%s)', $match['label'], isset( $match['where'] ) ? $match['where'] : 'Tools screen' );
+                    $items[] = isset( $match['why'] )
+                        ? $match['label'] . ' ' . $match['why']
+                        : sprintf( '%s exists but is switched off (%s)', $match['label'], isset( $match['where'] ) ? $match['where'] : 'Tools screen' );
                     break;
                 case self::NO_ACCESS:
                 case self::BLOCKED:

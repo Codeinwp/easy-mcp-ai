@@ -313,7 +313,7 @@ class Plugin_Integration_Registry {
             array(
                 'slug'        => 'aioseo',
                 'name'        => 'All in One SEO (AIOSEO)',
-                'description' => 'Read and update AIOSEO SEO metadata on posts and pages via the WordPress REST API using the aioseo_meta_data field.',
+                'description' => 'Read and update AIOSEO SEO metadata on posts and pages via the WordPress REST API using the aioseo_meta_data field, and each post type\'s Search Appearance settings.',
                 'status'      => 'stable',
                 'requires'    => 'AIOSEO 4.9.8+ — REST API is free in core; pre-4.9.8 free needs the legacy REST addon.',
                 'detector'    => 'function:aioseo',
@@ -322,6 +322,8 @@ class Plugin_Integration_Registry {
                     array( 'name' => 'wp_aioseo_get_post_seo',    'description' => 'Get AIOSEO SEO data for a post: title, description, OG fields, Twitter fields, no_index, canonical_url.',                                                        'type' => 'read',  'api' => 'wp_rest' ),
                     array( 'name' => 'wp_aioseo_update_post_seo', 'description' => 'Update AIOSEO SEO metadata on a post.',                                                                                                                            'type' => 'write', 'api' => 'wp_rest' ),
                     array( 'name' => 'wp_aioseo_get_breadcrumb',  'description' => 'Get the AIOSEO breadcrumb trail (links and labels) for a post or page.',                                                                                            'type' => 'read',  'api' => 'wp_rest' ),
+                    array( 'name' => 'wp_aioseo_get_search_appearance',    'description' => 'Get AIOSEO\'s Search Appearance settings per post type: shown in search, title and description templates, default schema type and robots values.', 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_aioseo_update_search_appearance', 'description' => 'Update one post type\'s AIOSEO Search Appearance settings as AIOSEO\'s settings screen saves them.',                                               'type' => 'write', 'api' => 'plugin_rest' ),
                 ),
             ),
             array(
@@ -363,6 +365,19 @@ class Plugin_Integration_Registry {
                 'tools'       => array(
                     array( 'name' => 'wp_tsf_get_post_seo',    'description' => 'Get The SEO Framework meta for a post: title, description, robots, OG/Twitter fields.', 'type' => 'read',  'api' => 'php' ),
                     array( 'name' => 'wp_tsf_update_post_seo', 'description' => 'Update The SEO Framework meta on a post: title, description, robots, OG/Twitter fields.', 'type' => 'write', 'api' => 'php' ),
+                ),
+            ),
+            array(
+                'slug'        => 'squirrly-seo',
+                'name'        => 'Squirrly SEO',
+                'description' => 'Read and change Squirrly SEO\'s site-wide JSON-LD identity (Organization or Person: name, description, logo, contact details, address) and its local-business details, through Squirrly\'s own settings store. Per-page SEO and the feature switches are Squirrly\'s own abilities.',
+                'status'      => 'stable',
+                'requires'    => 'Squirrly SEO must be active.',
+                'detector'    => 'class:SQ_Classes_Helpers_Tools',
+                'ability_prefixes' => array( 'squirrly' ),
+                'tools'       => array(
+                    array( 'name' => 'wp_squirrly_get_site_settings',    'description' => 'Read the Organization and Person JSON-LD, the local-business details and what Squirrly prints of them.', 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_squirrly_update_site_settings', 'description' => 'Change the Organization or Person JSON-LD, which one the home page prints, and the local-business details.', 'type' => 'write', 'api' => 'php' ),
                 ),
             ),
         );

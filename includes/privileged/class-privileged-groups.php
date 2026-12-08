@@ -36,12 +36,26 @@ final class Privileged_Groups {
             'capability' => 'easy_mcp_ai_search_replace',
             'floor'      => 'site',
         ),
+        'sql'            => array(
+            'capability' => 'easy_mcp_ai_run_sql',
+            'floor'      => 'files',
+        ),
+        'files_write'    => array(
+            'capability' => 'easy_mcp_ai_write_files',
+            'floor'      => 'code',
+        ),
     );
 
     const TOOL_CLASSES = array(
         '\\Easy_MCP_AI\\Tools\\Privileged\\Search_Replace_Run',
         '\\Easy_MCP_AI\\Tools\\Privileged\\Files_Read_Query',
     );
+
+    const CONTRACT_VERSION = 1;
+
+    const TOOL_CLASSES_FILTER = 'easy_mcp_ai_privileged_tool_classes';
+
+    const UNAVAILABLE_ACTION = 'easy_mcp_ai_privileged_tool_unavailable';
 
     const SITE_CAPABILITY_FILTER = 'easy_mcp_ai_search_replace_capability';
 
@@ -93,6 +107,20 @@ final class Privileged_Groups {
 
     public static function enabled_groups(): array {
         return self::switched_on_groups();
+    }
+
+    public static function unavailable( $name ): ?array {
+        if ( null === self::group_of_name( $name ) || ! function_exists( 'do_action' ) ) {
+            return null;
+        }
+        $answer = new Unavailable();
+        \do_action( self::UNAVAILABLE_ACTION, $name, $answer );
+        return $answer->refusal();
+    }
+
+    public static function unavailable_reason( $name ): string {
+        $unavailable = self::unavailable( $name );
+        return null === $unavailable ? '' : $unavailable['reason'];
     }
 
     public static function capability( $group ): string {
@@ -157,6 +185,17 @@ final class Privileged_Groups {
         return true;
     }
 
+    public static function tool_classes(): array {
+        $classes = self::TOOL_CLASSES;
+        $added   = function_exists( 'apply_filters' ) ? \apply_filters( self::TOOL_CLASSES_FILTER, array() ) : array();
+        foreach ( is_array( $added ) ? $added : array() as $class ) {
+            if ( is_string( $class ) && '' !== $class && ! in_array( $class, $classes, true ) ) {
+                $classes[] = $class;
+            }
+        }
+        return $classes;
+    }
+
     public static function is_privileged_tool( $name ): bool {
         return is_string( $name ) && isset( self::$tools[ $name ] );
     }
@@ -194,6 +233,10 @@ final class Privileged_Groups {
                 return \__( 'Run PHP code', 'easy-mcp-ai' );
             case 'search_replace':
                 return \__( 'Search and replace across the database', 'easy-mcp-ai' );
+            case 'sql':
+                return \__( 'Run SQL on the database', 'easy-mcp-ai' );
+            case 'files_write':
+                return \__( 'Write files on the server', 'easy-mcp-ai' );
         }
         return '';
     }

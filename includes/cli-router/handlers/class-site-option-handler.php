@@ -36,6 +36,10 @@ class Site_Option_Handler extends Command_Handler {
             $ctx->out->error( self::NOT_MULTISITE );
         }
         $this->refuse_before_preview( $inv, $ctx, 'patch' === ( $inv->leaf['name'] ?? '' ) ? 1 : 0, array( Self_Protection::class, 'option' ) );
+        $member = Self_Protection::member_store_write( 'site option', '', (string) ( $inv->leaf['name'] ?? '' ), array_values( array_map( 'strval', $inv->args ) ), 0 );
+        if ( null !== $member ) {
+            $ctx->out->error( $member );
+        }
     }
 
     public function get( Invocation $inv, Context $ctx ): void {
@@ -51,6 +55,8 @@ class Site_Option_Handler extends Command_Handler {
         if ( self::key_is_secret( (string) $key ) ) {
             $value = self::MASK;
             $ctx->redacted( "value of site option '{$key}'" );
+        } else {
+            $value = $ctx->scrubbed( $value, "value of site option '{$key}'", '', (string) $key );
         }
 
         Values::print_value( $ctx->out, $value, $inv->assoc );
@@ -138,6 +144,9 @@ class Site_Option_Handler extends Command_Handler {
         }
 
         $key_path = Meta_Command::key_path( array_slice( $args, 1 ) );
+        if ( ! self::key_is_secret( $key ) ) {
+            $value = $ctx->scrubbed( $value, "value of site option '{$key}'", implode( '.', $key_path ), $key );
+        }
 
         try {
             $value = Meta_Command::pluck_value( $value, $key_path );
@@ -259,6 +268,8 @@ class Site_Option_Handler extends Command_Handler {
                 if ( $prints ) {
                     $ctx->redacted( "meta_value of site option '{$row->meta_key}'" );
                 }
+            } elseif ( $prints && isset( $row->meta_value ) ) {
+                $row->meta_value = $ctx->scrubbed( $row->meta_value, "meta_value of site option '{$row->meta_key}'", '', (string) $row->meta_key ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- an output field.
             }
             $kept[] = $row;
         }
@@ -300,7 +311,7 @@ class Site_Option_Handler extends Command_Handler {
         $key    = isset( $args[1] ) ? (string) $args[1] : '';
         $path   = array_slice( $args, 2 );
         $value  = 'delete' === $args[0] ? null : array_pop( $path );
-        $effect = null === $value ? 'delete ' . implode( '.', $path ) : $args[0] . ' ' . implode( '.', $path ) . ' = ' . $this->preview( $key, $value );
+        $effect = null === $value ? 'delete ' . implode( '.', $path ) : $args[0] . ' ' . implode( '.', $path ) . ' = ' . ( Option_Handler::path_is_secret( $path ) ? self::MASK : $this->preview( $key, $value ) );
         return array( sprintf( "Site option '%s': %s → %s", $key, $this->preview( $key, $this->get_site_option( $key ), true ), $effect ) );
     }
 
@@ -312,14 +323,10 @@ class Site_Option_Handler extends Command_Handler {
     }
 
     private function preview( string $key, $value, bool $stored = false ): string {
-        if ( self::key_is_secret( $key ) ) {
-            return self::MASK;
-        }
-        if ( $stored && false === $value ) {
+        if ( $stored && false === $value && ! self::key_is_secret( $key ) ) {
             return '(not set)';
         }
-        $text = is_string( $value ) ? "'" . $value . "'" : (string) json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
-        return strlen( $text ) > 120 ? \Easy_MCP_AI\Cli_Router\Envelope::cut( $text, 117 ) . '...' : $text;
+        return Option_Handler::preview( $key, $value );
     }
 
     public static function key_is_secret( string $key ): bool {

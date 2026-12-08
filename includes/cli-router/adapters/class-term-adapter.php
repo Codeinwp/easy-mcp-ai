@@ -104,7 +104,7 @@ final class Term_Adapter extends Command_Handler {
 
     const TERM_ID_EMPTY = '--term_id=%s names no term: WP-CLI ignores it and lists every term. Pass a term ID, or leave --term_id out.';
 
-    const TERM_ID_NONE = "--term_id=%s is not a term of '%s', so the list is empty. WP-CLI 2.12.0 ends with a PHP error here instead.";
+    const TERM_ID_NONE = "--term_id=%s is not a term of '%s', so the list is empty. WP-CLI 3.0.1 ends with a PHP error here instead.";
 
     const INCLUDE_EXCLUDE = '--include cannot be combined with --exclude or --exclude_tree: WordPress ignores both exclusions when --include is given.';
 
@@ -125,8 +125,6 @@ final class Term_Adapter extends Command_Handler {
     const MIGRATE_ASSIGN_CAP = "wp_cli_run cannot migrate this term to '%s': assigning its terms to posts needs the %s capability.";
 
     const MIGRATE_EDIT_POST = 'wp_cli_run cannot migrate this term: you may not edit post %s, which carries it, and a migration assigns the new term to every such post.';
-
-    const MIGRATE_OTHER_TYPE = "wp_cli_run cannot migrate this term to '%3\$s': post %1\$s, which carries it, is a %2\$s, and '%3\$s' is not registered for that post type. wp_add_post_terms refuses that pairing (WP-CLI would attach the term anyway), and a migration does not stop halfway. Nothing was changed.";
 
     const MIGRATE_NOT_REST = "Taxonomy %s is not exposed in the REST API (show_in_rest is false), so wp_cli_run cannot migrate a term %s it: the term tools refuse such a taxonomy.";
 
@@ -159,14 +157,14 @@ final class Term_Adapter extends Command_Handler {
     }
 
     private static function refuse_create( Context $ctx, string $taxonomy, string $name, ?int $parent ): void {
-        if ( null !== $parent && $parent > 0 && ! \term_exists( $parent ) ) {
-            $ctx->out->error( self::MISSING_PARENT );
-        }
         if ( ! \taxonomy_exists( $taxonomy ) ) {
             $ctx->out->error( self::INVALID_TAXONOMY );
         }
         if ( '' === trim( $name ) ) {
             $ctx->out->error( self::EMPTY_NAME );
+        }
+        if ( null !== $parent && $parent > 0 && ! \term_exists( $parent ) ) {
+            $ctx->out->error( self::MISSING_PARENT );
         }
     }
 
@@ -226,11 +224,12 @@ final class Term_Adapter extends Command_Handler {
         $assoc_args = $inv->assoc;
         $formatter  = new Formatter( $ctx->out, $assoc_args, self::FIELDS, 'term' );
         $query = $assoc_args;
+        $need_url = 'url' === $formatter->field || in_array( 'url', (array) $formatter->fields, true );
 
         if ( array_key_exists( 'term_id', $query ) ) {
-            $terms = $this->list_one( $inv, $ctx, $taxonomies, $query );
+            $terms = $this->list_one( $inv, $ctx, $taxonomies, $query, $need_url );
         } else {
-            $terms = $this->list_many( $inv, $ctx, $taxonomies, $query, $formatter );
+            $terms = $this->list_many( $inv, $ctx, $taxonomies, $query, $formatter, $need_url );
             if ( null === $terms ) {
                 return;
             }
@@ -247,7 +246,7 @@ final class Term_Adapter extends Command_Handler {
         $formatter->display_items( $terms );
     }
 
-    private function list_one( Invocation $inv, Context $ctx, array $taxonomies, array $query ): array {
+    private function list_one( Invocation $inv, Context $ctx, array $taxonomies, array $query, bool $need_url ): array {
         $raw = $query['term_id'];
         unset( $query['term_id'] );
         if ( $query || count( $taxonomies ) > 1 ) {
@@ -286,10 +285,10 @@ final class Term_Adapter extends Command_Handler {
             }
             $ctx->out->error( (string) $result['error'] );
         }
-        return array( self::term_object( $result['payload'], $taxonomies[0] ) );
+        return array( self::term_object( $result['payload'], $taxonomies[0], $need_url ) );
     }
 
-    private function list_many( Invocation $inv, Context $ctx, array $taxonomies, array $query, Formatter $formatter ): ?array {
+    private function list_many( Invocation $inv, Context $ctx, array $taxonomies, array $query, Formatter $formatter, bool $need_url ): ?array {
         self::refuse_taxonomy_args( $ctx, $taxonomies );
         $filters                 = $this->query_filters( $ctx, $taxonomies, $query );
         list( $number, $offset ) = self::list_window( $ctx, $query );
@@ -304,11 +303,14 @@ final class Term_Adapter extends Command_Handler {
             $ctx->out->out( (string) $this->count_terms( $ctx, $taxonomies, $filters ) );
             return null;
         }
+        if ( $need_url ) {
+            $filters['include_url'] = true;
+        }
         if ( ! $several ) {
             $rows = $this->fetch( $ctx, $taxonomies[0], $filters, $offset, $number, false )['rows'];
-            return self::term_objects( $rows, $taxonomies[0] );
+            return self::term_objects( $rows, $taxonomies[0], $need_url );
         }
-        return $this->merged_terms( $ctx, $taxonomies, $filters, $offset, $number );
+        return $this->merged_terms( $ctx, $taxonomies, $filters, $offset, $number, $need_url );
     }
 
     private static function refuse_taxonomy_args( Context $ctx, array $taxonomies ): void {
@@ -345,10 +347,10 @@ final class Term_Adapter extends Command_Handler {
         return $total;
     }
 
-    private function merged_terms( Context $ctx, array $taxonomies, array $filters, int $offset, int $number ): array {
+    private function merged_terms( Context $ctx, array $taxonomies, array $filters, int $offset, int $number, bool $need_url ): array {
         $terms = array();
         foreach ( $taxonomies as $taxonomy ) {
-            foreach ( self::term_objects( $this->fetch( $ctx, $taxonomy, $filters, 0, 0, false )['rows'], $taxonomy ) as $term ) {
+            foreach ( self::term_objects( $this->fetch( $ctx, $taxonomy, $filters, 0, 0, false )['rows'], $taxonomy, $need_url ) as $term ) {
                 $terms[] = $term;
                 if ( count( $terms ) > self::ROW_CAP ) {
                     $ctx->out->error( sprintf( self::OVER_ROW_CAP, self::ROW_CAP, count( $terms ) ) );
@@ -554,14 +556,15 @@ final class Term_Adapter extends Command_Handler {
     }
 
     private function fetch_page( Context $ctx, string $taxonomy, array $filters, int $per_page, int $page ): array {
+        $url       = array_intersect_key( $filters, array( 'include_url' => true ) );
         $arguments = array_merge(
             array( 'taxonomy' => $taxonomy ),
-            $filters,
+            array_diff_key( $filters, $url ),
             array(
-                'per_page'    => $per_page,
-                'page'        => $page,
-                'include_url' => true,
-            )
+                'per_page' => $per_page,
+                'page'     => $page,
+            ),
+            $url
         );
         $result    = $ctx->delegate( 'wp_list_terms', $arguments );
         if ( ! $result['ok'] ) {
@@ -760,11 +763,12 @@ final class Term_Adapter extends Command_Handler {
             Fetchers::require_tool( $ctx, $inv, $tool );
         }
 
-        list( $from_tax, $term ) = self::migrate_source( $ctx, $by, $ref, $from );
-        $term_id                 = (int) $term->term_id;
-        $to_tax                  = self::migrate_destination( $ctx, $from, $to, $from_tax, $term_id );
-        $post_ids                = self::objects_in_term( $ctx, $term_id, $from_tax->name );
-        $targets                 = self::migrate_targets( $ctx, $inv, $post_ids, $from_tax, $to, $to_tax );
+        list( $from_tax, $term )      = self::migrate_source( $ctx, $by, $ref, $from );
+        $term_id                      = (int) $term->term_id;
+        $to_tax                       = self::migrate_destination( $ctx, $from, $to, $from_tax, $term_id );
+        $slug                         = (string) $term->slug;
+        $post_ids                     = self::objects_in_term( $ctx, $term_id, $from_tax->name );
+        list( $targets, $unassigned ) = self::migrate_targets( $ctx, $inv, $post_ids, $slug, $to, $to_tax );
 
         $create = array(
             'name'        => (string) $term->name,
@@ -781,12 +785,12 @@ final class Term_Adapter extends Command_Handler {
         }
         $ctx->mark_changed();
         $new_id = (int) ( $created['payload']['id'] ?? 0 );
-        $slug   = (string) $term->slug;
 
-        $batch = new Batch( $inv, $ctx, 'post', 'assign' );
-        $batch->run(
+        $batch    = new Batch( $inv, $ctx, 'post', 'assign' );
+        $assigned = $batch->run(
             $targets,
-            static function ( int $post_id, Batch $batch ) use ( $ctx, $to, $new_id, $slug ): string {
+            static function ( int $post_id, Batch $batch ) use ( $ctx, $to, $new_id, $slug, $unassigned ): string {
+                self::warn_unassigned( $ctx, $unassigned[ $post_id ] );
                 $result = $batch->delegate( 'wp_add_post_terms', self::assign_arguments( $post_id, $to, $new_id ) );
                 if ( Batch::is_rate_limited( $result ) ) {
                     return Batch::FAILURE;
@@ -798,6 +802,7 @@ final class Term_Adapter extends Command_Handler {
                 return Batch::SUCCESS;
             }
         );
+        self::warn_unassigned( $ctx, $unassigned[0] );
 
         $ctx->out->log( "Term '{$slug}' migrated." );
 
@@ -807,7 +812,7 @@ final class Term_Adapter extends Command_Handler {
         }
 
         $ctx->out->log( "Old instance of term '{$slug}' removed from its original taxonomy." );
-        $post_count = count( $post_ids );
+        $post_count = $assigned['successes'];
         $ctx->out->success( "Migrated the term '{$slug}' from taxonomy '{$from_tax->name}' to taxonomy '{$to}' for {$post_count} " . ( 1 === $post_count ? 'post' : 'posts' ) . '.' );
     }
 
@@ -829,7 +834,7 @@ final class Term_Adapter extends Command_Handler {
 
     private static function migrate_destination( Context $ctx, string $from, string $to, object $from_tax, int $term_id ): object {
         if ( '' === $to || ! \taxonomy_exists( $to ) ) {
-            $ctx->out->error( self::INVALID_TAXONOMY );
+            $ctx->out->error( "Taxonomy '{$to}' doesn't exist." );
         }
         if ( ! \current_user_can( 'delete_term', $term_id ) ) {
             $ctx->out->error( sprintf( self::MIGRATE_DELETE_DENIED, $term_id ) );
@@ -856,13 +861,22 @@ final class Term_Adapter extends Command_Handler {
         return is_array( $post_ids ) ? array_values( $post_ids ) : array();
     }
 
-    private static function migrate_targets( Context $ctx, Invocation $inv, array $post_ids, object $from_tax, string $to, object $to_tax ): array {
-        $targets = array();
+    private static function migrate_targets( Context $ctx, Invocation $inv, array $post_ids, string $slug, string $to, object $to_tax ): array {
+        $targets    = array();
+        $unassigned = array();
+        $pending    = array();
         foreach ( $post_ids as $post_id ) {
-            if ( in_array( \get_post_type( $post_id ), (array) $from_tax->object_type, true ) ) {
-                $targets[] = $post_id;
+            $type = \get_post_type( (int) $post_id );
+            if ( in_array( $type, (array) $to_tax->object_type, true ) ) {
+                $targets[]                    = $post_id;
+                $unassigned[ (int) $post_id ] = $pending;
+                $pending                      = array();
+            } else {
+                $pending[] = "Term '{$slug}' not assigned to post {$post_id}. Post type '{$type}' is not registered with taxonomy '{$to}'.";
             }
         }
+        $unassigned[0] = $pending;
+
         $cap = Batch::cap( $inv );
         if ( count( $targets ) > $cap ) {
             $ctx->out->error( sprintf( Batch::OVER_CAP, $cap, $inv->command, count( $targets ) ) );
@@ -874,16 +888,14 @@ final class Term_Adapter extends Command_Handler {
             if ( ! \current_user_can( 'edit_post', (int) $post_id ) ) {
                 $ctx->out->error( sprintf( self::MIGRATE_EDIT_POST, $post_id ) );
             }
-            $type = (string) \get_post_type( $post_id );
-            $post   = 'attachment' === $type ? \get_post( (int) $post_id ) : null;
-            $covers = $post
-                ? in_array( $to, (array) \get_object_taxonomies( $post, 'names' ), true )
-                : in_array( $type, (array) $to_tax->object_type, true );
-            if ( ! $covers ) {
-                $ctx->out->error( sprintf( self::MIGRATE_OTHER_TYPE, $post_id, $type, $to ) );
-            }
         }
-        return $targets;
+        return array( $targets, $unassigned );
+    }
+
+    private static function warn_unassigned( Context $ctx, array $warnings ): void {
+        foreach ( $warnings as $warning ) {
+            $ctx->out->warning( $warning );
+        }
     }
 
     private static function refuse_pausing_steps( Context $ctx, array $create, array $targets, string $to, array $delete ): void {
@@ -988,8 +1000,8 @@ final class Term_Adapter extends Command_Handler {
         return null;
     }
 
-    private static function term_object( array $payload, string $taxonomy ): \stdClass {
-        return (object) array(
+    private static function term_object( array $payload, string $taxonomy, bool $with_url = true ): \stdClass {
+        $term = (object) array(
             'term_id'          => (int) ( $payload['id'] ?? 0 ),
             'name'             => (string) ( $payload['name'] ?? '' ),
             'slug'             => (string) ( $payload['slug'] ?? '' ),
@@ -1000,11 +1012,14 @@ final class Term_Adapter extends Command_Handler {
             'parent'           => (int) ( $payload['parent'] ?? 0 ),
             'count'            => (int) ( $payload['count'] ?? 0 ),
             'filter'           => isset( $payload['filter'] ) ? (string) $payload['filter'] : 'raw',
-            'url'              => $payload['url'] ?? null,
         );
+        if ( $with_url ) {
+            $term->url = $payload['url'] ?? null;
+        }
+        return $term;
     }
 
-    private static function term_objects( array $rows, string $taxonomy ): array {
+    private static function term_objects( array $rows, string $taxonomy, bool $with_url ): array {
         $terms = array();
         foreach ( $rows as $row ) {
             $terms[] = self::term_object(
@@ -1015,7 +1030,8 @@ final class Term_Adapter extends Command_Handler {
                         'filter'   => 'raw',
                     )
                 ),
-                $taxonomy
+                $taxonomy,
+                $with_url
             );
         }
         return $terms;

@@ -91,7 +91,7 @@ final class Self_Service_Routes {
         if ( '' !== $token ) {
             self::complete( $claim, $token, (int) $result['id'] );
         }
-        return self::created( (int) $result['id'] );
+        return Token_Manager::new_token_waiting( (int) $result['id'] ) ? self::created( (int) $result['id'] ) : self::not_shown( (int) $result['id'] );
     }
 
     private static function repeat( string $claim ) {
@@ -110,6 +110,10 @@ final class Self_Service_Routes {
         if ( Token_Manager::new_token_waiting( $id ) ) {
             return self::created( $id );
         }
+        return self::not_shown( $id );
+    }
+
+    private static function not_shown( int $id ): \WP_Error {
         return new \WP_Error( 'easy_mcp_ai_self_service_key_shown', __( 'This key was created, but it can no longer be shown. Revoke it below and create another.', 'easy-mcp-ai' ), array( 'status' => 409, 'id' => $id ) );
     }
 

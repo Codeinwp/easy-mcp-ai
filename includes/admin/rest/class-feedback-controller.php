@@ -57,6 +57,7 @@ class Feedback_Controller extends Admin_Rest_Controller {
             'not_found'   => 404,
             'decided'     => 409,
             'expired'     => 409,
+            'unrecorded'  => 500,
         );
         $status = isset( $http[ $outcome['status'] ] ) ? $http[ $outcome['status'] ] : 400;
         return $this->fail( 'easy_mcp_ai_feedback_' . $outcome['status'], $outcome['message'], $status );

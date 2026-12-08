@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Auth;
 
+use Easy_MCP_AI\Database_Read;
 use Easy_MCP_AI\OAuth\Client_Metadata_Support;
 use Easy_MCP_AI\OAuth\OAuth_Site_Move;
 use Easy_MCP_AI\OAuth\OAuth_Token_Manager;
@@ -21,14 +22,12 @@ final class Usable_Credentials {
 
     public static function api_keys( ?int $now = null ): ?array {
         global $wpdb;
-        $now = null === $now ? time() : $now;
-        if ( property_exists( $wpdb, 'last_error' ) ) {
-            $wpdb->last_error = '';
-        }
+        $now   = null === $now ? time() : $now;
         $table = $wpdb->prefix . 'easy_mcp_ai_tokens';
+        $read  = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- plugin-owned table named from $wpdb->prefix; nothing to bind; the answer must be live.
         $rows = $wpdb->get_results( "SELECT * FROM `{$table}` WHERE is_active = 1", ARRAY_A );
-        if ( ! is_array( $rows ) || ( property_exists( $wpdb, 'last_error' ) && '' !== (string) $wpdb->last_error ) ) {
+        if ( $read->failed() || ! is_array( $rows ) ) {
             return null;
         }
         $keys = array();
@@ -64,10 +63,7 @@ final class Usable_Credentials {
         if ( ! self::oauth_enabled() ) {
             return array();
         }
-        $now = null === $now ? time() : $now;
-        if ( property_exists( $wpdb, 'last_error' ) ) {
-            $wpdb->last_error = '';
-        }
+        $now  = null === $now ? time() : $now;
         $rows = OAuth_Site_Move::active_rows();
         if ( null === $rows ) {
             return null;
@@ -76,19 +72,24 @@ final class Usable_Credentials {
         $consents = $wpdb->prefix . 'easy_mcp_ai_oauth_consents';
         $clients  = $wpdb->prefix . 'easy_mcp_ai_oauth_clients';
         $document = Client_Metadata_Support::schema_ready() ? 'cl.metadata_url' : 'NULL';
+        $ends     = \Easy_MCP_AI\OAuth\Grant_End::column_ready() ? 'con.ends_at' : 'NULL';
+        $read     = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- plugin-owned tables named from $wpdb->prefix and a fixed column name; nothing to bind; the count must be live.
         $pairs = $wpdb->get_results(
-            "SELECT con.client_id, con.wp_user_id, cl.is_active AS client_active, {$document} AS client_document FROM `{$consents}` con
+            "SELECT con.client_id, con.wp_user_id, {$ends} AS ends_at, cl.is_active AS client_active, {$document} AS client_document FROM `{$consents}` con
              LEFT JOIN `{$clients}` cl ON cl.client_id = con.client_id",
             ARRAY_A
         );
-        if ( ! is_array( $pairs ) || ( property_exists( $wpdb, 'last_error' ) && '' !== (string) $wpdb->last_error ) ) {
+        if ( $read->failed() || ! is_array( $pairs ) ) {
             return null;
         }
         $documents_resolve = Client_Metadata_Support::resolves();
         $refresh_finds     = array();
         $approved          = array();
         foreach ( $pairs as $pair ) {
+            if ( \Easy_MCP_AI\OAuth\Grant_End::has_ended( $pair['ends_at'] ?? null, $now ) ) {
+                continue;
+            }
             $key              = self::pair_key( (string) $pair['client_id'], (int) $pair['wp_user_id'] );
             $approved[ $key ] = true;
             $refresh_finds[ (string) $pair['client_id'] ] = 1 === (int) ( $pair['client_active'] ?? 0 )

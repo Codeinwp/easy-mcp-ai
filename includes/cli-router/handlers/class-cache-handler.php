@@ -8,6 +8,7 @@ use Easy_MCP_AI\Cli_Router\Meta_Command;
 use Easy_MCP_AI\Cli_Router\Read_Value;
 use Easy_MCP_AI\Cli_Router\Self_Protection;
 use Easy_MCP_AI\Cli_Router\Values;
+use Easy_MCP_AI\Tools\ACF\Acf_Password_Values;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -46,7 +47,7 @@ class Cache_Handler extends Command_Handler {
         $this->guard( (string) $group, $ctx );
         $ctx->not_captured( self::NOT_RECORDED );
 
-        if ( ! $this->cache_add( $key, $value, $group, $expiration ) ) {
+        if ( ! $this->cache_add( $key, $value, $group, (int) $expiration ) ) {
             $ctx->out->error( "Could not add object '$key' in group '$group'. Does it already exist?" );
         }
 
@@ -117,7 +118,7 @@ class Cache_Handler extends Command_Handler {
         $ctx->not_captured( self::NOT_RECORDED );
 
         $before = $this->ext_object_cache() ? $this->cache_get_found( $key, $group ) : array( false, false );
-        $result = $this->cache_replace( $key, $value, $group, $expiration );
+        $result = $this->cache_replace( $key, $value, $group, (int) $expiration );
 
         if ( false === $result ) {
             $ctx->out->error( "Could not replace object '$key' in group '$group'. Does it not exist?" );
@@ -133,7 +134,7 @@ class Cache_Handler extends Command_Handler {
         $ctx->not_captured( self::NOT_RECORDED );
 
         $before = $this->ext_object_cache() ? $this->cache_get_found( $key, $group ) : array( false, false );
-        $result = $this->cache_set( $key, $value, $group, $expiration );
+        $result = $this->cache_set( $key, $value, $group, (int) $expiration );
 
         if ( false === $result ) {
             $ctx->out->error( "Could not add object '$key' in group '$group'." );
@@ -168,7 +169,7 @@ class Cache_Handler extends Command_Handler {
         $this->guard( (string) $group, $ctx );
         $ctx->not_captured( self::NOT_RECORDED );
 
-        if ( ! $this->supports_exists() || ! $this->cache_supports( 'flush_group' ) ) {
+        if ( ! $this->supports_exists() || ! $this->flush_group_exists() || ! $this->cache_supports( 'flush_group' ) ) {
             $ctx->out->error( 'Group flushing is not supported.' );
         }
 
@@ -193,6 +194,10 @@ class Cache_Handler extends Command_Handler {
         }
 
         $key_path = Meta_Command::key_path( array_slice( $args, 1 ) );
+        if ( ! Option_Handler::key_is_secret( (string) $key ) ) {
+            $value = $this->acf_masked( (string) $key, (string) $group, $value, $ctx );
+            $value = $ctx->scrubbed( $value, "value of cache key '{$key}' in group '{$group}'", implode( '.', $key_path ) );
+        }
 
         try {
             $value = Meta_Command::pluck_value( $value, $key_path );
@@ -209,7 +214,7 @@ class Cache_Handler extends Command_Handler {
         $action     = (string) $args[0];
         $key        = $args[1];
         $group      = Read_Value::flag( $inv->assoc, 'group' );
-        $expiration = Read_Value::flag( $inv->assoc, 'expiration' );
+        $expiration = (int) Read_Value::flag( $inv->assoc, 'expiration' );
         $this->guard( (string) $group, $ctx );
 
         $key_path = Meta_Command::key_path( array_slice( $args, 2 ) );
@@ -218,7 +223,7 @@ class Cache_Handler extends Command_Handler {
             $patch_value = null;
         } else {
             if ( count( $key_path ) > 1 ) {
-                $patch_value = Read_Value::read( $ctx->out, array_pop( $key_path ), $inv->assoc );
+                $patch_value = Read_Value::read( $ctx->out, (string) array_pop( $key_path ), $inv->assoc );
             } else {
                 $patch_value = null;
             }
@@ -269,7 +274,7 @@ class Cache_Handler extends Command_Handler {
                 $group,
                 $this->current( (string) $key, (string) $group ),
                 isset( $verb[ $inv->command ] ) ? $verb[ $inv->command ] : 'set',
-                Option_Handler::preview( (string) $key, $value ),
+                self::shown( (string) $key, (string) $group, $value ),
                 self::expiry_text( $expiration )
             ),
         );
@@ -279,12 +284,12 @@ class Cache_Handler extends Command_Handler {
         list( $key, $offset, $group ) = $this->positionals( $inv, 3 );
         return array(
             sprintf(
-                "Object cache key '%s' in group '%s': %s → %s by %s",
+                "Object cache key '%s' in group '%s': %s → %s by %d",
                 $key,
                 $group,
                 $this->current( (string) $key, (string) $group ),
                 'cache incr' === $inv->command ? 'increment' : 'decrement',
-                is_scalar( $offset ) ? (string) $offset : '1'
+                (int) $offset
             ),
         );
     }
@@ -313,13 +318,16 @@ class Cache_Handler extends Command_Handler {
         $key    = (string) $args[1];
         $group  = (string) Read_Value::flag( $inv->assoc, 'group', 'default' );
         $path   = Meta_Command::key_path( array_slice( $args, 2 ) );
-        $value  = 'delete' === $action ? null : ( count( $path ) > 1 ? array_pop( $path ) : null );
+        $value  = 'delete' === $action ? null : ( count( $path ) > 1 ? (string) array_pop( $path ) : null );
         if ( null !== $value && 'json' === Read_Value::flag( $inv->assoc, 'format' ) ) {
-            $decoded = json_decode( (string) $value, true );
+            $decoded = json_decode( $value, true );
             $value   = null === $decoded ? $value : $decoded;
         }
-        $effect = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . Option_Handler::preview( $key, $value );
-        return array( sprintf( "Object cache key '%s' in group '%s': %s → %s", $key, $group, $this->current( $key, $group ), $effect ) );
+        if ( array() !== $path && Acf_Password_Values::hides_cached( $group, $key, (string) $path[0] ) ) {
+            $value = Acf_Password_Values::masked_value( $value );
+        }
+        $effect = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . self::shown( $key, $group, $value );
+        return array( sprintf( "Object cache key '%s' in group '%s': %s → %s, %s", $key, $group, $this->current( $key, $group ), $effect, self::expiry_text( (int) Read_Value::flag( $inv->assoc, 'expiration' ) ) ) );
     }
 
     public static function cache_type_of( ?bool $using_ext, ?object $object_cache ): string {
@@ -329,8 +337,12 @@ class Cache_Handler extends Command_Handler {
         $message = self::memcache_type( $object_cache )
             ?? self::extension_cache_type( $object_cache )
             ?? self::redis_type( $object_cache )
-            ?? self::other_cache_type( $object_cache );
-        return $message ?? 'Unknown';
+            ?? self::other_cache_type( $object_cache )
+            ?? 'Unknown';
+        if ( 'Unknown' === $message && is_object( $object_cache ) ) {
+            $message = 'Unknown: ' . get_class( $object_cache );
+        }
+        return $message;
     }
 
     private static function memcache_type( ?object $object_cache ): ?string {
@@ -379,11 +391,29 @@ class Cache_Handler extends Command_Handler {
         if ( isset( $object_cache->lcache ) && $object_cache->lcache instanceof \LCache\Integrated ) {
             return 'WP LCache';
         }
+        if ( class_exists( 'Inpsyde\WpStash\WpStash' ) ) {
+            return self::wp_stash_type();
+        }
         if ( function_exists( 'w3_instance' ) ) {
             $config = \w3_instance( 'W3_Config' );
             return $config->get_boolean( 'objectcache.enabled' ) ? 'W3TC ' . $config->get_string( 'objectcache.engine' ) : 'Unknown';
         }
         return null;
+    }
+
+    private static function wp_stash_type(): string {
+        try {
+            $wp_stash = \Inpsyde\WpStash\WpStash::instance();
+            if ( is_object( $wp_stash ) && method_exists( $wp_stash, 'driver' ) ) {
+                $driver = $wp_stash->driver();
+                if ( is_object( $driver ) ) {
+                    return 'WP-Stash (' . get_class( $driver ) . ')';
+                }
+            }
+            return 'WP-Stash';
+        } catch ( \Throwable $e ) {
+            return 'WP-Stash';
+        }
     }
 
     protected function seam( string $name, array $args, callable $real ) {
@@ -410,7 +440,7 @@ class Cache_Handler extends Command_Handler {
         );
     }
 
-    protected function cache_add( string $key, $value, string $group, $expiration ): bool {
+    protected function cache_add( string $key, $value, string $group, int $expiration ): bool {
         return (bool) $this->seam(
             'wp_cache_add',
             array( $key, $value, $group, $expiration ),
@@ -443,7 +473,7 @@ class Cache_Handler extends Command_Handler {
         return is_array( $result ) && array_key_exists( 0, $result ) ? array( $result[0], ! empty( $result[1] ) ) : array( false, false );
     }
 
-    protected function cache_set( string $key, $value, $group, $expiration ): bool {
+    protected function cache_set( string $key, $value, $group, int $expiration ): bool {
         return (bool) $this->seam(
             'wp_cache_set',
             array( $key, $value, $group, $expiration ),
@@ -453,7 +483,7 @@ class Cache_Handler extends Command_Handler {
         );
     }
 
-    protected function cache_replace( string $key, $value, string $group, $expiration ): bool {
+    protected function cache_replace( string $key, $value, string $group, int $expiration ): bool {
         return (bool) $this->seam(
             'wp_cache_replace',
             array( $key, $value, $group, $expiration ),
@@ -473,7 +503,7 @@ class Cache_Handler extends Command_Handler {
         );
     }
 
-    protected function cache_step( string $which, string $key, $offset, string $group ) {
+    protected function cache_step( string $which, string $key, int $offset, string $group ) {
         return $this->seam(
             'decr' === $which ? 'wp_cache_decr' : 'wp_cache_incr',
             array( $key, $offset, $group ),
@@ -503,6 +533,16 @@ class Cache_Handler extends Command_Handler {
             array(),
             static function () {
                 return function_exists( 'wp_cache_supports' );
+            }
+        );
+    }
+
+    protected function flush_group_exists(): bool {
+        return (bool) $this->seam(
+            'function_exists:wp_cache_flush_group',
+            array(),
+            static function () {
+                return function_exists( 'wp_cache_flush_group' );
             }
         );
     }
@@ -563,7 +603,7 @@ class Cache_Handler extends Command_Handler {
         $ctx->not_captured( self::NOT_RECORDED );
 
         $before = $this->ext_object_cache() ? $this->cache_get_found( $key, $group ) : array( false, false );
-        $value  = $this->cache_step( $which, $key, $offset, $group );
+        $value  = $this->cache_step( $which, $key, (int) $offset, $group );
 
         if ( false === $value ) {
             $ctx->out->error( $failure );
@@ -584,11 +624,24 @@ class Cache_Handler extends Command_Handler {
     }
 
     private function mask( string $key, string $group, $value, Context $ctx ) {
+        $what = "value of cache key '{$key}' in group '{$group}'";
         if ( Option_Handler::key_is_secret( $key ) ) {
-            $ctx->redacted( "value of cache key '{$key}' in group '{$group}'" );
+            $ctx->redacted( $what );
             return Option_Handler::MASK;
         }
+        return $ctx->scrubbed( $this->acf_masked( $key, $group, $value, $ctx ), $what );
+    }
+
+    private function acf_masked( string $key, string $group, $value, Context $ctx ) {
+        list( $value, $names ) = Acf_Password_Values::cached( $group, $key, $value );
+        foreach ( $names as $name ) {
+            $ctx->redacted( "value of cache key '{$key}' in group '{$group}', member '{$name}'" );
+        }
         return $value;
+    }
+
+    private static function shown( string $key, string $group, $value ): string {
+        return Option_Handler::preview( $key, Acf_Password_Values::cached( $group, $key, $value )[0] );
     }
 
     private function current( string $key, string $group ): string {
@@ -596,11 +649,11 @@ class Cache_Handler extends Command_Handler {
             return self::RUNTIME_STATE;
         }
         $found = $this->cache_get_found( $key, $group );
-        return $found[1] ? Option_Handler::preview( $key, $found[0] ) : '(not set)';
+        return $found[1] ? self::shown( $key, $group, $found[0] ) : '(not set)';
     }
 
     private static function expiry_text( $expiration ): string {
-        $seconds = is_numeric( $expiration ) ? (int) $expiration : 0;
+        $seconds = (int) $expiration;
         return 0 === $seconds ? 'no expiry' : sprintf( 'expires %d seconds after the write', $seconds );
     }
 }

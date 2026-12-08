@@ -53,7 +53,7 @@ final class Wp_Rocket extends Cache_Adapter {
 
     public function is_present(): bool {
         $calls = $this->calls();
-        return $calls->function_exists( 'rocket_clean_domain' ) && $calls->function_exists( 'rocket_is_importing' );
+        return $calls->function_exists( 'rocket_clean_domain' ) && $calls->function_exists( 'get_rocket_i18n_uri' );
     }
 
     public function also_clears( Purge_Request $request ): array {

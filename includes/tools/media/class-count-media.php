@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Media;
 
+use Easy_MCP_AI\Core_Counts;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -50,7 +51,6 @@ class Count_Media extends Base_Tool {
         $mime = isset( $arguments['mime_type'] ) && '' !== $arguments['mime_type']
             ? sanitize_text_field( (string) $arguments['mime_type'] )
             : '';
-        $counts = $mime ? wp_count_attachments( $mime ) : wp_count_attachments();
-        return array( 'mime_type_filter' => $mime, 'counts' => $this->normalize_counts( $counts ) );
+        return array( 'mime_type_filter' => $mime, 'counts' => $this->normalize_counts( Core_Counts::attachments( $mime ) ) );
     }
 }

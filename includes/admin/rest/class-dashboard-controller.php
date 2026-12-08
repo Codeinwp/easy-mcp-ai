@@ -3,6 +3,7 @@
 namespace Easy_MCP_AI\Admin\Rest;
 
 use Easy_MCP_AI\Admin\Review_Ask;
+use Easy_MCP_AI\Database_Read;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -541,12 +542,10 @@ class Dashboard_Controller extends Admin_Rest_Controller {
     }
 
     private function client_rows( string $sql ): ?array {
-        if ( property_exists( $this->db, 'last_error' ) ) {
-            $this->db->last_error = '';
-        }
+        $read = new Database_Read( $this->db );
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- prepared by the caller; plugin-owned tables; the list must be live.
         $rows = $this->db->get_results( $sql, ARRAY_A );
-        if ( ! is_array( $rows ) || ( property_exists( $this->db, 'last_error' ) && '' !== (string) $this->db->last_error ) ) {
+        if ( $read->failed() || ! is_array( $rows ) ) {
             return null;
         }
         return $rows;

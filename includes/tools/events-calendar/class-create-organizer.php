@@ -91,12 +91,20 @@ class Create_Organizer extends Base_Tool {
             $params['phone'] = sanitize_text_field( $arguments['phone'] );
         }
 
-        $data = $this->rest_request( 'POST', '/tribe/events/v1/organizers', $params );
+        $judged                = Event_Meta_Writes::sent( $arguments, Event_Meta_Writes::ORGANIZER_FIELDS );
+        list( $data, $writes ) = Event_Meta_Writes::during(
+            $judged,
+            function () use ( $params ) {
+                return $this->rest_request( 'POST', '/tribe/events/v1/organizers', $params );
+            }
+        );
 
-        return array(
+        $reply = array(
             'id'        => $data['id'],
             'organizer' => $data['organizer'],
             'website'   => $data['website'] ?? null,
         );
+        $writes->refuse_unstored( 'Organizer', absint( $data['id'] ), $judged, $arguments, true, $reply );
+        return $reply;
     }
 }

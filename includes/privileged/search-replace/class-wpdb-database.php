@@ -43,7 +43,12 @@ final class Wpdb_Database implements Database {
     }
 
     public function base_tables(): array {
-        $rows = $this->wpdb->get_results( "SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'", ARRAY_N );
+        $rows = $this->read(
+            function () {
+                return $this->wpdb->get_results( "SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'", ARRAY_N );
+            },
+            'the list of tables'
+        );
         $out  = array();
         foreach ( (array) $rows as $row ) {
             if ( isset( $row[0] ) ) {
@@ -54,7 +59,12 @@ final class Wpdb_Database implements Database {
     }
 
     public function primary_key( string $table ): array {
-        $rows = $this->wpdb->get_results( 'SHOW KEYS FROM ' . self::ident( $table ) . " WHERE Key_name = 'PRIMARY'", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the table name is quoted by ident(); there is no value.
+        $rows = $this->read(
+            function () use ( $table ) {
+                return $this->wpdb->get_results( 'SHOW KEYS FROM ' . self::ident( $table ) . " WHERE Key_name = 'PRIMARY'", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the table name is quoted by ident(); there is no value.
+            },
+            'the primary key of ' . $table
+        );
         $keys = array();
         foreach ( (array) $rows as $row ) {
             $keys[ (int) $row['Seq_in_index'] ] = (string) $row['Column_name'];
@@ -64,7 +74,12 @@ final class Wpdb_Database implements Database {
     }
 
     public function text_columns( string $table ): array {
-        $rows = $this->wpdb->get_results( 'SHOW COLUMNS FROM ' . self::ident( $table ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the table name is quoted by ident(); there is no value.
+        $rows = $this->read(
+            function () use ( $table ) {
+                return $this->wpdb->get_results( 'SHOW COLUMNS FROM ' . self::ident( $table ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the table name is quoted by ident(); there is no value.
+            },
+            'the columns of ' . $table
+        );
         $out  = array();
         foreach ( (array) $rows as $row ) {
             $column = self::text_column( (string) $row['Field'], (string) $row['Type'] );
@@ -93,13 +108,10 @@ final class Wpdb_Database implements Database {
         return null;
     }
 
-    public function fetch( string $table, string $column, array $pk, array $needles, ?array $after, int $limit, array $conditions ): array {
+    public function fetch( string $table, string $column, array $pk, array $needles, ?array $after, int $limit, array $conditions, string $with = '' ): array {
         $select = array();
-        foreach ( $pk as $key ) {
-            $select[] = self::ident( $key );
-        }
-        if ( ! in_array( $column, $pk, true ) ) {
-            $select[] = self::ident( $column );
+        foreach ( array_unique( array_merge( $pk, array( $column ), '' === $with ? array() : array( $with ) ) ) as $name ) {
+            $select[] = self::ident( $name );
         }
         list( $where, $values ) = $this->where( $column, $needles, $conditions );
         if ( null !== $after ) {
@@ -109,19 +121,44 @@ final class Wpdb_Database implements Database {
         }
         $order = implode( ', ', array_map( array( __CLASS__, 'ident' ), $pk ) );
         $sql   = 'SELECT ' . implode( ', ', $select ) . ' FROM ' . self::ident( $table ) . ' WHERE ' . $where . ' ORDER BY ' . $order . ' LIMIT ' . max( 1, $limit );
-        $rows  = $this->wpdb->get_results( $this->wpdb->prepare( $sql, $values ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- names quoted by ident(), every value a placeholder in $values.
+        $rows  = $this->read(
+            function () use ( $sql, $values ) {
+                return $this->wpdb->get_results( $this->wpdb->prepare( $sql, $values ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- names quoted by ident(), every value a placeholder in $values.
+            },
+            'the rows of ' . $table . '.' . $column
+        );
         return is_array( $rows ) ? $rows : array();
     }
 
     public function count( string $table, string $column, array $needles, array $conditions ): int {
         list( $where, $values ) = $this->where( $column, $needles, $conditions );
-        return (int) $this->wpdb->get_var( $this->wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::ident( $table ) . ' WHERE ' . $where, $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- names quoted by ident(); where() builds the placeholders that $values fills.
+        return (int) $this->read(
+            function () use ( $table, $where, $values ) {
+                return $this->wpdb->get_var( $this->wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::ident( $table ) . ' WHERE ' . $where, $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- names quoted by ident(); where() builds the placeholders that $values fills.
+            },
+            'the count of matching rows in ' . $table . '.' . $column
+        );
     }
 
-    public function column_values( string $table, string $select, string $column, array $needles, array $conditions, int $limit ): array {
+    public function column_values( string $table, string $select, string $column, array $needles, array $conditions, int $limit, bool $distinct = false ): array {
         list( $where, $values ) = $this->where( $column, $needles, $conditions );
-        $sql = 'SELECT ' . self::ident( $select ) . ' FROM ' . self::ident( $table ) . ' WHERE ' . $where . ' LIMIT ' . max( 1, $limit );
-        return array_map( 'strval', (array) $this->wpdb->get_col( $this->wpdb->prepare( $sql, $values ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- names quoted by ident(), every value a placeholder in $values.
+        $sql   = 'SELECT ' . ( $distinct ? 'DISTINCT ' : '' ) . self::ident( $select ) . ' FROM ' . self::ident( $table ) . ' WHERE ' . $where . ' LIMIT ' . max( 1, $limit );
+        $found = $this->read(
+            function () use ( $sql, $values ) {
+                return $this->wpdb->get_col( $this->wpdb->prepare( $sql, $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- names quoted by ident(), every value a placeholder in $values.
+            },
+            'the values of ' . $table . '.' . $select
+        );
+        return array_map( 'strval', (array) $found );
+    }
+
+    private function read( callable $read, string $what ) {
+        $watch  = new \Easy_MCP_AI\Database_Read( $this->wpdb );
+        $answer = $read();
+        if ( $watch->failed() ) {
+            throw new Database_Unread( sprintf( 'The database did not answer the read of %s.', $what ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        return $answer;
     }
 
     public function update( string $table, string $column, array $key, string $value ): bool {

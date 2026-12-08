@@ -111,6 +111,38 @@ options:
         'shortdesc' => 'Checks for WordPress updates via Version Check API.',
         'synopsis' => '[--minor] [--major] [--force-check] [--field=<field>] [--fields=<fields>] [--format=<format>]',
     ),
+    'core check-update-db' => array(
+        'command' => 'core check-update-db',
+        'fields' => null,
+        'longdesc' => 'Compares the current database version with the version required by WordPress core
+to determine if database updates are needed.
+
+## OPTIONS
+
+[--network]
+: Check databases for all sites on a network.
+
+## EXAMPLES
+
+    # Check if database update is needed
+    $ wp core check-update-db
+    Success: WordPress database is up to date.
+
+    # Check database update status for all sites on a network
+    $ wp core check-update-db --network
+    Success: WordPress databases are up to date on 5/5 sites.',
+        'name' => 'check-update-db',
+        'params' => array(
+            array(
+                'name' => 'network',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Checks for the need for WordPress database updates.',
+        'synopsis' => '[--network]',
+    ),
     'core download' => array(
         'command' => 'core download',
         'fields' => null,
@@ -146,6 +178,9 @@ directory.
 
 [--extract]
 : Whether to extract the downloaded file. Defaults to true.
+
+[--skip-locale-check]
+: If specified, allows downloading an older version of WordPress when the requested locale is not available for the latest release.
 
 ## EXAMPLES
 
@@ -209,9 +244,15 @@ directory.
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'skip-locale-check',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Downloads core WordPress files.',
-        'synopsis' => '[<download-url>] [--path=<path>] [--locale=<locale>] [--version=<version>] [--skip-content] [--force] [--insecure] [--extract]',
+        'synopsis' => '[<download-url>] [--path=<path>] [--locale=<locale>] [--version=<version>] [--skip-content] [--force] [--insecure] [--extract] [--skip-locale-check]',
     ),
     'core install' => array(
         'command' => 'core install',
@@ -241,7 +282,7 @@ user_login doesn\'t exist, a new user will be created.
 --admin_user=<username>
 : The name of the admin user.
 
-[--admin_password=<password>]
+[--admin_password|admin_pass=<password>]
 : The password for the admin user. Defaults to randomly generated string.
 
 --admin_email=<email>
@@ -288,7 +329,10 @@ user_login doesn\'t exist, a new user will be created.
                 'value_optional' => false,
             ),
             array(
-                'desc' => 'The password for the admin user. Defaults to randomly generated string.',
+                'aliases' => array(
+                    'admin_pass',
+                ),
+                'desc' => '',
                 'name' => 'admin_password',
                 'optional' => true,
                 'repeating' => false,
@@ -319,7 +363,7 @@ user_login doesn\'t exist, a new user will be created.
             ),
         ),
         'shortdesc' => 'Runs the standard WordPress installation process.',
-        'synopsis' => '--url=<url> --title=<site-title> --admin_user=<username> [--admin_password=<password>] --admin_email=<email> [--locale=<locale>] [--skip-email]',
+        'synopsis' => '--url=<url> --title=<site-title> --admin_user=<username> [--admin_password|admin_pass=<password>] --admin_email=<email> [--locale=<locale>] [--skip-email]',
     ),
     'core is-installed' => array(
         'command' => 'core is-installed',
@@ -473,6 +517,9 @@ default: admin
 --admin_email=<email>
 : The email address for the admin user.
 
+[--locale=<locale>]
+: The locale/language for the installation (e.g. `de_DE`). Default is `en_US`.
+
 [--skip-email]
 : Don\'t send an email notification to the new admin user.
 
@@ -547,6 +594,14 @@ default: admin
                 'value_optional' => false,
             ),
             array(
+                'desc' => 'The locale/language for the installation (e.g. `de_DE`). Default is `en_US`.',
+                'name' => 'locale',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'name' => 'skip-email',
                 'optional' => true,
                 'repeating' => false,
@@ -560,7 +615,7 @@ default: admin
             ),
         ),
         'shortdesc' => 'Installs WordPress multisite from scratch.',
-        'synopsis' => '[--url=<url>] [--base=<url-path>] [--subdomains] --title=<site-title> --admin_user=<username> [--admin_password=<password>] --admin_email=<email> [--skip-email] [--skip-config]',
+        'synopsis' => '[--url=<url>] [--base=<url-path>] [--subdomains] --title=<site-title> --admin_user=<username> [--admin_password=<password>] --admin_email=<email> [--locale=<locale>] [--skip-email] [--skip-config]',
     ),
     'core update' => array(
         'alias' => 'upgrade',
@@ -589,6 +644,15 @@ update isn\'t actually running.
 [--locale=<locale>]
 : Select which language you want to download.
 
+[--format=<format>]
+: Render output in a particular format.
+---
+options:
+  - table
+  - csv
+  - json
+---
+
 [--insecure]
 : Retry download without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
 
@@ -600,7 +664,7 @@ update isn\'t actually running.
     Downloading update from https://downloads.wordpress.org/release/wordpress-4.5.2-no-content.zip...
     Unpacking the update...
     Cleaning up files...
-    No files found that need cleaning up
+    No old files were removed.
     Success: WordPress updated successfully.
 
     # Update WordPress using zip file.
@@ -614,7 +678,9 @@ update isn\'t actually running.
     Updating to version 3.1 (en_US)...
     Downloading update from https://wordpress.org/wordpress-3.1.zip...
     Unpacking the update...
-    Warning: Checksums not available for WordPress 3.1/en_US. Please cleanup files manually.
+    Cleaning up files...
+    No old files were removed.
+    Warning: Could not retrieve WordPress core checksums; skipping checksum-based cleanup. Files listed in $_old_files were still cleaned up.
     Success: WordPress updated successfully.',
         'name' => 'update',
         'params' => array(
@@ -653,6 +719,19 @@ update isn\'t actually running.
                 'value_optional' => false,
             ),
             array(
+                'desc' => 'Render output in a particular format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'name' => 'insecure',
                 'optional' => true,
                 'repeating' => false,
@@ -660,7 +739,7 @@ update isn\'t actually running.
             ),
         ),
         'shortdesc' => 'Updates WordPress to a newer version.',
-        'synopsis' => '[<zip>] [--minor] [--version=<version>] [--force] [--locale=<locale>] [--insecure]',
+        'synopsis' => '[<zip>] [--minor] [--version=<version>] [--force] [--locale=<locale>] [--format=<format>] [--insecure]',
     ),
     'core update-db' => array(
         'command' => 'core update-db',
@@ -682,7 +761,12 @@ update isn\'t actually running.
     # Update databases for all sites on a network.
     $ wp core update-db --network
     WordPress database upgraded successfully from db version 35700 to 29630 on example.com/
-    Success: WordPress database upgraded on 123/123 sites.',
+    Success: WordPress database upgraded on 123/123 sites.
+
+    # Update databases for all sites on a specific network in a multinetwork install.
+    $ wp core update-db --network --url=network2.example.com
+    WordPress database upgraded successfully from db version 35700 to 29630 on network2.example.com/
+    Success: WordPress database upgraded on 50/50 sites.',
         'name' => 'update-db',
         'params' => array(
             array(
@@ -732,6 +816,19 @@ site.
 [--exclude=<files>]
 : Exclude specific files from the checksum verification. Provide a comma-separated list of file paths.
 
+[--format=<format>]
+: Render output in a specific format. When provided, messages are displayed in the chosen format.
+---
+default: plain
+options:
+  - plain
+  - table
+  - json
+  - csv
+  - yaml
+  - count
+---
+
 ## EXAMPLES
 
     # Verify checksums
@@ -755,7 +852,12 @@ site.
 
     # Verify checksums and exclude files
     $ wp core verify-checksums --exclude="readme.html"
-    Success: WordPress installation verifies against checksums.',
+    Success: WordPress installation verifies against checksums.
+
+    # Verify checksums with formatted output
+    $ wp core verify-checksums --format=json
+    [{"file":"readme.html","message":"File doesn\'t verify against checksum"}]
+    Error: WordPress installation doesn\'t verify against checksums.',
         'name' => 'verify-checksums',
         'params' => array(
             array(
@@ -794,9 +896,26 @@ site.
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
+            array(
+                'default' => 'plain',
+                'desc' => 'Render output in a specific format. When provided, messages are displayed in the chosen format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'plain',
+                    'table',
+                    'json',
+                    'csv',
+                    'yaml',
+                    'count',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Verifies WordPress files against WordPress.org\'s checksums.',
-        'synopsis' => '[--include-root] [--version=<version>] [--locale=<locale>] [--insecure] [--exclude=<files>]',
+        'synopsis' => '[--include-root] [--version=<version>] [--locale=<locale>] [--insecure] [--exclude=<files>] [--format=<format>]',
     ),
     'core version' => array(
         'command' => 'core version',
@@ -806,6 +925,11 @@ site.
 
 [--extra]
 : Show extended version information.
+
+Note: In a Multisite installation, `wp core version --extra` reports the expected database
+revision from `wp-includes/version.php`, not the per-site `db_version` stored in each
+subsite\'s options table. To retrieve a subsite\'s stored database revision, use
+`wp option get db_version --url=<subsite>`. See also `wp core check-update-db`.
 
 ## EXAMPLES
 

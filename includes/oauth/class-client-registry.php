@@ -7,6 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Client_Registry {
 
+    private $unread = false;
+
     const MAX_CLIENT_NAME_LENGTH = 120;
 
     const MAX_SOFTWARE_ID_LENGTH      = 255;
@@ -33,6 +35,17 @@ class Client_Registry {
     }
 
     public function handle_register( \WP_REST_Request $request ) {
+        $response = $this->register( $request );
+        $data     = $response->get_data();
+        if ( $response->get_status() < 300 ) {
+            \Easy_MCP_AI\Usage\Connect_Counters::reached( 'registered' );
+        } elseif ( is_array( $data ) && isset( $data['error'] ) && is_string( $data['error'] ) ) {
+            \Easy_MCP_AI\Usage\Connect_Counters::registration_refused( $data['error'] );
+        }
+        return $response;
+    }
+
+    private function register( \WP_REST_Request $request ) {
         $transport_error = Token_Endpoint::enforce_transport_security();
         if ( null !== $transport_error ) {
             return $transport_error;
@@ -370,10 +383,11 @@ class Client_Registry {
     private function check_client_cap() {
         global $wpdb;
 
-        $table     = $wpdb->prefix . 'easy_mcp_ai_oauth_clients';
-        $max       = (int) \Easy_MCP_AI\Config::get( 'easy_mcp_ai_oauth_max_clients', self::DEFAULT_MAX_CLIENTS );
+        $table = $wpdb->prefix . 'easy_mcp_ai_oauth_clients';
+        $max   = (int) \Easy_MCP_AI\Config::get( 'easy_mcp_ai_oauth_max_clients', self::DEFAULT_MAX_CLIENTS );
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; live count must be fresh for cap check.
-        $count     = (int) $wpdb->get_var(
+        $count = $wpdb->get_var(
             $wpdb->prepare(
                 "SELECT COUNT(*) FROM {$table} WHERE is_active = %d",
                 1
@@ -381,7 +395,11 @@ class Client_Registry {
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-        if ( $count >= $max ) {
+        if ( $read->failed() ) {
+            return self::dcr_error( 'server_error', __( 'The database did not answer, so the number of registered clients could not be checked. No client was registered. Send the request again.', 'easy-mcp-ai' ), 503 );
+        }
+
+        if ( (int) $count >= $max ) {
             return self::dcr_error( 'server_error', __( 'Maximum number of registered clients has been reached.', 'easy-mcp-ai' ), 503 );
         }
 
@@ -423,8 +441,9 @@ class Client_Registry {
 
         $table = $wpdb->prefix . 'easy_mcp_ai_oauth_clients';
 
+        $read = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; client lookup must be fresh.
-        return $wpdb->get_row(
+        $client = $wpdb->get_row(
             $wpdb->prepare(
                 "SELECT * FROM {$table} WHERE client_id = %s AND is_active = %d LIMIT 1",
                 $client_id,
@@ -432,6 +451,13 @@ class Client_Registry {
             )
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+
+        $this->unread = $read->failed();
+        return $this->unread ? null : $client;
+    }
+
+    public function unread(): bool {
+        return $this->unread;
     }
 
     public function find_client( $client_id ) {

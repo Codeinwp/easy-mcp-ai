@@ -41,7 +41,7 @@ final class Acf_Options_Page {
         if ( empty( $fields ) ) {
             $result['notice'] = 'No ACF field group is assigned to this options page, so it has no values.';
         }
-        return $result;
+        return Acf_Reply_Masks::apply( $result, $fields );
     }
 
     public static function write( string $slug, array $sent ): array {
@@ -69,7 +69,7 @@ final class Acf_Options_Page {
             $result['fields_ignored'] = $input['ignored'];
             $result['notice']         = sprintf( 'These were sent but not saved, because no field or sub field of this options page has that name or key: %s.', implode( ', ', $input['ignored'] ) );
         }
-        return $result;
+        return Acf_Reply_Masks::apply( $result, $fields );
     }
 
     public static function resolve( string $slug ): array {

@@ -57,21 +57,23 @@ final class Preview_Values {
     }
 
     public static function mask( array $values, array $top_level = array() ): array {
+        $masked = \Easy_MCP_AI\Nested_Secrets::for_record( self::mask_by_name( $values, $top_level ) );
+        return is_array( $masked ) ? $masked : array();
+    }
+
+    private static function mask_by_name( array $values, array $top_level = array() ): array {
         foreach ( $values as $key => $value ) {
             if ( in_array( $key, $top_level, true ) || ( is_string( $key ) && self::is_secret_name( $key ) ) ) {
                 $values[ $key ] = self::MASK;
             } elseif ( is_array( $value ) ) {
-                $values[ $key ] = self::mask( $value );
+                $values[ $key ] = self::mask_by_name( $value );
             }
         }
         return $values;
     }
 
     public static function before( $value ): array {
-        if ( ! is_array( $value ) ) {
-            return array( 'before' => self::full( $value ) );
-        }
-        $masked = self::mask( $value );
+        $masked = is_array( $value ) ? self::mask( $value ) : \Easy_MCP_AI\Nested_Secrets::for_record( $value );
         $before = array( 'before' => self::full( $masked ) );
         if ( $masked !== $value ) {
             $before['before_hidden'] = hash_hmac( 'sha256', self::full( $value ), \wp_salt( 'auth' ) );

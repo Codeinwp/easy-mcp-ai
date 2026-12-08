@@ -20,7 +20,7 @@ class List_Media extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists media library items (`per_page` 10 by default, 100 at most; `page` or `offset`). Filters: `search`, `media_type` (image/video/audio/application), `mime_type` (one exact type, e.g. "image/png"), `author`, `author_exclude`, `parent` (the post an item is attached to; 0 = unattached only) or `parent_exclude` (0 = leave unattached items out), `include` or `exclude` (item IDs), `after` / `before` (upload date, ISO 8601), `status` (inherit by default; private, trash, a comma-separated list, or any = inherit and private), and `taxonomy_filters` / `taxonomy_exclude` (taxonomy slug → term IDs, e.g. {"mlo-category": [12]} for a media folder; attachment taxonomies shown in the REST API only — find them with `wp_get_taxonomies`, their terms with `wp_list_terms`), joined by `taxonomy_relation` (AND by default, or OR). Sort with `orderby` (date by default; id, title, slug, modified, author, parent, include) and `order` (desc by default); items that tie are ordered by ID, so pages never repeat or skip one. `context` edit lists only items you can edit and allows `raw_columns` (each item also carries `raw`, every stored column). Returns { media: [{ id, title, alt_text, mime_type, media_type, source_url, date, parent, terms }], total, total_pages, page, per_page }: `parent` is 0 when unattached, `terms` maps each taxonomy slug to its term IDs. Unattached is not unused: an unattached item can still be a featured image or appear in post content, and an attached one can be unused.';
+        return 'Lists media library items (`per_page` 10 by default, 100 at most; `page` or `offset`). Filters: `search`, `media_type` (image/video/audio/application), `mime_type` (one exact type, e.g. "image/png"), `author`, `author_exclude`, `parent` (the post an item is attached to; 0 = unattached only) or `parent_exclude` (0 = leave unattached items out), `include` or `exclude` (item IDs), `after` / `before` (upload date, ISO 8601), `status` (inherit by default; private, trash, a comma-separated list, or any = inherit and private), and `taxonomy_filters` / `taxonomy_exclude` (taxonomy slug → term IDs, e.g. {"mlo-category": [12]} for a media folder; attachment taxonomies shown in the REST API only — find them with `wp_get_taxonomies`, their terms with `wp_list_terms`), joined by `taxonomy_relation` (AND by default, or OR). Sort with `orderby` (date by default; id, title, slug, modified, author, parent, include) and `order` (desc by default); items that tie are ordered by ID, so pages never repeat or skip one. `context` edit lists only items you can edit and allows `raw_columns` (each item also carries `raw`, every stored column, post_password masked). Returns { media: [{ id, title, alt_text, mime_type, media_type, source_url, date, parent, terms }], total, total_pages, page, per_page }: `parent` is 0 when unattached, `terms` maps each taxonomy slug to its term IDs. Unattached is not unused: an unattached item can still be a featured image or appear in post content, and an attached one can be unused.';
     }
 
     public function get_category() {
@@ -262,9 +262,12 @@ class List_Media extends Base_Tool {
             $result[] = $row;
         }
 
-        return array_merge(
-            array( 'media' => $result ),
-            $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $media ) )
+        return List_CPT_Items::with_raw_redacted(
+            array_merge(
+                array( 'media' => $result ),
+                $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $media ) )
+            ),
+            'media'
         );
     }
 

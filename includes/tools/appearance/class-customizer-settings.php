@@ -198,6 +198,7 @@ final class Customizer_Settings {
             self::$request_before_save = array(
                 'post'    => $_POST, // phpcs:ignore WordPress.Security.NonceVerification.Missing -- saved to be restored, not read.
                 'request' => $_REQUEST, // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- saved to be restored, not read.
+                'frames'  => \Easy_MCP_AI\MCP\Inner_Request_Method::mark(),
             );
         }
         $nonce      = wp_create_nonce( 'save-customize_' . get_stylesheet() );
@@ -213,6 +214,7 @@ final class Customizer_Settings {
         if ( null === self::$request_before_save ) {
             return;
         }
+        \Easy_MCP_AI\MCP\Inner_Request_Method::end_since( self::$request_before_save['frames'] );
         $_POST                     = self::$request_before_save['post'];
         $_REQUEST                  = self::$request_before_save['request'];
         self::$request_before_save = null;
@@ -229,15 +231,14 @@ final class Customizer_Settings {
     }
 
     private static function trap_wp_die( string $while = self::WHILE_LOADING ): \Closure {
-        $handler = static function ( $message, $title = '', $args = array() ) use ( $while ): void {
-            if ( is_array( $args ) && array_key_exists( 'exit', $args ) && ! $args['exit'] ) {
-                return;
+        $filter = \Easy_MCP_AI\MCP\Wp_Die_Trap::filter_for(
+            static function ( $message, $title = '', $args = array() ) use ( $while ): void {
+                if ( is_array( $args ) && array_key_exists( 'exit', $args ) && ! $args['exit'] ) {
+                    return;
+                }
+                throw self::wp_die_refusal( $message, debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 12 ), $while ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- names the caller in the refusal.
             }
-            throw self::wp_die_refusal( $message, debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 12 ), $while ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- names the caller in the refusal.
-        };
-        $filter = static function () use ( $handler ) {
-            return $handler;
-        };
+        );
         foreach ( self::WP_DIE_HANDLER_FILTERS as $hook ) {
             add_filter( $hook, $filter, PHP_INT_MAX );
         }

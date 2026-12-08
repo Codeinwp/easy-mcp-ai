@@ -17,7 +17,7 @@ class Delete_User_Meta extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Deletes user meta. Required: `user_id`, `key`. Optional: `value` (deletes only matching rows). Returns { deleted: bool, user_id, key, value_provided: bool }. If a plugin stops the delete (a `delete_user_metadata` filter returning true, which makes WordPress answer true and keep the rows), the call is an error. Users can delete their own meta; deleting another user\'s meta requires the `edit_user` capability for that user. Auth-sensitive keys blocked, and so is a key with a character outside printable ASCII (an accented letter, a full-width form) or a backslash: the database compares keys ignoring accents and width, and WordPress strips a backslash before matching the key, so either could reach a protected key. `_`-prefixed keys require admin + per-key allowlist.';
+        return 'Deletes user meta. Required: `user_id`, `key`. Optional: `value` (deletes only matching rows). Returns { deleted: bool, user_id, key, value_provided: bool }. If a plugin stops the delete (a `delete_user_metadata` filter returning true, which makes WordPress answer true and keep the rows), the call is an error. Users can delete their own meta; deleting another user\'s meta requires the `edit_user` capability for that user. Auth-sensitive keys blocked, and so is a key with a character outside printable ASCII (an accented letter, a full-width form) or a backslash: the database compares keys ignoring accents and width, and WordPress strips a backslash before matching the key, so either could reach a protected key. Protected keys (any `_`-prefixed key, and any other key WordPress reports as protected for user meta that no plugin or theme rule claims) require admin + per-key allowlist. WordPress\'s own per-key check applies on top: a key a plugin or theme registered with its own permission rule (an auth callback or auth_user_meta filter) is refused when that rule does not let this account delete it, administrators and allowlisted keys included.';
     }
 
     public function get_category() {
@@ -87,16 +87,11 @@ class Delete_User_Meta extends Base_Tool {
         if ( self::is_blocked_by_filter( $key ) ) {
             throw new \RuntimeException( 'This meta key cannot be deleted via MCP.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        if ( '_' === ( $key[0] ?? '' ) ) {
-            if ( ! current_user_can( 'manage_options' ) ) {
-                throw new \RuntimeException( 'Protected meta keys require administrator privileges.' );
-            }
-            $allowed = apply_filters( 'easy_mcp_ai_user_meta_writable_protected_keys', array() );
-            if ( ! in_array( $key, (array) $allowed, true ) ) {
-                throw new \RuntimeException( sprintf( 'Protected meta key %s is not in the writable allowlist.', $key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-            }
+        if ( self::holds_to_allowlist( $key, $user_id ) ) {
+            self::refuse_protected_key( $key, $user_id );
         }
         $this->refuse_delete_value_read_as_empty( $arguments );
+        self::refuse_unless_wordpress_allows( 'delete_user_meta', $user_id, $key );
         $value_provided = array_key_exists( 'value', $arguments );
         $value          = '';
         if ( $value_provided ) {

@@ -72,6 +72,10 @@ abstract class Terms_Command extends Command_Handler {
 
         $items = $this->get_object_terms( $object_id, $taxonomy_names, $taxonomy_args );
 
+        if ( Db_Object_Command::is_failure( $items ) ) {
+            $ctx->out->error( Db_Object_Command::error_to_string( $items ) );
+        }
+
         $formatter = $this->get_formatter( $assoc_args );
         $formatter->display_items( $items );
     }
@@ -105,8 +109,10 @@ abstract class Terms_Command extends Command_Handler {
 
         $label = count( $terms ) > 1 ? 'terms' : 'term';
 
-        if ( Db_Object_Command::is_failure( $result ) ) {
-            $this->mark_if_changed( $object_id, $taxonomy, $before );
+        if ( ! $result || Db_Object_Command::is_failure( $result ) ) {
+            if ( ! $this->mark_if_changed( $object_id, $taxonomy, $before ) && ! Db_Object_Command::is_failure( $result ) ) {
+                $ctx->note( sprintf( self::NOT_REMOVED, $this->obj_type, $object_id, $taxonomy ) );
+            }
             $ctx->out->error( "Failed to remove {$label}." );
         }
 
@@ -210,13 +216,18 @@ abstract class Terms_Command extends Command_Handler {
     protected function prepare_terms( string $field, array $terms, string $taxonomy ): array {
         if ( 'id' === $field ) {
             $new_terms = array();
+            $unknown   = array();
             foreach ( $terms as $term_id ) {
                 $slug = $this->term_slug_by_id( $term_id, $taxonomy );
                 if ( null === $slug ) {
-                    $sub = isset( $this->inv->leaf['name'] ) ? (string) $this->inv->leaf['name'] : '';
-                    $this->ctx->out->error( sprintf( self::UNKNOWN_ID, $term_id, $taxonomy, 'set' === $sub ? ', and then remove every other term' : '' ) );
+                    $unknown[] = $term_id;
+                    continue;
                 }
                 $new_terms[] = $slug;
+            }
+            $sub = isset( $this->inv->leaf['name'] ) ? (string) $this->inv->leaf['name'] : '';
+            if ( $unknown && ( $new_terms || ! in_array( $sub, array( 'add', 'set' ), true ) ) ) {
+                $this->ctx->out->error( sprintf( self::UNKNOWN_ID, $unknown[0], $taxonomy, 'set' === $sub ? ', and then remove every other term' : '' ) );
             }
             $terms = $new_terms;
         }
@@ -251,7 +262,12 @@ abstract class Terms_Command extends Command_Handler {
 
         $this->taxonomy_exists( $taxonomy );
 
-        $terms = $this->named_terms( Read_Value::flag( $inv->assoc, 'by' ), $terms, $taxonomy );
+        $field = Read_Value::flag( $inv->assoc, 'by' );
+        $terms = $this->named_terms( $field, $terms, $taxonomy );
+        if ( $field && ! $terms ) {
+            $id_label = 1 === count( $args ) ? 'ID' : 'IDs';
+            $ctx->out->error( "Could not find any term with the given {$id_label}." );
+        }
 
         $before = $this->object_term_ids( $object_id, $taxonomy );
         $result = $this->set_object_terms( $object_id, $terms, $taxonomy, $append );

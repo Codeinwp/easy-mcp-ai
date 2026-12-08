@@ -115,6 +115,9 @@ final class Tool_State {
     }
 
     public static function resolve( $name, $default_off ) {
+        if ( '' !== \Easy_MCP_AI\Privileged\Privileged_Groups::unavailable_reason( $name ) ) {
+            return array( false, 'unavailable' );
+        }
         $override = self::override_of( $name );
         if ( null !== $override ) {
             return array( $override, 'override' );

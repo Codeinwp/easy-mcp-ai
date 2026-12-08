@@ -131,12 +131,18 @@ class Seopress_Update_Social extends Base_Tool {
 		);
 		$before = Seopress_Stored_Meta::read( $post_id, array_keys( $body ) );
 
-		$this->rest_request( 'PUT', '/seopress/v1/posts/' . $post_id . '/social-settings', $body );
+		$not_stored = Seopress_Stored_Meta::unstored(
+			$post_id,
+			array_keys( $before ),
+			function () use ( $post_id, $body ) {
+				return $this->rest_request( 'PUT', '/seopress/v1/posts/' . $post_id . '/social-settings', $body );
+			}
+		);
 		if ( array() !== $body ) {
 			$this->clear_page_cache( array( $post_id ) );
 		}
 
-		return Seopress_Stored_Meta::reply( $post_id, $before );
+		return Seopress_Stored_Meta::reply( $post_id, $before, $not_stored );
 	}
 
 	private static function refuse_fields_seopress_drops( int $post_id, array $body ): void {

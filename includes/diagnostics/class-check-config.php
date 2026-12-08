@@ -3,6 +3,7 @@
 namespace Easy_MCP_AI\Diagnostics;
 
 use Easy_MCP_AI\Auth\Connect_Policy;
+use Easy_MCP_AI\Database_Read;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -489,12 +490,10 @@ class Check_Config {
     }
 
     private static function count_or_null( $wpdb, $sql ) {
-        if ( property_exists( $wpdb, 'last_error' ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned tables; diagnostics must read live state.
         $value = $wpdb->get_var( $sql );
-        if ( null === $value || '' !== (string) $wpdb->last_error ) {
+        if ( null === $value || $read->failed() ) {
             return null;
         }
         return (int) $value;

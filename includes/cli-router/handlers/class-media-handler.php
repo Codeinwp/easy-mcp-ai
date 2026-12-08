@@ -28,18 +28,38 @@ class Media_Handler extends Command_Handler {
         $args = array_values( $inv->args );
         Ids::require_all( $ctx, $args, 'an attachment ID' );
 
-        $image_size = (string) Read_Value::flag( $inv->assoc, 'image_size', '' );
-        if ( '' !== $image_size && ! in_array( $image_size, $this->intermediate_sizes(), true ) ) {
-            $ctx->out->error( sprintf( 'Unknown image size "%s".', $image_size ) );
+        $image_sizes = self::image_sizes( $inv );
+        if ( $image_sizes ) {
+            $registered_sizes = $this->intermediate_sizes();
+            foreach ( $image_sizes as $size ) {
+                if ( ! in_array( $size, $registered_sizes, true ) ) {
+                    $ctx->out->error( sprintf( 'Unknown image size "%s".', $size ) );
+                }
+            }
         }
 
         if ( empty( $args ) ) {
-            if ( '' !== $image_size ) {
-                Confirm::ask( $inv, $ctx, sprintf( 'Do you really want to regenerate the "%s" image size for all images?', $image_size ) );
+            if ( $image_sizes ) {
+                Confirm::ask( $inv, $ctx, sprintf( 'Do you really want to regenerate the %s for all images?', self::sizes_description( $image_sizes, 'image size' ) ) );
             } else {
                 Confirm::ask( $inv, $ctx, 'Do you really want to regenerate all images?' );
             }
         }
+    }
+
+    private static function image_sizes( Invocation $inv ): array {
+        $raw = isset( $inv->assoc['image_size'] ) ? $inv->assoc['image_size'] : null;
+        if ( null === $raw ) {
+            return array();
+        }
+        return array_values( array_map( 'strval', is_array( $raw ) ? $raw : array( $raw ) ) );
+    }
+
+    private static function sizes_description( array $sizes, string $noun, string $default_if_empty = '' ): string {
+        if ( empty( $sizes ) ) {
+            return $default_if_empty;
+        }
+        return sprintf( '"%s" %s', implode( '", "', $sizes ), 1 === count( $sizes ) ? $noun : $noun . 's' );
     }
 
     public function preflight_fix_orientation( Invocation $inv, Context $ctx ): void {
@@ -99,16 +119,16 @@ class Media_Handler extends Command_Handler {
 
     public function regenerate( Invocation $inv, Context $ctx ): void {
         $args       = array_values( $inv->args );
-        $assoc_args = array_merge( array( 'image_size' => '' ), $inv->assoc );
+        $assoc_args = $inv->assoc;
 
-        $image_size = $assoc_args['image_size'];
+        $image_sizes = self::image_sizes( $inv );
 
-        $skip_delete  = Read_Value::flag( $assoc_args, 'skip-delete' );
-        $only_missing = Read_Value::flag( $assoc_args, 'only-missing' );
+        $skip_delete  = Read_Value::flag( $assoc_args, 'skip-delete', false );
+        $only_missing = Read_Value::flag( $assoc_args, 'only-missing', false );
         if ( $only_missing ) {
             $skip_delete = true;
         }
-        $delete_unknown = Read_Value::flag( $assoc_args, 'delete-unknown' );
+        $delete_unknown = Read_Value::flag( $assoc_args, 'delete-unknown', false );
         if ( $delete_unknown ) {
             $skip_delete = false;
         }
@@ -128,21 +148,28 @@ class Media_Handler extends Command_Handler {
         $ctx->not_captured( self::NOT_CAPTURED_FILES );
         $ctx->out->log( sprintf( 'Found %1$d %2$s to regenerate.', $count, 1 === $count ? 'image' : 'images' ) );
 
+        $options = array(
+            'skip_delete'    => (bool) $skip_delete,
+            'only_missing'   => (bool) $only_missing,
+            'delete_unknown' => (bool) $delete_unknown,
+            'image_sizes'    => $image_sizes,
+        );
+
         $successes = 0;
         $errors    = 0;
         $skips     = 0;
         $number    = 0;
-        if ( $image_size ) {
-            $this->size_filters( (string) $image_size, true );
+        if ( $image_sizes ) {
+            $this->size_filters( $image_sizes, true );
         }
         try {
             foreach ( $images as $post_id ) {
                 ++$number;
-                $this->process_regeneration( $ctx, (int) $post_id, (bool) $skip_delete, (bool) $only_missing, (bool) $delete_unknown, (string) $image_size, $number . '/' . $count, $successes, $errors, $skips );
+                $this->process_regeneration( $ctx, (int) $post_id, $options, $number . '/' . $count, $successes, $errors, $skips );
             }
         } finally {
-            if ( $image_size ) {
-                $this->size_filters( (string) $image_size, false );
+            if ( $image_sizes ) {
+                $this->size_filters( $image_sizes, false );
             }
         }
 
@@ -150,8 +177,11 @@ class Media_Handler extends Command_Handler {
     }
 
     public function describe_regenerate( Invocation $inv ): array {
-        $image_size = (string) Read_Value::flag( $inv->assoc, 'image_size', '' );
-        $what       = '' !== $image_size ? sprintf( 'its "%s" thumbnail is regenerated', $image_size ) : 'its thumbnails are regenerated';
+        $image_sizes = self::image_sizes( $inv );
+        $what        = 'its thumbnails are regenerated';
+        if ( $image_sizes ) {
+            $what = sprintf( 'its %s %s regenerated', self::sizes_description( $image_sizes, 'thumbnail' ), 1 === count( $image_sizes ) ? 'is' : 'are' );
+        }
         if ( Read_Value::flag( $inv->assoc, 'delete-unknown' ) ) {
             $what = 'the files of unregistered image sizes are deleted';
         } elseif ( ! Read_Value::flag( $inv->assoc, 'skip-delete' ) && ! Read_Value::flag( $inv->assoc, 'only-missing' ) ) {
@@ -160,9 +190,10 @@ class Media_Handler extends Command_Handler {
         return $this->describe_images( array_values( $inv->args ), array( 'image', 'application/pdf' ), $what );
     }
 
-    private function process_regeneration( Context $ctx, int $id, bool $skip_delete, bool $only_missing, bool $delete_unknown, string $image_size, string $progress, int &$successes, int &$errors, int &$skips ): void {
+    private function process_regeneration( Context $ctx, int $id, array $options, string $progress, int &$successes, int &$errors, int &$skips ): void {
+        $image_sizes    = $options['image_sizes'];
         $att_desc       = $this->att_desc( $id );
-        $thumbnail_desc = $image_size ? sprintf( '"%s" thumbnail', $image_size ) : 'thumbnail';
+        $thumbnail_desc = self::sizes_description( $image_sizes, 'thumbnail', 'thumbnail' );
 
         $fullsizepath = $this->editable_original( $ctx, $id, $att_desc, true );
         if ( null === $fullsizepath ) {
@@ -170,10 +201,11 @@ class Media_Handler extends Command_Handler {
             return;
         }
 
-        $is_pdf        = 'application/pdf' === $this->mime_type( $id );
+        $mime_type     = $this->mime_type( $id );
+        $is_pdf        = 'application/pdf' === $mime_type;
         $original_meta = $this->attachment_metadata( $id );
 
-        if ( $delete_unknown ) {
+        if ( $options['delete_unknown'] ) {
             $this->delete_unknown_image_sizes( $id, $fullsizepath, $original_meta );
             $ctx->mark_changed();
             $ctx->out->log( "$progress Deleted unknown image sizes for $att_desc." );
@@ -182,24 +214,48 @@ class Media_Handler extends Command_Handler {
         }
 
         $skip_it            = false;
-        $needs_regeneration = $this->needs_regeneration( $ctx, $id, $fullsizepath, $is_pdf, $image_size, $skip_delete, $original_meta, $skip_it );
+        $needs_regeneration = $this->needs_regeneration( $ctx, $id, $fullsizepath, $mime_type, $image_sizes, $options['skip_delete'], $original_meta, $skip_it );
 
-        if ( $skip_it ) {
-            $ctx->out->log( "$progress Skipped $thumbnail_desc regeneration for $att_desc." );
+        if ( false !== $skip_it ) {
+            $ctx->out->log( "$progress Skipped $thumbnail_desc regeneration for $att_desc: $skip_it" );
             ++$skips;
             return;
         }
 
-        if ( $only_missing && ! $needs_regeneration ) {
+        if ( $options['only_missing'] && ! $needs_regeneration ) {
             $ctx->out->log( "$progress No $thumbnail_desc regeneration needed for $att_desc." );
             ++$successes;
             return;
         }
 
-        $metadata = $this->generate_metadata( $id, $fullsizepath );
+        $site_icon = $this->is_site_icon( $id );
+
+        if ( $options['only_missing'] && ! $image_sizes && ! $is_pdf && ! $site_icon && $this->missing_subsizes( $id ) ) {
+            $error = $this->update_subsizes( $id );
+            $ctx->mark_changed();
+            if ( null !== $error ) {
+                $ctx->out->warning( sprintf( '%s (ID %d)', $error, $id ) );
+                $ctx->out->log( "$progress Couldn't regenerate thumbnails for $att_desc." );
+                ++$errors;
+                return;
+            }
+            $ctx->out->log( "$progress Regenerated thumbnails for $att_desc." );
+            ++$successes;
+            return;
+        }
+
+        $generate_file = $fullsizepath;
+        if ( $image_sizes && ! $is_pdf ) {
+            $served = $this->served_file( $id );
+            if ( null !== $served ) {
+                $generate_file = $served;
+            }
+        }
+
+        $metadata = $this->generate_metadata( $id, $generate_file, $site_icon );
         $ctx->mark_changed();
 
-        $metadata_error = self::metadata_error( $metadata, $is_pdf, $image_size );
+        $metadata_error = self::metadata_error( $metadata, $is_pdf, (bool) $image_sizes );
         if ( null !== $metadata_error ) {
             $ctx->out->warning( sprintf( $metadata_error, $id ) );
             $ctx->out->log( "$progress Couldn't regenerate thumbnails for $att_desc." );
@@ -207,9 +263,10 @@ class Media_Handler extends Command_Handler {
             return;
         }
 
-        if ( $image_size ) {
-            if ( $this->update_attachment_metadata_for_image_size( $id, $metadata, $image_size, $original_meta ) ) {
-                $ctx->out->log( "$progress Regenerated $thumbnail_desc for $att_desc." );
+        if ( $image_sizes ) {
+            $regenerated_sizes = $this->update_attachment_metadata_for_image_size( $id, $metadata, $image_sizes, $original_meta );
+            if ( $regenerated_sizes ) {
+                $ctx->out->log( sprintf( '%s Regenerated %s for %s.', $progress, self::sizes_description( $regenerated_sizes, 'thumbnail' ), $att_desc ) );
             } else {
                 $ctx->out->log( "$progress No $thumbnail_desc regeneration needed for $att_desc." );
             }
@@ -220,31 +277,32 @@ class Media_Handler extends Command_Handler {
         ++$successes;
     }
 
-    private function needs_regeneration( Context $ctx, int $att_id, string $fullsizepath, bool $is_pdf, string $image_size, bool $skip_delete, $metadata, bool &$skip_it ): bool {
+    private function needs_regeneration( Context $ctx, int $att_id, string $fullsizepath, string $mime_type, array $image_sizes, bool $skip_delete, $metadata, &$skip_it ): bool {
         $skip_it = false;
+        $is_pdf  = 'application/pdf' === $mime_type;
 
-        $image_sizes = $this->sizes_for_attachment( $fullsizepath, $is_pdf, $metadata, $att_id );
+        $attachment_sizes = $this->sizes_for_attachment( $fullsizepath, $is_pdf, $metadata, $att_id );
 
-        if ( isset( $image_sizes['error'] ) && 'image_no_editor' === $image_sizes['error'] ) {
+        if ( isset( $attachment_sizes['error'] ) && 'image_no_editor' === $attachment_sizes['error'] ) {
             if ( ! $is_pdf && is_array( $metadata ) && ! empty( $metadata['sizes'] ) ) {
-                $ctx->out->warning( sprintf( '%s (ID %d)', (string) $image_sizes['message'], $att_id ) );
+                $ctx->out->warning( sprintf( '%s (ID %d)', (string) $attachment_sizes['message'], $att_id ) );
             }
-            $skip_it = true;
+            $skip_it = sprintf( 'no editor available for %s.', '' !== $mime_type ? $mime_type : 'this file type' );
             return false;
         }
 
         $metadata = self::with_sizes( $metadata );
 
-        if ( ! $skip_delete && $this->remove_old_images( $metadata, $fullsizepath, $image_size ) ) {
+        if ( ! $skip_delete && $this->remove_old_images( $metadata, $fullsizepath, $image_sizes ) ) {
             $ctx->mark_changed();
         }
 
-        if ( isset( $image_sizes['error'] ) ) {
-            $ctx->out->warning( sprintf( '%s (ID %d)', (string) $image_sizes['message'], $att_id ) );
+        if ( isset( $attachment_sizes['error'] ) ) {
+            $ctx->out->warning( sprintf( '%s (ID %d)', (string) $attachment_sizes['message'], $att_id ) );
             return true;
         }
 
-        return $this->sizes_need_regeneration( (array) $image_sizes['sizes'], $metadata['sizes'], $fullsizepath, $image_size );
+        return $this->sizes_need_regeneration( (array) $attachment_sizes['sizes'], $metadata['sizes'], $fullsizepath, $image_sizes );
     }
 
     private static function with_sizes( $metadata ): array {
@@ -257,18 +315,22 @@ class Media_Handler extends Command_Handler {
         return $metadata;
     }
 
-    private function sizes_need_regeneration( array $image_sizes, array $meta_sizes, string $fullsizepath, string $image_size ): bool {
-        if ( $image_size ) {
-            if ( empty( $image_sizes[ $image_size ] ) ) {
+    private function sizes_need_regeneration( array $attachment_sizes, array $meta_sizes, string $fullsizepath, array $image_sizes ): bool {
+        if ( $image_sizes ) {
+            $filtered_sizes = array_intersect_key( $attachment_sizes, array_flip( $image_sizes ) );
+            if ( empty( $filtered_sizes ) ) {
                 return false;
             }
-            if ( empty( $meta_sizes[ $image_size ] ) ) {
-                return true;
+            foreach ( array_keys( $filtered_sizes ) as $size ) {
+                if ( empty( $meta_sizes[ $size ] ) ) {
+                    return true;
+                }
             }
-            $meta_sizes = array( $image_size => $meta_sizes[ $image_size ] );
+            $meta_sizes       = array_intersect_key( $meta_sizes, $filtered_sizes );
+            $attachment_sizes = $filtered_sizes;
         }
 
-        if ( self::image_sizes_differ( $image_sizes, $meta_sizes ) ) {
+        if ( self::image_sizes_differ( $attachment_sizes, $meta_sizes ) ) {
             return true;
         }
 
@@ -285,15 +347,15 @@ class Media_Handler extends Command_Handler {
         return false;
     }
 
-    private function remove_old_images( array $metadata, string $fullsizepath, string $image_size ): bool {
+    private function remove_old_images( array $metadata, string $fullsizepath, array $image_sizes ): bool {
         if ( empty( $metadata['sizes'] ) ) {
             return false;
         }
-        if ( $image_size ) {
-            if ( empty( $metadata['sizes'][ $image_size ] ) ) {
+        if ( $image_sizes ) {
+            $metadata['sizes'] = array_intersect_key( $metadata['sizes'], array_flip( $image_sizes ) );
+            if ( empty( $metadata['sizes'] ) ) {
                 return false;
             }
-            $metadata['sizes'] = array( $image_size => $metadata['sizes'][ $image_size ] );
         }
         $dir_path = dirname( $fullsizepath ) . '/';
         $deleted  = false;
@@ -322,20 +384,26 @@ class Media_Handler extends Command_Handler {
         return false;
     }
 
-    private function update_attachment_metadata_for_image_size( int $id, array $new_metadata, string $image_size, $metadata ): bool {
+    private function update_attachment_metadata_for_image_size( int $id, array $new_metadata, array $image_sizes, $metadata ): array {
         if ( ! is_array( $metadata ) ) {
-            return false;
+            return array();
         }
-        if ( ! empty( $new_metadata['sizes'][ $image_size ] ) ) {
-            $metadata['sizes'][ $image_size ] = $new_metadata['sizes'][ $image_size ];
+        $regenerated_sizes = array();
+        $changed           = false;
+        foreach ( $image_sizes as $image_size ) {
+            if ( ! empty( $new_metadata['sizes'][ $image_size ] ) ) {
+                $metadata['sizes'][ $image_size ] = $new_metadata['sizes'][ $image_size ];
+                $regenerated_sizes[]              = $image_size;
+                $changed                          = true;
+            } elseif ( ! empty( $metadata['sizes'][ $image_size ] ) ) {
+                unset( $metadata['sizes'][ $image_size ] );
+                $changed = true;
+            }
+        }
+        if ( $changed ) {
             $this->update_metadata( $id, $metadata );
-            return true;
         }
-        if ( ! empty( $metadata['sizes'][ $image_size ] ) ) {
-            unset( $metadata['sizes'][ $image_size ] );
-            $this->update_metadata( $id, $metadata );
-        }
-        return false;
+        return $regenerated_sizes;
     }
 
     private function delete_unknown_image_sizes( int $id, string $fullsizepath, $original_meta ): void {
@@ -406,7 +474,7 @@ class Media_Handler extends Command_Handler {
         if ( Read_Value::flag( $inv->assoc, 'dry-run' ) ) {
             return array( 'Dry run: the orientation of each image is read; nothing is written.' );
         }
-        return $this->describe_images( array_values( $inv->args ), array( 'image' ), 'rotated or flipped in place when its EXIF orientation is above 1, its sub-sizes regenerated' );
+        return $this->describe_images( array_values( $inv->args ), array( 'image' ), 'rotated or flipped in place when its stored orientation is above 1 (the file\'s own EXIF value when none is stored), its sub-sizes regenerated' );
     }
 
     private function process_orientation_fix( Context $ctx, int $id, string $progress, int &$successes, int &$errors, bool $dry_run ): void {
@@ -418,12 +486,29 @@ class Media_Handler extends Command_Handler {
             return;
         }
 
-        $orientation = $this->read_orientation( $full_size_path );
+        $metadata   = $this->attachment_metadata( $id );
+        $image_meta = is_array( $metadata ) && ! empty( $metadata['image_meta'] ) ? $metadata['image_meta'] : array();
 
-        if ( null !== $orientation && $orientation > 1 ) {
+        $orientation = isset( $image_meta['orientation'] ) ? abs( (int) $image_meta['orientation'] ) : 0;
+        $rotate_by   = isset( $image_meta['orientation'] ) ? (int) $image_meta['orientation'] : 0;
+
+        if ( $orientation > 1 ) {
+            $file_orientation = $this->file_orientation( $full_size_path );
+            if ( null !== $file_orientation && $file_orientation <= 1 ) {
+                $orientation = $file_orientation;
+            }
+        } elseif ( empty( $image_meta ) || ! isset( $image_meta['orientation'] ) ) {
+            $file_orientation = $this->file_orientation( $full_size_path );
+            if ( null !== $file_orientation && $file_orientation > 1 ) {
+                $orientation = $file_orientation;
+                $rotate_by   = $file_orientation;
+            }
+        }
+
+        if ( $orientation > 1 ) {
             if ( ! $dry_run ) {
                 $ctx->out->log( "{$progress} Fixing orientation for {$att_desc}." );
-                $result = $this->flip_rotate_image( $id, $full_size_path, $orientation );
+                $result = $this->flip_rotate_image( $id, $full_size_path, $rotate_by );
                 if ( $result['attempted'] ) {
                     $ctx->mark_changed();
                 }
@@ -541,11 +626,11 @@ class Media_Handler extends Command_Handler {
         return (string) $path;
     }
 
-    private static function metadata_error( array $metadata, bool $is_pdf, string $image_size ): ?string {
-        if ( empty( $metadata ) && ! ( $is_pdf && $image_size ) ) {
+    private static function metadata_error( array $metadata, bool $is_pdf, bool $image_sizes ): ?string {
+        if ( empty( $metadata ) && ! ( $is_pdf && $image_sizes ) ) {
             return 'No metadata. (ID %d)';
         }
-        if ( 1 === count( $metadata ) && array_key_exists( 'filesize', $metadata ) && ! ( $is_pdf && $image_size ) ) {
+        if ( 1 === count( $metadata ) && array_key_exists( 'filesize', $metadata ) && ! ( $is_pdf && $image_sizes ) ) {
             return 'Read error while retrieving metadata. (ID %d)';
         }
         return null;
@@ -650,7 +735,8 @@ class Media_Handler extends Command_Handler {
             __FUNCTION__,
             array( $id ),
             static function () use ( $id ) {
-                if ( function_exists( 'wp_get_original_image_path' ) ) {
+                $backup_sizes = \get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+                if ( empty( $backup_sizes ) && function_exists( 'wp_get_original_image_path' ) ) {
                     $filepath = \wp_get_original_image_path( $id );
                     if ( false !== $filepath ) {
                         return $filepath;
@@ -702,15 +788,73 @@ class Media_Handler extends Command_Handler {
         );
     }
 
-    protected function generate_metadata( int $id, string $path ): array {
+    protected function generate_metadata( int $id, string $path, bool $site_icon = false ): array {
         return (array) $this->call(
             __FUNCTION__,
-            array( $id, $path ),
-            static function () use ( $id, $path ) {
+            array( $id, $path, $site_icon ),
+            static function () use ( $id, $path, $site_icon ) {
                 self::admin_includes();
-                return (array) \wp_generate_attachment_metadata( $id, $path );
+                if ( ! $site_icon ) {
+                    return (array) \wp_generate_attachment_metadata( $id, $path );
+                }
+                if ( ! class_exists( 'WP_Site_Icon' ) ) {
+                    require_once ABSPATH . 'wp-admin/includes/class-wp-site-icon.php';
+                }
+                $filter = array( new \WP_Site_Icon(), 'additional_sizes' );
+                \add_filter( 'intermediate_image_sizes_advanced', $filter );
+                try {
+                    return (array) \wp_generate_attachment_metadata( $id, $path );
+                } finally {
+                    \remove_filter( 'intermediate_image_sizes_advanced', $filter );
+                }
             }
         );
+    }
+
+    protected function is_site_icon( int $id ): bool {
+        return (bool) $this->call(
+            __FUNCTION__,
+            array( $id ),
+            static function () use ( $id ) {
+                return 'site-icon' === \get_post_meta( $id, '_wp_attachment_context', true );
+            }
+        );
+    }
+
+    protected function missing_subsizes( int $id ): array {
+        return (array) $this->call(
+            __FUNCTION__,
+            array( $id ),
+            static function () use ( $id ) {
+                self::admin_includes();
+                return (array) \wp_get_missing_image_subsizes( $id );
+            }
+        );
+    }
+
+    protected function update_subsizes( int $id ): ?string {
+        $error = $this->call(
+            __FUNCTION__,
+            array( $id ),
+            static function () use ( $id ) {
+                self::admin_includes();
+                $result = \wp_update_image_subsizes( $id );
+                return \is_wp_error( $result ) ? (string) $result->get_error_message() : null;
+            }
+        );
+        return null === $error ? null : (string) $error;
+    }
+
+    protected function served_file( int $id ): ?string {
+        $path = $this->call(
+            __FUNCTION__,
+            array( $id ),
+            static function () use ( $id ) {
+                $file = \get_attached_file( $id );
+                return $file && file_exists( $file ) ? (string) $file : null;
+            }
+        );
+        return null === $path ? null : (string) $path;
     }
 
     protected function update_metadata( int $id, $metadata ): void {
@@ -724,18 +868,18 @@ class Media_Handler extends Command_Handler {
         );
     }
 
-    protected function size_filters( string $image_size, bool $on ): void {
+    protected function size_filters( array $image_sizes, bool $on ): void {
         $this->call(
             __FUNCTION__,
-            array( $image_size, $on ),
-            function () use ( $image_size, $on ) {
+            array( $image_sizes, $on ),
+            function () use ( $image_sizes, $on ) {
                 if ( $on ) {
                     $this->image_size_filters = array(
-                        'intermediate_image_sizes_advanced'  => static function ( $sizes ) use ( $image_size ) {
-                            return isset( $sizes[ $image_size ] ) ? array( $image_size => $sizes[ $image_size ] ) : array();
+                        'intermediate_image_sizes_advanced'  => static function ( $sizes ) use ( $image_sizes ) {
+                            return array_intersect_key( (array) $sizes, array_flip( $image_sizes ) );
                         },
-                        'fallback_intermediate_image_sizes' => static function ( $fallback_sizes ) use ( $image_size ) {
-                            return in_array( $image_size, (array) $fallback_sizes, true ) ? array( $image_size ) : array();
+                        'fallback_intermediate_image_sizes' => static function ( $fallback_sizes ) use ( $image_sizes ) {
+                            return array_values( array_intersect( (array) $fallback_sizes, $image_sizes ) );
                         },
                     );
                     foreach ( $this->image_size_filters as $name => $filter ) {
@@ -830,7 +974,7 @@ class Media_Handler extends Command_Handler {
         );
     }
 
-    protected function read_orientation( string $path ): ?int {
+    protected function file_orientation( string $path ): ?int {
         $value = $this->call(
             __FUNCTION__,
             array( $path ),
@@ -840,27 +984,10 @@ class Media_Handler extends Command_Handler {
                 if ( ! is_array( $meta ) || ! isset( $meta['orientation'] ) ) {
                     return null;
                 }
-                $orientation = \absint( $meta['orientation'] );
-                if ( $orientation > 1 && self::would_auto_rotate( $path ) ) {
-                    return 1;
-                }
-                return $orientation;
+                return is_scalar( $meta['orientation'] ) ? \absint( $meta['orientation'] ) : 0;
             }
         );
         return null === $value ? null : (int) $value;
-    }
-
-    private static function would_auto_rotate( string $path ): bool {
-        \Easy_MCP_AI\Tools\Image_Editor_State::refresh();
-        $editor = \wp_get_image_editor( $path );
-        if ( \is_wp_error( $editor ) || 'image/jpeg' !== \wp_get_image_mime( $path ) || ! is_callable( 'exif_read_data' ) ) {
-            return false;
-        }
-        $exif        = @exif_read_data( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- as core's maybe_exif_rotate().
-        $orientation = ! empty( $exif['Orientation'] ) ? (int) $exif['Orientation'] : null;
-        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's hook.
-        $orientation = \apply_filters( 'wp_image_maybe_exif_rotate', $orientation, $path );
-        return $orientation && 1 !== (int) $orientation;
     }
 
     protected function flip_rotate_image( int $id, string $full_size_path, int $orientation ): array {
@@ -884,13 +1011,24 @@ class Media_Handler extends Command_Handler {
                 if ( false !== $operations['flip'] ) {
                     $editor->flip( $operations['flip'][0], $operations['flip'][1] );
                 }
-                $editor->save( $full_size_path );
-                $metadata   = \wp_generate_attachment_metadata( $id, $full_size_path );
-                $image_meta = empty( $metadata['image_meta'] ) ? array() : $metadata['image_meta'];
+                $failed = array(
+                    'attempted' => true,
+                    'fixed'     => false,
+                );
+                if ( \is_wp_error( $editor->save( $full_size_path ) ) ) {
+                    return $failed;
+                }
+                $metadata = \wp_generate_attachment_metadata( $id, $full_size_path );
+                if ( empty( $metadata ) ) {
+                    return $failed;
+                }
+                if ( isset( $metadata['image_meta']['orientation'] ) ) {
+                    $metadata['image_meta']['orientation'] = 0;
+                }
                 \wp_update_attachment_metadata( $id, $metadata );
                 return array(
                     'attempted' => true,
-                    'fixed'     => isset( $image_meta['orientation'] ) && 0 === \absint( $image_meta['orientation'] ),
+                    'fixed'     => true,
                 );
             }
         );

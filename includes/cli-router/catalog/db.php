@@ -11,7 +11,7 @@ return array(
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Runs `mysqlcheck` utility with `--check` using `DB_HOST`,
 `DB_NAME`, `DB_USER` and `DB_PASSWORD` database credentials
-specified in wp-config.php.
+specified in wp-config.php. Requires `mysqlcheck` or `mariadb-check` client binary.
 
 [See docs](http://dev.mysql.com/doc/refman/5.7/en/check-table.html)
 for more details on the `CHECK TABLE` statement.
@@ -136,7 +136,9 @@ in wp-config.php.
         'command' => 'db cli',
         'fields' => null,
         'hook' => 'after_wp_config_load',
-        'longdesc' => '## OPTIONS
+        'longdesc' => 'Requires `mysql` or `mariadb` client binary to be available.
+
+## OPTIONS
 
 [--database=<database>]
 : Use a specific database. Defaults to DB_NAME.
@@ -208,7 +210,7 @@ in wp-config.php.
                 'type' => 'flag',
             ),
         ),
-        'shortdesc' => 'Opens a MySQL console using credentials from wp-config.php',
+        'shortdesc' => 'Opens a MySQL console using credentials from wp-config.php.',
         'synopsis' => '[--database=<database>] [--default-character-set=<character-set>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--defaults]',
     ),
     'db columns' => array(
@@ -285,7 +287,7 @@ options:
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Runs `CREATE_DATABASE` SQL statement using `DB_HOST`, `DB_NAME`,
 `DB_USER` and `DB_PASSWORD` database credentials specified in
-wp-config.php.
+wp-config.php. Requires MySQL/MariaDB client binaries to be available.
 
 ## OPTIONS
 
@@ -336,7 +338,7 @@ wp-config.php.
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Runs `DROP_DATABASE` SQL statement using `DB_HOST`, `DB_NAME`,
 `DB_USER` and `DB_PASSWORD` database credentials specified in
-wp-config.php.
+wp-config.php. Requires MySQL/MariaDB client binaries to be available.
 
 ## OPTIONS
 
@@ -396,7 +398,8 @@ wp-config.php.
         'fields' => null,
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Runs `mysqldump` utility using `DB_HOST`, `DB_NAME`, `DB_USER` and
-`DB_PASSWORD` database credentials specified in wp-config.php. Accepts any valid `mysqldump` flags.
+`DB_PASSWORD` database credentials specified in wp-config.php. Accepts any valid [`mysqldump` flags](https://dev.mysql.com/doc/en/mysqldump.html#mysqldump-option-summary).
+Requires `mysqldump` or `mariadb-dump` client binary to be available.
 
 ## OPTIONS
 
@@ -419,22 +422,23 @@ omitted, it will be \'{dbname}-{Y-m-d}-{random-hash}.sql\'.
 [--exclude_tables=<tables>]
 : The comma separated list of specific tables that should be skipped from exporting. Excluding this parameter will export all tables in the database.
 
+[--exclude_tables_data=<tables>]
+: The comma separated list of specific tables for which only the structure will be exported. Excluding this parameter will export data for all tables in the export.
+  Requires a dump client that supports --ignore-table-data (mariadb-dump from MariaDB 10.1.45, 10.2.32, 10.3.23, 10.4.13, 10.5.3 or later); MySQL\'s mysqldump does not. Cannot be combined with --tables.
+
 [--include-tablespaces]
 : Skips adding the default --no-tablespaces option to mysqldump.
 
 [--porcelain]
 : Output filename for the exported database.
 
-[--add-drop-table]
-: Include a `DROP TABLE IF EXISTS` statement before each `CREATE TABLE` statement.
-
 [--defaults]
 : Loads the environment\'s MySQL option files. Default behavior is to skip loading them to avoid failures due to misconfiguration.
 
 ## EXAMPLES
 
-    # Export database with drop query included
-    $ wp db export --add-drop-table
+    # Export database with `--skip-opt` and `--add-drop-table` mysqldump flags
+    $ wp db export --skip-opt --add-drop-table
     Success: Exported to \'wordpress_dbase-db72bb5.sql\'.
 
     # Export certain tables
@@ -467,6 +471,10 @@ omitted, it will be \'{dbname}-{Y-m-d}-{random-hash}.sql\'.
 
     # Skip all tables matching prefix from the exported database
     $ wp db export --exclude_tables=$(wp db tables --all-tables-with-prefix --format=csv)
+    Success: Exported to \'wordpress_dbase-db72bb5.sql\'.
+
+    # Skip data of certain tables from the exported database
+    $ wp db export --exclude_tables_data=wp_actionscheduler_logs
     Success: Exported to \'wordpress_dbase-db72bb5.sql\'.
 
     # Export database to STDOUT.
@@ -524,6 +532,14 @@ omitted, it will be \'{dbname}-{Y-m-d}-{random-hash}.sql\'.
                 'value_optional' => false,
             ),
             array(
+                'desc' => 'The comma separated list of specific tables for which only the structure will be exported. Excluding this parameter will export data for all tables in the export.',
+                'name' => 'exclude_tables_data',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'name' => 'include-tablespaces',
                 'optional' => true,
                 'repeating' => false,
@@ -536,12 +552,6 @@ omitted, it will be \'{dbname}-{Y-m-d}-{random-hash}.sql\'.
                 'type' => 'flag',
             ),
             array(
-                'name' => 'add-drop-table',
-                'optional' => true,
-                'repeating' => false,
-                'type' => 'flag',
-            ),
-            array(
                 'name' => 'defaults',
                 'optional' => true,
                 'repeating' => false,
@@ -549,7 +559,7 @@ omitted, it will be \'{dbname}-{Y-m-d}-{random-hash}.sql\'.
             ),
         ),
         'shortdesc' => 'Exports the database to a file or to STDOUT.',
-        'synopsis' => '[<file>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--tables=<tables>] [--exclude_tables=<tables>] [--include-tablespaces] [--porcelain] [--add-drop-table] [--defaults]',
+        'synopsis' => '[<file>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--tables=<tables>] [--exclude_tables=<tables>] [--exclude_tables_data=<tables>] [--include-tablespaces] [--porcelain] [--defaults]',
     ),
     'db import' => array(
         'command' => 'db import',
@@ -558,7 +568,10 @@ omitted, it will be \'{dbname}-{Y-m-d}-{random-hash}.sql\'.
         'longdesc' => 'Runs SQL queries using `DB_HOST`, `DB_NAME`, `DB_USER` and
 `DB_PASSWORD` database credentials specified in wp-config.php. This
 does not create database by itself and only performs whatever tasks are
-defined in the SQL.
+defined in the SQL. If MySQL/MariaDB client binaries are not available,
+falls back to importing via WordPress\'s `wpdb`. The fallback reads the
+whole file into memory, so it is slower and needs more memory than the
+client binaries for large imports.
 
 ## OPTIONS
 
@@ -575,7 +588,10 @@ defined in the SQL.
 : Extra arguments to pass to mysql. [Refer to mysql binary docs](https://dev.mysql.com/doc/refman/8.0/en/mysql-command-options.html).
 
 [--skip-optimization]
-: When using an SQL file, do not include speed optimization such as disabling auto-commit and key checks.
+: Do not disable unique checks and foreign key checks during import.
+
+[--skip-sql-mode-compat]
+: Do not adapt the session SQL mode for WordPress compatibility. By default, `wp db import` strips the SQL modes that WordPress Core disables (such as `STRICT_TRANS_TABLES` and `NO_ZERO_DATE`) so that dumps containing legacy values like `0000-00-00` import cleanly. Pass this flag to import under the server\'s own SQL modes instead.
 
 [--defaults]
 : Loads the environment\'s MySQL option files. Default behavior is to skip loading them to avoid failures due to misconfiguration.
@@ -622,6 +638,12 @@ defined in the SQL.
                 'type' => 'flag',
             ),
             array(
+                'name' => 'skip-sql-mode-compat',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
                 'name' => 'defaults',
                 'optional' => true,
                 'repeating' => false,
@@ -629,7 +651,7 @@ defined in the SQL.
             ),
         ),
         'shortdesc' => 'Imports a database from a file or from STDIN.',
-        'synopsis' => '[<file>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--skip-optimization] [--defaults]',
+        'synopsis' => '[<file>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--skip-optimization] [--skip-sql-mode-compat] [--defaults]',
     ),
     'db optimize' => array(
         'command' => 'db optimize',
@@ -637,7 +659,7 @@ defined in the SQL.
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Runs `mysqlcheck` utility with `--optimize=true` using `DB_HOST`,
 `DB_NAME`, `DB_USER` and `DB_PASSWORD` database credentials
-specified in wp-config.php.
+specified in wp-config.php. Requires `mysqlcheck` or `mariadb-check` client binary.
 
 [See docs](http://dev.mysql.com/doc/refman/5.7/en/optimize-table.html)
 for more details on the `OPTIMIZE TABLE` statement.
@@ -714,7 +736,9 @@ for more details on the `OPTIMIZE TABLE` statement.
         'fields' => null,
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Executes an arbitrary SQL query using `DB_HOST`, `DB_NAME`, `DB_USER`
- and `DB_PASSWORD` database credentials specified in wp-config.php.
+and `DB_PASSWORD` database credentials specified in wp-config.php.
+If MySQL/MariaDB client binaries are not available, falls back to
+executing queries via WordPress\'s `wpdb`.
 
 Use the `--skip-column-names` MySQL argument to exclude the headers
 from a SELECT query. Pipe the output to remove the ASCII table
@@ -736,6 +760,13 @@ entirely.
 
 [--defaults]
 : Loads the environment\'s MySQL option files. Default behavior is to skip loading them to avoid failures due to misconfiguration.
+
+[--skip-sql-mode-compat]
+: Run the query under the server\'s own SQL modes instead of adapting them to
+be WordPress-compatible. By default, the incompatible modes that WordPress
+disables in `wpdb` (such as `NO_ZERO_DATE` and `STRICT_TRANS_TABLES`) are
+stripped for the session, so statements against WordPress\'s zero-date schema
+behave the same as they do in WordPress itself.
 
 ## EXAMPLES
 
@@ -831,9 +862,15 @@ To confirm the ID for the site you want to query, you can use the `wp site list`
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'skip-sql-mode-compat',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Executes a SQL query against the database.',
-        'synopsis' => '[<sql>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--defaults]',
+        'synopsis' => '[<sql>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--defaults] [--skip-sql-mode-compat]',
     ),
     'db repair' => array(
         'command' => 'db repair',
@@ -841,7 +878,7 @@ To confirm the ID for the site you want to query, you can use the `wp site list`
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Runs `mysqlcheck` utility with `--repair=true` using `DB_HOST`,
 `DB_NAME`, `DB_USER` and `DB_PASSWORD` database credentials
-specified in wp-config.php.
+specified in wp-config.php. Requires `mysqlcheck` or `mariadb-check` client binary.
 
 [See docs](http://dev.mysql.com/doc/refman/5.7/en/repair-table.html) for
 more details on the `REPAIR TABLE` statement.
@@ -904,7 +941,7 @@ more details on the `REPAIR TABLE` statement.
         'hook' => 'after_wp_config_load',
         'longdesc' => 'Runs `DROP_DATABASE` and `CREATE_DATABASE` SQL statements using
 `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` database credentials
-specified in wp-config.php.
+specified in wp-config.php. Requires MySQL/MariaDB client binaries to be available.
 
 ## OPTIONS
 
@@ -1291,10 +1328,24 @@ These fields will be displayed by default for each result:
     ),
     'db size' => array(
         'command' => 'db size',
-        'fields' => null,
+        'fields' => array(
+            'default' => array(
+                'Name',
+                'Size',
+            ),
+            'optional' => array(
+                'Data',
+                'Index',
+            ),
+        ),
         'hook' => 'after_wp_load',
         'longdesc' => 'Display the database name and size for `DB_NAME` specified in wp-config.php.
 The size defaults to a human-readable number.
+
+The reported size is the sum of the data and the index size. Both can be
+displayed separately by adding them to `--fields`. For SQLite, the database
+size is the size of the database file, which also includes overhead such as
+free pages.
 
 Available size formats include:
 * b (bytes)
@@ -1340,6 +1391,9 @@ options:
 [--human-readable]
 : Display database sizes in human readable formats.
 
+[--fields=<fields>]
+: Get a specific subset of the fields.
+
 [--format=<format>]
 : Render output in a particular format.
 ---
@@ -1357,7 +1411,7 @@ options:
 : List all the tables in a multisite install.
 
 [--decimals=<decimals>]
-: Number of digits after decimal point. Defaults to 0.
+: Number of digits after decimal point. Defaults to 0, or 2 when using --human-readable.
 
 [--all-tables-with-prefix]
 : List all tables that match the table prefix even if not registered on $wpdb. Overrides --network.
@@ -1382,6 +1436,18 @@ options:
   - name
   - size
 ---
+
+## AVAILABLE FIELDS
+
+These fields will be displayed by default:
+
+* Name
+* Size
+
+These fields are optionally available:
+
+* Data
+* Index
 
 ## EXAMPLES
 
@@ -1409,6 +1475,13 @@ options:
     | wp_termmeta           | 48 KB |
     | wp_commentmeta        | 48 KB |
     +-----------------------+-------+
+
+    $ wp db size --fields=Name,Data,Index,Size --human-readable
+    +-------------------+---------+--------+---------+
+    | Name              |    Data |  Index |    Size |
+    +-------------------+---------+--------+---------+
+    | wordpress_default | 3.43 GB | 2.8 GB | 6.23 GB |
+    +-------------------+---------+--------+---------+
 
     $ wp db size --size_format=b
     5865472
@@ -1457,6 +1530,14 @@ options:
                 'type' => 'flag',
             ),
             array(
+                'desc' => 'Get a specific subset of the fields.',
+                'name' => 'fields',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'desc' => 'Render output in a particular format.',
                 'name' => 'format',
                 'optional' => true,
@@ -1485,7 +1566,7 @@ options:
                 'type' => 'flag',
             ),
             array(
-                'desc' => 'Number of digits after decimal point. Defaults to 0.',
+                'desc' => 'Number of digits after decimal point. Defaults to 0, or 2 when using --human-readable.',
                 'name' => 'decimals',
                 'optional' => true,
                 'repeating' => false,
@@ -1532,7 +1613,106 @@ options:
             ),
         ),
         'shortdesc' => 'Displays the database name and size.',
-        'synopsis' => '[--size_format=<format>] [--tables] [--human-readable] [--format=<format>] [--scope=<scope>] [--network] [--decimals=<decimals>] [--all-tables-with-prefix] [--all-tables] [--order=<order>] [--orderby=<orderby>]',
+        'synopsis' => '[--size_format=<format>] [--tables] [--human-readable] [--fields=<fields>] [--format=<format>] [--scope=<scope>] [--network] [--decimals=<decimals>] [--all-tables-with-prefix] [--all-tables] [--order=<order>] [--orderby=<orderby>]',
+    ),
+    'db status' => array(
+        'command' => 'db status',
+        'fields' => null,
+        'hook' => 'after_wp_config_load',
+        'longdesc' => 'Shows the database name, the number of tables and their total size, the
+table prefix, the storage engine, character set and collation of the
+tables, and whether `mysqlcheck` reports any problems. Engine, charset
+and collation read "Mixed" when the tables don\'t all share the same one.
+
+Unlike `wp db size` or `wp db prefix`, this doesn\'t load WordPress, so it
+also works before WordPress is installed.
+
+For SQLite databases, the engine is reported as SQLite, and charset,
+collation and check status are not available.
+
+## OPTIONS
+
+[--dbuser=<value>]
+: Username to pass to mysql and mysqlcheck. Defaults to DB_USER.
+
+[--dbpass=<value>]
+: Password to pass to mysql and mysqlcheck. Defaults to DB_PASSWORD.
+
+[--skip-check]
+: Don\'t run `mysqlcheck`, which reads every table and can take a while on large databases.
+
+[--format=<format>]
+: Render output in a particular format. The JSON output lists the total size in bytes.
+---
+default: list
+options:
+  - list
+  - json
+---
+
+[--defaults]
+: Loads the environment\'s MySQL option files. Default behavior is to skip loading them to avoid failures due to misconfiguration.
+
+## EXAMPLES
+
+    $ wp db status
+    Database Name:     wordpress_dbase
+    Tables:            12
+    Total Size:        868.35 KB
+    Prefix:            wp_
+    Engine:            InnoDB
+    Charset:           utf8mb4
+    Collation:         utf8mb4_unicode_520_ci
+    Check Status:      OK
+
+    $ wp db status --skip-check --format=json
+    {"database":"wordpress_dbase","tables":12,"size":868352,"prefix":"wp_","engine":"InnoDB","charset":"utf8mb4","collation":"utf8mb4_unicode_520_ci","check":"Skipped"}',
+        'name' => 'status',
+        'params' => array(
+            array(
+                'desc' => 'Username to pass to mysql and mysqlcheck. Defaults to DB_USER.',
+                'name' => 'dbuser',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Password to pass to mysql and mysqlcheck. Defaults to DB_PASSWORD.',
+                'name' => 'dbpass',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'skip-check',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'default' => 'list',
+                'desc' => 'Render output in a particular format. The JSON output lists the total size in bytes.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'list',
+                    'json',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'defaults',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Displays an overview of the database.',
+        'synopsis' => '[--dbuser=<value>] [--dbpass=<value>] [--skip-check] [--format=<format>] [--defaults]',
     ),
     'db tables' => array(
         'command' => 'db tables',
@@ -1546,7 +1726,22 @@ options:
 : List tables based on wildcard search, e.g. \'wp_*_options\' or \'wp_post?\'.
 
 [--scope=<scope>]
-: Can be all, global, ms_global, blog, or old tables. Defaults to all.
+: List tables based on the scope.
+
+- all: returns \'all\' and \'global\' tables. No old tables are returned.
+- blog: returns the blog-level tables for the queried blog.
+- global: returns the global tables for the installation, returning multisite tables only on multisite.
+- ms_global: returns the multisite global tables, regardless if current installation is multisite.
+- old: returns tables which are deprecated.
+---
+default: all
+options:
+  - all
+  - blog
+  - global
+  - ms_global
+  - old
+---
 
 [--network]
 : List all the tables in a multisite install.
@@ -1592,7 +1787,7 @@ options:
                 'type' => 'positional',
             ),
             array(
-                'desc' => 'Can be all, global, ms_global, blog, or old tables. Defaults to all.',
+                'desc' => 'List tables based on the scope.',
                 'name' => 'scope',
                 'optional' => true,
                 'repeating' => false,
@@ -1633,5 +1828,105 @@ options:
         ),
         'shortdesc' => 'Lists the database tables.',
         'synopsis' => '[<table>...] [--scope=<scope>] [--network] [--all-tables-with-prefix] [--all-tables] [--format=<format>]',
+    ),
+    'db users create' => array(
+        'command' => 'db users create',
+        'fields' => null,
+        'hook' => 'after_wp_config_load',
+        'longdesc' => 'The statements are sent to the `mysql` client through STDIN, so the new
+user\'s password doesn\'t show up in the process list or in `--debug` output.
+
+## OPTIONS
+
+<username>
+: Name of the user to create.
+
+[<host>]
+: Host the user is allowed to connect from. Use `%` for any host.
+---
+default: localhost
+---
+
+[--password=<password>]
+: Password for the new user. If omitted, it is read from STDIN when input is piped, and prompted for otherwise. Avoid passing it here on shared systems, as it ends up in the shell history.
+
+[--grant-privileges]
+: Grant the new user all privileges on the WordPress database (DB_NAME).
+
+[--dbuser=<value>]
+: Username to connect as. Needs the `CREATE USER` privilege. Defaults to DB_USER.
+
+[--dbpass=<value>]
+: Password to connect with. Defaults to DB_PASSWORD.
+
+[--defaults]
+: Loads the environment\'s MySQL option files. Default behavior is to skip loading them to avoid failures due to misconfiguration.
+
+## EXAMPLES
+
+    # Create a user that can connect from any host, reading its password from a file.
+    # This connects as DB_USER, which then needs the CREATE USER privilege.
+    $ wp db users create appuser \'%\' < password.txt
+    Success: Created database user \'appuser\'@\'%\'.
+
+    # Create a user with full privileges on the WordPress database.
+    $ wp db users create appuser localhost --grant-privileges --dbuser=root --prompt=dbpass
+    1/1 [--dbpass=<value>]:
+    Password:
+    Success: Created database user \'appuser\'@\'localhost\' with all privileges on \'wp_database\'.',
+        'name' => 'create',
+        'params' => array(
+            array(
+                'name' => 'username',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'default' => 'localhost',
+                'name' => 'host',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Password for the new user. If omitted, it is read from STDIN when input is piped, and prompted for otherwise. Avoid passing it here on shared systems, as it ends up in the shell history.',
+                'name' => 'password',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'grant-privileges',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'desc' => 'Username to connect as. Needs the `CREATE USER` privilege. Defaults to DB_USER.',
+                'name' => 'dbuser',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Password to connect with. Defaults to DB_PASSWORD.',
+                'name' => 'dbpass',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'defaults',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Creates a database user.',
+        'synopsis' => '<username> [<host>] [--password=<password>] [--grant-privileges] [--dbuser=<value>] [--dbpass=<value>] [--defaults]',
     ),
 );

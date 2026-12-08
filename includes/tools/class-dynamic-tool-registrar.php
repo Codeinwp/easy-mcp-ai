@@ -76,7 +76,7 @@ class Dynamic_Tool_Registrar {
                     $exec_args = self::ability_input( $ability, $arguments, $input_needs_wrap );
                     $refusal   = self::call_refusal( $ability, $captured_slug, $exec_args );
                     if ( null !== $refusal ) {
-                        throw new \RuntimeException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                        throw $refusal;
                     }
 
                     $result = $ability->execute( $exec_args );
@@ -89,7 +89,7 @@ class Dynamic_Tool_Registrar {
 
                     return $output_needs_wrap ? array( 'value' => $result ) : $result;
                 },
-                'refusal'  => function ( array $arguments ) use ( $captured_ability, $captured_slug, $input_needs_wrap ): ?string {
+                'refusal'  => function ( array $arguments ) use ( $captured_ability, $captured_slug, $input_needs_wrap ): ?\RuntimeException {
                     $ability = self::current_ability( $captured_slug, $captured_ability );
                     return self::call_refusal( $ability, $captured_slug, self::ability_input( $ability, $arguments, $input_needs_wrap ) );
                 },
@@ -128,16 +128,40 @@ class Dynamic_Tool_Registrar {
         return method_exists( $ability, 'get_input_schema' ) && ! empty( $ability->get_input_schema() ) ? $arguments : null;
     }
 
-    private static function call_refusal( object $ability, string $slug, $input ): ?string {
+    private static function call_refusal( object $ability, string $slug, $input ): ?\RuntimeException {
         $violation = Ability_Input_Policy::violation( $slug, $input );
         if ( null !== $violation ) {
-            return $violation;
+            return new \RuntimeException( $violation );
         }
         $permission = $ability->check_permissions( $input );
-        if ( \is_wp_error( $permission ) ) {
-            return 'Permission denied: ' . $permission->get_error_message();
+        if ( \is_wp_error( $permission ) && self::is_request_error( $permission ) ) {
+            return Ability_Request_Error::for_reason( $slug, $permission->get_error_message() );
         }
-        return false === $permission ? "Permission denied for ability: {$slug}" : null;
+        if ( \is_wp_error( $permission ) ) {
+            return self::permission_refusal( $permission->get_error_message() );
+        }
+        if ( false === $permission ) {
+            return new \RuntimeException( "Permission denied for ability: {$slug}" );
+        }
+        return \Easy_MCP_AI\Compat\Elementor_Abilities::unavailable( $slug, $input );
+    }
+
+    private static function permission_refusal( string $reason ): \RuntimeException {
+        $message = 'Permission denied: ' . $reason;
+        if ( \Easy_MCP_AI\MCP\Refusal_Text::fits( $message ) ) {
+            return new \RuntimeException( $message );
+        }
+        $reason = \Easy_MCP_AI\MCP\Refusal_Text::scrubbed( trim( $reason ) );
+        return new \Easy_MCP_AI\MCP\Detailed_Runtime_Error(
+            \Easy_MCP_AI\MCP\Refusal_Text::fit( 'Permission denied: %s', array( $reason ) ),
+            sprintf( Ability_Request_Error::DETAILS, $reason )
+        );
+    }
+
+    private static function is_request_error( \WP_Error $error ): bool {
+        $data   = $error->get_error_data();
+        $status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 0;
+        return $status >= 400 && $status < 500 && 401 !== $status && 403 !== $status;
     }
 
     public static function normalize_identifier( $value ) {
@@ -163,14 +187,29 @@ class Dynamic_Tool_Registrar {
     }
 
     public static function annotations_of( $ability ) {
-        $annotations_meta = array();
-        if ( method_exists( $ability, 'get_meta_item' ) ) {
-            $annotations_meta = (array) $ability->get_meta_item( 'annotations' );
-        } elseif ( method_exists( $ability, 'get_annotations' ) ) {
-            $annotations_meta = (array) $ability->get_annotations();
-        }
         $label = $ability->get_label() ?: $ability->get_name();
-        return self::build_annotations( (string) $label, $annotations_meta );
+        return self::build_annotations( (string) $label, self::annotations_meta( $ability ) );
+    }
+
+    private const HINT_KEYS = array(
+        'readonly'    => 'readOnlyHint',
+        'destructive' => 'destructiveHint',
+        'idempotent'  => 'idempotentHint',
+    );
+
+    public static function annotations_meta( $ability ): array {
+        $meta = array();
+        if ( method_exists( $ability, 'get_meta_item' ) ) {
+            $meta = (array) $ability->get_meta_item( 'annotations' );
+        } elseif ( method_exists( $ability, 'get_annotations' ) ) {
+            $meta = (array) $ability->get_annotations();
+        }
+        foreach ( self::HINT_KEYS as $meta_key => $hint_key ) {
+            if ( ! isset( $meta[ $meta_key ] ) && isset( $meta[ $hint_key ] ) ) {
+                $meta[ $meta_key ] = $meta[ $hint_key ];
+            }
+        }
+        return $meta;
     }
 
     private static function build_annotations( $label, array $annotations_meta ) {
@@ -178,11 +217,7 @@ class Dynamic_Tool_Registrar {
             'title'         => $label,
             'openWorldHint' => true,
         );
-        foreach ( array(
-            'readonly'    => 'readOnlyHint',
-            'destructive' => 'destructiveHint',
-            'idempotent'  => 'idempotentHint',
-        ) as $meta_key => $hint_key ) {
+        foreach ( self::HINT_KEYS as $meta_key => $hint_key ) {
             if ( isset( $annotations_meta[ $meta_key ] ) ) {
                 $annotations[ $hint_key ] = (bool) $annotations_meta[ $meta_key ];
             }

@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Tools;
 
+use Easy_MCP_AI\Database_Read;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -51,12 +53,10 @@ final class Delete_Outcome {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored row is the answer; a cache or filter could stand in for it.
             $sql = $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $name );
         }
-        if ( isset( $wpdb->last_error ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
         $row = $wpdb->get_row( $sql, ARRAY_N );
-        if ( '' !== (string) ( $wpdb->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         return is_array( $row ) ? array( true, maybe_unserialize( $row[0] ) ) : array( false, null );
@@ -134,9 +134,10 @@ final class Delete_Outcome {
             return sprintf( 'WooCommerce answered that %s was deleted, but its orders table could not be named to confirm it. Check the order under WooCommerce › Orders.', $label );
         }
         $table = (string) call_user_func( array( $store, 'get_orders_table_name' ) );
+        $read  = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the stored row is the answer; the table name is WooCommerce's own.
         $row = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE id = %d LIMIT 1", $id ) );
-        if ( '' !== (string) $wpdb->last_error ) {
+        if ( $read->failed() ) {
             return sprintf( 'WooCommerce answered that %s was deleted, but a database error stopped the orders table being read to confirm it. Check the order under WooCommerce › Orders.', $label );
         }
         if ( null !== $row ) {
@@ -178,6 +179,7 @@ final class Delete_Outcome {
 
     public static function site_membership( int $user_id ): ?bool {
         global $wpdb;
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored row itself is the answer; a cache or filter could stand in for it.
         $row = $wpdb->get_var(
             $wpdb->prepare(
@@ -186,7 +188,7 @@ final class Delete_Outcome {
                 $wpdb->get_blog_prefix( get_current_blog_id() ) . 'capabilities'
             )
         );
-        if ( '' !== (string) $wpdb->last_error ) {
+        if ( $read->failed() ) {
             return null;
         }
         return null !== $row;
@@ -220,9 +222,10 @@ final class Delete_Outcome {
             $sql   .= ' AND meta_value = %s';
             $args[] = maybe_serialize( $meta_value );
         }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- core's own delete query; $table and the columns come from _get_meta_table() and the meta type, not input.
         $row = $wpdb->get_var( $wpdb->prepare( $sql . ' LIMIT 1', ...$args ) );
-        if ( '' !== (string) $wpdb->last_error ) {
+        if ( $read->failed() ) {
             return null;
         }
         return null !== $row;
@@ -236,12 +239,10 @@ final class Delete_Outcome {
         }
         $id_column = 'user' === $meta_type ? 'umeta_id' : 'meta_id';
         $column    = sanitize_key( $meta_type . '_id' );
-        if ( isset( $wpdb->last_error ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the stored rows are the answer; $table and the columns come from _get_meta_table() and the meta type, not input.
         $values = $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM $table WHERE meta_key = %s AND $column = %d ORDER BY $id_column", wp_unslash( $meta_key ), $object_id ) );
-        if ( '' !== (string) ( $wpdb->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         return array_map( 'strval', is_array( $values ) ? $values : array() );
@@ -254,12 +255,10 @@ final class Delete_Outcome {
             return null;
         }
         $column = sanitize_key( $meta_type . '_id' );
-        if ( isset( $wpdb->last_error ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the stored rows are the answer; $table and the column come from _get_meta_table() and the meta type, not input.
         $keys = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT meta_key FROM $table WHERE $column = %d", $object_id ) );
-        if ( '' !== (string) ( $wpdb->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         return array_map( 'strval', is_array( $keys ) ? $keys : array() );

@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Posts;
 
+use Easy_MCP_AI\Core_Counts;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -62,7 +63,7 @@ class Count_Posts extends Base_Tool {
                 : sprintf( "counting it needs that type's %s capability", $edit_cap );
             throw new \RuntimeException( sprintf( "You are not allowed to count posts of type '%1\$s': it is not public, and %2\$s.", $post_type, $why ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        $counts = $this->normalize_counts( wp_count_posts( $post_type, 'readable' ) );
+        $counts = $this->normalize_counts( Core_Counts::posts( $post_type, 'readable' ) );
         if ( $can_edit ) {
             return array(
                 'post_type' => $post_type,

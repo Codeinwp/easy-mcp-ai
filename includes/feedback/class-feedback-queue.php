@@ -192,12 +192,15 @@ class Feedback_Queue {
         if ( ! $this->store->decide( $row['approval_id'], Approval_Gate::STATUS_APPROVED, (int) $decided_by, (string) $via, $now ) ) {
             return array( 'ok' => false, 'status' => 'decided', 'message' => \__( 'This report was already decided elsewhere.', 'easy-mcp-ai' ) );
         }
-        $this->store->update( $row['approval_id'], array(
+        $recorded = $this->store->update( $row['approval_id'], array(
             'status'      => Approval_Gate::STATUS_CONSUMED,
             'consumed_at' => $now,
             'arguments'   => null,
             'result'      => \wp_json_encode( array( 'sent' => true, 'from' => 'browser' ) ),
         ) );
+        if ( ! $recorded ) {
+            return array( 'ok' => false, 'status' => 'unrecorded', 'message' => \__( 'The report was sent, but this site could not record that: the database refused the write. Here it reads as being sent, and as expired once its time runs out. Do not send it again.', 'easy-mcp-ai' ) );
+        }
         return array( 'ok' => true, 'status' => 'sent', 'message' => \__( 'Sent. Thank you, we will take it from here.', 'easy-mcp-ai' ) );
     }
 

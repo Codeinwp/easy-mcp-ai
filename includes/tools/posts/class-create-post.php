@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Posts;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Stored_Post_Fields;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -164,6 +165,7 @@ class Create_Post extends Base_Tool {
         self::apply_date_gmt_and_password( $arguments, $params );
 
         $meta_sent = $this->apply_meta_argument( $arguments, $params );
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', 'post' );
 
         self::refuse_future_without_date( $params );
 
@@ -176,9 +178,17 @@ class Create_Post extends Base_Tool {
         $created_tag_ids = null === $tag_names ? null : self::resolve_tag_names( $tag_names, $params );
 
         $params += $translation->create_params();
-        $data    = $translation->save(
-            function () use ( $params, $meta_sent ) {
-                return $this->rest_request( 'POST', '/wp/v2/posts', $params, 'id,title,status,link,date' . ( $meta_sent ? ',meta' : '' ) );
+        list( $data, $unstored ) = $this->with_meta_watched(
+            $params,
+            'post',
+            'post',
+            0,
+            function () use ( $translation, $params, $meta_sent ) {
+                return $translation->save(
+                    function () use ( $params, $meta_sent ) {
+                        return $this->rest_request( 'POST', '/wp/v2/posts', $params, 'id,title,status,link,date' . ( $meta_sent ? ',meta' : '' ) );
+                    }
+                );
             }
         );
 
@@ -193,10 +203,12 @@ class Create_Post extends Base_Tool {
             $result['created_tag_ids'] = $created_tag_ids;
         }
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'post', 'post' ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', 'post' ) );
         }
 
-        return $result + $translation->finish( (int) $data['id'] );
+        $result += $translation->finish( (int) $data['id'] );
+        Stored_Post_Fields::refuse_unstored( (int) $data['id'], 'post', Stored_Post_Fields::expected( $params, false ), 'created', $result );
+        return $result;
     }
 
     private function require_title_or_body( array $arguments, bool $has_title ): void {
@@ -249,7 +261,7 @@ class Create_Post extends Base_Tool {
         }
 
         if ( isset( $arguments['featured_media'] ) ) {
-            $params['featured_media'] = absint( $arguments['featured_media'] );
+            $params['featured_media'] = Update_Post::featured_media_param( $arguments['featured_media'] );
         }
         return $params;
     }

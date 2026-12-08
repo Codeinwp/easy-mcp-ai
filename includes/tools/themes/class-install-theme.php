@@ -15,13 +15,14 @@ class Install_Theme extends Base_Tool {
     use Lifecycle_Guard;
     use Package_Guard;
     use Package_Source;
+    use Theme_Folder;
 
     public function get_name() {
         return 'wp_install_theme';
     }
 
     public function get_description() {
-        return 'Installs a theme, as Appearance → Themes → Add New does: from the wordpress.org directory by `slug`, or from a ZIP given as `url` (an HTTPS link; a wordpress.org theme page and github.com/<owner>/<repo>/releases/latest work too), `file` (a file the client hands over) or `content_base64` (the ZIP inline, at most 2 MB). Pass exactly one. The theme is NOT activated: call wp_switch_theme with the returned `stylesheet`. A child theme whose parent is missing gets the parent from wordpress.org when it is listed there. Optional: `version` (slug only: that wordpress.org version), `folder` (ZIP only: the folder under wp-content/themes, instead of the one the ZIP names), `force` (boolean, default false: replace a theme in the same folder). Returns { slug, stylesheet, name, version, parent, changed, replaced, active, messages (the installer log, URLs cut to their host) }; for a ZIP slug is null and it adds parent_installed, source (host and path, never the query), sha256 and bytes. Refused when the folder is taken (pass force: true, or use wp_update_theme), when wordpress.org does not list the slug or version, when a download is not public HTTPS, over 50 MB or not a ZIP, when WordPress refuses the package (no style.css, its Requires PHP / Requires at least), when file modifications are disabled (DISALLOW_FILE_MODS), when WordPress cannot write the themes folder or wp-content directly, for a ZIP without the upload_themes capability, and on multisite unless you are a super admin with manage_network_themes. Off by default; an administrator switches it on. Runs within this request and reaches the download host.';
+        return 'Installs a theme, as Appearance → Themes → Add New does: from the wordpress.org directory by `slug`, or from a ZIP given as `url` (an HTTPS link; a wordpress.org theme page and github.com/<owner>/<repo>/releases/latest work too), `file` (a file the client hands over) or `content_base64` (the ZIP inline, at most 2 MB). Pass exactly one. The theme is NOT activated: call wp_switch_theme with the returned `stylesheet`. A child theme whose parent is missing gets the parent from wordpress.org when it is listed there. Optional: `version` (slug only: that wordpress.org version), `folder` (ZIP only: the folder under wp-content/themes, instead of the one the ZIP names), `force` (boolean, default false: replace a theme in the same folder). Returns { slug, stylesheet, name, version, parent, changed, replaced, active, messages (the installer log, URLs cut to their host) }; for a ZIP slug is null and it adds parent_installed, source (host and path, never the query), sha256 and bytes. Refused when the folder is taken (pass force: true, or use wp_update_theme), with force when the installed theme is in a theme folder a plugin added or a theme_root filter moved (WordPress would install a second copy), when wordpress.org does not list the slug or version, when a download is not public HTTPS, over 50 MB or not a ZIP, when WordPress refuses the package (no style.css, its Requires PHP / Requires at least), when file modifications are disabled (DISALLOW_FILE_MODS), when WordPress cannot write the themes folder or wp-content directly, for a ZIP without the upload_themes capability, and on multisite unless you are a super admin with manage_network_themes. Off by default; an administrator switches it on. Runs within this request and reaches the download host.';
     }
 
     public function get_category() {
@@ -151,6 +152,7 @@ class Install_Theme extends Base_Tool {
 
         $this->load_upgrader();
         $this->refuse_unless_direct_filesystem( get_theme_root(), 'wp-content/themes' );
+        self::refuse_an_unknown_root();
         $this->raise_time_limit();
 
         $offer = $this->wporg_package( 'theme', $slug, $version );
@@ -185,6 +187,7 @@ class Install_Theme extends Base_Tool {
 
         $this->load_upgrader();
         $this->refuse_unless_direct_filesystem( get_theme_root(), 'wp-content/themes' );
+        self::refuse_an_unknown_root();
         $this->raise_time_limit();
 
         $package = $this->fetch_package( $source, 'theme' );
@@ -220,6 +223,9 @@ class Install_Theme extends Base_Tool {
         if ( $replacing && ! $force ) {
             throw new \RuntimeException( sprintf( 'The theme "%s" is already installed (version %s). Pass force: true to replace it, use wp_update_theme to update it, or wp_switch_theme to activate it.', $slug, (string) $existing->get( 'Version' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        if ( $replacing && ! self::replaces_in_place( $existing, $slug ) ) {
+            throw new \RuntimeException( self::elsewhere_message( $slug ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
         return $replacing;
     }
 
@@ -229,12 +235,33 @@ class Install_Theme extends Base_Tool {
             return false;
         }
         if ( $force ) {
+            if ( $theme->exists() && ! self::replaces_in_place( $theme, $folder ) ) {
+                return new \WP_Error( 'easy_mcp_ai_theme_elsewhere', self::elsewhere_message( $folder ) );
+            }
             return true;
         }
         $holds   = $theme->exists() ? sprintf( 'holds %s %s', (string) $theme->get( 'Name' ), (string) $theme->get( 'Version' ) ) : 'already exists';
         $data    = null !== $upgrader && isset( $upgrader->new_theme_data ) && is_array( $upgrader->new_theme_data ) ? $upgrader->new_theme_data : array();
         $package = ! empty( $data['Version'] ) && is_scalar( $data['Version'] ) ? sprintf( '; this ZIP holds version %s', (string) $data['Version'] ) : '';
         return new \WP_Error( 'easy_mcp_ai_folder_exists', substr( sprintf( 'The theme folder "%1$s" %2$s%3$s. Pass force: true to replace it.', $folder, trim( $holds ), $package ), 0, 200 ) );
+    }
+
+    private static function replaces_in_place( $theme, string $folder ): bool {
+        if ( (string) $theme->get_stylesheet() !== $folder ) {
+            return true;
+        }
+        return self::same_folder( (string) $theme->get_stylesheet_directory(), self::upgrader_writes( (string) get_theme_root(), $folder ) );
+    }
+
+    private static function refuse_an_unknown_root(): void {
+        $root = (string) get_theme_root();
+        if ( self::upgrader_writes( $root, 'theme' ) === self::as_core_writes( $root ) ) {
+            throw new \RuntimeException( 'WordPress would install into the themes folder itself rather than a theme folder inside it: a theme_root filter answers a folder that is not registered as written. Nothing was changed.' );
+        }
+    }
+
+    private static function elsewhere_message( string $folder ): string {
+        return sprintf( 'Theme "%s" is outside the themes folder WordPress installs into (a plugin-added theme folder, or a theme_root filter), so force: true cannot replace it. Nothing was changed.', $folder );
     }
 
     protected function theme_folder_exists( string $folder ): bool {

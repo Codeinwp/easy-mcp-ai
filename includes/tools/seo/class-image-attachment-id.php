@@ -58,12 +58,9 @@ final class Image_Attachment_Id {
 		return 0;
 	}
 
-	public static function store_for_post( int $post_id, string $id_key, string $url ): bool {
+	public static function store_for_post( int $post_id, string $id_key, string $url, array &$not_stored = array() ): bool {
 		$attachment_id = self::for_url( $url );
-		if ( $attachment_id > 0 ) {
-			return false !== update_post_meta( $post_id, $id_key, (string) $attachment_id );
-		}
-		return (bool) delete_post_meta( $post_id, $id_key );
+		return $attachment_id > 0 ? Seo_Post_Meta::update( $post_id, $id_key, (string) $attachment_id, $not_stored ) : Seo_Post_Meta::delete( $post_id, $id_key, $not_stored );
 	}
 
 	private static function uploads_folder( string $folder_url ): ?string {

@@ -29,7 +29,7 @@ return array(
         array( 'id', 'key', 'value' ),
         array(
             'refused_params' => array(
-                'all' => 'it deletes every network option of the network (site_admins, siteurl, the salts WordPress may store there, every plugin\'s network settings), which no wp-admin screen offers and which leaves the network unusable. Delete one key at a time',
+                'all' => 'WP-CLI 3 deletes nothing for it and reports success, and deleting every network option (site_admins, siteurl, every plugin\'s network settings) would leave the network unusable. Delete one key at a time',
             ),
         )
     ),

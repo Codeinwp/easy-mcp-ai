@@ -111,10 +111,6 @@ class Plugin {
             return;
         }
 
-        if ( ! \apply_filters( 'easy_mcp_ai_oauth_enabled', \Easy_MCP_AI\Config::get( 'oauth_enabled' ) ) ) {
-            return;
-        }
-
         $request_uri = \wp_parse_url( $request_uri_raw, PHP_URL_PATH );
 
         $home_path = trim( \wp_parse_url( \home_url(), PHP_URL_PATH ) ?? '', '/' );
@@ -128,6 +124,10 @@ class Plugin {
         }
 
         Cache\Page_Cache_Opt_Out::apply_to_direct_response();
+
+        if ( ! \apply_filters( 'easy_mcp_ai_oauth_enabled', \Easy_MCP_AI\Config::get( 'oauth_enabled' ) ) ) {
+            return;
+        }
 
         ob_start();
 
@@ -347,6 +347,7 @@ class Plugin {
             $store = new \Easy_MCP_AI\Approvals\Wpdb_Approval_Store();
             $now   = gmdate( 'Y-m-d H:i:s' );
             $store->expire_pending( $now );
+            $store->delete_expired_declines( time() );
             $cutoff = gmdate( 'Y-m-d H:i:s', time() - \Easy_MCP_AI\Approvals\Approval_Gate::RETENTION_DAYS * DAY_IN_SECONDS );
             for ( $i = 0; $i < self::CLEANUP_MAX_ITERATIONS; $i++ ) {
                 if ( $store->delete_old( $cutoff, 500 ) < 500 ) {
@@ -378,6 +379,7 @@ class Plugin {
             return;
         }
         if ( ! \apply_filters( 'easy_mcp_ai_oauth_enabled', \Easy_MCP_AI\Config::get( 'oauth_enabled' ) ) ) {
+            Cache\Page_Cache_Opt_Out::apply_to_direct_response();
             return;
         }
         Activator::maybe_upgrade_core_tables();

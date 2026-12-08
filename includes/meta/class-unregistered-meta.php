@@ -190,7 +190,7 @@ final class Unregistered_Meta {
         if ( \Easy_MCP_AI\Cli_Router\Meta_Command::unsafe_key( $key ) || false !== strpos( $key, '\\' ) ) {
             return sprintf( self::MSG_BYTES, $key );
         }
-        $variant = self::folded_onto( $key, $context['known'] );
+        $variant = Meta_Key_Fold::folded_onto( $key, $context['known'], Meta_Key_Fold::table( 'post' ) );
         if ( null !== $variant ) {
             return self::case_reason( $key, $variant, $value, $context, $hint );
         }
@@ -266,7 +266,7 @@ final class Unregistered_Meta {
     private static function without_same_call_spellings( array $plan ): array {
         $groups = array();
         foreach ( array_keys( $plan['open'] ) as $key ) {
-            $groups[ self::fold( (string) $key ) ][] = (string) $key;
+            $groups[ Meta_Key_Fold::fold( (string) $key ) ][] = (string) $key;
         }
         foreach ( $groups as $keys ) {
             if ( count( $keys ) < 2 ) {
@@ -316,85 +316,6 @@ final class Unregistered_Meta {
             }
         }
         return $names;
-    }
-
-    private static function folded_onto( string $key, array $known ): ?string {
-        $folded = self::fold( $key );
-        $others = array();
-        foreach ( $known as $name ) {
-            $name = (string) $name;
-            if ( $name === $key ) {
-                continue;
-            }
-            if ( 1 !== preg_match( '/^[\x20-\x7E]*$/', $name ) ) {
-                $others[ $name ] = $name;
-            } elseif ( self::fold( $name ) === $folded ) {
-                return $name;
-            }
-        }
-        if ( array() === $others ) {
-            return null;
-        }
-        $others  = array_values( $others );
-        $matched = self::table_matches( $key, $others );
-        if ( null !== $matched ) {
-            return $matched[0] ?? null;
-        }
-        foreach ( $others as $name ) {
-            if ( self::rough_fold( $name ) === $folded ) {
-                return $name;
-            }
-        }
-        return null;
-    }
-
-    private static function fold( string $key ): string {
-        return \Easy_MCP_AI\Ascii::lower( rtrim( $key, ' ' ) );
-    }
-
-    private static function rough_fold( string $key ): string {
-        if ( function_exists( 'remove_accents' ) ) {
-            $key = remove_accents( $key );
-        }
-        return self::fold( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $key ) );
-    }
-
-    private static function table_matches( string $key, array $names ): ?array {
-        global $wpdb;
-        if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'prepare' ) || ! method_exists( $wpdb, 'get_row' ) || empty( $wpdb->postmeta ) ) {
-            return null;
-        }
-        $quiet = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : null;
-        try {
-            $column    = $wpdb->get_row( "SHOW FULL COLUMNS FROM {$wpdb->postmeta} WHERE Field = 'meta_key'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the column's collation as it is now.
-            $collation = is_object( $column ) && isset( $column->Collation ) ? (string) $column->Collation : '';
-            if ( 1 !== preg_match( '/^([a-z0-9]+)_[a-z0-9_]+$/i', $collation, $charset ) ) {
-                return null;
-            }
-            $as      = "USING {$charset[1]} ) COLLATE {$collation}";
-            $params  = array();
-            $columns = array();
-            foreach ( array_values( $names ) as $i => $name ) {
-                array_push( $params, $name, $key );
-                $columns[] = "CONVERT( %s {$as} = CONVERT( %s {$as} AS m{$i}";
-            }
-            $select = implode( ', ', $columns );
-            $flags  = $wpdb->get_row( $wpdb->prepare( "SELECT {$select}", $params ), ARRAY_N ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- two placeholders per name; the collation is the column's own, checked above.
-        } finally {
-            if ( null !== $quiet ) {
-                $wpdb->suppress_errors( $quiet );
-            }
-        }
-        if ( ! is_array( $flags ) || count( $flags ) !== count( $names ) ) {
-            return null;
-        }
-        $matched = array();
-        foreach ( array_values( $names ) as $i => $name ) {
-            if ( '1' === (string) $flags[ $i ] ) {
-                $matched[] = $name;
-            }
-        }
-        return $matched;
     }
 
     private static function row_folded_onto( int $post_id, string $key ): ?string {

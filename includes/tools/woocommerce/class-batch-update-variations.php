@@ -113,6 +113,7 @@ class Batch_Update_Variations extends Base_Tool {
         if ( empty( $body ) ) {
             throw new \InvalidArgumentException( 'At least one of `create`, `update`, or `delete` must be provided and non-empty.' );
         }
+        WC_Meta_Data::refuse_in_batch( $arguments, false );
 
         wp_raise_memory_limit( 'admin' );
         if ( function_exists( 'set_time_limit' ) ) {

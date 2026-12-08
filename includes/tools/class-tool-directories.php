@@ -46,6 +46,7 @@ final class Tool_Directories {
         'seopress'            => 'seo/seopress',
         'slim-seo'            => 'seo/slim-seo',
         'the-seo-framework'   => 'seo/the-seo-framework',
+        'squirrly-seo'        => 'seo/squirrly',
     );
 
     const EXTERNAL_DATA = array( 'ahrefs', 'gsc', 'ga', 'dfs', 'semrush', 'seranking' );
@@ -257,6 +258,19 @@ final class Tool_Directories {
 
     public static function is_prerequisite_gated( string $class ): bool {
         return isset( self::PREREQUISITE_GATED[ $class ] ) && null !== self::first_lacking( self::PREREQUISITE_GATED[ $class ][1] );
+    }
+
+    public static function lacking_prerequisite( string $tool_name ): ?string {
+        foreach ( self::PREREQUISITE_GATED as $gated ) {
+            if ( $gated[0] === $tool_name ) {
+                return self::first_lacking( $gated[1] );
+            }
+        }
+        return null;
+    }
+
+    public static function requirement_status( string $requirement ): string {
+        return 'needs_' . ( self::REQUIREMENT_STATUS[ $requirement ] ?? $requirement );
     }
 
     private static function first_lacking( array $requirements ): ?string {

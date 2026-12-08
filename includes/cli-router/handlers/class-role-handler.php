@@ -109,7 +109,7 @@ class Role_Handler extends Command_Handler {
         if ( ! $role_obj ) {
             $ctx->out->error( "'{$clone}' role not found." );
         }
-        return (array) $role_obj->capabilities;
+        return self::stored_caps( $role_obj->capabilities );
     }
 
     private static function cloned_caps( array $capabilities, string $clone, Context $ctx ): array {
@@ -127,7 +127,7 @@ class Role_Handler extends Command_Handler {
                     $refusals[] = $refusal;
                 }
             }
-            $caps[ $cap ] = (bool) $grant;
+            $caps[ $cap ] = $grant;
         }
         if ( $refusals ) {
             $more = count( $refusals ) > 1 ? sprintf( ' (%d more refused)', count( $refusals ) - 1 ) : '';
@@ -154,7 +154,7 @@ class Role_Handler extends Command_Handler {
         if ( ! $source ) {
             return array( sprintf( "Role '%s': does not exist → not created (the clone source '%s' does not exist)", $key, (string) $clone ) );
         }
-        list( $granted, $denied ) = self::count_grants( (array) $source->capabilities );
+        list( $granted, $denied ) = self::count_grants( self::stored_caps( $source->capabilities ) );
         return array( sprintf( "Role '%s': does not exist → created as '%s' with the capabilities of '%s' (%d granted, %d denied)", $key, $name, (string) $clone, $granted, $denied ) );
     }
 
@@ -194,7 +194,7 @@ class Role_Handler extends Command_Handler {
         if ( function_exists( 'get_option' ) && (string) \get_option( 'default_role' ) === (string) $role_key ) {
             $ctx->out->error( sprintf( self::MSG_DEFAULT_ROLE, $role_key ) );
         }
-        foreach ( (array) $roles->roles[ $role_key ]['capabilities'] as $cap => $grant ) {
+        foreach ( self::stored_caps( $roles->roles[ $role_key ]['capabilities'] ) as $cap => $grant ) {
             if ( ! $grant && ! self::caller_holds( (string) $cap ) ) {
                 $ctx->out->error( sprintf( self::MSG_DELETE_DENY, $role_key, $cap, $ctx->user_id() ) );
             }
@@ -220,7 +220,7 @@ class Role_Handler extends Command_Handler {
             return array( sprintf( "Role '%s': does not exist → nothing changes (the command fails: Role key not provided, or is invalid.)", $key ) );
         }
         $role = $roles->roles[ $key ];
-        return array( sprintf( "Role '%s' ('%s', %d capabilities): exists → deleted; users who hold it keep the role name in their record and lose its capabilities", $key, (string) $role['name'], count( (array) $role['capabilities'] ) ) );
+        return array( sprintf( "Role '%s' ('%s', %d capabilities): exists → deleted; users who hold it keep the role name in their record and lose its capabilities", $key, (string) $role['name'], count( self::stored_caps( $role['capabilities'] ) ) ) );
     }
 
     public function reset( Invocation $inv, Context $ctx ): void {
@@ -320,7 +320,7 @@ class Role_Handler extends Command_Handler {
         $targets = self::default_role_targets( $args );
         $plan    = self::reset_plan( $roles, $targets, null );
         foreach ( $targets as $role_key ) {
-            $count = isset( $roles->roles[ $role_key ] ) ? count( (array) $roles->roles[ $role_key ]['capabilities'] ) : 0;
+            $count = isset( $roles->roles[ $role_key ] ) ? count( self::stored_caps( $roles->roles[ $role_key ]['capabilities'] ) ) : 0;
             $state = isset( $roles->roles[ $role_key ] ) ? sprintf( '%d capabilities', $count ) : 'does not exist';
             if ( isset( $plan['report'][ $role_key ] ) ) {
                 $lines[] = sprintf( "Role '%s' (%s) → WordPress's default capabilities: restores %d, removes %d", $role_key, $state, $plan['report'][ $role_key ][0], $plan['report'][ $role_key ][1] );
@@ -358,7 +358,7 @@ class Role_Handler extends Command_Handler {
             if ( self::same_definition( $before, $after ) ) {
                 continue;
             }
-            $before_capabilities  = null !== $before ? (array) $before['capabilities'] : array();
+            $before_capabilities  = null !== $before ? self::stored_caps( $before['capabilities'] ) : array();
             $restored_cap         = array_diff_key( $after['capabilities'], $before_capabilities );
             $removed_cap          = array_diff_key( $before_capabilities, $after['capabilities'] );
             $report[ $role_key ]  = array( count( $restored_cap ), count( $removed_cap ) );
@@ -377,7 +377,7 @@ class Role_Handler extends Command_Handler {
     private static function default_with_plugin_caps( array $default, ?array $before ): array {
         $after = $default;
         $kept  = array();
-        foreach ( null !== $before ? (array) $before['capabilities'] : array() as $cap => $grant ) {
+        foreach ( null !== $before ? self::stored_caps( $before['capabilities'] ) : array() as $cap => $grant ) {
             if ( self::is_plugin_capability( (string) $cap ) ) {
                 $after['capabilities'][ $cap ] = $grant;
                 $kept[]                        = (string) $cap;
@@ -388,12 +388,12 @@ class Role_Handler extends Command_Handler {
 
     private static function same_definition( ?array $before, array $after ): bool {
         // phpcs:ignore Universal.Operators.StrictComparisons -- loose, as WP-CLI's `!=`.
-        return null !== $before && $before['name'] == $after['name'] && (array) $before['capabilities'] == $after['capabilities'];
+        return null !== $before && $before['name'] == $after['name'] && self::stored_caps( $before['capabilities'] ) == $after['capabilities'];
     }
 
     private static function refuse_reset_grants( object $roles, array $changes, Context $ctx ): void {
         foreach ( $changes as $role_key => $after ) {
-            $before   = isset( $roles->roles[ $role_key ] ) ? (array) $roles->roles[ $role_key ]['capabilities'] : array();
+            $before   = isset( $roles->roles[ $role_key ] ) ? self::stored_caps( $roles->roles[ $role_key ]['capabilities'] ) : array();
             $refusals = array();
             foreach ( $after as $cap => $grant ) {
                 if ( ! $grant || ! empty( $before[ $cap ] ) ) {
@@ -426,6 +426,10 @@ class Role_Handler extends Command_Handler {
         if ( ! self::roles()->use_db ) {
             $ctx->out->error( 'Role definitions are not persistent.' );
         }
+    }
+
+    protected static function stored_caps( $capabilities ): array {
+        return null === $capabilities || is_scalar( $capabilities ) ? array() : (array) $capabilities;
     }
 
     protected static function is_plugin_capability( string $cap ): bool {

@@ -46,7 +46,7 @@ class Live_State {
                     return null;
                 }
                 $scope = \Easy_MCP_AI\History\Change_Recorder::option_scope_from_subtype( (string) $id, $object_subtype );
-                $live  = \get_option( $id );
+                $live = \Easy_MCP_AI\Credential_Options::scrub_stored( (string) $id, \get_option( $id ) )[0];
                 return array( 'value' => null === $scope ? $live : \Easy_MCP_AI\History\Change_Recorder::option_slice( $live, $scope ) );
 
             case 'term':
@@ -203,10 +203,10 @@ class Live_State {
                     return null;
                 }
                 if ( function_exists( '\get_site_option' ) ) {
-                    return array( 'value' => \get_site_option( (string) $id ) );
+                    return array( 'value' => \Easy_MCP_AI\Credential_Options::scrub_stored( (string) $id, \get_site_option( (string) $id ) )[0] );
                 }
                 return function_exists( '\get_option' )
-                    ? array( 'value' => \get_option( (string) $id ) )
+                    ? array( 'value' => \Easy_MCP_AI\Credential_Options::scrub_stored( (string) $id, \get_option( (string) $id ) )[0] )
                     : null;
 
             case 'object_terms':

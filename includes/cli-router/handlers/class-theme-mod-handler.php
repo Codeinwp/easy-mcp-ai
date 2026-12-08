@@ -38,7 +38,7 @@ class Theme_Mod_Handler extends Command_Handler {
 
     public function list_( Invocation $inv, Context $ctx ): void {
         $assoc        = $inv->assoc;
-        $assoc['all'] = 1;
+        $assoc['all'] = true;
         $this->get_mods( array(), $assoc, $ctx );
     }
 
@@ -152,6 +152,8 @@ class Theme_Mod_Handler extends Command_Handler {
         return $lines ? $lines : array( 'No theme mod named → nothing changes' );
     }
 
+    const SEPARATOR = "\t";
+
     private function get_mods( array $args, array $assoc, Context $ctx ): void {
         if ( ! Read_Value::flag( $assoc, 'all' ) && empty( $args ) ) {
             $ctx->out->error( 'You must specify at least one mod or use --all.' );
@@ -160,86 +162,127 @@ class Theme_Mod_Handler extends Command_Handler {
             $args = array();
         }
 
-        $list = array();
-        $mods = Theme_Handler::wp( 'theme_mods' );
-        if ( ! is_array( $mods ) ) {
-            $mods = array();
-        }
-        foreach ( $mods as $k => $v ) {
-            if ( ! empty( $args ) && ! in_array( $k, $args, true ) ) {
-                continue;
+        $mods = array();
+        if ( ! empty( $args ) ) {
+            foreach ( $args as $mod ) {
+                $mods[ $mod ] = Theme_Handler::wp( 'theme_mod', array( $mod ) );
             }
-            $list = array_merge( $list, self::mod_rows( $k, $v, $ctx ) );
+        } else {
+            $mods = Theme_Handler::wp( 'theme_mods' );
+            if ( ! is_array( $mods ) ) {
+                $mods = array();
+            }
         }
 
-        foreach ( $args as $mod ) {
-            if ( ! isset( $mods[ $mod ] ) ) {
-                $list[] = array(
-                    'key'   => $mod,
-                    'value' => '',
+        $mod_list = array();
+        foreach ( $mods as $key => $value ) {
+            if ( ! empty( $args ) && ! in_array( $key, $args, true ) ) {
+                continue;
+            }
+            self::mod_rows( $key, $value, $mod_list, $ctx );
+        }
+
+        $format   = Read_Value::flag( $assoc, 'format', 'table' );
+        $mod_list = self::rows_for_format( $mod_list, $format );
+
+        $this->formatter( $ctx, $assoc, array( 'key', 'value' ), 'thememods' )->display_items( $mod_list );
+    }
+
+    private static function rows_for_format( array $mod_list, $format ): array {
+        if ( 'table' === $format ) {
+            foreach ( $mod_list as $i => $item ) {
+                $parts   = explode( self::SEPARATOR, (string) $item['key'] );
+                $new_key = array_pop( $parts );
+                if ( ! empty( $parts ) ) {
+                    $new_key = str_repeat( '  ', count( $parts ) ) . $new_key;
+                }
+                $value = $item['value'];
+                if ( is_bool( $value ) ) {
+                    $value = $value ? '[true]' : '[false]';
+                } elseif ( is_array( $value ) ) {
+                    $value = '[empty array]';
+                }
+                $mod_list[ $i ] = array(
+                    'key'   => $new_key,
+                    'value' => $value,
+                );
+            }
+        } elseif ( in_array( $format, array( 'csv', 'yaml', 'json' ), true ) ) {
+            foreach ( $mod_list as $i => $item ) {
+                $value = $item['value'];
+                if ( 'csv' === $format && is_array( $value ) ) {
+                    $value = (string) wp_json_encode( $value );
+                }
+                $mod_list[ $i ] = array(
+                    'key'   => str_replace( self::SEPARATOR, '.', (string) $item['key'] ),
+                    'value' => $value,
                 );
             }
         }
-
-        $this->formatter( $ctx, $assoc, array( 'key', 'value' ), 'thememods' )->display_items( $list );
+        return $mod_list;
     }
 
-    private static function mod_rows( $key, $value, Context $ctx ): array {
-        $secret = Option_Handler::key_is_secret( (string) $key );
-        if ( ! is_array( $value ) ) {
-            if ( $secret ) {
-                $value = self::MASK;
-                $ctx->redacted( "value of theme mod '{$key}'" );
-            }
-            return array(
-                array(
-                    'key'   => $key,
-                    'value' => $value,
-                ),
-            );
+    private static function mod_rows( $key, $value, array &$mod_list, Context $ctx ): void {
+        $name   = (string) $key;
+        $stored = self::as_arrays( $value );
+        self::flat_rows( $key, self::masked( $stored, $ctx->scrubbed_unlisted( $stored ), $ctx, Option_Handler::key_is_secret( $name ), $name ), $mod_list );
+    }
+
+    private static function as_arrays( $value ) {
+        if ( ! is_array( $value ) && ! is_object( $value ) ) {
+            return $value;
         }
-        $rows = array(
-            array(
+        return array_map( array( __CLASS__, 'as_arrays' ), (array) $value );
+    }
+
+    private static function masked( $stored, $scrubbed, Context $ctx, bool $secret, string $path ) {
+        if ( is_array( $stored ) && is_array( $scrubbed ) ) {
+            foreach ( $stored as $child_key => $child_value ) {
+                $hidden               = ! is_int( $child_key ) && ( "\0" === substr( (string) $child_key, 0, 1 ) || Option_Handler::key_is_secret( (string) $child_key ) );
+                $stored[ $child_key ] = self::masked( $child_value, array_key_exists( $child_key, $scrubbed ) ? $scrubbed[ $child_key ] : self::MASK, $ctx, $secret || $hidden, "{$path}[{$child_key}]" );
+            }
+            return $stored;
+        }
+        if ( $secret && ! is_array( $stored ) ) {
+            $scrubbed = self::MASK;
+        }
+        if ( $secret || ( is_string( $scrubbed ) && $scrubbed !== $stored ) ) {
+            $ctx->redacted( "value of theme mod '{$path}'" );
+        }
+        return $scrubbed;
+    }
+
+    private static function flat_rows( $key, $value, array &$mod_list ): void {
+        if ( ! is_array( $value ) || empty( $value ) ) {
+            $mod_list[] = array(
                 'key'   => $key,
-                'value' => '=>',
-            ),
-        );
-        foreach ( $value as $sub_key => $sub_value ) {
-            if ( $secret || Option_Handler::key_is_secret( (string) $sub_key ) ) {
-                $sub_value = self::MASK;
-                $ctx->redacted( "value of theme mod '{$key}[{$sub_key}]'" );
-            } else {
-                $sub_value = self::mask_nested( $sub_value, "{$key}[{$sub_key}]", $ctx );
-            }
-            $rows[] = array(
-                'key'   => "    $sub_key",
-                'value' => $sub_value,
+                'value' => $value,
             );
+            return;
         }
-        return $rows;
+        $mod_list[] = array(
+            'key'   => $key,
+            'value' => '',
+        );
+        foreach ( $value as $child_key => $child_value ) {
+            self::flat_rows( $key . self::SEPARATOR . $child_key, $child_value, $mod_list );
+        }
     }
 
     private static function preview( string $key, $value ): string {
         if ( Option_Handler::key_is_secret( $key ) ) {
             return self::MASK;
         }
-        $json = (string) json_encode( self::mask_nested( $value, $key, null ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+        $json = (string) json_encode( \Easy_MCP_AI\Nested_Secrets::for_record( self::mask_nested( $value ) ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
         return strlen( $json ) > 200 ? substr( $json, 0, 197 ) . '...' : $json;
     }
 
-    private static function mask_nested( $value, string $path, ?Context $ctx ) {
+    private static function mask_nested( $value ) {
         if ( ! is_array( $value ) ) {
             return $value;
         }
         foreach ( $value as $k => $v ) {
-            if ( ! is_int( $k ) && Option_Handler::key_is_secret( (string) $k ) ) {
-                $value[ $k ] = self::MASK;
-                if ( null !== $ctx ) {
-                    $ctx->redacted( "value of theme mod '{$path}[{$k}]'" );
-                }
-            } else {
-                $value[ $k ] = self::mask_nested( $v, "{$path}[{$k}]", $ctx );
-            }
+            $value[ $k ] = ! is_int( $k ) && Option_Handler::key_is_secret( (string) $k ) ? self::MASK : self::mask_nested( $v );
         }
         return $value;
     }

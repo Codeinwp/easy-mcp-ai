@@ -95,6 +95,7 @@ class SeRanking_Client {
 			'method'      => $method,
 			'timeout'     => 30,
 			'redirection' => 0,
+			'limit_response_size' => \Easy_MCP_AI\Http_Decode_Bound::LARGE_LIMIT,
 			'headers'     => array(
 				'Authorization' => 'Token ' . $api_key,
 				'Accept'        => 'application/json',

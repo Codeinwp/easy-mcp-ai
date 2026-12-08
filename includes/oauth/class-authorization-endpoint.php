@@ -111,6 +111,10 @@ class Authorization_Endpoint {
         $focus   = array();
         $held    = array();
 
+        if ( $consent && Grant_End::has_ended( isset( $consent->ends_at ) ? $consent->ends_at : null, time() ) ) {
+            $consent = null;
+        }
+
         if ( $consent ) {
             $consented_scopes = array_filter( array_map( 'trim', explode( ' ', $consent->scope ) ) );
             $full_consent     = in_array( 'mcp', $consented_scopes, true );
@@ -138,6 +142,7 @@ class Authorization_Endpoint {
                     }
                     $params['scope'] = $requested_scope;
                 } else {
+                    \Easy_MCP_AI\Usage\Connect_Counters::reached( 'consent' );
                     $code = $this->mint_authorization_code( $stored, $user->ID, $grant_scope );
                     if ( null === $code ) {
                         return $this->redirect_with_error( $params, 'server_error', __( 'Failed to issue authorization code.', 'easy-mcp-ai' ), 'code_issue_failed' );
@@ -186,7 +191,9 @@ class Authorization_Endpoint {
             $consent_options['held'] = $held;
         }
         $consent_options['role_limit'] = Role_Limit::for_grant( (int) $user->ID, Client_Metadata::storage_id( $params['client_id'] ) );
+        $consent_options['grant_end'] = $consent && Grant_End::column_ready() && isset( $consent->ends_at ) && '' !== (string) $consent->ends_at ? (string) $consent->ends_at : null;
         $html                          = Consent_Screen::render( $client, $user, $requested_scope, $params, $script_nonce, $consent_options );
+        \Easy_MCP_AI\Usage\Connect_Counters::reached( 'consent' );
 
         $response = new \WP_REST_Response( $html, 200 );
         $response->header( 'Content-Type', 'text/html; charset=utf-8' );
@@ -314,7 +321,13 @@ class Authorization_Endpoint {
         }
 
         $stored = array( 'client_id' => Client_Metadata::storage_id( $params['client_id'] ) ) + $params;
-        if ( self::store_consent( (int) $user->ID, (string) $stored['client_id'], $scope_string, $role_limit ) <= 0 ) {
+
+        $ends_at = self::submitted_grant_end( $request, (int) $user->ID, (string) $stored['client_id'] );
+        if ( \is_wp_error( $ends_at ) ) {
+            return $this->redirect_with_error( $params, 'access_denied', $ends_at->get_error_message(), $ends_at->get_error_code() );
+        }
+
+        if ( self::store_consent( (int) $user->ID, (string) $stored['client_id'], $scope_string, $role_limit, $ends_at ) <= 0 ) {
             return $this->redirect_with_error( $params, 'server_error', __( 'The approval could not be saved. Please try again.', 'easy-mcp-ai' ), 'consent_write_failed' );
         }
         $code = $this->mint_authorization_code( $stored, $user->ID, $scope_string );
@@ -324,6 +337,11 @@ class Authorization_Endpoint {
         Step_Up::clear( $user->ID, $stored['client_id'] );
 
         return $this->redirect_with_code( $params['redirect_uri'], $code, $params['state'] );
+    }
+
+    public static function submitted_grant_end( \WP_REST_Request $request, int $user_id, string $client_id ) {
+        $current = Grant_End::for_grant( $user_id, $client_id );
+        return Grant_End::from_submission( $request->get_param( 'grant_end' ), $request->get_param( 'grant_end_date' ), is_string( $current ) ? $current : null );
     }
 
     public static function submitted_scopes( $access_level, $submitted_scopes, string $requested_scope = '' ) {
@@ -453,7 +471,11 @@ class Authorization_Endpoint {
         $client = null;
         if ( Client_Metadata::is_url( $params['client_id'] ) && Client_Metadata_Support::resolves() ) {
             $accept_new = Client_Metadata_Support::accepts_sign_ins();
-            if ( $accept_new || Client_Metadata::is_stored( $params['client_id'] ) ) {
+            $stored     = $accept_new ? true : Client_Metadata::is_stored( $params['client_id'] );
+            if ( null === $stored ) {
+                return Client_Metadata::unread_refusal( $params['client_id'] );
+            }
+            if ( $stored ) {
                 if ( ! \Easy_MCP_AI\Auth\Connect_Policy::current_user_can_connect( \Easy_MCP_AI\Auth\Connect_Policy::CHANNEL_OAUTH ) ) {
                     return new \WP_Error(
                         'access_denied',
@@ -467,7 +489,15 @@ class Authorization_Endpoint {
                 }
             }
         } else {
-            $client = ( new Client_Registry() )->find_client( $params['client_id'] );
+            $registry = new Client_Registry();
+            $client   = $registry->find_client( $params['client_id'] );
+            if ( ! $client && $registry->unread() ) {
+                return new \WP_Error(
+                    'server_error',
+                    __( 'The database did not answer, so the application could not be looked up. Nothing was approved. Start the sign-in again from the application.', 'easy-mcp-ai' ),
+                    array( 'status' => 503, 'no_redirect' => true )
+                );
+            }
         }
         if ( ! $client ) {
             return new \WP_Error(
@@ -545,7 +575,8 @@ class Authorization_Endpoint {
         ) {
             $html = $this->render_error_page( $error );
 
-            $response = new \WP_REST_Response( $html, 400 );
+            $status   = is_array( $data ) && 503 === (int) ( $data['status'] ?? 0 ) ? 503 : 400;
+            $response = new \WP_REST_Response( $html, $status );
             $response->header( 'Content-Type', 'text/html; charset=utf-8' );
             $this->add_security_headers( $response );
             return $response;
@@ -610,13 +641,18 @@ class Authorization_Endpoint {
         return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE wp_user_id = %d AND client_id = %s LIMIT 1", $user_id, $client_id ) );
     }
 
-    public static function store_consent( int $user_id, string $client_id, string $scope, ?array $role_limit = null ): int {
+    public static function store_consent( int $user_id, string $client_id, string $scope, ?array $role_limit = null, ?string $ends_at = null ): int {
         global $wpdb;
         $table = $wpdb->prefix . 'easy_mcp_ai_oauth_consents';
         $now   = current_time( 'mysql', true );
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; name is prefixed by $wpdb->prefix (trusted); upsert cannot use $wpdb->insert().
-        if ( Role_Limit::column_ready() ) {
+        if ( Grant_End::column_ready() ) {
+            $limit   = null === $role_limit ? '' : (string) \wp_json_encode( array_values( $role_limit ) );
+            $written = $wpdb->query( $wpdb->prepare( "INSERT INTO {$table} (wp_user_id, client_id, scope, role_limit, ends_at, granted_at, updated_at) VALUES (%d, %s, %s, NULLIF(%s, ''), NULLIF(%s, ''), %s, %s) ON DUPLICATE KEY UPDATE scope = VALUES(scope), role_limit = VALUES(role_limit), ends_at = VALUES(ends_at), updated_at = VALUES(updated_at)", $user_id, $client_id, $scope, $limit, (string) $ends_at, $now, $now ) );
+        } elseif ( null !== $ends_at ) {
+            $written = false;
+        } elseif ( Role_Limit::column_ready() ) {
             $limit   = null === $role_limit ? '' : (string) \wp_json_encode( array_values( $role_limit ) );
             $written = $wpdb->query( $wpdb->prepare( "INSERT INTO {$table} (wp_user_id, client_id, scope, role_limit, granted_at, updated_at) VALUES (%d, %s, %s, NULLIF(%s, ''), %s, %s) ON DUPLICATE KEY UPDATE scope = VALUES(scope), role_limit = VALUES(role_limit), updated_at = VALUES(updated_at)", $user_id, $client_id, $scope, $limit, $now, $now ) );
         } else {
@@ -658,6 +694,7 @@ class Authorization_Endpoint {
         if ( false === $inserted ) {
             return null;
         }
+        \Easy_MCP_AI\Usage\Connect_Counters::reached( 'approved' );
 
         return $raw_code;
     }

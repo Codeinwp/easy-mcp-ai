@@ -16,6 +16,9 @@ final class Router {
     const REFUSED_GLOBALS = array(
         'path'          => 'it loads WordPress from another directory, and wp_cli_run runs on the site this MCP connection belongs to',
         'ssh'           => 'it runs the command on another host',
+        'ssh-args'      => 'it passes arguments to --ssh, which runs the command on another host',
+        'alias'         => 'it names a WP-CLI alias, which runs the command in another directory or on another host',
+        'assume-https'  => 'WordPress is already loaded for this request, so whether it treats the request as HTTPS cannot be changed',
         'http'          => 'it runs the command on another host',
         'require'       => 'it loads a PHP file from the server',
         'exec'          => 'it runs PHP code',
@@ -36,6 +39,8 @@ final class Router {
     const NESTED_SPLIT_RUN = "wp_cli_run refuses 'wp %s' here: it runs as one part of another wp_cli_run command, and a part cannot be split into further parts. Run it as a command of its own.";
 
     const PART_FAILED = '%s refused the next call: %s';
+
+    const REPEATED_FIELD = ' --%1$s was given more than once: wp_cli_run takes one value for --%1$s here, where WP-CLI would hand the command a list of them. Give --%1$s once.';
 
     private static $cache = array();
 
@@ -229,9 +234,28 @@ final class Router {
                 $paged = self::dispatch( $c, $ctx, $tool_arguments );
             } catch ( Cli_Exit $e ) {
                 $exit = $e->get_exit_code();
+            } catch ( \Exception $e ) {
+                if ( self::passes_to_server( $e ) ) {
+                    throw $e;
+                }
+                self::log_exception( $c, $e );
+                $ctx->out->error_continue( get_class( $e ) . ': ' . $e->getMessage() );
+                $exit = 1;
             }
         }
         return array( $exit, $paged );
+    }
+
+    private static function passes_to_server( \Exception $e ): bool {
+        return $e instanceof \Easy_MCP_AI\MCP\Detailed_Tool_Error
+            || $e instanceof \Easy_MCP_AI\MCP\Detailed_Runtime_Error
+            || 0 === strpos( get_class( $e ), 'Easy_MCP_AI\\' );
+    }
+
+    private static function log_exception( Classification $c, \Exception $e ): void {
+        if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+            error_log( sprintf( 'WP MCP Server tool exception [wp_cli_run: %s]: %s: %s in %s:%d', null !== $c->invocation ? $c->invocation->command : '', get_class( $e ), $e->getMessage(), $e->getFile(), $e->getLine() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional debug logging
+        }
     }
 
     public static function reset(): void {
@@ -296,8 +320,8 @@ final class Router {
         }
 
         if ( 'catalog' !== $route_of ) {
-            self::enforce_params( $c, $leaf, $route, $args, $parsed['assoc'] );
-            $mask = Mask_Guard::refusal( $name, $args, $parsed['assoc'] );
+            self::enforce_params( $c, $leaf, $route, $args, $valid['given'] );
+            $mask = Mask_Guard::refusal( $name, $args, $valid['given'] );
             if ( null !== $mask ) {
                 self::stop( $c, 'refuse', 'redacted_value', $mask );
             }
@@ -315,7 +339,8 @@ final class Router {
             $parsed = Argv::parse( Shell_Lexer::split( $command ), Catalog::global_parameters() );
         } catch ( Cli_Parse_Error $e ) {
             $offset = $e->get_offset();
-            self::stop( $c, 'invalid', 'parse:' . $e->get_reason(), null !== $offset && Redactor::may_be_opaque( $command, $offset ) ? $e->get_plain_message() : $e->getMessage() );
+            $plain  = null !== $offset && ( Redactor::may_be_opaque( $command, $offset ) || Redactor::may_take_schemeless_url( $command, $offset ) );
+            self::stop( $c, 'invalid', 'parse:' . $e->get_reason(), $plain ? $e->get_plain_message() : $e->getMessage() );
         }
         $runtime = $parsed['runtime'];
         $c->output->set_quiet( array_key_exists( 'quiet', $runtime ) && (bool) $runtime['quiet'] );
@@ -352,6 +377,10 @@ final class Router {
         $route_of = is_array( $route ) && isset( $route['route'] ) ? $route['route'] : null;
         if ( ! self::runs_route( $route_of, $route ) ) {
             $reason = Catalog_Commands::refusal( $name );
+            $addon  = \Easy_MCP_AI\Privileged\Code_Tools_Addon::cli_note( $name );
+            if ( null !== $addon ) {
+                $c->notes[] = $addon;
+            }
             self::stop(
                 $c,
                 'unimplemented' === $route_of ? 'unimplemented' : 'refuse',
@@ -488,13 +517,27 @@ final class Router {
             $c->output->warning( 'The --url parameter expects a value.' );
             return;
         }
-        if ( ! is_string( $url ) || '' === $url ) {
+        if ( ! is_string( $url ) ) {
+            return;
+        }
+        if ( ! self::url_host( $url ) ) {
+            $c->output->warning( "The --url parameter value '" . Redactor::url_for_message( $url ) . "' is not valid. Check for typos in the protocol, e.g. 'http://' not 'http:/'." );
             return;
         }
         $home = (string) \home_url();
         if ( ! self::url_names_this_site( $url, $home ) ) {
-            self::stop( $c, 'refuse', 'url', sprintf( "wp_cli_run runs only on the site this MCP connection belongs to (%s); --url=%s names another site. Use that site's own MCP connection.", $home, $url ) );
+            self::stop( $c, 'refuse', 'url', sprintf( "wp_cli_run runs only on the site this MCP connection belongs to (%s); --url=%s names another site. Use that site's own MCP connection.", $home, Redactor::url_for_message( $url ) ) );
         }
+    }
+
+    private static function url_host( string $url ) {
+        // phpcs:disable WordPress.WP.AlternativeFunctions.parse_url_parse_url -- as WP-CLI reads it before WordPress loads.
+        $host = parse_url( $url, PHP_URL_HOST );
+        if ( ! parse_url( $url, PHP_URL_SCHEME ) ) {
+            $host = parse_url( 'http://' . $url, PHP_URL_HOST );
+        }
+        // phpcs:enable WordPress.WP.AlternativeFunctions.parse_url_parse_url
+        return $host;
     }
 
     private static function url_names_this_site( string $url, string $home ): bool {
@@ -555,6 +598,8 @@ final class Router {
         list( $errors, $named ) = self::synopsis_param_errors( $leaf, $handled, $refused, $args, $assoc );
         if ( empty( $route['generic'] ) ) {
             $errors = array_merge( $errors, self::unknown_param_errors( $named, $refused, $assoc ) );
+        } else {
+            $errors = array_merge( $errors, self::repeated_field_errors( $named, $assoc ) );
         }
         if ( $errors ) {
             $c->reason = 'param';
@@ -596,6 +641,16 @@ final class Router {
         foreach ( array_keys( $assoc ) as $key ) {
             if ( ! isset( $named[ (string) $key ] ) ) {
                 $errors[] = sprintf( ' --%s parameter is not available through wp_cli_run: %s', $key, self::param_reason( $refused, (string) $key ) );
+            }
+        }
+        return $errors;
+    }
+
+    private static function repeated_field_errors( array $named, array $assoc ): array {
+        $errors = array();
+        foreach ( $assoc as $key => $value ) {
+            if ( is_array( $value ) && ! isset( $named[ (string) $key ] ) ) {
+                $errors[] = sprintf( self::REPEATED_FIELD, $key );
             }
         }
         return $errors;
@@ -1078,13 +1133,12 @@ final class Router {
     }
 
     private static function guarded( callable $fn, Context $ctx ): void {
-        $handler  = static function ( $message = '', $title = '', $args = array() ) use ( $ctx ) {
-            $ctx->out->error_continue( self::wp_die_message( $message ) );
-            throw new Cli_Exit( 1 );
-        };
-        $provider = static function () use ( $handler ) {
-            return $handler;
-        };
+        $provider = \Easy_MCP_AI\MCP\Wp_Die_Trap::filter_for(
+            static function ( $message = '', $title = '', $args = array() ) use ( $ctx ) {
+                $ctx->out->error_continue( self::wp_die_message( $message ) );
+                throw new Cli_Exit( 1 );
+            }
+        );
         $hooked = function_exists( 'add_filter' );
         if ( $hooked ) {
             foreach ( self::WP_DIE_FILTERS as $filter ) {
@@ -1124,11 +1178,6 @@ final class Router {
     private static function wp_die_message( $message ): string {
         if ( $message instanceof \WP_Error ) {
             $text = $message->get_error_message();
-            $data = $message->get_error_data( 'internal_server_error' );
-            if ( ! empty( $data['error']['file'] )
-                && false !== stripos( $data['error']['file'], 'themes/functions.php' ) ) {
-                $text = 'An unexpected functions.php file in the themes directory may have caused this internal server error.';
-            }
         } else {
             $text = $message;
         }

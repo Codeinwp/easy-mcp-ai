@@ -44,7 +44,7 @@ class List_CPT_Items extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists items of any custom post type (CPT) shown in the REST API, or hidden from it but public with an admin screen. Required: `rest_base` (e.g. "product", "events", "movies"), or the post_type slug, which is also accepted (a hidden type by its slug). `wp_get_post_types` lists every post type with its slug and rest_base. Optional, each detailed on its property: `per_page` (default 10, max 100), `page` or `offset`, `search`, `status` (default publish), `include` or `exclude` (not both), `slug`, `author` or `author_exclude` (not both), `parent` or `parent_exclude` (not both), `after` / `before`, `has_password`, `date_query` / `tax_query` / `meta_query` (WP_Query clause lists; meta_query needs edit_posts and only keys registered with show_in_rest for the type), `orderby` (default date), `order` (default desc), `context` (edit by default: only items you can edit; view: items you can read, for callers without edit access), `raw_columns` (edit context only: each item also carries `raw`, every database column as stored). Returns { items: [{ id, title, status, date, modified, link, slug, raw (only with raw_columns), template_type (Elementor templates only: page, section, kit, …) }], total, total_pages, page, per_page, rest_base }. The tool is listed for every caller, but WordPress enforces each type\'s own edit capability on the request (edit_posts, or a custom one like WooCommerce\'s edit_products), so a caller may get a permission error on a specific CPT.';
+        return 'Lists items of any custom post type (CPT) shown in the REST API, or hidden from it but public with an admin screen. Required: `rest_base` (e.g. "product", "events", "movies"), or the post_type slug, which is also accepted (a hidden type by its slug). `wp_get_post_types` lists every post type with its slug and rest_base. Optional, each detailed on its property: `per_page` (default 10, max 100), `page` or `offset`, `search`, `status` (default publish), `include` or `exclude` (not both), `slug`, `author` or `author_exclude` (not both), `parent` or `parent_exclude` (not both), `after` / `before`, `has_password`, `date_query` / `tax_query` / `meta_query` (WP_Query clause lists; meta_query needs edit_posts and only keys registered with show_in_rest for the type), `orderby` (default date), `order` (default desc), `context` (edit by default: only items you can edit; view: items you can read, for callers without edit access), `raw_columns` (edit context only: each item also carries `raw`, every database column as stored, post_password masked). Returns { items: [{ id, title, status, date, modified, link, slug, raw (only with raw_columns), template_type (Elementor templates only: page, section, kit, …) }], total, total_pages, page, per_page, rest_base }. The tool is listed for every caller, but WordPress enforces each type\'s own edit capability on the request (edit_posts, or a custom one like WooCommerce\'s edit_products), so a caller may get a permission error on a specific CPT.';
     }
 
     public function get_category() {
@@ -219,10 +219,13 @@ class List_CPT_Items extends Base_Tool {
             $result[] = self::item_row( $item, $raw, $post_type );
         }
 
-        return array_merge(
-            array( 'items' => Translation_Read::label_rows( $result ) ),
-            $this->pagination_meta( $response, $page, $per_page, count( $items ) ),
-            array( 'rest_base' => $rest_base )
+        return self::with_raw_redacted(
+            array_merge(
+                array( 'items' => Translation_Read::label_rows( $result ) ),
+                $this->pagination_meta( $response, $page, $per_page, count( $items ) ),
+                array( 'rest_base' => $rest_base )
+            ),
+            'items'
         );
     }
 
@@ -350,7 +353,7 @@ class List_CPT_Items extends Base_Tool {
             ),
             'raw_columns'    => array(
                 'type'        => 'boolean',
-                'description' => 'Edit context only. Each item also carries raw: every database column as WordPress stores it (ID, post_author, post_date, post_date_gmt — 0000-00-00 00:00:00 for an unscheduled draft —, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count, filter). Default false.',
+                'description' => 'Edit context only. Each item also carries raw: every database column as WordPress stores it (ID, post_author, post_date, post_date_gmt — 0000-00-00 00:00:00 for an unscheduled draft —, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password (masked when set), post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count, filter). Default false.',
                 'default'     => false,
             ),
         );
@@ -602,7 +605,28 @@ class List_CPT_Items extends Base_Tool {
 
     public static function raw_row( $id ): ?array {
         $post = get_post( (int) $id );
-        return is_object( $post ) ? get_object_vars( $post ) : null;
+        return is_object( $post ) ? self::raw_post( $post ) : null;
+    }
+
+    public static function raw_post( object $post ): array {
+        $row = get_object_vars( $post );
+        if ( isset( $row['post_password'] ) && '' !== (string) $row['post_password'] ) {
+            $row['post_password'] = \Easy_MCP_AI\Nested_Secrets::MASK;
+        }
+        return $row;
+    }
+
+    public static function with_raw_redacted( array $reply, string $list ): array {
+        $paths = array();
+        foreach ( isset( $reply[ $list ] ) && is_array( $reply[ $list ] ) ? $reply[ $list ] : array() as $i => $row ) {
+            if ( is_array( $row ) && isset( $row['raw']['post_password'] ) && \Easy_MCP_AI\Nested_Secrets::MASK === $row['raw']['post_password'] ) {
+                $paths[] = $list . '.' . $i . '.raw.post_password';
+            }
+        }
+        if ( array() !== $paths ) {
+            $reply['redacted'] = array_values( array_merge( isset( $reply['redacted'] ) && is_array( $reply['redacted'] ) ? $reply['redacted'] : array(), $paths ) );
+        }
+        return $reply;
     }
 
     public static function filterable_meta_keys( string $post_type ): array {

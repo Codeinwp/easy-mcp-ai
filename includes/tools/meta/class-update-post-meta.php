@@ -17,7 +17,7 @@ class Update_Post_Meta extends Base_Tool {
     }
 
     public function get_description() {
-        $description = 'Updates meta fields for a post. Pass a JSON object of key-value pairs. A key no plugin or theme registers (a theme\'s page settings, for example) is written too, as text, for any user who can edit the post; one starting with _ needs manage_options. Not written, each with its reason: a key a plugin registered without REST access, WordPress\'s own keys (_wp_*, _thumbnail_id), WooCommerce and Events Calendar items, and a key with several values. Nested arrays/objects are passed through as-is and are accepted only when the key is registered with an array or object show_in_rest schema; a value of the wrong type is refused with the key, its registered type and what was sent. Optional `post_type` (REST base, default `posts`) lets this tool also operate on pages or any custom post type, not just posts. Returns { post_id, updated_meta } with only the requested keys that were saved. If none was saved the call is refused, naming the keys (its details list the keys this post type accepts); if only some were, `ignored_keys` and `notice` come first. SEO plugin keys (Rank Math, Yoast, SEOPress, The SEO Framework) are writable here when that plugin\'s integration is enabled under Easy MCP AI → Tools. Only the meta is written: the post itself is not saved, so its modified date, revisions and content stay as they are, and a refused key or value writes nothing. Send `resave: true` to also save the whole post, as an edit in WordPress does.';
+        $description = 'Updates meta fields for a post. Pass a JSON object of key-value pairs. A key no plugin or theme registers (a theme\'s page settings, for example) is written too, as text, for any user who can edit the post; one starting with _ needs manage_options. Not written, each with its reason: a key a plugin registered without REST access, WordPress\'s own keys (_wp_*, _thumbnail_id), WooCommerce and Events Calendar items, and a key with several values. Nested arrays/objects are passed through as-is and are accepted only when the key is registered with an array or object show_in_rest schema; a value of the wrong type is refused with the key, its registered type and what was sent. Optional `post_type` (REST base, default `posts`) lets this tool also operate on pages or any custom post type, not just posts. Returns { post_id, updated_meta } with only the requested keys that were saved; a key whose write a plugin answered as done without storing the value was not saved. If none was saved the call is refused, naming the keys (its details list the keys this post type accepts); if only some were, `ignored_keys` and `notice` come first. SEO plugin keys (Rank Math, Yoast, SEOPress, The SEO Framework) are writable here when that plugin\'s integration is enabled under Easy MCP AI → Tools. Only the meta is written: the post itself is not saved, so its modified date, revisions and content stay as they are, and a refused key or value writes nothing. Send `resave: true` to also save the whole post, as an edit in WordPress does.';
         if ( class_exists( '\\Easy_MCP_AI\\Meta\\Meta_Exposure' ) ) {
             $description .= \Easy_MCP_AI\Meta\Meta_Exposure::describe_writable_keys();
         }
@@ -87,12 +87,13 @@ class Update_Post_Meta extends Base_Tool {
             : 'posts';
         $this->refuse_other_post_type_base( $post_id, $post_type, 'post_type' );
         $this->refuse_builder_owned_write( $post_id, false, $meta );
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $meta, 'post', (string) get_post_type( $post_id ) );
 
         $unregistered = \Easy_MCP_AI\Meta\Unregistered_Meta::plan( $post_id, $meta );
         $meta         = array_replace( $meta, $unregistered['open'] );
         $route        = self::post_type_route( $post_type, $post_id, 'POST', 'GET' );
         $resave       = ! empty( $arguments['resave'] );
-        $read_data    = \Easy_MCP_AI\Meta\Unregistered_Meta::run(
+        $reads        = \Easy_MCP_AI\Meta\Unregistered_Meta::run(
             function () use ( $route, $meta, $post_id, $resave ) {
                 return $this->update_and_read( $route, $meta, $post_id, $resave );
             },
@@ -100,14 +101,19 @@ class Update_Post_Meta extends Base_Tool {
             array_keys( $unregistered['open'] )
         );
 
-        $persisted_meta = isset( $read_data['meta'] ) ? $read_data['meta'] : array();
+        $persisted_meta = isset( $reads['read']['meta'] ) && is_array( $reads['read']['meta'] ) ? $reads['read']['meta'] : array();
         $saved          = array();
         $ignored_keys   = array();
-        foreach ( array_keys( $meta ) as $key ) {
-            if ( array_key_exists( $key, $persisted_meta ) ) {
-                $saved[ $key ] = $persisted_meta[ $key ];
-            } else {
+        $kept_keys      = array();
+        foreach ( $meta as $key => $value ) {
+            $key = (string) $key;
+            if ( ! array_key_exists( $key, $persisted_meta ) ) {
                 $ignored_keys[] = $key;
+            } elseif ( in_array( $key, $reads['unstored'], true ) ) {
+                $ignored_keys[] = $key;
+                $kept_keys[]    = $key;
+            } else {
+                $saved[ $key ] = $persisted_meta[ $key ];
             }
         }
 
@@ -118,12 +124,12 @@ class Update_Post_Meta extends Base_Tool {
             );
         }
 
-        $notice = $this->ignored_keys_notice( $ignored_keys, $unregistered['skipped'] );
+        $notice = $this->ignored_keys_notice( $ignored_keys, $unregistered['skipped'], $kept_keys );
 
         if ( empty( $saved ) ) {
             $accepted = array_keys( $persisted_meta );
             throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error(
-                $this->none_saved_message( $ignored_keys ),
+                $this->none_saved_message( $ignored_keys, $kept_keys ),
                 $this->acf_hint() . $notice . ' Meta keys this post type accepts: ' . ( empty( $accepted ) ? 'none' : implode( ', ', $accepted ) ) . '.'
             );
         }
@@ -140,7 +146,15 @@ class Update_Post_Meta extends Base_Tool {
         $request = new \WP_REST_Request( 'POST', $route );
         $request->set_header( 'content-type', 'application/json' );
         $request->set_body( wp_json_encode( array( 'meta' => $meta ) ) );
-        $response = $this->dispatch_post_update( $request, $post_id, $resave );
+        list( $response, $unstored ) = \Easy_MCP_AI\Meta\Meta_Write_Watch::unstored_names(
+            'post',
+            $post_id,
+            (string) get_post_type( $post_id ),
+            $meta,
+            function () use ( $request, $post_id, $resave ) {
+                return $this->dispatch_post_update( $request, $post_id, $resave );
+            }
+        );
         if ( $response->is_error() ) {
             $text = $this->explain_rejected_meta( $response, $meta, $post_id );
             $fit  = \Easy_MCP_AI\MCP\Detailed_Runtime_Error::for_validation( $text );
@@ -153,13 +167,19 @@ class Update_Post_Meta extends Base_Tool {
         $read = $this->rest_request( 'GET', $route, array(
             'context' => 'edit',
         ) );
-        return is_array( $read ) ? $read : array();
+        return array(
+            'read'     => is_array( $read ) ? $read : array(),
+            'unstored' => $unstored,
+        );
     }
 
-    private function ignored_keys_notice( array $ignored_keys, array $reasons = array() ) {
+    private function ignored_keys_notice( array $ignored_keys, array $reasons, array $kept_keys ): string {
         $notice = sprintf( 'The following meta keys were sent but not saved: %s.', implode( ', ', $ignored_keys ) );
-        $left   = array();
-        foreach ( $ignored_keys as $key ) {
+        if ( array() !== $kept_keys ) {
+            $notice .= sprintf( ' WordPress did not store the value sent for %s: a plugin answered the write as done without storing it.', implode( ', ', $kept_keys ) );
+        }
+        $left = array();
+        foreach ( array_diff( $ignored_keys, $kept_keys ) as $key ) {
             if ( isset( $reasons[ $key ] ) ) {
                 $notice .= ' ' . $reasons[ $key ];
             } else {
@@ -179,8 +199,14 @@ class Update_Post_Meta extends Base_Tool {
         return $notice;
     }
 
-    private function none_saved_message( array $keys ) {
-        $head  = 'Nothing was saved. Not writable through the REST API for this post: ';
+    private function none_saved_message( array $keys, array $kept_keys ): string {
+        if ( array() === $kept_keys ) {
+            $head = 'Nothing was saved. Not writable through the REST API for this post: ';
+        } elseif ( count( $kept_keys ) === count( $keys ) ) {
+            $head = 'No meta key was saved. WordPress did not store the value sent for: ';
+        } else {
+            $head = 'No meta key was saved: ';
+        }
         $tail  = '. Details: why, and the keys it accepts.';
         $room  = \Easy_MCP_AI\MCP\Detailed_Tool_Error::MAX_MESSAGE - strlen( $head ) - strlen( $tail );
         $total = count( $keys );

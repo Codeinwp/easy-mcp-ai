@@ -130,7 +130,16 @@ class Create_Menu_Item extends Base_Tool {
         }
         $to_shift             = $shift ? $this->items_to_shift( $menu_id, $orders, $position ) : array();
 
-        $data = $this->rest_request( 'POST', '/wp/v2/menu-items', $params );
+        $writes = new Menu_Item_Meta_Writes();
+        $data   = $writes->during(
+            function () use ( $params ) {
+                return $this->rest_request( 'POST', '/wp/v2/menu-items', $params );
+            }
+        );
+        $mismatch = Menu_Item_Stored_Fields::save_mismatch( (int) $data['id'], $params, $writes );
+        if ( null !== $mismatch ) {
+            throw new \RuntimeException( sprintf( 'WordPress created menu item %1$d, but %2$s. No other item was moved.', (int) $data['id'], $mismatch ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
 
         $result = array(
             'id'         => $data['id'],

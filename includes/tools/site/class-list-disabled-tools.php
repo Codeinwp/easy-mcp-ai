@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Site;
 
 use Easy_MCP_AI\Feedback\Feedback_Availability;
+use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Switched_Off_Inventory;
 use Easy_MCP_AI\Tools\Base_Tool;
@@ -187,7 +188,7 @@ class List_Disabled_Tools extends Base_Tool {
             }
         }
         if ( array() === $kept ) {
-            throw new \InvalidArgumentException( sprintf( 'No group "%s" has anything switched off. Groups: %s.', $group, implode( ', ', array_keys( $known ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw new Detailed_Tool_Error( sprintf( 'No group "%s" has anything switched off. The groups that do are listed below.', $group ), 'Groups: ' . implode( ', ', array_keys( $known ) ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return $kept;
     }
@@ -301,7 +302,7 @@ class List_Disabled_Tools extends Base_Tool {
             return array(
                 'total' => 0,
                 'items' => array(),
-                'note'  => sprintf( self::NO_MATCH, $asked ),
+                'note'  => sprintf( self::NO_MATCH, $asked ) . \Easy_MCP_AI\Privileged\Code_Tools_Addon::last_resort_note(),
             );
         }
         $limit  = isset( $arguments['limit'] ) && is_numeric( $arguments['limit'] ) ? max( 1, min( self::MAX_LIMIT, (int) $arguments['limit'] ) ) : self::DEFAULT_LIMIT;

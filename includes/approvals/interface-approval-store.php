@@ -16,6 +16,16 @@ interface Approval_Store {
 
     public function claim( $approval_id, $now );
 
+    public function withdraw( $approval_id, $decided_by, $decision_via, $now );
+
+    public function hold_decline( $approval_id, $until );
+
+    public function held_decline_until( $approval_id );
+
+    public function release_decline( $approval_id );
+
+    public function delete_expired_declines( $now, $limit = 500 );
+
     public function update( $approval_id, array $fields );
 
     public function expire_pending( $now );

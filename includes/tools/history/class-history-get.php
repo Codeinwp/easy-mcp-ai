@@ -199,7 +199,7 @@ class History_Get extends Base_Tool {
             }
             return;
         }
-        if ( '[REDACTED]' === $value ) {
+        if ( '[REDACTED]' === $value || ( is_string( $value ) && null !== \Easy_MCP_AI\Nested_Secrets::placeholder_path( array( $value ) ) ) ) {
             $map[ $path ] = 'redacted';
         } elseif ( $row_truncated && is_string( $value ) && strlen( $value ) === $max ) {
             $map[ $path ] = 'truncated';

@@ -295,9 +295,14 @@ class Create_Product extends Base_Tool {
 
         $this->maybe_force_draft( $params );
 
-        $data = Strict_Ceiling::with_capabilities(
+        list( $data, $unstored_alt ) = $this->with_image_alt_watched(
+            $params,
             function () use ( $params ) {
-                return $this->rest_request( 'POST', '/wc/v3/products', $params );
+                return Strict_Ceiling::with_capabilities(
+                    function () use ( $params ) {
+                        return $this->rest_request( 'POST', '/wc/v3/products', $params );
+                    }
+                );
             }
         );
 
@@ -310,6 +315,6 @@ class Create_Product extends Base_Tool {
         if ( isset( $params['images'] ) ) {
             $reply['images'] = $this->images_reply( $data['images'] ?? array() );
         }
-        return $reply;
+        return $this->with_unstored_alt( $reply, $unstored_alt );
     }
 }

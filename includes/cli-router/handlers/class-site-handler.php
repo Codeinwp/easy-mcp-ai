@@ -9,7 +9,9 @@ use Easy_MCP_AI\Cli_Router\Fetchers;
 use Easy_MCP_AI\Cli_Router\Formatter;
 use Easy_MCP_AI\Cli_Router\Invocation;
 use Easy_MCP_AI\Cli_Router\Read_Value;
+use Easy_MCP_AI\Cli_Router\Redactor;
 use Easy_MCP_AI\Cli_Router\Self_Protection;
+use Easy_MCP_AI\Database_Read;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -44,7 +46,9 @@ class Site_Handler extends Command_Handler {
 
     const LOCKS_OUT = array( 'archive', 'deactivate', 'spam' );
 
-    const SITE_COLS = array( 'blog_id', 'last_updated', 'registered', 'site_id', 'domain', 'path', 'public', 'archived', 'mature', 'spam', 'deleted', 'lang_id' );
+    const FILTERS = array( 'domain', 'path', 'public', 'archived', 'mature', 'spam', 'deleted', 'lang_id' );
+
+    const NUMERIC_FIELDS = array( 'blog_id', 'site_id', 'public', 'archived', 'mature', 'spam', 'deleted', 'lang_id' );
 
     const RESERVED_FALLBACK = array( 'page', 'comments', 'blog', 'files', 'feed', 'wp-admin', 'wp-content', 'wp-includes', 'wp-json', 'embed' );
 
@@ -55,12 +59,15 @@ class Site_Handler extends Command_Handler {
     const OTHER_NETWORK      = 'site %1$s belongs to network %2$d, and wp_cli_run acts only on the sites of the network this MCP connection belongs to (network %3$d): a super admin of one network is not one of another.';
     const OTHER_NETWORK_LIST = 'wp_cli_run lists only the sites of the network this MCP connection belongs to (network %1$d); --%2$s=%3$s names another network, whose super admins may differ.';
     const OTHER_NETWORK_NEW  = 'wp_cli_run creates sites only on the network this MCP connection belongs to (network %1$d); --network_id=%2$s names another network, whose super admins may differ.';
-    const SITE_IN_NUMBERS    = 'wp_cli_run accepts only site IDs (whole numbers) in --site__in: WP-CLI puts the list into the SQL query unquoted.';
-    const UNKNOWN_FILTER     = "'site list' cannot filter by --%s: WP-CLI would ignore it and list every site. Filter by one of: %s.";
-    const BLOG_ID_SITE_USER  = "wp_cli_run cannot combine --blog_id with --site_user: WP-CLI stops with a PHP error on it. Use --site__in for a list of IDs.";
-    const OVER_ROW_CAP       = "wp_cli_run lists at most %1\$d sites in one 'site list', and %2\$d match. Narrow it with --site__in, --site_user or a --<field>=<value> filter (blog_id, domain, path, public, archived, …), or ask for --format=count.";
+    const UNKNOWN_FILTER     = "'site list' cannot filter by --%s: WP-CLI would ignore it and list every site. Filter by one of: network, site__in, site_user, blog_id, registered, last_updated, %s.";
+    const OVER_ROW_CAP       = "wp_cli_run lists at most %1\$d sites in one 'site list', and %2\$d match. Narrow it with --site__in, --site_user or a filter (--blog_id, --domain, --public, --archived, …), or ask for --format=count.";
     const STATUS_REFUSED     = 'Site %s was not updated: WordPress refused the change.';
     const TRUNCATE_FAILED    = 'site empty stopped at %1$s: %2$d tables were emptied before it and nothing after it was changed, because the database refused TRUNCATE TABLE: %3$s';
+    const DEFAULT_TERMS      = "site empty emptied every content table, but the default category 'Uncategorized' it re-creates is not confirmed as stored (%s), so the sticky posts and privacy policy page options were not reset either.";
+    const RESET_NOT_STORED   = 'site empty emptied every content table, but the database does not hold the reset value of %s afterwards (the write was refused, or a hook wrote another value), so it may still name a post that no longer exists (GitHub #1448).';
+    const RESET_UNREAD       = 'site empty emptied every content table, but reading back %s failed, so whether its reset was stored is unknown: check it before relying on it (GitHub #1448).';
+    const CHILDREN_KEPT      = 'site empty emptied every content table, but the database may still hold a term hierarchy in %s (it was not deleted, or could not be read back): WordPress reads an old hierarchy from it until a term of that taxonomy is next saved.';
+    const TERM_LIST_UNREAD   = 'site empty emptied every content table, but the list of terms could not be read before it, so no {taxonomy}_children option was deleted: one still stored may hold an old term hierarchy, which WordPress reads until a term of that taxonomy is next saved.';
     const DELETE_STOPPED     = 'WordPress did not delete site %d: it still exists and is not marked as deleted. A plugin or theme on this site may have stopped it. Its users may already have been removed from it.';
     const DROP_STOPPED       = 'WordPress did not delete site %d: it and its tables are still there. A plugin or theme on this site may have stopped it (a wp_validate_site_deletion callback).';
     const DROP_PART          = 'WordPress did not finish deleting site %d: its tables were dropped and its users removed, but its row is still in wp_blogs (the row delete failed). Check it under Network Admin.';
@@ -71,9 +78,12 @@ class Site_Handler extends Command_Handler {
 
     const NOT_CAPTURED_STATUS = "Site status flags in the network's sites table (wp_blogs): change history does not record them.";
     const NOT_CAPTURED_CREATE = "The new site's tables, its wp_blogs row and its default content: change history does not record them (a user created for it is recorded).";
+    const PRIMARY_SITE_NOT_STORED = 'WordPress did not store site %1$d as the primary site of user %2$d (the primary_blog user option). The site itself was created.';
     const CREATED_SETUP_STOPPED = 'Site %1$d was created (%2$s), but its setup was stopped: %3$s The site exists; do not create it again.';
     const NOT_CAPTURED_DELETE = "Dropping a site's tables and its wp_blogs row: change history does not record it, and the site's own audit log and change history are dropped with it.";
-    const NOT_CAPTURED_EMPTY  = 'TRUNCATE of the posts, postmeta, comments, commentmeta, terms, term_taxonomy, term_relationships, termmeta and links tables: change history never records it; only the option writes (sticky_posts, wp_page_for_privacy_policy, <taxonomy>_children) can be.';
+    const NOT_CAPTURED_EMPTY  = 'TRUNCATE of the posts, postmeta, comments, commentmeta, terms, term_taxonomy, term_relationships, termmeta and links tables, and the direct DELETE of the <taxonomy>_children options: change history never records them; only the option writes (sticky_posts, wp_page_for_privacy_policy) can be.';
+
+    private $children_taxonomies = array();
 
     public function preflight_multisite( Invocation $inv, Context $ctx ): void {
         if ( ! $this->is_multisite() ) {
@@ -84,16 +94,6 @@ class Site_Handler extends Command_Handler {
     public function preflight_list( Invocation $inv, Context $ctx ): void {
         $this->preflight_multisite( $inv, $ctx );
         self::refuse_unknown_filters( $inv, $ctx );
-        if ( isset( $inv->assoc['site__in'] ) ) {
-            foreach ( explode( ',', (string) $inv->assoc['site__in'] ) as $id ) {
-                if ( ! preg_match( '/^[ \t]*[0-9]+[ \t]*\z/', $id ) ) {
-                    $ctx->out->error( self::SITE_IN_NUMBERS );
-                }
-            }
-        }
-        if ( isset( $inv->assoc['blog_id'], $inv->assoc['site_user'] ) && ! isset( $inv->assoc['site__in'] ) ) {
-            $ctx->out->error( self::BLOG_ID_SITE_USER );
-        }
     }
 
     private static function refuse_unknown_filters( Invocation $inv, Context $ctx ): void {
@@ -105,8 +105,8 @@ class Site_Handler extends Command_Handler {
         }
         foreach ( array_keys( $inv->assoc ) as $key ) {
             $key = (string) $key;
-            if ( ! isset( $named[ $key ] ) && ! in_array( $key, self::SITE_COLS, true ) ) {
-                $ctx->out->error( sprintf( self::UNKNOWN_FILTER, $key, implode( ', ', self::SITE_COLS ) ) );
+            if ( ! isset( $named[ $key ] ) && ! in_array( $key, self::FILTERS, true ) ) {
+                $ctx->out->error( sprintf( self::UNKNOWN_FILTER, $key, implode( ', ', self::FILTERS ) ) );
             }
         }
     }
@@ -263,98 +263,181 @@ class Site_Handler extends Command_Handler {
         );
         $assoc_args = array_merge( $defaults, $assoc_args );
 
-        $filter = self::list_filter( $assoc_args );
-        $where  = $filter['where'];
-        $append = $filter['append'];
+        $query_args = self::list_query( $assoc_args );
 
-        $this->scope_to_network( $where, $assoc_args, $ctx );
+        $this->scope_to_network( $query_args, $ctx );
 
         if ( isset( $assoc_args['site_user'] ) ) {
-            $append = $this->scope_to_user( $where, $assoc_args, $ctx );
-            if ( null === $append ) {
+            $user_ids = $this->user_site_ids( $query_args, $assoc_args, $ctx );
+            if ( empty( $user_ids ) ) {
                 $formatter = new Formatter( $ctx->out, $assoc_args, array(), 'site' );
                 $formatter->display_items( array() );
                 return;
             }
+            $query_args['site__in'] = array_values( $user_ids );
         }
 
-        if ( isset( $where['blog_id'] ) && is_array( $where['blog_id'] ) ) {
-            $where['blog_id'] = array_map( 'intval', $where['blog_id'] );
+        if ( isset( $query_args['site__in'] ) ) {
+            $query_args['orderby'] = 'site__in';
         }
 
         $format = isset( $assoc_args['format'] ) ? $assoc_args['format'] : 'table';
         if ( 'count' !== $format ) {
-            $total = $this->count_blogs( $where );
+            $total = $this->count_sites( $query_args );
             if ( $total > self::ROW_CAP ) {
                 $ctx->out->error( sprintf( self::OVER_ROW_CAP, self::ROW_CAP, $total ) );
             }
         }
 
-        $this->display_sites( $this->rows_with_url( $where, $append, (string) $format ), $assoc_args, $ctx );
+        $this->display_sites( $this->rows_with_url( $query_args, (string) $format ), $assoc_args, $ctx );
     }
 
-    private static function list_filter( array $assoc_args ): array {
-        $where  = array();
-        $append = '';
+    private static function list_query( array $assoc_args ): array {
+        $query_args = array();
 
-        foreach ( self::SITE_COLS as $col ) {
-            if ( isset( $assoc_args[ $col ] ) ) {
-                $where[ $col ] = $assoc_args[ $col ];
+        foreach ( self::FILTERS as $filter ) {
+            if ( isset( $assoc_args[ $filter ] ) ) {
+                $query_args[ $filter ] = $assoc_args[ $filter ];
             }
+        }
+
+        if ( isset( $assoc_args['blog_id'] ) ) {
+            $query_args['site__in'] = array( $assoc_args['blog_id'] );
         }
 
         if ( isset( $assoc_args['site__in'] ) ) {
-            $where['blog_id'] = explode( ',', (string) $assoc_args['site__in'] );
-            $append           = 'ORDER BY FIELD( blog_id, ' . implode( ',', array_map( 'intval', $where['blog_id'] ) ) . ' )';
+            $query_args['site__in'] = array_map( 'trim', explode( ',', (string) $assoc_args['site__in'] ) );
         }
 
         if ( isset( $assoc_args['network'] ) ) {
-            $where['site_id'] = $assoc_args['network'];
+            $query_args['network_id'] = $assoc_args['network'];
         }
 
-        return array(
-            'where'  => $where,
-            'append' => $append,
-        );
+        $date_query = array();
+        foreach ( array( 'registered', 'last_updated' ) as $column ) {
+            if ( isset( $assoc_args[ $column ] ) && '' !== $assoc_args[ $column ] ) {
+                $date_query[] = array(
+                    'column'    => $column,
+                    'after'     => $assoc_args[ $column ],
+                    'before'    => $assoc_args[ $column ],
+                    'inclusive' => true,
+                );
+            }
+        }
+        if ( ! empty( $date_query ) ) {
+            $query_args['date_query'] = $date_query;
+        }
+
+        return $query_args;
     }
 
-    private function scope_to_network( array &$where, array $assoc_args, Context $ctx ): void {
+    private function scope_to_network( array &$query_args, Context $ctx ): void {
         $network = $this->current_network_id();
-        if ( isset( $where['site_id'] ) ) {
-            if ( (int) $where['site_id'] !== $network ) {
-                $flag = isset( $assoc_args['network'] ) ? 'network' : 'site_id';
-                $ctx->out->error( sprintf( self::OTHER_NETWORK_LIST, $network, $flag, is_scalar( $where['site_id'] ) ? (string) $where['site_id'] : '' ) );
+        if ( isset( $query_args['network_id'] ) ) {
+            if ( (int) $query_args['network_id'] !== $network ) {
+                $ctx->out->error( sprintf( self::OTHER_NETWORK_LIST, $network, 'network', is_scalar( $query_args['network_id'] ) ? (string) $query_args['network_id'] : '' ) );
             }
         } else {
-            $where['site_id'] = (string) $network;
+            $query_args['network_id'] = (string) $network;
         }
     }
 
-    private function scope_to_user( array &$where, array $assoc_args, Context $ctx ): ?string {
-        $user = Fetchers::of( 'user' )->get_check( $assoc_args['site_user'], $ctx->out );
+    private function user_site_ids( array $query_args, array $assoc_args, Context $ctx ): array {
+        $user     = Fetchers::of( 'user' )->get_check( $assoc_args['site_user'], $ctx->out );
+        $user_ids = array();
 
         if ( $user ) {
-            $blogs = $this->get_blogs_of_user( (int) $user->ID );
-
-            foreach ( $blogs as $blog ) {
-                $where['blog_id'][] = $blog->userblog_id;
+            foreach ( $this->get_blogs_of_user( (int) $user->ID ) as $blog ) {
+                $user_ids[] = (int) $blog->userblog_id;
             }
         }
 
-        if ( ! isset( $where['blog_id'] ) || empty( $where['blog_id'] ) ) {
-            return null;
+        if ( isset( $query_args['site__in'] ) ) {
+            $user_ids = array_intersect( array_map( 'intval', (array) $query_args['site__in'] ), $user_ids );
         }
 
-        return 'ORDER BY FIELD( blog_id, ' . implode( ',', array_map( 'intval', $where['blog_id'] ) ) . ' )';
+        return $user_ids;
     }
 
-    private function rows_with_url( array $where, string $append, string $format ): \Generator {
-        foreach ( $this->blog_rows( $where, $append ) as $blog ) {
-            if ( ! in_array( $format, array( 'count', 'ids' ), true ) ) {
-                $blog->url = $this->trailingslashit( $this->get_home_url( (int) $blog->blog_id ) );
+    private function rows_with_url( array $query_args, string $format ): \Generator {
+        $offset = 0;
+        do {
+            $sites = $this->get_sites(
+                array_merge(
+                    $query_args,
+                    array(
+                        'count'  => false,
+                        'fields' => '',
+                        'number' => self::CHUNK,
+                        'offset' => $offset,
+                    )
+                )
+            );
+            foreach ( $sites as $blog ) {
+                if ( ! in_array( $format, array( 'count', 'ids' ), true ) ) {
+                    $blog->url = $this->trailingslashit( $this->get_home_url( (int) $blog->blog_id ) );
+                }
+                yield $blog;
             }
-            yield $blog;
+            $fetched = count( $sites );
+            $offset += self::CHUNK;
+        } while ( self::CHUNK === $fetched );
+    }
+
+    public function get( Invocation $inv, Context $ctx ): void {
+        $assoc_args = $inv->assoc;
+        $args       = array_values( $inv->args );
+        $site_arg   = isset( $args[0] ) ? (string) $args[0] : '';
+
+        if ( ! is_numeric( $site_arg ) ) {
+            $url_to_parse = $site_arg;
+            if ( false === strpos( $url_to_parse, '://' ) ) {
+                $url_to_parse = 'http://' . $url_to_parse;
+            }
+
+            $url_parts = $this->wp_parse_url( $url_to_parse );
+
+            if ( ! isset( $url_parts['host'] ) ) {
+                $ctx->out->error( 'Invalid URL: ' . Redactor::url_for_message( $site_arg ) );
+            }
+
+            $domain = (string) $url_parts['host'];
+            $path   = isset( $url_parts['path'] ) ? (string) $url_parts['path'] : '/';
+
+            if ( '/' !== substr( $path, -1 ) ) {
+                $path .= '/';
+            }
+
+            $blog_id = $this->get_blog_id_from_url( $domain, $path );
+
+            if ( ! $blog_id ) {
+                $ctx->out->error( 'Could not find site with URL: ' . Redactor::url_for_message( $site_arg ) );
+            }
+
+            $site = $this->site_check( $blog_id, $ctx );
+        } else {
+            $site = $this->site_check( $site_arg, $ctx );
         }
+
+        $this->guard_network( $site, $this->current_network_id(), $ctx );
+
+        $site_data        = get_object_vars( $site );
+        $site_data['url'] = $this->trailingslashit( $this->get_home_url( (int) $site->blog_id ) );
+
+        foreach ( self::NUMERIC_FIELDS as $field ) {
+            if ( isset( $site_data[ $field ] ) && is_scalar( $site_data[ $field ] ) ) {
+                $site_data[ $field ] = (int) $site_data[ $field ];
+            }
+        }
+
+        if ( empty( $assoc_args['fields'] ) ) {
+            $fields = array( 'blog_id', 'url', 'last_updated', 'registered' );
+        } else {
+            $fields = is_string( $assoc_args['fields'] ) ? explode( ',', $assoc_args['fields'] ) : $assoc_args['fields'];
+        }
+
+        $formatter = new Formatter( $ctx->out, $assoc_args, $fields, 'site' );
+        $formatter->display_item( $site_data );
     }
 
     private function display_sites( \Generator $iterator, array $assoc_args, Context $ctx ): void {
@@ -396,8 +479,8 @@ class Site_Handler extends Command_Handler {
         }
         if ( ! $this->is_wp_error( $id ) ) {
             $ctx->mark_changed();
-            if ( ! $this->is_super_admin( (int) $user_id ) && ! $this->get_user_option( 'primary_blog', (int) $user_id ) ) {
-                $this->update_user_option( (int) $user_id, 'primary_blog', $id, true );
+            if ( ! $this->is_super_admin( (int) $user_id ) && ! $this->get_user_option( 'primary_blog', (int) $user_id ) && ! $this->update_user_option( (int) $user_id, 'primary_blog', $id, true ) ) {
+                $ctx->out->warning( sprintf( self::PRIMARY_SITE_NOT_STORED, $id, $user_id ) );
             }
         } else {
             $ctx->out->error( $id->get_error_message() );
@@ -456,6 +539,10 @@ class Site_Handler extends Command_Handler {
             $current_site = $this->current_network();
             $current_id   = $this->current_network_id();
 
+            if ( ! isset( $assoc_args['slug'] ) ) {
+                $ctx->out->error( 'Either --slug or --site-url must be provided.' );
+            }
+
             $base  = (string) $assoc_args['slug'];
             $title = (string) Read_Value::flag( $assoc_args, 'title', ucfirst( $base ) );
 
@@ -465,9 +552,10 @@ class Site_Handler extends Command_Handler {
 
             $public = ! Read_Value::flag( $assoc_args, 'private' );
 
-            if ( preg_match( '|^([a-zA-Z0-9-])+$|', $base ) ) {
-                $base = strtolower( $base );
+            if ( ! preg_match( '|^([a-zA-Z0-9-])+$|D', $base ) ) {
+                $ctx->out->error( 'Slug may only contain letters, numbers, and dashes.' );
             }
+            $base = strtolower( $base );
 
             $this->refuse_reserved_name( $base, $ctx );
 
@@ -553,7 +641,11 @@ class Site_Handler extends Command_Handler {
         $drop    = ! Read_Value::flag( $inv->assoc, 'keep-tables' );
         $drops = $drop && ! $this->drop_falls_back( $blog_id, $blog );
         $tables_before = $drops ? $this->site_tables_remain( $blog_id ) : null;
-        $this->wpmu_delete_blog( $blog_id, $drop );
+        $did_delete = $this->wpmu_delete_blog( $blog_id, $drop );
+        if ( false === $did_delete ) {
+            $ctx->mark_changed();
+            $ctx->out->error( "The site at '{$site_url}' could not be deleted." );
+        }
         $stored = $this->stored_site( $blog_id );
         if ( null === $stored ) {
             $ctx->not_known( sprintf( self::DELETE_UNKNOWN, $blog_id ) );
@@ -646,14 +738,42 @@ class Site_Handler extends Command_Handler {
             foreach ( $this->{$step}() as $table ) {
                 $refused = $this->truncate_table( (string) $table );
                 if ( null !== $refused ) {
+                    if ( $emptied > 0 ) {
+                        $this->wp_cache_flush();
+                    }
                     $ctx->out->error( sprintf( self::TRUNCATE_FAILED, (string) $table, $emptied, $refused ) );
                 }
                 ++$emptied;
                 $ctx->mark_changed();
             }
         }
-        $this->insert_default_terms();
+        $refused = $this->insert_default_terms();
+        if ( null !== $refused ) {
+            $this->wp_cache_flush();
+            $ctx->out->error( sprintf( self::DEFAULT_TERMS, $refused ) );
+        }
         $this->reset_options();
+        $this->wp_cache_flush();
+        $left = $this->options_not_reset();
+        $held   = array_keys( $left, 'held', true );
+        $unread = array_keys( $left, 'unread', true );
+        $said   = array();
+        if ( array() !== $held ) {
+            $said[] = sprintf( self::RESET_NOT_STORED, implode( ' and ', $held ) );
+        }
+        if ( array() !== $unread ) {
+            $said[] = sprintf( self::RESET_UNREAD, implode( ' and ', $unread ) );
+        }
+        if ( array() !== $said ) {
+            $ctx->out->error( implode( ' ', $said ) );
+        }
+        $kept = $this->children_kept();
+        if ( null === $kept ) {
+            $ctx->out->error( self::TERM_LIST_UNREAD );
+        }
+        if ( array() !== $kept ) {
+            $ctx->out->error( sprintf( self::CHILDREN_KEPT, implode( ' and ', $kept ) ) );
+        }
 
         $ctx->out->success( "The site at '" . $this->site_url() . "' was emptied." );
     }
@@ -736,73 +856,50 @@ class Site_Handler extends Command_Handler {
 
     protected function empty_posts(): array {
         global $wpdb;
-        $taxonomies = function_exists( 'get_taxonomies' ) ? \get_taxonomies() : array();
-        $offset     = 0;
-        do {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- WP-CLI's QueryIterator walk over every post ID (chunks of 10000).
-            $ids = (array) $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} LIMIT 10000 OFFSET {$offset}" );
-            foreach ( $ids as $post_id ) {
-                \wp_cache_delete( $post_id, 'posts' );
-                \wp_cache_delete( $post_id, 'post_meta' );
-                foreach ( $taxonomies as $taxonomy ) {
-                    \wp_cache_delete( $post_id, "{$taxonomy}_relationships" );
-                }
-                \wp_cache_delete( $wpdb->blogid . '-' . $post_id, 'global-posts' );
-            }
-            $offset += 10000;
-        } while ( count( $ids ) === 10000 );
         return array( (string) $wpdb->posts, (string) $wpdb->postmeta );
     }
 
     protected function empty_links(): array {
         global $wpdb;
-        \wp_cache_delete( 'get_bookmarks', 'bookmark' );
-        $offset = 0;
-        do {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- WP-CLI's QueryIterator walk over every link ID.
-            $ids = (array) $wpdb->get_col( "SELECT link_id FROM {$wpdb->links} LIMIT 10000 OFFSET {$offset}" );
-            foreach ( $ids as $link_id ) {
-                \wp_delete_object_term_relationships( $link_id, 'link_category' );
-                \wp_cache_delete( $link_id, 'bookmark' );
-                \clean_object_term_cache( $link_id, 'link' );
-            }
-            $offset += 10000;
-        } while ( count( $ids ) === 10000 );
         return array( (string) $wpdb->links );
     }
 
     protected function empty_comments(): array {
         global $wpdb;
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- WP-CLI's site empty.
-        $comment_ids = (array) $wpdb->get_col( "SELECT comment_ID FROM {$wpdb->comments}" );
-        foreach ( $comment_ids as $comment_id ) {
-            \wp_cache_delete( $comment_id, 'comment' );
-            \wp_cache_delete( $comment_id, 'comment_meta' );
-        }
         return array( (string) $wpdb->comments, (string) $wpdb->commentmeta );
     }
 
     protected function empty_taxonomies(): array {
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- WP-CLI's site empty.
-        $terms      = $wpdb->get_results( "SELECT term_id, taxonomy FROM {$wpdb->term_taxonomy}" );
-        $taxonomies = array();
-        foreach ( (array) $terms as $term ) {
-            $taxonomies[] = $term->taxonomy;
-            \wp_cache_delete( $term->term_id, $term->taxonomy );
-        }
+        $read                      = $wpdb->query( "SELECT DISTINCT taxonomy FROM {$wpdb->term_taxonomy}" );
+        $this->children_taxonomies = false === $read ? null : array();
+        $taxonomies                = false === $read ? array() : array_map( 'strval', array_column( (array) $wpdb->last_result, 'taxonomy' ) );
 
-        $taxonomies = array_unique( $taxonomies );
-        $cleaned    = array();
-        foreach ( $taxonomies as $taxonomy ) {
-            if ( isset( $cleaned[ $taxonomy ] ) ) {
-                continue;
+        if ( false !== $read ) {
+            foreach ( $this->taxonomy_objects() as $name => $object ) {
+                if ( ! empty( $object->hierarchical ) ) {
+                    $taxonomies[] = (string) $name;
+                }
             }
-            $cleaned[ $taxonomy ] = true;
-
-            \wp_cache_delete( 'all_ids', $taxonomy );
-            \wp_cache_delete( 'get', $taxonomy );
-            \delete_option( "{$taxonomy}_children" );
+        }
+        $taxonomies = array_values( array_unique( $taxonomies ) );
+        foreach ( $taxonomies as $taxonomy ) {
+            $this->children_taxonomies[ $taxonomy ] = self::registered_flat( $taxonomy );
+        }
+        if ( array() !== $taxonomies ) {
+            $option_names = array_map(
+                static function ( string $taxonomy ): string {
+                    return "{$taxonomy}_children";
+                },
+                $taxonomies
+            );
+            $placeholders = implode( ', ', array_fill( 0, count( $option_names ), '%s' ) );
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- one %s per name.
+            $query = $wpdb->prepare( 'DELETE FROM ' . $wpdb->options . ' WHERE option_name IN ( ' . $placeholders . ' )', $option_names );
+            if ( $query ) {
+                $wpdb->query( $query ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- prepared above.
+            }
         }
         $tables = array( (string) $wpdb->terms, (string) $wpdb->term_taxonomy, (string) $wpdb->term_relationships );
         if ( ! empty( $wpdb->termmeta ) ) {
@@ -817,11 +914,35 @@ class Site_Handler extends Command_Handler {
         if ( false !== $result ) {
             return null;
         }
+        return self::database_reason();
+    }
+
+    private static function database_reason(): string {
+        global $wpdb;
         $reason = isset( $wpdb->last_error ) ? trim( (string) $wpdb->last_error ) : '';
         return '' !== $reason ? $reason : 'the database gave no reason';
     }
 
-    protected function insert_default_terms(): void {
+    private function insert_row( string $table, array $row ): ?string {
+        global $wpdb;
+        $written = $wpdb->insert( $table, $row ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- WP-CLI's site empty.
+        if ( false === $written ) {
+            return sprintf( 'the database refused the row in %s: %s', $table, self::database_reason() );
+        }
+        return 0 < (int) $written ? null : sprintf( 'the database wrote no row in %s', $table );
+    }
+
+    private function default_category_kept( int $cat_id ): ?string {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored rows are the answer.
+        $found = $wpdb->query( $wpdb->prepare( "SELECT tt.term_taxonomy_id FROM {$wpdb->term_taxonomy} AS tt INNER JOIN {$wpdb->terms} AS t ON t.term_id = tt.term_id WHERE tt.term_id = %d AND tt.taxonomy = 'category'", $cat_id ) );
+        if ( false === $found ) {
+            return 'its rows could not be read back: ' . self::database_reason();
+        }
+        return 0 < (int) $found ? null : 'the database does not hold its rows afterwards';
+    }
+
+    protected function insert_default_terms(): ?string {
         global $wpdb;
 
         $cat_name = \__( 'Uncategorized' ); // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- core's own string, as WP-CLI translates it.
@@ -850,7 +971,7 @@ class Site_Handler extends Command_Handler {
             $cat_id = 1;
         }
 
-        $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- WP-CLI's site empty.
+        $refused = $this->insert_row(
             $wpdb->terms,
             array(
                 'term_id'    => $cat_id,
@@ -859,7 +980,10 @@ class Site_Handler extends Command_Handler {
                 'term_group' => 0,
             )
         );
-        $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- WP-CLI's site empty.
+        if ( null !== $refused ) {
+            return $refused;
+        }
+        $refused = $this->insert_row(
             $wpdb->term_taxonomy,
             array(
                 'term_id'     => $cat_id,
@@ -869,12 +993,62 @@ class Site_Handler extends Command_Handler {
                 'count'       => 0,
             )
         );
+        return null !== $refused ? $refused : $this->default_category_kept( (int) $cat_id );
     }
 
     protected function reset_options(): void {
         \update_option( 'wp_page_for_privacy_policy', 0 );
-
         \update_option( 'sticky_posts', array() );
+    }
+
+    protected function options_not_reset(): array {
+        $left    = array();
+        $privacy = self::stored_option_row( 'wp_page_for_privacy_policy' );
+        if ( null === $privacy ) {
+            $left['wp_page_for_privacy_policy'] = 'unread';
+        } elseif ( $privacy[0] && ! in_array( $privacy[1], array( 0, '0', '' ), true ) ) {
+            $left['wp_page_for_privacy_policy'] = 'held';
+        }
+        $sticky = self::stored_option_row( 'sticky_posts' );
+        if ( null === $sticky ) {
+            $left['sticky_posts'] = 'unread';
+        } elseif ( $sticky[0] && array() !== $sticky[1] ) {
+            $left['sticky_posts'] = 'held';
+        }
+        return $left;
+    }
+
+    protected function children_kept(): ?array {
+        if ( null === $this->children_taxonomies ) {
+            return null;
+        }
+        $kept = array();
+        foreach ( $this->children_taxonomies as $taxonomy => $was_flat ) {
+            $taxonomy = (string) $taxonomy;
+            if ( $was_flat && self::registered_flat( $taxonomy ) ) {
+                continue;
+            }
+            $name = "{$taxonomy}_children";
+            $row  = self::stored_option_row( $name );
+            if ( null === $row || ( $row[0] && is_array( $row[1] ) && array() !== $row[1] ) ) {
+                $kept[] = $name;
+            }
+        }
+        return $kept;
+    }
+
+    private static function registered_flat( string $taxonomy ): bool {
+        return \taxonomy_exists( $taxonomy ) && ! \is_taxonomy_hierarchical( $taxonomy );
+    }
+
+    private static function stored_option_row( string $name ): ?array {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored row is the answer, read past the options cache and filters.
+        if ( false === $wpdb->query( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $name ) ) ) {
+            return null;
+        }
+        $row = ( (array) $wpdb->last_result )[0] ?? null;
+        return is_object( $row ) ? array( true, \maybe_unserialize( $row->option_value ) ) : array( false, null );
     }
 
     protected function content_counts(): array {
@@ -940,11 +1114,11 @@ class Site_Handler extends Command_Handler {
         return \update_blog_status( $blog_id, $pref, $value );
     }
 
-    protected function wpmu_delete_blog( int $blog_id, bool $drop ): void {
+    protected function wpmu_delete_blog( int $blog_id, bool $drop ) {
         if ( ! function_exists( 'wpmu_delete_blog' ) ) {
             require_once ABSPATH . 'wp-admin/includes/ms.php';
         }
-        \wpmu_delete_blog( $blog_id, $drop );
+        return \wpmu_delete_blog( $blog_id, $drop );
     }
 
     protected function get_site( int $blog_id ): ?object {
@@ -953,12 +1127,10 @@ class Site_Handler extends Command_Handler {
 
     protected function stored_site( int $blog_id ): ?array {
         global $wpdb;
-        if ( isset( $wpdb->last_error ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored row is the answer; the sites cache can be stale.
         $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->blogs} WHERE blog_id = %d LIMIT 1", $blog_id ) );
-        if ( '' !== (string) ( $wpdb->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         return is_object( $row ) ? array( true, $row ) : array( false, null );
@@ -990,12 +1162,10 @@ class Site_Handler extends Command_Handler {
 
     protected function site_tables_remain( int $blog_id ): ?bool {
         global $wpdb;
-        if ( isset( $wpdb->last_error ) ) {
-            $wpdb->last_error = '';
-        }
+        $read = new Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- whether the table exists now is the answer.
         $table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->get_blog_prefix( $blog_id ) . 'posts' ) ) );
-        if ( '' !== (string) ( $wpdb->last_error ?? '' ) ) {
+        if ( $read->failed() ) {
             return null;
         }
         return null !== $table;
@@ -1021,46 +1191,37 @@ class Site_Handler extends Command_Handler {
         return array_values( (array) \get_blogs_of_user( $user_id ) );
     }
 
-    protected function blog_rows( array $where, string $append ): \Generator {
-        global $wpdb;
-        $conditions = self::build_where_conditions( $where );
-        $where_sql  = $conditions ? " WHERE $conditions" : '';
-        $query      = "SELECT * FROM `{$wpdb->blogs}` $where_sql {$append}";
-        $offset     = 0;
-        while ( true ) {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- every value is prepared in build_where_conditions(); blog IDs are integers.
-            $rows = $wpdb->get_results( $query . sprintf( ' LIMIT %d OFFSET %d', self::CHUNK, $offset ) );
-            if ( ! $rows ) {
-                return;
-            }
-            foreach ( $rows as $row ) {
-                yield $row;
-            }
-            $offset += self::CHUNK;
+    protected function get_sites( array $query_args ): array {
+        $rows = array();
+        foreach ( (array) \get_sites( $query_args ) as $site ) {
+            $rows[] = (object) $site->to_array();
         }
+        return $rows;
     }
 
-    protected function count_blogs( array $where ): int {
-        global $wpdb;
-        $conditions = self::build_where_conditions( $where );
-        $where_sql  = $conditions ? " WHERE $conditions" : '';
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- as blog_rows().
-        return (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$wpdb->blogs}` $where_sql" );
+    protected function count_sites( array $query_args ): int {
+        unset( $query_args['orderby'] );
+        return (int) \get_sites(
+            array_merge(
+                $query_args,
+                array(
+                    'count'  => true,
+                    'number' => 0,
+                )
+            )
+        );
     }
 
-    public static function build_where_conditions( array $where ): string {
-        global $wpdb;
-        $conditions = array();
-        foreach ( $where as $key => $value ) {
-            if ( is_array( $value ) ) {
-                $conditions[] = $key . ' IN (' . implode( ',', array_map( 'intval', $value ) ) . ')';
-            } elseif ( is_numeric( $key ) ) {
-                continue;
-            } else {
-                $conditions[] = $key . $wpdb->prepare( ' = %s', $value );
-            }
-        }
-        return implode( ' AND ', $conditions );
+    protected function wp_parse_url( string $url ) {
+        return \wp_parse_url( $url );
+    }
+
+    protected function get_blog_id_from_url( string $domain, string $path ): int {
+        return (int) \get_blog_id_from_url( $domain, $path );
+    }
+
+    protected function wp_cache_flush(): void {
+        \wp_cache_flush();
     }
 
     protected function get_network_row( $network_id ) {
@@ -1148,8 +1309,20 @@ class Site_Handler extends Command_Handler {
         return \get_user_option( $option, $user_id );
     }
 
-    protected function update_user_option( int $user_id, string $option, int $value, bool $is_global ): void {
-        \update_user_option( $user_id, $option, $value, $is_global );
+    protected function update_user_option( int $user_id, string $option, int $value, bool $is_global ): bool {
+        list( $answer, $dropped ) = \Easy_MCP_AI\Meta\Meta_Write_Watch::dropped(
+            'user',
+            $user_id,
+            $option,
+            $value,
+            static function () use ( $user_id, $option, $value, $is_global ) {
+                return \update_user_option( $user_id, $option, $value, $is_global );
+            }
+        );
+        if ( $dropped ) {
+            return false;
+        }
+        return false !== $answer || in_array( (string) $value, array_map( 'strval', array_filter( (array) \get_metadata_raw( 'user', $user_id, $option ), 'is_scalar' ) ), true );
     }
 
     protected function wp_slash( string $value ): string {

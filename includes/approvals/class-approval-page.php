@@ -132,6 +132,9 @@ class Approval_Page {
         if ( 'denied' === $outcome['status'] ) {
             return $this->feedback_result( 200, __( 'Report discarded', 'easy-mcp-ai' ), $outcome['message'], 'info' );
         }
+        if ( 'unrecorded' === $outcome['status'] ) {
+            return $this->feedback_result( 500, __( 'Sent, but not recorded', 'easy-mcp-ai' ), $outcome['message'], 'warn' );
+        }
         return $this->feedback_result( 409, __( 'Already decided', 'easy-mcp-ai' ), $outcome['message'], 'warn' );
     }
 
@@ -237,6 +240,7 @@ class Approval_Page {
     }
 
     private function render_form( array $row, string $notice = '', int $status = 200 ): array {
+        $row  = $this->gate->shown_row( $row );
         $id   = $row['approval_id'];
         $body = '';
         if ( '' !== $notice ) {

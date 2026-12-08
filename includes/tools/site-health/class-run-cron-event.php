@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Site_Health;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Text_Redactor;
+use Easy_MCP_AI\MCP\Detailed_Runtime_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -16,12 +17,27 @@ class Run_Cron_Event extends Base_Tool {
 
     const TIME_LIMIT = 300;
 
+    const EXITING_CALLBACKS = array(
+        array(
+            'class'   => 'WP_Background_Process',
+            'suffix'  => true,
+            'methods' => array( 'handle_cron_healthcheck' ),
+            'what'    => 'a background-process health check',
+        ),
+        array(
+            'class'   => 'UpdraftPlus',
+            'suffix'  => false,
+            'methods' => array( 'backup_files', 'backup_database', 'backupnow_files', 'backupnow_database', 'backup_all', 'backup_resume' ),
+            'what'    => 'an UpdraftPlus backup job',
+        ),
+    );
+
     public function get_name() {
         return 'wp_run_cron_event';
     }
 
     public function get_description() {
-        return 'Run one scheduled WP-Cron event now, the way wp-cron.php and `wp cron event run` do: a recurring event is rescheduled to its next occurrence and the due instance removed, a one-off event is removed, then the hook fires with its STORED arguments. Required: `hook` (exact name). Optional: `key` (instance key from wp_list_cron_events) or `args` (the exact stored argument array) to pick one instance when the hook has several; with neither, exactly one instance must exist. Refuses a hook that is not scheduled, and every easy_mcp_ai_* hook (use the plugin admin screens for those). The callback runs as no logged-in user, exactly like real cron, so it cannot borrow your permissions. Returns { hook, key, args (redacted), schedule, next_run (after this run, or null), had_callbacks, duration_ms, output (echoed text, redacted, truncated at 16 KB), output_truncated, error (null, or the callback\'s exception message) }. Requires manage_options; on multisite only a network administrator, because core\'s update-check and automatic-update events act on the whole network.';
+        return 'Run one scheduled WP-Cron event now, the way wp-cron.php and `wp cron event run` do: a recurring event is rescheduled to its next occurrence and the due instance removed, a one-off event is removed, then the hook fires with its STORED arguments. Required: `hook` (exact name). Optional: `key` (instance key from wp_list_cron_events) or `args` (the exact stored argument array) to pick one instance when the hook has several; with neither, exactly one instance must exist. Refuses a hook that is not scheduled, every easy_mcp_ai_* hook (use the plugin admin screens for those), and a hook with a callback known to end the PHP request, so the call could get no reply (a handle_cron_healthcheck() of a class named, or extending one named, *WP_Background_Process; an UpdraftPlus backup job); WP-Cron runs those on its own schedule. The callback runs as no logged-in user, exactly like real cron, so it cannot borrow your permissions. Returns { hook, key, args (redacted), schedule, next_run (after this run, or null), had_callbacks, duration_ms, output (echoed text, redacted, truncated at 16 KB), output_truncated, error (null, or the callback\'s exception message) }. Requires manage_options; on multisite only a network administrator, because core\'s update-check and automatic-update events act on the whole network.';
     }
 
     public function get_category() {
@@ -29,7 +45,7 @@ class Run_Cron_Event extends Base_Tool {
     }
 
     public function get_required_capability() {
-        return 'manage_options';
+        return Site_Health_Guard::required_capability();
     }
 
     public function get_annotations() {
@@ -76,8 +92,114 @@ class Run_Cron_Event extends Base_Tool {
         }
 
         $event = $this->select_event( $hook, $arguments );
+        self::refuse_if_a_callback_exits( $hook );
 
         return $this->consume_and_run( $event );
+    }
+
+    private static function refuse_if_a_callback_exits( $hook ) {
+        $wp_hook = $GLOBALS['wp_filter'][ $hook ] ?? null;
+        if ( ! is_object( $wp_hook ) || ! isset( $wp_hook->callbacks ) || ! is_array( $wp_hook->callbacks ) ) {
+            return;
+        }
+        foreach ( $wp_hook->callbacks as $callbacks ) {
+            foreach ( (array) $callbacks as $callback ) {
+                $exiting = self::exiting_callback( $callback['function'] ?? null );
+                if ( null !== $exiting ) {
+                    throw Detailed_Runtime_Error::fitted( sprintf( 'Refused: %1$s has %2$s, which can end the PHP request, so this call could get no reply. Nothing was changed. The callback is %3$s::%4$s(); WP-Cron runs the hook on its own schedule.', $hook, $exiting['what'], $exiting['class'], $exiting['method'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                }
+            }
+        }
+    }
+
+    private static function exiting_callback( $function ) {
+        if ( is_string( $function ) && false !== strpos( $function, '::' ) ) {
+            $split    = strrpos( $function, '::' );
+            $function = array( substr( $function, 0, $split ), substr( $function, $split + 2 ) );
+        } elseif ( $function instanceof \Closure ) {
+            $function = self::closure_method( $function );
+        }
+        if ( ! is_array( $function ) || ! isset( $function[0], $function[1] ) || ! is_string( $function[1] ) ) {
+            return null;
+        }
+        $class     = is_object( $function[0] ) ? get_class( $function[0] ) : $function[0];
+        $method    = $function[1];
+        $qualifier = null;
+        if ( false !== strpos( $method, '::' ) ) {
+            list( $qualifier, $method ) = explode( '::', $method, 2 );
+        }
+        $rules = self::rules_for_method( $method );
+        if ( array() === $rules || ! is_string( $class ) || ! class_exists( $class ) ) {
+            return null;
+        }
+        if ( null !== $qualifier ) {
+            $class = self::qualified_class( $class, $qualifier );
+            if ( null === $class ) {
+                return null;
+            }
+        }
+        $class = ( new \ReflectionClass( $class ) )->getName();
+        $names = array_merge( array( $class ), array_values( (array) class_parents( $class, false ) ) );
+        foreach ( $rules as $rule ) {
+            foreach ( $names as $name ) {
+                if ( self::class_name_matches( $name, $rule ) ) {
+                    return array(
+                        'class'  => $class,
+                        'method' => $rule['method'],
+                        'what'   => $rule['what'],
+                    );
+                }
+            }
+        }
+        return null;
+    }
+
+    private static function rules_for_method( $method ) {
+        $rules = array();
+        foreach ( self::EXITING_CALLBACKS as $entry ) {
+            foreach ( $entry['methods'] as $listed ) {
+                if ( 0 === strcasecmp( $method, $listed ) ) {
+                    $rules[] = array(
+                        'class'  => $entry['class'],
+                        'suffix' => $entry['suffix'],
+                        'method' => $listed,
+                        'what'   => $entry['what'],
+                    );
+                }
+            }
+        }
+        return $rules;
+    }
+
+    private static function class_name_matches( $name, array $rule ) {
+        if ( ! $rule['suffix'] ) {
+            return 0 === strcasecmp( $name, $rule['class'] );
+        }
+        $length = strlen( $rule['class'] );
+        return strlen( $name ) >= $length && 0 === strcasecmp( substr( $name, -$length ), $rule['class'] );
+    }
+
+    private static function qualified_class( $receiver, $qualifier ) {
+        switch ( strtolower( $qualifier ) ) {
+            case 'self':
+                return $receiver;
+            case 'static':
+                return null;
+            case 'parent':
+                $parent = get_parent_class( $receiver );
+                return false === $parent ? null : $parent;
+        }
+        return class_exists( $qualifier ) && is_a( $receiver, $qualifier, true ) ? $qualifier : null;
+    }
+
+    private static function closure_method( \Closure $closure ) {
+        $reflection = new \ReflectionFunction( $closure );
+        $owner      = $reflection->getClosureThis();
+        if ( null === $owner ) {
+            $scope = $reflection->getClosureScopeClass();
+            $owner = null === $scope ? null : $scope->getName();
+        }
+        return null === $owner ? null : array( $owner, $reflection->getName() );
     }
 
     private function select_event( $hook, array $arguments ) {
@@ -124,8 +246,10 @@ class Run_Cron_Event extends Base_Tool {
             return;
         }
         $list = array();
+        $stored = \Easy_MCP_AI\Credential_Options::value_masks();
         foreach ( $matches as $e ) {
-            $list[] = $e['key'] . ' (args ' . wp_json_encode( Text_Redactor::redact_value( $e['args'] ) ) . ', next run ' . Site_Health_Guard::iso_utc( $e['timestamp'] ) . ')';
+            $args   = \Easy_MCP_AI\Nested_Secrets::for_reply( Text_Redactor::redact_value( $e['args'] ), $stored )[0];
+            $list[] = $e['key'] . ' (args ' . wp_json_encode( $args ) . ', next run ' . Site_Health_Guard::iso_utc( $e['timestamp'] ) . ')';
         }
         throw new \RuntimeException( sprintf( 'Hook %1$s is scheduled %2$d times with different arguments; pass `key` to choose one: %3$s', $hook, count( $matches ), implode( '; ', $list ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }

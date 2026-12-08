@@ -22,6 +22,7 @@ final class Acf_Rest_Call {
             && isset( self::EDIT_CAPS[ $type ] ) && current_user_can( self::EDIT_CAPS[ $type ], $id );
         $acf_id = 'post' === $type ? (string) $id : $type . '_' . $id;
         $saved  = array();
+        $fields = array();
 
         $record = static function ( $check, $value = null, $post_id = null, $field = null ) use ( $acf_id, &$saved ) {
             if ( (string) $post_id === $acf_id && is_array( $field ) && ! self::is_sub_field( $field ) ) {
@@ -34,7 +35,19 @@ final class Acf_Rest_Call {
             return $check;
         };
 
-        $hooks = array( array( 'acf/pre_update_value', $record, 10, 4 ) );
+        $shown = static function ( $listed ) use ( &$fields ) {
+            foreach ( is_array( $listed ) ? $listed : array() as $field ) {
+                if ( is_array( $field ) ) {
+                    $fields[] = $field;
+                }
+            }
+            return $listed;
+        };
+
+        $hooks = array(
+            array( 'acf/pre_update_value', $record, 10, 4 ),
+            array( 'acf/rest/get_fields', $shown, PHP_INT_MAX, 1 ),
+        );
         if ( $write ) {
             $hooks[] = array(
                 'rest_endpoints',
@@ -66,6 +79,7 @@ final class Acf_Rest_Call {
             'data'   => $data,
             'saved'  => $saved,
             'opened' => $opened,
+            'fields' => $fields,
         );
     }
 

@@ -47,6 +47,11 @@ class Text_Redactor {
             return '';
         }
 
+        $text = Secret_Shapes::redact( $text );
+        if ( null === $text ) {
+            return '';
+        }
+
         $text = preg_replace( '/(?<![A-Za-z0-9_])(wpmcp_|emcps_)[A-Za-z0-9_]{8,}/', '$1' . self::MASK, $text );
 
         $text = preg_replace( '/(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}/', self::MASK, $text );
@@ -66,6 +71,19 @@ class Text_Redactor {
         );
         if ( null === $text ) {
             return '';
+        }
+
+        if ( false !== strpos( $text, '://' ) ) {
+            $text = preg_replace_callback(
+                Nested_Secrets::QUERY_PARAMETER,
+                static function ( array $m ): string {
+                    return self::MASK !== $m[3] && Nested_Secrets::is_secret_query_name( $m[2] ) ? $m[1] . $m[2] . '=' . self::MASK : $m[0];
+                },
+                $text
+            );
+            if ( null === $text ) {
+                return '';
+            }
         }
 
         if ( ! $heuristic ) {

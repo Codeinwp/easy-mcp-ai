@@ -212,7 +212,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                     <li><?php echo esc_html( $role_tool ); ?></li>
                     <?php endforeach; ?>
                 </ul>
-                <p class="emcp-text emcp-text--small emcp-text--muted"><?php echo esc_html__( 'WordPress refuses these to your account. The rows under Customize permissions name the roles that can use them.', 'easy-mcp-ai' ); ?></p>
+                <p class="emcp-text emcp-text--small emcp-text--muted"><?php echo esc_html__( 'WordPress refuses these to your account. The rows under Customize permissions name the roles that can use them, where a site role can.', 'easy-mcp-ai' ); ?></p>
             </div>
             <?php endif; ?>
         </details>
@@ -399,6 +399,9 @@ if ( ! defined( 'ABSPATH' ) ) {
                         if ( ! isset( $availability[ $category['slug'] ] ) ) {
                             return '';
                         }
+                        if ( array() === $availability[ $category['slug'] ]['roles'] ) {
+                            return __( 'Partly available to your account.', 'easy-mcp-ai' );
+                        }
                         return sprintf(
                             /* translators: %s: comma-separated role names, e.g. "Administrator, Shop manager". */
                             __( 'Partly available to your account. The rest needs: %s.', 'easy-mcp-ai' ),
@@ -451,7 +454,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                     echo esc_html( sprintf( __( 'Not available to your account (%d)', 'easy-mcp-ai' ), count( $unavailable_rows ) ) );
                     ?>
                 </summary>
-                <p class="emcp-text emcp-text--small emcp-text--muted"><?php echo esc_html__( 'WordPress refuses these to your account, whatever is ticked. Each row names the roles that can use it.', 'easy-mcp-ai' ); ?></p>
+                <p class="emcp-text emcp-text--small emcp-text--muted"><?php echo esc_html__( 'WordPress refuses these to your account, whatever is ticked. Each row names the roles that can use it, where a site role can.', 'easy-mcp-ai' ); ?></p>
                 <table class="emcp-table emcp-table--columns">
                     <thead>
                         <tr>
@@ -465,6 +468,9 @@ if ( ! defined( 'ABSPATH' ) ) {
                         \Easy_MCP_AI\OAuth\Consent_Sections::group( $unavailable_rows ),
                         array(),
                         static function ( array $category ) use ( $availability ): string {
+                            if ( array() === $availability[ $category['slug'] ]['roles'] ) {
+                                return '';
+                            }
                             return sprintf(
                                 /* translators: %s: comma-separated role names, e.g. "Administrator, Shop manager". */
                                 __( 'Needs: %s.', 'easy-mcp-ai' ),
@@ -499,6 +505,29 @@ if ( ! defined( 'ABSPATH' ) ) {
     </div>
 
         <div class="emcp-footer">
+            <?php if ( ! empty( $grant_end_choices ) ) : ?>
+            <?php
+            ?>
+            <details class="emcp-grant-end" data-grant-end>
+                <summary class="emcp-grant-end__summary" title="<?php echo esc_attr__( 'Change when this connection expires', 'easy-mcp-ai' ); ?>">
+                    <svg class="emcp-grant-end__icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                    <span data-grant-end-label><?php echo esc_html( $grant_end_choices[0]['summary'] ); ?></span>
+                    <svg class="emcp-grant-end__icon emcp-grant-end__edit" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                </summary>
+                <div class="emcp-grant-end__panel">
+                    <label for="emcp-grant-end" class="emcp-eyebrow"><?php echo esc_html__( 'Expires', 'easy-mcp-ai' ); ?></label>
+                    <select id="emcp-grant-end" name="grant_end" class="emcp-input emcp-select">
+                        <?php foreach ( $grant_end_choices as $grant_end_choice ) : ?>
+                        <option value="<?php echo esc_attr( $grant_end_choice['value'] ); ?>" data-summary="<?php echo esc_attr( $grant_end_choice['summary'] ); ?>" <?php selected( \Easy_MCP_AI\OAuth\Grant_End::NEVER, $grant_end_choice['value'] ); ?>><?php echo esc_html( $grant_end_choice['label'] ); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <input type="date" name="grant_end_date" class="emcp-input emcp-grant-end__date" min="<?php echo esc_attr( $grant_end_min ); ?>" aria-label="<?php echo esc_attr__( 'End date', 'easy-mcp-ai' ); ?>" data-grant-end-date>
+                    <p class="emcp-text emcp-text--small emcp-text--muted">
+                        <?php echo esc_html__( 'After this date the app stops working and has to be approved again. Access ends at the end of that day, UTC. You can revoke it earlier at any time.', 'easy-mcp-ai' ); ?>
+                    </p>
+                </div>
+            </details>
+            <?php endif; ?>
             <button type="submit" name="consent_action" value="deny" class="emcp-btn emcp-btn--secondary emcp-btn--lg">
                 <?php echo esc_html__( 'Deny', 'easy-mcp-ai' ); ?>
             </button>
@@ -618,6 +647,47 @@ if ( ! defined( 'ABSPATH' ) ) {
         var action = e.target.getAttribute && e.target.getAttribute('data-bulk');
         if (action) setBoxes(usable(action === 'all' ? 'category' : 'every'), action === 'all');
     });
+
+    // GitHub #594: the line beside the buttons names the choice made, and
+    // the date input shows only for a date of one's choosing.
+    var grantEndBox = form.querySelector('[data-grant-end]');
+    var grantEnd = form.querySelector('select[name="grant_end"]');
+    var grantEndDate = form.querySelector('[data-grant-end-date]');
+    var grantEndLabel = form.querySelector('[data-grant-end-label]');
+    <?php /* translators: %s: the date access ends, such as "December 9, 2026". */ ?>
+    var dateSummary = <?php echo wp_json_encode( __( 'Expires %s', 'easy-mcp-ai' ) ); ?>;
+    function syncGrantEnd() {
+        if (!grantEnd || !grantEndDate || !grantEndLabel) return;
+        var custom = grantEnd.value === 'custom';
+        // Disabled as well as hidden: a date left behind is then neither
+        // checked by the browser (a past one blocked Approve) nor sent.
+        grantEndDate.hidden = !custom;
+        grantEndDate.disabled = !custom;
+        var text = grantEnd.options[grantEnd.selectedIndex].getAttribute('data-summary');
+        if (custom && grantEndDate.value) {
+            // The page's lang is WordPress's locale (en_US); a browser wants en-US.
+            var shown = grantEndDate.value;
+            try {
+                shown = new Date(shown + 'T12:00:00Z').toLocaleDateString((document.documentElement.lang || '').replace('_', '-') || undefined, { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' });
+            } catch (err) {
+                shown = grantEndDate.value;
+            }
+            text = dateSummary.replace('%s', shown);
+        }
+        grantEndLabel.textContent = text;
+    }
+    if (grantEnd) {
+        grantEnd.addEventListener('change', syncGrantEnd);
+        grantEndDate.addEventListener('change', syncGrantEnd);
+        // Closes like a menu: on Escape, or a click elsewhere on the page.
+        document.addEventListener('click', function(e) {
+            if (grantEndBox.open && !grantEndBox.contains(e.target)) grantEndBox.open = false;
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && grantEndBox.open) { grantEndBox.open = false; grantEndBox.querySelector('summary').focus(); }
+        });
+    }
+    syncGrantEnd();
 
     if (bulkRow) bulkRow.hidden = false;
     for (var c = 0; c < columns.length; c++) columns[c].hidden = false;

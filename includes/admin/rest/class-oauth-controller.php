@@ -195,12 +195,17 @@ class OAuth_Controller extends Admin_Rest_Controller {
         $now     = \current_time( 'mysql', true );
         $document = Client_Metadata_Support::schema_ready() ? ' c.metadata_url,' : '';
         $users = isset( $this->wpdb->users ) ? $this->wpdb->users : $this->wpdb->prefix . 'users';
+        $consents = $this->wpdb->prefix . 'easy_mcp_ai_oauth_consents';
+        $ended    = \Easy_MCP_AI\OAuth\Grant_End::column_ready()
+            ? $this->wpdb->prepare( " AND NOT EXISTS (SELECT 1 FROM {$consents} g WHERE g.client_id = t.client_id AND g.wp_user_id = t.wp_user_id AND g.ends_at IS NOT NULL AND g.ends_at < %s)", $now )
+            : '';
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned tables; names prefixed by $wpdb->prefix.
-        $rows = (array) $this->wpdb->get_results(
+        $rows_read = new \Easy_MCP_AI\Database_Read( $this->wpdb );
+        $rows      = (array) $this->wpdb->get_results(
             $this->wpdb->prepare(
                 "SELECT c.id, c.client_id, c.client_name, c.redirect_uris, c.grant_types, c.token_endpoint_auth_method, c.client_secret_hash, c.created_at,{$document}
-                        (SELECT COUNT(*) FROM {$tokens} t WHERE t.client_id = c.client_id AND t.is_active = 1 AND t.expires_at > %s AND EXISTS (SELECT 1 FROM {$users} u WHERE u.ID = t.wp_user_id)) AS active_tokens
+                        (SELECT COUNT(*) FROM {$tokens} t WHERE t.client_id = c.client_id AND t.is_active = 1 AND t.expires_at > %s AND EXISTS (SELECT 1 FROM {$users} u WHERE u.ID = t.wp_user_id){$ended}) AS active_tokens
                  FROM {$clients} c
                  WHERE c.is_active = 1
                  ORDER BY c.created_at DESC, c.id DESC
@@ -209,8 +214,13 @@ class OAuth_Controller extends Admin_Rest_Controller {
                 self::ROWS_LIMIT + 1
             )
         );
-        $total = (int) $this->wpdb->get_var( "SELECT COUNT(*) FROM {$clients} WHERE is_active = 1" );
+        $unread     = $rows_read->failed();
+        $total_read = new \Easy_MCP_AI\Database_Read( $this->wpdb );
+        $total      = (int) $this->wpdb->get_var( "SELECT COUNT(*) FROM {$clients} WHERE is_active = 1" );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $unread || $total_read->failed() ) {
+            return $this->fail( 'easy_mcp_ai_clients_unread', \__( 'The registered clients could not be read: the database did not answer. Reload the page.', 'easy-mcp-ai' ), 500 );
+        }
 
         $truncated = count( $rows ) > self::ROWS_LIMIT;
         $rows      = array_slice( $rows, 0, self::ROWS_LIMIT );
@@ -234,8 +244,9 @@ class OAuth_Controller extends Admin_Rest_Controller {
 
     public function delete_client( $request ) {
         $client_id = \sanitize_text_field( (string) $request->get_param( 'id' ) );
-        if ( '' === $client_id || ! $this->client_exists( $client_id ) ) {
-            return $this->fail( 'easy_mcp_ai_client_not_found', \__( 'Client not found.', 'easy-mcp-ai' ), 404 );
+        $refusal   = $this->client_refusal( $client_id );
+        if ( null !== $refusal ) {
+            return $refusal;
         }
         $revoked = OAuth_Admin::revoke_client( $client_id );
         if ( \is_wp_error( $revoked ) ) {
@@ -252,11 +263,20 @@ class OAuth_Controller extends Admin_Rest_Controller {
 
     public function rotate_client_secret( $request ) {
         $client_id = \sanitize_text_field( (string) $request->get_param( 'id' ) );
-        if ( '' === $client_id || ! $this->client_exists( $client_id ) ) {
-            return $this->fail( 'easy_mcp_ai_client_not_found', \__( 'Client not found.', 'easy-mcp-ai' ), 404 );
+        $refusal   = $this->client_refusal( $client_id );
+        if ( null !== $refusal ) {
+            return $refusal;
         }
-        $secret = ( new Client_Registry() )->rotate_secret( $client_id );
+        $registry = new Client_Registry();
+        $secret   = $registry->rotate_secret( $client_id );
         if ( null === $secret ) {
+            $client = $registry->get_client( $client_id );
+            if ( $registry->unread() ) {
+                return $this->client_unread();
+            }
+            if ( null !== $client && Client_Registry::is_confidential_method( Client_Registry::effective_auth_method( $client ) ) ) {
+                return $this->fail( 'easy_mcp_ai_client_secret_not_rotated', \__( 'The client secret was not rotated: the database did not store a new one, and the old secret still works. Try again.', 'easy-mcp-ai' ), 500 );
+            }
             return $this->fail(
                 'easy_mcp_ai_client_not_confidential',
                 \__( 'The client secret was not rotated: the client is not an active confidential client.', 'easy-mcp-ai' ),
@@ -295,7 +315,10 @@ class OAuth_Controller extends Admin_Rest_Controller {
     }
 
     public function get_grants( $request ) {
-        $rows  = $this->grant_rows();
+        $rows = $this->grant_rows();
+        if ( null === $rows ) {
+            return $this->fail( 'easy_mcp_ai_grants_unread', \__( 'The active grants could not be read: the database did not answer. Reload the page.', 'easy-mcp-ai' ), 500 );
+        }
         $total = count( $rows );
         $rows  = array_slice( $rows, 0, self::ROWS_LIMIT );
 
@@ -421,6 +444,7 @@ class OAuth_Controller extends Admin_Rest_Controller {
         $full    = in_array( '*', $tools, true );
         $uncounted = $full ? array() : \Easy_MCP_AI\Compat\Unseen_Abilities::in_scope( implode( ' ', $ordinary ) );
         $user_id = (int) ( $row['wp_user_id'] ?? 0 );
+        $expired = \Easy_MCP_AI\OAuth\Grant_End::has_ended( $row['ends_at'] ?? null, time() );
 
         return array(
             'id'           => (int) ( $row['consent_id'] ?? 0 ),
@@ -444,7 +468,9 @@ class OAuth_Controller extends Admin_Rest_Controller {
             'grantedAt'    => Dashboard_Controller::iso8601( $row['granted_at'] ?? null ),
             'updatedAt'    => Dashboard_Controller::iso8601( $row['updated_at'] ?? null ),
             'lastUsedAt'   => Dashboard_Controller::iso8601( $row['last_used'] ?? null ),
-            'activeTokens' => self::usable_token_count( $row ),
+            'endsAt'       => Dashboard_Controller::iso8601( $row['ends_at'] ?? null ),
+            'expired'      => $expired,
+            'activeTokens' => $expired ? 0 : self::usable_token_count( $row ),
             'issuedElsewhere' => (bool) $issued_elsewhere,
         );
     }
@@ -462,14 +488,19 @@ class OAuth_Controller extends Admin_Rest_Controller {
     private function foreign_live_tokens(): array {
         if ( null === $this->foreign_live ) {
             $now = \current_time( 'mysql', true );
-            $out = array( 'clients' => array(), 'pairs' => array() );
+            $out   = array( 'clients' => array(), 'pairs' => array() );
+            $ended = array();
             foreach ( (array) OAuth_Site_Move::foreign_rows( false, $this->site_move_rows() ) as $token ) {
                 if ( (string) $token['expires_at'] <= $now ) {
                     continue;
                 }
                 $pair                  = $token['client_id'] . ':' . $token['wp_user_id'];
                 $out['pairs'][ $pair ] = ( $out['pairs'][ $pair ] ?? 0 ) + 1;
-                if ( \Easy_MCP_AI\Auth\Usable_Credentials::user_exists( (int) $token['wp_user_id'] ) ) {
+                if ( ! isset( $ended[ $pair ] ) ) {
+                    $end             = \Easy_MCP_AI\OAuth\Grant_End::for_grant( (int) $token['wp_user_id'], (string) $token['client_id'] );
+                    $ended[ $pair ] = is_string( $end ) && \Easy_MCP_AI\OAuth\Grant_End::has_ended( $end, time() );
+                }
+                if ( ! $ended[ $pair ] && \Easy_MCP_AI\Auth\Usable_Credentials::user_exists( (int) $token['wp_user_id'] ) ) {
                     $out['clients'][ $token['client_id'] ] = ( $out['clients'][ $token['client_id'] ] ?? 0 ) + 1;
                 }
             }
@@ -544,7 +575,7 @@ class OAuth_Controller extends Admin_Rest_Controller {
     }
 
     public function user_grants( int $user_id, int $page, int $per_page ): array {
-        $rows    = $this->grant_rows( $user_id, $per_page + 1, ( max( 1, $page ) - 1 ) * $per_page );
+        $rows    = $this->grant_rows( $user_id, $per_page + 1, ( max( 1, $page ) - 1 ) * $per_page ) ?? array();
         $more    = count( $rows ) > $per_page;
         $flagged = OAuth_Site_Move::flagged_grants( $this->site_move_rows() );
         $out     = array();
@@ -560,19 +591,21 @@ class OAuth_Controller extends Admin_Rest_Controller {
         );
     }
 
-    private function grant_rows( int $user_id = 0, int $limit = self::ROWS_LIMIT + 1, int $offset = 0 ): array {
+    private function grant_rows( int $user_id = 0, int $limit = self::ROWS_LIMIT + 1, int $offset = 0 ): ?array {
         $consents = $this->wpdb->prefix . 'easy_mcp_ai_oauth_consents';
         $clients  = $this->wpdb->prefix . 'easy_mcp_ai_oauth_clients';
         $tokens   = $this->wpdb->prefix . 'easy_mcp_ai_oauth_access_tokens';
         $now      = \current_time( 'mysql', true );
         $role     = \Easy_MCP_AI\OAuth\Role_Limit::column_ready() ? 'con.role_limit' : 'NULL AS role_limit';
+        $ends     = \Easy_MCP_AI\OAuth\Grant_End::column_ready() ? 'con.ends_at' : 'NULL AS ends_at';
         $document = Client_Metadata_Support::schema_ready() ? 'cl.metadata_url' : 'NULL AS metadata_url';
         $owner    = $user_id > 0 ? $this->wpdb->prepare( 'WHERE con.wp_user_id = %d', $user_id ) : '';
 
+        $read = new \Easy_MCP_AI\Database_Read( $this->wpdb );
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned tables; names prefixed by $wpdb->prefix.
         $rows = (array) $this->wpdb->get_results(
             $this->wpdb->prepare(
-                "SELECT con.id AS consent_id, con.wp_user_id, con.client_id, con.scope, {$role}, con.granted_at, con.updated_at,
+                "SELECT con.id AS consent_id, con.wp_user_id, con.client_id, con.scope, {$role}, {$ends}, con.granted_at, con.updated_at,
                         cl.client_name, {$document},
                         (SELECT MAX(t.last_used_at) FROM {$tokens} t WHERE t.client_id = con.client_id AND t.wp_user_id = con.wp_user_id) AS last_used,
                         (SELECT COUNT(*) FROM {$tokens} t WHERE t.client_id = con.client_id AND t.wp_user_id = con.wp_user_id AND t.is_active = 1 AND t.expires_at > %s) AS active_tokens
@@ -587,6 +620,9 @@ class OAuth_Controller extends Admin_Rest_Controller {
             )
         );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() ) {
+            return null;
+        }
         $out = array();
         foreach ( $rows as $row ) {
             $out[] = (array) $row;
@@ -597,7 +633,11 @@ class OAuth_Controller extends Admin_Rest_Controller {
     private function find_grant( $request ) {
         $id = \absint( $request->get_param( 'id' ) );
         if ( $id ) {
-            foreach ( $this->grant_rows() as $row ) {
+            $rows = $this->grant_rows();
+            if ( null === $rows ) {
+                return $this->fail( 'easy_mcp_ai_grant_unread', \__( 'The grant could not be read: the database did not answer, so nothing was changed. Try again.', 'easy-mcp-ai' ), 500 );
+            }
+            foreach ( $rows as $row ) {
                 if ( (int) $row['consent_id'] === $id ) {
                     return $row;
                 }
@@ -674,15 +714,24 @@ class OAuth_Controller extends Admin_Rest_Controller {
         );
     }
 
-    private function client_exists( $client_id ) {
-        return (int) $this->active_client_count( (string) $client_id ) > 0;
+    private function client_refusal( string $client_id ): ?\WP_Error {
+        $count = '' === $client_id ? 0 : $this->active_client_count( $client_id );
+        if ( null === $count ) {
+            return $this->client_unread();
+        }
+        return $count > 0 ? null : $this->fail( 'easy_mcp_ai_client_not_found', \__( 'Client not found.', 'easy-mcp-ai' ), 404 );
+    }
+
+    private function client_unread(): \WP_Error {
+        return $this->fail( 'easy_mcp_ai_client_unread', \__( 'The client could not be read: the database did not answer, so nothing was changed. Try again.', 'easy-mcp-ai' ), 500 );
     }
 
     private function active_client_count( string $client_id ): ?int {
         $clients = $this->wpdb->prefix . 'easy_mcp_ai_oauth_clients';
+        $read    = new \Easy_MCP_AI\Database_Read( $this->wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; name prefixed by $wpdb->prefix.
         $count = $this->wpdb->get_var( $this->wpdb->prepare( "SELECT COUNT(*) FROM {$clients} WHERE client_id = %s AND is_active = 1", $client_id ) );
-        return null === $count ? null : (int) $count;
+        return ( $read->failed() || null === $count ) ? null : (int) $count;
     }
 
     public static function retention_days() {
@@ -734,7 +783,9 @@ class OAuth_Controller extends Admin_Rest_Controller {
     }
 
     public function dismiss_site_move( $request ) {
-        OAuth_Site_Move::record_current();
+        if ( ! OAuth_Site_Move::record_current() ) {
+            return $this->fail( 'easy_mcp_ai_site_move_not_dismissed', \__( 'The notice was not dismissed: WordPress did not store this site\'s address. A plugin or theme on this site stopped the write.', 'easy-mcp-ai' ), 500 );
+        }
         return $this->ok( array( 'dismissed' => true, 'siteMove' => null ) );
     }
 

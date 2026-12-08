@@ -42,29 +42,48 @@ final class Plugin_Adapter extends Command_Handler {
     const UPDATE_CAP = 5;
 
     const MSG_NOT_PLANNED  = "%s: its update appeared when wp_list_plugins refreshed the update data, after this command's plan (the approval preview) was built from the stored data, so it was not updated. Run the command again to update it.";
-    const NOTE_REQUIREMENTS = "WP-CLI checks the wordpress.org plugin directory's Requires at least and Requires PHP before it downloads a plugin (--ignore-requirements skips that check). wp_cli_run never makes that check, with or without the flag; WordPress's own check of the downloaded package's headers still refuses an incompatible plugin, as it does under WP-CLI.";
+    const NOTE_REQUIREMENTS = "WP-CLI checks the wordpress.org plugin directory's Requires at least and Requires PHP before it downloads a plugin; --ignore-requirements skips that check and WordPress's own check of the downloaded package's headers. wp_cli_run never makes the first check, and wp_install_plugin always applies WordPress's own: an incompatible plugin is refused with or without the flag.";
     const NOT_CAPTURED_HOOKS = "Activation, deactivation and uninstall routines run the plugin's own code: database tables they create or drop are recorded only while database capture is on, and files they write never.";
 
     const MSG_NETWORK_SINGLE = '--%s applies only to a multisite network, and this is a single site, where WP-CLI reports a network-wide change it does not make. Run the command without --%s.';
     const MSG_INSTALL_SHAPE  = "wp_cli_run installs a plugin from its wordpress.org slug or an https:// URL of its ZIP file, and '%s' is %s on the server, which wp_cli_run never reads: reading server files belongs to the privileged file tools. Pass the slug or a URL, or give wp_install_plugin the ZIP as content_base64.";
+    const MSG_INSTALL_PHP    = "wp_cli_run does not install a plugin from a PHP file or a GitHub Gist at a URL, and '%s' is one: WP-CLI copies that file into the plugins folder as it arrives, and a plugin installed here comes from wordpress.org or from a ZIP package. Pass the plugin's wordpress.org slug or the https:// URL of its ZIP file.";
     const MSG_INSTALL_HTTP   = "wp_cli_run downloads plugins over HTTPS only, and '%s' is not an https:// URL: plain HTTP can be changed on the way. Pass the https:// link to the ZIP file.";
     const MSG_OVER_CAP       = "wp_cli_run runs at most %d items in one 'wp %s' command, and this one names %d. Run it in smaller groups.";
     const MSG_DELETE_ACTIVE  = "The '%s' plugin is active, and WordPress never deletes an active plugin, so wp_cli_run does not either. Deactivate it first with `plugin deactivate`.";
-    const MSG_LIST_FIELD     = "wp_cli_run cannot print the '%s' field of `plugin list`: %s.";
+    const WPORG_DIRECTORY_URL = '~^https?://wordpress\.org/(plugins|themes)/([^/]+)/?$~';
+
+    const GIST_URL = '#^https?://gist\.github\.com/(?:[^/]+/)?([a-fA-F0-9]+)/?$#';
+
+    const MSG_LIST_FIELD     = "wp_cli_run cannot print the '%s' field of `%s`: %s.";
     const MSG_LIST_FILTER    = '--%s is not a field `plugin list` can filter on through wp_cli_run: %s.';
 
     const LIST_REFUSED_FIELDS = array(
-        'update_package'     => 'a package URL can carry a licence key, so the plugin never returns it',
-        'tested_up_to'       => 'wp_list_plugins does not read readme files yet',
-        'wporg_status'       => 'wp_list_plugins does not query wordpress.org for each plugin yet',
-        'wporg_last_updated' => 'wp_list_plugins does not query wordpress.org for each plugin yet',
+        'update_package'        => 'a package URL can carry a licence key, so the plugin never returns it',
+        'auto_update_indicated' => 'wp_list_plugins does not return which updates wordpress.org marks for automatic update yet',
+        'tested_up_to'          => 'wp_list_plugins does not read readme files yet',
+        'wporg_status'          => 'wp_list_plugins does not query wordpress.org for each plugin yet',
+        'wporg_last_updated'    => 'wp_list_plugins does not query wordpress.org for each plugin yet',
     );
 
+    const REFUSE_CHECK = 'wp_cli_run cannot check for plugin updates: %s.';
+
+    const CHECK_REFUSED_FIELDS = array( 'update_package', 'auto_update_indicated' );
+
+    const CHECK_FIELDS = 'name,status,version,update_version';
+
     const LIST_FILTERS = array( 'name', 'status', 'update', 'version', 'update_version', 'auto_update' );
+
+    const CHAIN_NONE    = 'none';
+    const CHAIN_TOGGLE  = 'toggle';
+    const CHAIN_INSTALL = 'install';
 
     private $planning = false;
 
     public function preflight_activate( Invocation $inv, Context $ctx ): void {
+        if ( Read_Value::flag( $inv->assoc, 'force' ) ) {
+            self::refuse_own_names( $inv, $ctx );
+        }
         self::refuse_network_on_single( $inv, $ctx, 'network' );
     }
 
@@ -86,8 +105,11 @@ final class Plugin_Adapter extends Command_Handler {
     }
 
     public function preflight_install( Invocation $inv, Context $ctx ): void {
-        $slugs = self::positional( $inv );
+        $slugs = array_map( array( __CLASS__, 'directory_slug' ), self::positional( $inv ) );
         foreach ( $slugs as $slug ) {
+            if ( self::is_php_source( $slug ) ) {
+                $ctx->out->error( sprintf( self::MSG_INSTALL_PHP, Package_Arg::shown( $slug ) ) );
+            }
             $problem = Package_Arg::problem( $slug );
             if ( null === $problem ) {
                 continue;
@@ -98,9 +120,24 @@ final class Plugin_Adapter extends Command_Handler {
             $ctx->out->error( sprintf( self::MSG_OVER_CAP, self::INSTALL_CAP, $inv->command, count( $slugs ) ) );
         }
         if ( Read_Value::flag( $inv->assoc, 'force' ) ) {
-            self::refuse_own_names( $inv, $ctx );
+            self::refuse_own( $slugs, $ctx );
         }
         self::refuse_network_on_single( $inv, $ctx, 'activate-network' );
+    }
+
+    public static function directory_slug( string $arg ): string {
+        return preg_match( self::WPORG_DIRECTORY_URL, $arg, $matches ) ? $matches[2] : $arg;
+    }
+
+    private static function is_php_source( string $arg ): bool {
+        if ( ! Package_Arg::is_url( $arg ) ) {
+            return false;
+        }
+        if ( preg_match( self::GIST_URL, $arg ) ) {
+            return true;
+        }
+        $path = wp_parse_url( $arg, PHP_URL_PATH );
+        return is_string( $path ) && 'php' === strtolower( pathinfo( $path, PATHINFO_EXTENSION ) );
     }
 
     public function plan_activate( Invocation $inv ): array {
@@ -212,12 +249,32 @@ final class Plugin_Adapter extends Command_Handler {
         $assoc   = $inv->assoc;
         $network = (bool) Read_Value::flag( $assoc, 'network', false );
         $all     = (bool) Read_Value::flag( $assoc, 'all', false );
+        $force   = (bool) Read_Value::flag( $assoc, 'force', false );
         $names   = $this->names( $inv, $ctx, self::ACTIVATE, $all, 'activate', self::exclude_flag( $inv ) );
         if ( ! $names ) {
             return;
         }
+        if ( $force && self::force_deactivates( $names ) ) {
+            Fetchers::require_tool( $ctx, $inv, self::DEACTIVATE );
+        }
         $ctx->not_captured( self::NOT_CAPTURED_HOOKS );
-        $this->run_activate( $inv, $ctx, $names, $network, $all, false, null );
+        $this->run_activate( $inv, $ctx, $names, $network, $all, $force, self::CHAIN_NONE, null );
+    }
+
+    private static function force_deactivates( array $names ): bool {
+        $files = array();
+        foreach ( $names as $name ) {
+            $plugin = Fetchers::of( 'plugin' )->get( $name );
+            if ( ! $plugin ) {
+                continue;
+            }
+            $file = (string) $plugin->file;
+            if ( isset( $files[ $file ] ) || in_array( Plugin_Handler::status_of( $file ), array( 'active', 'active-network' ), true ) ) {
+                return true;
+            }
+            $files[ $file ] = true;
+        }
+        return false;
     }
 
     public function deactivate( Invocation $inv, Context $ctx ): void {
@@ -257,7 +314,7 @@ final class Plugin_Adapter extends Command_Handler {
                 if ( $required === Plugin_Handler::status_of( (string) $plugin->file ) ) {
                     $done = $this->run_deactivate( $inv, $ctx, array( (string) $plugin->name ), $network, false, false, true, $batch );
                 } else {
-                    $done = $this->run_activate( $inv, $ctx, array( (string) $plugin->name ), $network, false, true, $batch );
+                    $done = $this->run_activate( $inv, $ctx, array( (string) $plugin->name ), $network, false, false, self::CHAIN_TOGGLE, $batch );
                 }
                 if ( $done[0] > 0 ) {
                     ++$successes;
@@ -273,38 +330,51 @@ final class Plugin_Adapter extends Command_Handler {
         Values::report_batch( $ctx->out, 'plugin', 'toggle', count( $args ), $successes, $errors );
     }
 
-    private function run_activate( Invocation $inv, Context $ctx, array $names, bool $network, bool $all, bool $chained, ?Batch $outer ): array {
+    private function run_activate( Invocation $inv, Context $ctx, array $names, bool $network, bool $all, bool $force, string $chain, ?Batch $outer ): array {
         $plugins   = Fetchers::of( 'plugin' )->get_many( array_values( $names ), $ctx->out );
         $errors    = count( $names ) - count( $plugins );
         $successes = 0;
-        if ( $all ) {
-            $plugins = self::by_activity( $plugins, false );
+        $skips     = 0;
+        if ( $all && ! $force ) {
+            $plugins = self::without_statuses( $plugins, $network ? array( 'active-network' ) : array( 'active', 'active-network' ) );
         }
 
         $handled = array();
 
-        $each = function ( object $plugin, ?Batch $batch ) use ( $ctx, $network, $all, &$successes, &$errors, &$handled ): string {
-            if ( $all && isset( $handled[ (string) $plugin->file ] ) ) {
+        $each = function ( object $plugin, ?Batch $batch ) use ( $ctx, $network, $all, $force, $chain, &$successes, &$errors, &$skips, &$handled ): string {
+            if ( $all && ! $force && isset( $handled[ (string) $plugin->file ] ) ) {
                 return Batch::SKIP;
             }
-            $outcome = $this->activate_one( $ctx, $plugin, $batch, $network, $handled );
+            $own = $force ? self::own_plugin( (string) $plugin->name, (string) $plugin->file ) : null;
+            if ( null !== $own ) {
+                $ctx->out->warning( $own );
+                ++$skips;
+                return Batch::SKIP;
+            }
+            $outcome = $this->activate_one( $ctx, $plugin, $batch, $network, $force, $chain, $handled );
             self::tally( $outcome, $successes, $errors );
             return $outcome;
         };
 
         $verb = $network ? 'network activate' : 'activate';
-        $this->run_each_plugin( $inv, $ctx, $plugins, $each, $chained, $outer, $verb );
-        if ( ! $chained ) {
-            Values::report_batch( $ctx->out, 'plugin', $verb, count( $names ), $successes, $errors );
+        $this->run_each_plugin( $inv, $ctx, $plugins, $each, self::CHAIN_NONE !== $chain, $outer, $verb );
+        if ( self::CHAIN_NONE === $chain ) {
+            Values::report_batch( $ctx->out, 'plugin', $verb, count( $names ), $successes, $errors, $skips > 0 ? $skips : null );
         }
         return array( $successes, $errors );
     }
 
-    private function activate_one( Context $ctx, object $plugin, ?Batch $batch, bool $network, array &$handled ): string {
+    private function activate_one( Context $ctx, object $plugin, ?Batch $batch, bool $network, bool $force, string $chain, array &$handled ): string {
         $file   = (string) $plugin->file;
         $name   = (string) $plugin->name;
         $status = Plugin_Handler::status_of( $file );
-        if ( $network && 'active' === $status && ! $this->deactivate_for_network( $ctx, $batch, $file ) ) {
+        $off = null;
+        if ( 'active-network' === $status && $force ) {
+            $off = true;
+        } elseif ( 'active' === $status && ( $force || $network ) ) {
+            $off = false;
+        }
+        if ( null !== $off && ! $this->deactivate_first( $ctx, $batch, $file, $off ) ) {
             return Batch::FAILURE;
         }
         $arguments = array( 'plugin' => $file );
@@ -313,7 +383,11 @@ final class Plugin_Adapter extends Command_Handler {
         }
         $result = $this->call( $ctx, $batch, self::ACTIVATE, $arguments );
         if ( ! $result['ok'] ) {
-            if ( 'active-network' === $status ) {
+            if ( 'active-network' === $status && ! $force ) {
+                if ( self::CHAIN_INSTALL === $chain ) {
+                    $ctx->out->log( "Plugin '{$name}' activated." );
+                    return Batch::SUCCESS;
+                }
                 $ctx->out->warning( "Plugin '{$name}' is already network active." );
                 return Batch::SKIP;
             }
@@ -321,11 +395,15 @@ final class Plugin_Adapter extends Command_Handler {
             return Batch::FAILURE;
         }
         $handled[ $file ] = true;
-        return self::report_activation( $ctx, $result['payload'], $name, $file, $status, $network );
+        return self::report_activation( $ctx, $result['payload'], $name, $file, $status, $network, self::CHAIN_INSTALL === $chain );
     }
 
-    private function deactivate_for_network( Context $ctx, ?Batch $batch, string $file ): bool {
-        $off = $this->call( $ctx, $batch, self::DEACTIVATE, array( 'plugin' => $file ) );
+    private function deactivate_first( Context $ctx, ?Batch $batch, string $file, bool $network_wide ): bool {
+        $arguments = array( 'plugin' => $file );
+        if ( $network_wide ) {
+            $arguments['network_wide'] = true;
+        }
+        $off = $this->call( $ctx, $batch, self::DEACTIVATE, $arguments );
         if ( ! $off['ok'] ) {
             $ctx->out->warning( 'Failed to activate plugin. ' . self::clean_error( (string) $off['error'] ) );
             return false;
@@ -336,12 +414,14 @@ final class Plugin_Adapter extends Command_Handler {
         return true;
     }
 
-    private static function report_activation( Context $ctx, array $payload, string $name, string $file, string $status, bool $network ): string {
-        if ( empty( $payload['changed'] ) ) {
+    private static function report_activation( Context $ctx, array $payload, string $name, string $file, string $status, bool $network, bool $after_install ): string {
+        if ( empty( $payload['changed'] ) && ! $after_install ) {
             $ctx->out->warning( 'active-network' === $status ? "Plugin '{$name}' is already network active." : "Plugin '{$name}' is already active." );
             return Batch::SKIP;
         }
-        $ctx->mark_changed();
+        if ( ! empty( $payload['changed'] ) ) {
+            $ctx->mark_changed();
+        }
         if ( isset( $payload['warning'] ) && '' !== (string) $payload['warning'] ) {
             $ctx->out->warning( 'Failed to activate plugin. ' . self::clean_error( (string) $payload['warning'] ) );
             return Batch::FAILURE;
@@ -445,6 +525,17 @@ final class Plugin_Adapter extends Command_Handler {
         }
     }
 
+    private static function without_statuses( array $plugins, array $statuses ): array {
+        return array_values(
+            array_filter(
+                $plugins,
+                static function ( object $plugin ) use ( $statuses ): bool {
+                    return ! in_array( Plugin_Handler::status_of( (string) $plugin->file ), $statuses, true );
+                }
+            )
+        );
+    }
+
     private static function by_activity( array $plugins, bool $active ): array {
         return array_values(
             array_filter(
@@ -477,10 +568,13 @@ final class Plugin_Adapter extends Command_Handler {
         Fetchers::require_tool( $ctx, $inv, self::INSTALL );
         if ( $options['activate'] || $options['activate_network'] ) {
             Fetchers::require_tool( $ctx, $inv, self::ACTIVATE );
+            if ( $options['force'] ) {
+                Fetchers::require_tool( $ctx, $inv, self::DEACTIVATE );
+            }
             $ctx->not_captured( self::NOT_CAPTURED_HOOKS );
         }
         $ctx->not_captured( self::NOT_CAPTURED_FILES );
-        if ( null === $options['version'] && self::names_a_slug( $slugs ) ) {
+        if ( Read_Value::flag( $assoc, 'ignore-requirements', false ) || ( null === $options['version'] && self::names_a_slug( $slugs ) ) ) {
             $ctx->note( self::NOTE_REQUIREMENTS );
         }
 
@@ -510,6 +604,10 @@ final class Plugin_Adapter extends Command_Handler {
         if ( '' === $arg ) {
             $ctx->out->warning( 'Ignoring ambiguous empty slug value.' );
             return Batch::SKIP;
+        }
+        if ( preg_match( self::WPORG_DIRECTORY_URL, $arg, $matches ) ) {
+            $arg = $matches[2];
+            $ctx->out->log( sprintf( 'Detected WordPress.org %s directory URL, using slug: %s', $matches[1], $arg ) );
         }
         $slug      = Package_Arg::is_url( $arg ) ? Package_Arg::wporg_slug( $arg, 'plugin' ) : $arg;
         $arguments = Package_Arg::source( $arg );
@@ -584,11 +682,11 @@ final class Plugin_Adapter extends Command_Handler {
         }
         if ( $options['activate_network'] ) {
             $ctx->out->log( "Network-activating '{$slug}'..." );
-            $this->run_activate( $inv, $ctx, array( $slug ), true, false, true, $batch );
+            $this->run_activate( $inv, $ctx, array( $slug ), true, false, $options['force'], self::CHAIN_INSTALL, $batch );
         }
         if ( $options['activate'] ) {
             $ctx->out->log( "Activating '{$slug}'..." );
-            $this->run_activate( $inv, $ctx, array( $slug ), false, false, true, $batch );
+            $this->run_activate( $inv, $ctx, array( $slug ), false, false, $options['force'], self::CHAIN_INSTALL, $batch );
         }
     }
 
@@ -690,6 +788,9 @@ final class Plugin_Adapter extends Command_Handler {
         $exclude         = self::exclude_flag( $inv );
         $items_to_update = self::without_excluded( self::with_update( $items ), $exclude );
         $items_to_update = self::without_unavailable( $ctx, $items_to_update, $skipped );
+        if ( ! Read_Value::flag( $inv->assoc, 'include-vcs', false ) ) {
+            $items_to_update = self::without_vcs_checkouts( $ctx, $items_to_update, $skipped );
+        }
 
         if ( $dry_run ) {
             $this->dry_run( $ctx, $items_to_update, $format, $exclude );
@@ -707,6 +808,9 @@ final class Plugin_Adapter extends Command_Handler {
         if ( 0 === $num_updated && $skipped ) {
             $errors  = $skipped;
             $skipped = null;
+        }
+        if ( $errors && in_array( $format, array( 'json', 'csv' ), true ) ) {
+            $ctx->out->halt( 1 );
         }
         Values::report_batch( $ctx->out, 'plugin', 'update', $all ? count( $items_to_update ) : count( $args ), $num_updated, $errors, $skipped );
         if ( null !== $exclude ) {
@@ -792,6 +896,24 @@ final class Plugin_Adapter extends Command_Handler {
         return $items_to_update;
     }
 
+    private static function without_vcs_checkouts( Context $ctx, array $items_to_update, int &$skipped ): array {
+        if ( ! $items_to_update ) {
+            return $items_to_update;
+        }
+        if ( ! class_exists( 'WP_Automatic_Updater' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/' . ( file_exists( ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php' ) ? 'class-wp-automatic-updater.php' : 'class-wp-upgrader.php' );
+        }
+        $automatic_updater = new \WP_Automatic_Updater();
+        foreach ( $items_to_update as $item_key => $item_info ) {
+            if ( $automatic_updater->is_vcs_checkout( WP_PLUGIN_DIR . '/' . dirname( (string) $item_key ) ) ) {
+                $ctx->out->warning( "{$item_info['name']}: Skipped update because a VCS checkout was detected. Use --include-vcs to override." );
+                ++$skipped;
+                unset( $items_to_update[ $item_key ] );
+            }
+        }
+        return $items_to_update;
+    }
+
     private static function only_planned( Context $ctx, array $items_to_update, array $planned, int &$skipped ): array {
         foreach ( $items_to_update as $item_key => $item_info ) {
             if ( ! in_array( (string) $item_key, $planned, true ) ) {
@@ -812,7 +934,7 @@ final class Plugin_Adapter extends Command_Handler {
             function ( array $item, ?Batch $batch ) use ( $ctx, &$result ): string {
                 $outcome = $this->call( $ctx, $batch, self::UPDATE, array( 'plugin' => (string) $item['update_id'] ) );
                 if ( $outcome['ok'] ) {
-                    self::upgrader_lines( $ctx, $outcome['payload'] );
+                    self::upgrader_lines( $ctx, $outcome['payload'], isset( $item['title'] ) ? (string) $item['title'] : '' );
                     $ctx->mark_changed();
                     $result[ $item['update_id'] ] = true;
                     return Batch::SUCCESS;
@@ -1059,9 +1181,48 @@ final class Plugin_Adapter extends Command_Handler {
         return true;
     }
 
+    public function check_update( Invocation $inv, Context $ctx ): void {
+        $assoc_args = $inv->assoc;
+        $all        = (bool) Read_Value::flag( $assoc_args, 'all', false );
+        Fetchers::require_tool( $ctx, $inv, self::LIST_TOOL );
+        self::refuse_fields( $ctx, $assoc_args, 'plugin check-update', self::CHECK_REFUSED_FIELDS );
+        if ( ! Plugin_Handler::may_see_updates() ) {
+            $ctx->out->error( sprintf( self::REFUSE_CHECK, Plugin_Handler::hidden_updates_cause() ) );
+        }
+
+        $args = Plugin_Handler::check_optional_args_and_all( $ctx->out, self::positional( $inv ), $all );
+        if ( ! $args ) {
+            return;
+        }
+
+        $items = self::listed_items( $ctx, $ctx->delegate( self::LIST_TOOL, array( 'skip_update_check' => false ) ) );
+        if ( ! $all ) {
+            $items = self::picked_items( $ctx, array_values( $args ), $items );
+        }
+
+        $items_with_updates = array_filter(
+            $items,
+            static function ( $item ): bool {
+                return isset( $item['update'] ) && 'available' === $item['update'];
+            }
+        );
+
+        if ( empty( $items_with_updates ) ) {
+            $ctx->out->success( 'All plugins are up to date.' );
+            return;
+        }
+
+        if ( ! isset( $assoc_args['fields'] ) ) {
+            $assoc_args['fields'] = self::CHECK_FIELDS;
+        }
+
+        $formatter = new Formatter( $ctx->out, $assoc_args, Plugin_Handler::OBJ_FIELDS, 'plugin' );
+        $formatter->display_items( array_values( $items_with_updates ) );
+    }
+
     public function list_( Invocation $inv, Context $ctx ): void {
         $assoc_args = $inv->assoc;
-        self::refuse_list_fields( $ctx, $assoc_args );
+        self::refuse_fields( $ctx, $assoc_args, 'plugin list', array_keys( self::LIST_REFUSED_FIELDS ) );
         self::refuse_list_filters( $ctx, $assoc_args );
 
         $result    = $ctx->delegate(
@@ -1132,6 +1293,12 @@ final class Plugin_Adapter extends Command_Handler {
             }
             $field_filter = $assoc_args[ $field ];
             $value        = array_key_exists( $field, $item ) ? $item[ $field ] : null;
+            if ( is_array( $field_filter ) ) {
+                if ( ! in_array( $value, $field_filter, true ) ) {
+                    return false;
+                }
+                continue;
+            }
             if (
                 $value !== $field_filter
                 && ! in_array( $value, array_map( 'trim', explode( ',', (string) $field_filter ) ), true )
@@ -1142,7 +1309,7 @@ final class Plugin_Adapter extends Command_Handler {
         return true;
     }
 
-    private static function refuse_list_fields( Context $ctx, array $assoc_args ): void {
+    private static function refuse_fields( Context $ctx, array $assoc_args, string $command, array $refused ): void {
         $asked = array();
         if ( isset( $assoc_args['fields'] ) && is_string( $assoc_args['fields'] ) ) {
             $asked = array_map( 'trim', explode( ',', $assoc_args['fields'] ) );
@@ -1151,8 +1318,8 @@ final class Plugin_Adapter extends Command_Handler {
             $asked[] = trim( $assoc_args['field'] );
         }
         foreach ( $asked as $field ) {
-            if ( isset( self::LIST_REFUSED_FIELDS[ $field ] ) ) {
-                $ctx->out->error( sprintf( self::MSG_LIST_FIELD, $field, self::LIST_REFUSED_FIELDS[ $field ] ) );
+            if ( in_array( $field, $refused, true ) ) {
+                $ctx->out->error( sprintf( self::MSG_LIST_FIELD, $field, $command, self::LIST_REFUSED_FIELDS[ $field ] ) );
             }
         }
     }
@@ -1238,10 +1405,11 @@ final class Plugin_Adapter extends Command_Handler {
     }
 
     private static function plugin_item( string $name, string $file, string $status, array $row ): array {
+        $update = array_key_exists( 'update', $row ) ? $row['update'] : null;
         return array(
             'name'           => $name,
             'status'         => 'network-active' === $status ? 'active-network' : $status,
-            'update'         => array_key_exists( 'update', $row ) ? $row['update'] : null,
+            'update'         => Plugin_Handler::INVALID_VERSION_MESSAGE === $update ? 'none' : $update,
             'update_version' => array_key_exists( 'update_version', $row ) ? $row['update_version'] : null,
             'update_package' => null,
             'version'        => isset( $row['version'] ) ? $row['version'] : '',
@@ -1262,8 +1430,20 @@ final class Plugin_Adapter extends Command_Handler {
             'wporg_status'              => '',
             'wporg_last_updated'        => '',
             'recently_active'           => ! empty( $row['recently_active'] ),
-            'update_unavailable_reason' => isset( $row['update_unavailable_reason'] ) ? $row['update_unavailable_reason'] : '',
+            'update_unavailable_reason' => self::unavailable_reason( $row ),
         );
+    }
+
+    private static function unavailable_reason( array $row ): string {
+        $reason = isset( $row['update_unavailable_reason'] ) ? (string) $row['update_unavailable_reason'] : '';
+        if ( 0 !== strpos( $reason, 'This update requires WordPress version ' ) ) {
+            return $reason;
+        }
+        $requires = isset( $row['requires'] ) ? (string) $row['requires'] : '';
+        if ( '' !== $requires && version_compare( (string) \get_bloginfo( 'version' ), $requires, '<' ) ) {
+            return $reason;
+        }
+        return 'Update not available';
     }
 
     private static function rename_duplicates( array $items, array $duplicates ): array {
@@ -1324,7 +1504,11 @@ final class Plugin_Adapter extends Command_Handler {
     }
 
     private static function refuse_own_names( Invocation $inv, Context $ctx ): void {
-        foreach ( self::positional( $inv ) as $name ) {
+        self::refuse_own( self::positional( $inv ), $ctx );
+    }
+
+    private static function refuse_own( array $names, Context $ctx ): void {
+        foreach ( $names as $name ) {
             $refusal = Self_Protection::plugin( $name );
             if ( null !== $refusal ) {
                 $ctx->out->error( $refusal );
@@ -1355,13 +1539,23 @@ final class Plugin_Adapter extends Command_Handler {
         return $missing;
     }
 
-    private static function upgrader_lines( Context $ctx, array $payload ): void {
-        foreach ( isset( $payload['messages'] ) ? (array) $payload['messages'] : array() as $message ) {
-            $line = (string) $message;
-            $line = function_exists( 'wp_strip_all_tags' ) ? \wp_strip_all_tags( $line ) : $line;
-            $line = str_replace( '&#8230;', '...', $line );
-            $ctx->out->log( html_entity_decode( $line, ENT_QUOTES, 'UTF-8' ) );
+    private static function upgrader_lines( Context $ctx, array $payload, ?string $updating = null ): void {
+        $lines = array_map( array( __CLASS__, 'upgrader_text' ), array_map( 'strval', isset( $payload['messages'] ) ? array_values( (array) $payload['messages'] ) : array() ) );
+        if ( null !== $updating ) {
+            // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- core's own upgrader string, as the inner tool's upgrader printed it.
+            $maintenance = array( 'Enabling Maintenance mode...', self::upgrader_text( (string) \__( 'Enabling Maintenance mode&#8230;' ) ) );
+            $at          = isset( $lines[0] ) && in_array( $lines[0], $maintenance, true ) ? 1 : 0;
+            array_splice( $lines, $at, 0, array( sprintf( 'Updating %s...', html_entity_decode( $updating, ENT_QUOTES, (string) \get_bloginfo( 'charset' ) ) ) ) );
         }
+        foreach ( $lines as $line ) {
+            $ctx->out->log( $line );
+        }
+    }
+
+    private static function upgrader_text( string $line ): string {
+        $line = function_exists( 'wp_strip_all_tags' ) ? \wp_strip_all_tags( $line ) : $line;
+        $line = str_replace( '&#8230;', '...', $line );
+        return html_entity_decode( $line, ENT_QUOTES, 'UTF-8' );
     }
 
     private static function clean_error( string $message ): string {

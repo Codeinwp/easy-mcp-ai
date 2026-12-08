@@ -89,6 +89,7 @@ class Create_Block extends Base_Tool {
         }
         if ( isset( $arguments['meta'] ) ) {
             $params['meta'] = $this->parse_json_param( $arguments['meta'], 'meta' );
+            \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'], 'post', 'wp_block' );
         }
 
         $this->maybe_force_draft( $params );

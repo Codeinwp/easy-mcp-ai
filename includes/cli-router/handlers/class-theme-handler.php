@@ -33,7 +33,7 @@ class Theme_Handler extends Command_Handler {
         'parent'   => '%p',
     );
 
-    const GET_FIELDS = array( 'name', 'title', 'version', 'status', 'parent_theme', 'template_dir', 'stylesheet_dir', 'template', 'stylesheet', 'screenshot', 'description', 'author', 'tags', 'theme_root', 'theme_root_uri' );
+    const GET_FIELDS = array( 'name', 'title', 'version', 'status', 'parent_theme', 'template_dir', 'stylesheet_dir', 'template', 'stylesheet', 'screenshot', 'description', 'author', 'tags', 'theme_root', 'theme_root_uri', 'type' );
 
     const PATH_FIELDS = array( 'template_dir', 'stylesheet_dir', 'theme_root' );
 
@@ -478,7 +478,7 @@ class Theme_Handler extends Command_Handler {
     }
 
     public static function list_fields(): array {
-        $fields = array( 'name', 'status', 'update', 'version', 'update_version', 'auto_update' );
+        $fields = array( 'name', 'status', 'update', 'version', 'update_version', 'auto_update', 'type' );
         if ( self::wp( 'is_multisite' ) ) {
             $fields[] = 'enabled';
         }
@@ -629,7 +629,7 @@ class Theme_Handler extends Command_Handler {
 
     public static function live_themes(): array {
         $out = array();
-        foreach ( \wp_get_themes() as $key => $theme ) {
+        foreach ( \wp_get_themes( array( 'errors' => null ) ) as $key => $theme ) {
             $out[ (string) $key ] = self::live_theme_data( $theme );
         }
         return $out;
@@ -650,7 +650,31 @@ class Theme_Handler extends Command_Handler {
         foreach ( self::GET_FIELDS as $var ) {
             $vars[ $var ] = $theme->$var;
         }
+        $vars['type'] = self::type_of( $theme );
         return $vars;
+    }
+
+    public static function live_theme_types(): array {
+        $out = array();
+        foreach ( \wp_get_themes( array( 'errors' => null ) ) as $theme ) {
+            $out[ (string) $theme->get_stylesheet() ] = self::type_of( $theme );
+        }
+        return $out;
+    }
+
+    public static function live_theme_mod( string $name ) {
+        return \get_theme_mod( $name, null );
+    }
+
+    public static function live_vcs_checkout( string $stylesheet ): bool {
+        if ( ! class_exists( 'WP_Automatic_Updater' ) ) {
+            if ( file_exists( ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php' ) ) {
+                require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
+            } else {
+                require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+            }
+        }
+        return (bool) ( new \WP_Automatic_Updater() )->is_vcs_checkout( \get_theme_root( $stylesheet ) . '/' . $stylesheet );
     }
 
     public static function live_exists( string $name ): array {
@@ -839,6 +863,10 @@ class Theme_Handler extends Command_Handler {
 
     public static function live_auto_update_enabled(): bool {
         return ! function_exists( 'wp_is_auto_update_enabled_for_type' ) || (bool) \wp_is_auto_update_enabled_for_type( 'theme' );
+    }
+
+    private static function type_of( \WP_Theme $theme ): string {
+        return method_exists( $theme, 'is_block_theme' ) && $theme->is_block_theme() ? 'block' : 'classic';
     }
 
     private static function live_theme_data( \WP_Theme $theme ): array {

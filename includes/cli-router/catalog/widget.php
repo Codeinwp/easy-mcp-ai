@@ -252,6 +252,99 @@ new sidebar.
         'shortdesc' => 'Moves the position of a widget.',
         'synopsis' => '<widget-id> [--position=<position>] [--sidebar-id=<sidebar-id>]',
     ),
+    'widget patch' => array(
+        'command' => 'widget patch',
+        'fields' => null,
+        'longdesc' => '## OPTIONS
+
+<action>
+: Patch action to perform.
+---
+options:
+  - insert
+  - update
+  - delete
+---
+
+<widget-id>
+: Unique ID for the widget.
+
+<key-path>...
+: The name(s) of the keys within the value to locate the value to patch.
+
+[<value>]
+: The new value. If omitted, the value is read from STDIN.
+
+[--format=<format>]
+: The serialization format for the value.
+---
+default: plaintext
+options:
+  - plaintext
+  - json
+---
+
+## EXAMPLES
+
+    # Update a nested value in the options of the archives-1 widget
+    $ wp widget patch update archives-1 title "My Archives"
+    Success: Widget updated.
+
+    # Insert a new nested value into the options of the archives-1 widget
+    $ wp widget patch insert archives-1 new_key "New Value"
+    Success: Widget updated.
+
+    # Delete a nested value from the options of the archives-1 widget
+    $ wp widget patch delete archives-1 title
+    Success: Widget updated.',
+        'name' => 'patch',
+        'params' => array(
+            array(
+                'name' => 'action',
+                'optional' => false,
+                'options' => array(
+                    'insert',
+                    'update',
+                    'delete',
+                ),
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'widget-id',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'key-path',
+                'optional' => false,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'value',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'default' => 'plaintext',
+                'desc' => 'The serialization format for the value.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'plaintext',
+                    'json',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Updates a nested value in a widget\'s options.',
+        'synopsis' => '<action> <widget-id> <key-path>... [<value>] [--format=<format>]',
+    ),
     'widget reset' => array(
         'command' => 'widget reset',
         'fields' => null,
@@ -265,22 +358,29 @@ new sidebar.
 [--all]
 : If set, all sidebars will be reset.
 
+[--inactive]
+: If set, all inactive sidebars will also be reset, in addition to any sidebars specified via <sidebar-id>... or selected with --all.
+
 ## EXAMPLES
 
     # Reset a sidebar
     $ wp widget reset sidebar-1
-    Success: Sidebar \'sidebar-1\' reset.
+    Sidebar \'sidebar-1\' reset.
 
     # Reset multiple sidebars
     $ wp widget reset sidebar-1 sidebar-2
-    Success: Sidebar \'sidebar-1\' reset.
-    Success: Sidebar \'sidebar-2\' reset.
+    Sidebar \'sidebar-1\' reset.
+    Sidebar \'sidebar-2\' reset.
 
     # Reset all sidebars
     $ wp widget reset --all
-    Success: Sidebar \'sidebar-1\' reset.
-    Success: Sidebar \'sidebar-2\' reset.
-    Success: Sidebar \'sidebar-3\' reset.',
+    Sidebar \'sidebar-1\' reset.
+    Sidebar \'sidebar-2\' reset.
+    Sidebar \'sidebar-3\' reset.
+
+    # Reset all inactive sidebars
+    $ wp widget reset --inactive
+    Sidebar \'old-sidebar-1\' reset.',
         'name' => 'reset',
         'params' => array(
             array(
@@ -295,9 +395,15 @@ new sidebar.
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'inactive',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Resets sidebar.',
-        'synopsis' => '[<sidebar-id>...] [--all]',
+        'synopsis' => '[<sidebar-id>...] [--all] [--inactive]',
     ),
     'widget update' => array(
         'command' => 'widget update',

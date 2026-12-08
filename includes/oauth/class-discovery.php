@@ -140,6 +140,7 @@ class Discovery {
         $response = new \WP_REST_Response( $metadata, 200 );
         $this->add_security_headers( $response );
         $this->add_cors_headers( $response );
+        \Easy_MCP_AI\Usage\Connect_Counters::discovery_served();
 
         return $response;
     }

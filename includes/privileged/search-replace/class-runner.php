@@ -2,6 +2,9 @@
 namespace Easy_MCP_AI\Privileged\Search_Replace;
 
 use Easy_MCP_AI\MCP\Server;
+use Easy_MCP_AI\Cli_Router\Handlers\Option_Handler;
+use Easy_MCP_AI\Credential_Names;
+use Easy_MCP_AI\Nested_Secrets;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -27,6 +30,19 @@ final class Runner {
     const PLUGIN_LIKE          = '%easy\\_mcp\\_ai\\_%';
     const SITE_ADDRESS_OPTIONS = array( 'siteurl', 'home' );
     const NAME_COLUMNS         = array( 'option_name', 'meta_key' );
+    const CREDENTIAL_COLUMNS = array( 'user_activation_key', 'activation_key' );
+
+    const ACF_TABLES = array(
+        'commentmeta' => array( 'comment_id', 'meta_value' ),
+        'postmeta'    => array( 'post_id', 'meta_value' ),
+        'termmeta'    => array( 'term_id', 'meta_value' ),
+        'usermeta'    => array( 'user_id', 'meta_value' ),
+        'options'     => array( '', 'option_value' ),
+    );
+
+    const ACF_NAMES_BATCH = 100;
+
+    const ACF_FIELD_POSTS_PAGE = 1000;
 
     private $db;
     private $store;
@@ -34,6 +50,8 @@ final class Runner {
     private $on_finish;
     private $flush_cache;
     private $reverse = null;
+    private $acf_keys = array();
+    private $acf_rows = array();
 
     public function __construct( Database $db, Job_Store $store, ?callable $clock = null, ?callable $on_finish = null, ?callable $flush_cache = null ) {
         $this->db          = $db;
@@ -139,7 +157,12 @@ final class Runner {
     }
 
     public function create( array $args, array $site, array $identity, string $args_hash ): array {
-        $scope = self::resolve_tables( $this->db->base_tables(), $args, $site );
+        try {
+            $listed = $this->db->base_tables();
+        } catch ( Database_Unread $e ) {
+            throw new \RuntimeException( $e->getMessage() . ' No job was started and nothing was changed.', 0, $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        $scope  = self::resolve_tables( $listed, $args, $site );
         $now   = (int) floor( ( $this->clock )() );
         $job   = array(
             'id'            => Job_Store::new_id(),
@@ -149,6 +172,7 @@ final class Runner {
             'args_hash'     => $args_hash,
             'user_id'       => (int) ( $identity['user_id'] ?? 0 ),
             'blog_id'       => (int) ( $site['blog_id'] ?? 1 ),
+            'own_tables'    => self::own_site_tables( $listed, (string) $site['prefix'] ),
             'identity'      => $identity,
             'needs_network' => $scope['needs_network'],
             'tables'        => $scope['tables'],
@@ -164,16 +188,20 @@ final class Runner {
                 'c'       => 0,
                 'after'   => null,
                 'started' => false,
+                'count_after' => null,
             ),
             'report'        => array(),
             'totals'        => array( 'cells' => 0, 'occurrences' => 0 ),
             'new_present'   => 0,
             'skipped'       => array( 'network_tables' => self::named_list( $scope['left_out'] ) ),
+            'credential_options' => \Easy_MCP_AI\Credential_Options::names(),
             'site_address'  => array(),
             'samples'       => array(),
             'cache'         => array( 'flushed' => false ),
         );
-        $this->store->save( $job );
+        if ( ! $this->store->save( $job ) ) {
+            throw new Job_Not_Stored( 'WordPress did not store the search-replace job, so no table was read and nothing was changed.' );
+        }
         return $job;
     }
 
@@ -187,25 +215,54 @@ final class Runner {
         }
         $deadline  = ( $this->clock )() + $seconds;
         $last_save = ( $this->clock )();
-        $options   = self::replacer_options( $job['args'] );
+        $options   = self::replacer_options( $job['args'] ) + array( 'shown' => array( self::class, 'shown' ) );
         $replacer  = new Replacer( (string) $job['args']['old'], (string) $job['args']['new'], $options );
         $this->reverse = ( '' === (string) $job['args']['new'] || $replacer->is_regex() )
             ? null
-            : new Replacer( (string) $job['args']['new'], (string) $job['args']['old'], array( 'recurse_objects' => $options['recurse_objects'] ) );
+            : new Replacer( (string) $job['args']['new'], (string) $job['args']['old'], array( 'recurse_objects' => $options['recurse_objects'], 'shown' => $options['shown'] ) );
         do {
-            $job = $this->step( $job, $replacer );
+            try {
+                $job = $this->step( $job, $replacer );
+            } catch ( Database_Unread $e ) {
+                return $this->stop_unread( $job, $e );
+            }
+            if ( 'running' !== $job['status'] ) {
+                return $job;
+            }
             $job['heartbeat'] = (int) floor( ( $this->clock )() );
             $job['updated']   = $job['heartbeat'];
             if ( 'done' === $job['cursor']['phase'] ) {
                 return $this->complete( $job );
             }
             if ( ( $this->clock )() - $last_save >= self::SAVE_EVERY ) {
-                $this->store->save( $job );
+                $this->save_progress( $job );
                 $last_save = ( $this->clock )();
             }
         } while ( ( $this->clock )() < $deadline );
-        $this->store->save( $job );
+        $this->save_progress( $job );
         return $job;
+    }
+
+    private function save_progress( array $job ): void {
+        if ( ! $this->store->save( $job ) ) {
+            throw self::unstored_progress(
+                $job,
+                $job['dry_run']
+                    ? 'A dry run changes nothing.'
+                    : 'Batches it already wrote keep their new values; one the stored job does not count is listed under skipped.interrupted when the job continues.'
+            );
+        }
+    }
+
+    private static function unstored_progress( array $job, string $effect ): Job_Not_Stored {
+        return new Job_Not_Stored(
+            sprintf( 'Search-replace job %1$s stopped: WordPress did not store its progress. It is still stored as running; read it with {"job_id": "%1$s"} to continue it, or cancel it.', (string) $job['id'] ),
+            sprintf(
+                'WordPress did not store the progress of search-replace job %1$s, so the job stopped working. %2$s It is still stored as running from its last stored step: read it with {"job_id": "%1$s"} to continue it, or cancel it with {"job_id": "%1$s", "cancel": true}.',
+                (string) $job['id'],
+                $effect
+            )
+        );
     }
 
     public function stop( array $job, string $status, string $reason ): array {
@@ -217,11 +274,22 @@ final class Runner {
         return $this->end( $job );
     }
 
+    private function needs_flush( array $job ): bool {
+        return ! $job['dry_run'] && $job['totals']['cells'] > 0 && empty( $job['cache']['flushed'] ) && null !== $this->flush_cache;
+    }
+
+    private function stop_unread( array $job, Database_Unread $e ): array {
+        return $this->stop( $job, 'stopped', $e->getMessage() . ' The job stopped there: what it changed before stays changed, and nothing after it was read or changed.' );
+    }
+
     private function step( array $job, Replacer $replacer ): array {
+        self::remember_credentials( $job );
         $phase = $job['cursor']['phase'];
         if ( 'site_address' === $phase ) {
-            $job                    = $this->site_address( $job, $replacer );
-            $job['cursor']['phase'] = 'done';
+            $job = $this->site_address( $job, $replacer );
+            if ( 'running' === $job['status'] ) {
+                $job['cursor']['phase'] = 'done';
+            }
             return $job;
         }
         $t = (int) $job['cursor']['t'];
@@ -244,13 +312,26 @@ final class Runner {
             return self::next_table( $job );
         }
         $column = $table['columns'][ $c ];
+        if ( self::is_credential_column( $column['name'] ) ) {
+            self::add_named( $job, 'credential_columns', $name . '.' . $column['name'] );
+            $job['cursor']['c']       = $c + 1;
+            $job['cursor']['after']   = null;
+            $job['cursor']['started'] = false;
+            return $job;
+        }
         if ( ! $job['cursor']['started'] ) {
-            $job                      = $this->open_column( $job, $name, $table, $column );
+            if ( empty( $job['args']['regex'] ) && null !== $this->reverse ) {
+                $job = $this->count_new( $job, $name, $table, $column, $this->reverse );
+                if ( null !== $job['cursor']['count_after'] ) {
+                    return $job;
+                }
+            }
+            $job                      = $this->open_column( $job, $replacer, $name, $table, $column );
             $job['cursor']['started'] = true;
             return $job;
         }
         $from = $job['cursor']['after'];
-        $rows = $this->db->fetch( $name, $column['name'], $table['pk'], $replacer->needles(), $from, self::BATCH, $table['scan'] );
+        $rows = $this->db->fetch( $name, $column['name'], $table['pk'], $replacer->needles(), $from, self::BATCH, $this->conditions( $job, $name, $table, 'scan' ), (string) $table['name_column'] );
         if ( count( $rows ) < self::BATCH ) {
             $job['cursor']['c']       = $c + 1;
             $job['cursor']['after']   = null;
@@ -269,14 +350,12 @@ final class Runner {
                 '%s.%s %s to %s',
                 $name,
                 $column['name'],
-                implode( ',', array_map( static function ( $key ) use ( $first ) {
-                    return (string) $first[ $key ];
-                }, $table['pk'] ) ),
-                implode( ',', array_map( static function ( $key ) use ( $last ) {
-                    return (string) $last[ $key ];
-                }, $table['pk'] ) )
+                implode( ',', self::shown_key( self::row_key( $table['pk'], $first ) ) ),
+                implode( ',', self::shown_key( self::row_key( $table['pk'], $last ) ) )
             );
-            $this->store->save( $ahead );
+            if ( ! $this->store->save( $ahead ) ) {
+                throw self::unstored_progress( $job, sprintf( 'It stopped before batch %s and wrote none of it.', $ahead['in_batch'] ) );
+            }
         }
         foreach ( $rows as $row ) {
             $job = $this->process_row( $job, $replacer, $name, $table, $column, $row );
@@ -310,10 +389,14 @@ final class Runner {
         foreach ( $all_cols as $column ) {
             $col = $column['name'];
             $ids = array( $col, $name . '.' . $col );
-            if ( 'user_pass' === $col || array_intersect( $ids, $skip ) ) {
+            if ( array_intersect( $ids, $skip ) ) {
                 continue;
             }
             if ( $include && ! array_intersect( $ids, $include ) ) {
+                continue;
+            }
+            if ( self::is_credential_column( $col ) ) {
+                self::add_named( $job, 'credential_columns', $name . '.' . $col );
                 continue;
             }
             if ( 'guid' === $col && empty( $args['include_guid'] ) && ! array_intersect( $ids, $include ) ) {
@@ -337,6 +420,9 @@ final class Runner {
                 break;
             }
         }
+        if ( self::is_credential_table( $name, $name_column ) ) {
+            $this->note_credentials( $job, $name, $name_column, $this->credential_conditions( $job, $name_column ) );
+        }
         $scan = $protect;
         if ( self::is_options_table( $name, $names ) ) {
             $scan[] = array( 'option_name', 'not_in', self::SITE_ADDRESS_OPTIONS );
@@ -347,47 +433,172 @@ final class Runner {
             'scan'        => $scan,
             'protect'     => $protect,
             'name_column' => $name_column,
+            'acf_names'   => $this->acf_names( $name, $name_column, $pk ),
         );
     }
 
-    private function open_column( array $job, string $name, array $table, array $column ): array {
+    private function open_column( array $job, Replacer $replacer, string $name, array $table, array $column ): array {
         if ( ! empty( $job['args']['verbose'] ) ) {
             self::add_checked( $job, $name . '.' . $column['name'] );
         }
         if ( ! empty( $job['args']['regex'] ) ) {
             return $job;
         }
-        $new = (string) $job['args']['new'];
-        if ( '' !== $new ) {
-            $new_json = Replacer::json_inner( $new );
-            $needles  = $new_json === $new ? array( $new ) : array( $new, $new_json );
-            $job['new_present'] += $this->db->count( $name, $column['name'], $needles, $table['protect'] );
-        }
         if ( '' !== $table['name_column'] ) {
-            $old      = (string) $job['args']['old'];
-            $old_json = Replacer::json_inner( $old );
-            $needles  = $old_json === $old ? array( $old ) : array( $old, $old_json );
-            $names    = $this->db->column_values( $name, $table['name_column'], $column['name'], $needles, array( array( $table['name_column'], 'like', self::PLUGIN_LIKE ) ), self::NAMED_MAX );
-            foreach ( $names as $row_name ) {
-                self::add_named( $job, 'protected', $name . '.' . $row_name );
+            $rows = $this->db->fetch( $name, $column['name'], $table['pk'], $replacer->needles(), null, self::BATCH, array( array( $table['name_column'], 'like', self::PLUGIN_LIKE ) ), $table['name_column'] );
+            foreach ( $rows as $row ) {
+                if ( ! $this->is_hidden_row( $name, $table, $column, $row ) && $replacer->shows( (string) $row[ $column['name'] ] ) ) {
+                    self::add_named( $job, 'protected', $name . '.' . $row[ $table['name_column'] ] );
+                }
             }
         }
         return $job;
     }
 
+    private function count_new( array $job, string $name, array $table, array $column, Replacer $reverse ): array {
+        $rows = $this->db->fetch( $name, $column['name'], $table['pk'], $reverse->needles(), $job['cursor']['count_after'] ?? null, self::BATCH, $this->conditions( $job, $name, $table, 'protect' ), (string) $table['name_column'] );
+        foreach ( $rows as $row ) {
+            if ( ! $this->is_hidden_row( $name, $table, $column, $row ) && $reverse->shows( (string) $row[ $column['name'] ] ) ) {
+                $job['new_present'] = (int) $job['new_present'] + 1;
+            }
+        }
+        $last = end( $rows );
+        $job['cursor']['count_after'] = count( $rows ) === self::BATCH ? array_values( self::row_key( $table['pk'], $last ) ) : null;
+        return $job;
+    }
+
+    private function is_hidden_row( string $name, array $table, array $column, array $row ): bool {
+        $name_column = (string) $table['name_column'];
+        if ( '' === $name_column || $column['name'] === $name_column || ! isset( $row[ $name_column ] ) ) {
+            return false;
+        }
+        $row_name = (string) $row[ $name_column ];
+        if ( Option_Handler::key_is_secret( $row_name ) ) {
+            return true;
+        }
+        return in_array( $row_name, (array) ( $table['acf_names'] ?? array() ), true ) && $this->acf_hides( $name, $table, $row );
+    }
+
+    private function acf_names( string $name, string $name_column, array $pk ): array {
+        $table = self::acf_table( $name, $name_column, $pk );
+        if ( null === $table ) {
+            return array();
+        }
+        $keys = array_keys( $this->acf_keys( $table['prefix'] ) );
+        if ( array() === $keys ) {
+            return array();
+        }
+        $found = array();
+        do {
+            $conditions = array( array( $name_column, 'like', '\\_%' ) );
+            if ( array() !== $found ) {
+                $conditions[] = array( $name_column, 'not_in', array_values( $found ) );
+            }
+            $references = $this->db->column_values( $name, $name_column, $table['value'], $keys, $conditions, self::ACF_NAMES_BATCH, true );
+            $found      = array_merge( $found, $references );
+        } while ( array() !== $references );
+        return array_values( array_filter( array_map( static function ( string $reference ): string {
+            return (string) substr( $reference, 1 );
+        }, $found ) ) );
+    }
+
+    private function acf_hides( string $name, array $table, array $row ): bool {
+        $acf = self::acf_table( $name, (string) $table['name_column'], $table['pk'] );
+        if ( null === $acf ) {
+            return false;
+        }
+        $pk_value = (string) ( $row[ $table['pk'][0] ] ?? '' );
+        $id       = $name . '|' . $pk_value;
+        if ( isset( $this->acf_rows[ $id ] ) ) {
+            return $this->acf_rows[ $id ];
+        }
+        $name_column = (string) $table['name_column'];
+        $reference   = '_' . (string) $row[ $name_column ];
+        $conditions  = array( array( $name_column, 'in', array( $reference ) ) );
+        if ( '' !== $acf['object'] ) {
+            $object = $this->db->column_values( $name, $acf['object'], $table['pk'][0], array( $pk_value ), array( array( $table['pk'][0], 'in', array( $pk_value ) ) ), 1 );
+            if ( array() === $object ) {
+                $this->acf_rows[ $id ] = false;
+                return false;
+            }
+            $conditions[] = array( $acf['object'], 'in', array( $object[0] ) );
+        }
+        $hides = false;
+        foreach ( $this->db->column_values( $name, $acf['value'], $name_column, array( $reference ), $conditions, 5 ) as $stored ) {
+            $hides = $hides || \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::is_password_reference( $stored, $this->acf_keys( $acf['prefix'] ) );
+        }
+        $this->acf_rows[ $id ] = $hides;
+        return $hides;
+    }
+
+    private static function acf_table( string $name, string $name_column, array $pk ): ?array {
+        if ( '' === $name_column || 1 !== count( $pk ) ) {
+            return null;
+        }
+        foreach ( self::ACF_TABLES as $suffix => list( $object, $value ) ) {
+            $prefix = (string) substr( $name, 0, -strlen( $suffix ) );
+            if ( '' !== $prefix && $prefix . $suffix === $name && ( '' === $object ? 'option_name' : 'meta_key' ) === $name_column ) {
+                return array( 'prefix' => $prefix, 'object' => $object, 'value' => $value );
+            }
+        }
+        return null;
+    }
+
+    private function acf_keys( string $prefix ): array {
+        if ( isset( $this->acf_keys[ $prefix ] ) ) {
+            return $this->acf_keys[ $prefix ];
+        }
+        $keys  = \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::field_keys();
+        $posts = $prefix . 'posts';
+        if ( in_array( $posts, $this->db->base_tables(), true ) ) {
+            $after = null;
+            do {
+                $rows = $this->db->fetch( $posts, 'post_content', array( 'ID' ), array( \Easy_MCP_AI\Tools\ACF\Acf_Password_Values::STORED_TYPE ), $after, self::ACF_FIELD_POSTS_PAGE, array( array( 'post_type', 'in', array( 'acf-field' ) ) ), 'post_name' );
+                foreach ( $rows as $row ) {
+                    if ( '' !== (string) $row['post_name'] ) {
+                        $keys[ (string) $row['post_name'] ] = true;
+                    }
+                    $after = array( (string) $row['ID'] );
+                }
+            } while ( self::ACF_FIELD_POSTS_PAGE === count( $rows ) );
+        }
+        $this->acf_keys[ $prefix ] = $keys;
+        return $keys;
+    }
+
+    private static function is_credential_column( string $column ): bool {
+        return in_array( \Easy_MCP_AI\Ascii::lower( $column ), self::CREDENTIAL_COLUMNS, true ) || Credential_Names::is_secret( $column );
+    }
+
+    public static function shown( string $text ): string {
+        $read = trim( $text );
+        if ( $read === $text || ! Replacer::looks_serialized( $read ) ) {
+            return (string) Nested_Secrets::for_reply( $text )[0];
+        }
+        $start = strlen( $text ) - strlen( ltrim( $text ) );
+        return substr( $text, 0, $start ) . (string) Nested_Secrets::for_reply( $read )[0] . substr( $text, $start + strlen( $read ) );
+    }
+
     private function process_row( array $job, Replacer $replacer, string $name, array $table, array $column, array $row ): array {
         $col   = $column['name'];
         $value = $row[ $col ] ?? null;
-        if ( null === $value ) {
+        if ( null === $value || $this->is_hidden_row( $name, $table, $column, $row ) ) {
             return $job;
         }
         $key = self::row_key( $table['pk'], $row );
         if ( '' === (string) $value && $replacer->is_regex() ) {
             return $job;
         }
-        $label  = $name . '.' . $col . ' ' . implode( ',', $key );
+        $label  = $name . '.' . $col . ' ' . implode( ',', self::shown_key( $key ) );
         $result = $replacer->replace( (string) $value );
+        if ( ! empty( $result['kept'] ) ) {
+            self::add_named( $job, 'credential_values', $label );
+        }
         if ( self::note_result( $job, $result, $label ) || $result['value'] === $value ) {
+            return $job;
+        }
+        if ( $col === $table['name_column'] && self::refuses_rename( $job, $name, $col, (string) $value, $result['value'] ) ) {
+            self::add_named( $job, 'secret_name', $label );
             return $job;
         }
         $refused = $this->write_cell( (bool) $job['dry_run'], $name, $column, $key, $result['value'] );
@@ -410,6 +621,15 @@ final class Runner {
         $key = array();
         foreach ( $pk as $column ) {
             $key[ $column ] = (string) $row[ $column ];
+        }
+        return $key;
+    }
+
+    private static function shown_key( array $key ): array {
+        foreach ( $key as $column => $value ) {
+            if ( self::is_credential_column( (string) $column ) ) {
+                $key[ $column ] = Nested_Secrets::MASK;
+            }
         }
         return $key;
     }
@@ -459,20 +679,25 @@ final class Runner {
     }
 
     private function site_address( array $job, Replacer $replacer ): array {
-        foreach ( $job['tables'] as $name ) {
-            $pk = $this->site_address_key( $job, $name );
-            if ( null === $pk ) {
-                continue;
+        $unread = null;
+        try {
+            foreach ( $job['tables'] as $name ) {
+                $pk = $this->site_address_key( $job, $name );
+                if ( null === $pk ) {
+                    continue;
+                }
+                foreach ( self::SITE_ADDRESS_OPTIONS as $option ) {
+                    $job = $this->replace_site_address( $job, $replacer, $name, $pk, $option );
+                }
             }
-            foreach ( self::SITE_ADDRESS_OPTIONS as $option ) {
-                $job = $this->replace_site_address( $job, $replacer, $name, $pk, $option );
-            }
+        } catch ( Database_Unread $e ) {
+            $unread = $e;
         }
-        if ( ! $job['dry_run'] && $job['totals']['cells'] > 0 && $this->flush_cache ) {
+        if ( $this->needs_flush( $job ) ) {
             ( $this->flush_cache )();
             $job['cache']['flushed'] = true;
         }
-        return $job;
+        return null === $unread ? $job : $this->stop_unread( $job, $unread );
     }
 
     private function site_address_key( array $job, string $name ): ?array {
@@ -507,6 +732,9 @@ final class Runner {
         $row    = $rows[0];
         $value  = (string) ( $row['option_value'] ?? '' );
         $result = $replacer->replace( $value );
+        if ( ! empty( $result['kept'] ) ) {
+            self::add_named( $job, 'credential_values', $name . '.option_value ' . $option );
+        }
         if ( $result['value'] === $value ) {
             return $job;
         }
@@ -518,8 +746,8 @@ final class Runner {
         $job['site_address'][] = array(
             'table'  => $name,
             'option' => $option,
-            'before' => $value,
-            'after'  => $result['value'],
+            'before' => $replacer->as_shown( $value ),
+            'after'  => $replacer->as_shown( $result['value'] ),
         );
         $cell = array(
             'table'  => $name,
@@ -540,11 +768,45 @@ final class Runner {
     private function end( array $job ): array {
         $job['finished'] = gmdate( 'Y-m-d H:i:s', (int) floor( ( $this->clock )() ) );
         $job['updated']  = (int) floor( ( $this->clock )() );
-        $this->store->save( $job );
+        $flush           = $this->needs_flush( $job );
+        if ( $flush ) {
+            $job['cache']['flushed'] = true;
+        }
+        if ( ! $this->store->save( $job ) ) {
+            throw self::unstored_end( $job );
+        }
+        if ( $flush ) {
+            ( $this->flush_cache )();
+        }
         if ( $this->on_finish ) {
             ( $this->on_finish )( $job );
         }
         return $job;
+    }
+
+    private static function unstored_end( array $job ): Job_Not_Stored {
+        $id = (string) $job['id'];
+        if ( 'completed' !== $job['status'] ) {
+            return new Job_Not_Stored( sprintf( 'Search-replace job %1$s was not %2$s: WordPress did not store that, and the job is still stored as running. Try again.', $id, (string) $job['status'] ) );
+        }
+        $cells  = (int) $job['totals']['cells'];
+        $tables = count( $job['report'] );
+        if ( $job['dry_run'] ) {
+            return new Job_Not_Stored(
+                sprintf( 'The dry run of search-replace job %1$s reached its end, but WordPress did not store that, so it is still stored as running. Read it with {"job_id": "%1$s"} to finish it.', $id ),
+                sprintf( 'The dry run of search-replace job %1$s reached its end (%2$d cells in %3$d tables would change), but WordPress did not store its final state, and the job is still stored as running. Reading it with {"job_id": "%1$s"} lets it finish again; a dry run changes nothing.', $id, $cells, $tables )
+            );
+        }
+        return new Job_Not_Stored(
+            sprintf( 'Job %1$s changed %2$d cells but WordPress did not store its end; it is still stored as running. Cancel it with {"job_id": "%1$s", "cancel": true}.', $id, $cells ),
+            sprintf(
+                'Search-replace job %1$s reached its end and changed %2$d cells in %3$d tables%4$s, but WordPress did not store its final state, and the job is still stored as running. Cancel it with {"job_id": "%1$s", "cancel": true} so that it does not run its last step again; the cancelled job may count fewer cells than were changed.',
+                $id,
+                $cells,
+                $tables,
+                $job['site_address'] ? ', the site address among them' : ''
+            )
+        );
     }
 
     public function summary( array $job, bool $with_lists = false ): array {
@@ -693,7 +955,7 @@ final class Runner {
     }
 
     private static function add_log( array $job, string $table, string $column, array $key, array $leaves, Replacer $replacer ): array {
-        $row   = $table . '.' . $column . ( $key ? ':' . implode( ',', array_values( $key ) ) : '' );
+        $row   = $table . '.' . $column . ( $key ? ':' . implode( ',', array_values( self::shown_key( $key ) ) ) : '' );
         $entry = self::log_entry( $job['args'], $row, $leaves, $replacer );
         if ( null === $entry ) {
             return $job;
@@ -792,6 +1054,114 @@ final class Runner {
         return false;
     }
 
+    private static function is_credential_table( string $table, string $name_column ): bool {
+        return ( 'option_name' === $name_column && 'options' === substr( $table, -7 ) )
+            || ( 'meta_key' === $name_column && 'sitemeta' === substr( $table, -8 ) );
+    }
+
+    private static function refuses_rename( array $job, string $table, string $column, string $old, string $new ): bool {
+        if ( self::another_sites_names( $job, $table, $column ) ) {
+            return true;
+        }
+        if ( 'option_name' === $column && 'options' === substr( $table, -7 ) && in_array( \Easy_MCP_AI\Ascii::lower( rtrim( $new, ' ' ) ), self::SITE_ADDRESS_OPTIONS, true ) ) {
+            return true;
+        }
+        if ( Option_Handler::key_is_secret( $old ) !== Option_Handler::key_is_secret( $new ) ) {
+            return true;
+        }
+        return self::is_credential_table( $table, $column ) && ( self::kept_out( $job, $old ) || self::kept_out( $job, $new ) );
+    }
+
+    private const SITE_NAME_TABLES = array(
+        'option_name' => array( 'options' ),
+        'meta_key'    => array( 'postmeta', 'termmeta', 'commentmeta' ),
+    );
+
+    private static function own_site_tables( array $listed, string $prefix ): array {
+        $own = array();
+        foreach ( self::SITE_NAME_TABLES as $suffixes ) {
+            foreach ( $suffixes as $suffix ) {
+                $name = $prefix . $suffix;
+                if ( in_array( $name, $listed, true ) ) {
+                    $own[] = $name;
+                    continue;
+                }
+                $folded = array_values(
+                    array_filter(
+                        $listed,
+                        static function ( $table ) use ( $name ) {
+                            return \Easy_MCP_AI\Ascii::lower( (string) $table ) === \Easy_MCP_AI\Ascii::lower( $name );
+                        }
+                    )
+                );
+                if ( 1 === count( $folded ) ) {
+                    $own[] = (string) $folded[0];
+                }
+            }
+        }
+        return $own;
+    }
+
+    private static function another_sites_names( array $job, string $table, string $column ): bool {
+        foreach ( self::SITE_NAME_TABLES[ $column ] ?? array() as $suffix ) {
+            if ( \Easy_MCP_AI\Ascii::lower( $suffix ) === \Easy_MCP_AI\Ascii::lower( substr( $table, -strlen( $suffix ) ) ) ) {
+                return ! in_array( $table, (array) ( $job['own_tables'] ?? array() ), true );
+            }
+        }
+        return false;
+    }
+
+    private static function kept_out( array $job, string $row_name ): bool {
+        $name = \Easy_MCP_AI\Ascii::lower( trim( $row_name ) );
+        if ( 0 === strpos( $name, \Easy_MCP_AI\Credential_Options::CONNECTOR_PREFIX ) ) {
+            return true;
+        }
+        return in_array( $name, array_map( array( \Easy_MCP_AI\Ascii::class, 'lower' ), $job['credential_options'] ), true );
+    }
+
+    private function conditions( array $job, string $name, array $table, string $key ): array {
+        $column = (string) ( $table['name_column'] ?? '' );
+        if ( ! self::is_credential_table( $name, $column ) ) {
+            return $table[ $key ];
+        }
+        return array_merge( $table[ $key ], $this->credential_conditions( $job, $column ) );
+    }
+
+    private static function remember_credentials( array &$job ): void {
+        $job['credential_options'] = array_values( array_unique( array_merge( array_map( 'strval', (array) ( $job['credential_options'] ?? array() ) ), \Easy_MCP_AI\Credential_Options::names() ) ) );
+    }
+
+    private function credential_conditions( array $job, string $column ): array {
+        $names = array_merge( array_map( 'strval', (array) ( $job['credential_options'] ?? array() ) ), \Easy_MCP_AI\Credential_Options::names() );
+        return array(
+            array( $column, 'not_in', array_values( array_unique( $names ) ) ),
+            array( $column, 'not_like', \Easy_MCP_AI\Credential_Options::CONNECTOR_PREFIX_LIKE ),
+        );
+    }
+
+    private function note_credentials( array &$job, string $table, string $column, array $conditions ): void {
+        $groups = array(
+            array( (array) $conditions[0][2], array( array( $column, 'in', $conditions[0][2] ) ) ),
+            array( array( \Easy_MCP_AI\Credential_Options::CONNECTOR_PREFIX ), array( array( $column, 'like', $conditions[1][2] ), $conditions[0] ) ),
+        );
+        foreach ( $groups as list( $needles, $where ) ) {
+            $count = $this->db->count( $table, $column, $needles, $where );
+            if ( $count < 1 ) {
+                continue;
+            }
+            if ( ! isset( $job['skipped']['credential_options'] ) ) {
+                $job['skipped']['credential_options'] = array( 'count' => 0, 'items' => array() );
+            }
+            $job['skipped']['credential_options']['count'] += $count;
+            $room = self::NAMED_MAX - count( $job['skipped']['credential_options']['items'] );
+            if ( $room > 0 ) {
+                foreach ( $this->db->column_values( $table, $column, $column, $needles, $where, $room ) as $row_name ) {
+                    $job['skipped']['credential_options']['items'][] = $table . '.' . $row_name;
+                }
+            }
+        }
+    }
+
     private static function is_options_table( string $table, array $names ): bool {
         return '' !== $table && 'options' === substr( $table, -7 ) && in_array( 'option_name', $names, true );
     }
@@ -814,7 +1184,9 @@ final class Runner {
     }
 
     private static function sample( string $label, string $before, string $after, Replacer $replacer ): array {
-        $pos   = $replacer->first_match( $before );
+        $before = $replacer->as_shown( $before );
+        $after  = $replacer->as_shown( $after );
+        $pos    = $replacer->first_match( $before );
         $start = max( 0, (int) $pos - self::SAMPLE_CONTEXT );
         $cut   = static function ( string $text ) use ( $start ): string {
             $piece = function_exists( 'mb_strcut' ) ? mb_strcut( $text, $start, 2 * self::SAMPLE_CONTEXT + 60, 'UTF-8' ) : substr( $text, $start, 2 * self::SAMPLE_CONTEXT + 60 );

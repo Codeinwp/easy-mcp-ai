@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Divi5_Adapter extends Layout_Adapter {
 
-    const TESTED_VERSIONS = array( '5.18.1' );
+    const TESTED_VERSIONS = array( '5.18.1', '5.19.1' );
 
     const DIVI5_KEY = '_et_pb_use_divi_5';
 

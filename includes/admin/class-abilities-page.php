@@ -8,13 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Abilities_Page {
 
 	public static function ability_annotations( $ability ) {
-		if ( method_exists( $ability, 'get_meta_item' ) ) {
-			return (array) $ability->get_meta_item( 'annotations' );
-		}
-		if ( method_exists( $ability, 'get_annotations' ) ) {
-			return (array) $ability->get_annotations();
-		}
-		return array();
+		return \Easy_MCP_AI\Tools\Dynamic_Tool_Registrar::annotations_meta( $ability );
 	}
 
 	public static function compute_enabled( array $current_enabled, array $rendered, array $checked ) {

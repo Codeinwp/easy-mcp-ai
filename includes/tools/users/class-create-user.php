@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Users;
 
 use Easy_MCP_AI\Approvals\Preview_Values;
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -9,6 +10,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Create_User extends Base_Tool {
+
+    const PROFILE_META = array( 'first_name', 'last_name', 'nickname', 'description', 'rich_editing' );
 
     public function get_name() {
         return 'wp_create_user';
@@ -170,7 +173,17 @@ class Create_User extends Base_Tool {
         $params     = $this->create_params( $arguments );
         $extra      = self::extra_fields( $arguments );
         $send_email = self::send_email_requested( $arguments );
-        $data       = $this->rest_create( $params, $extra );
+        list( $data, $not_stored ) = Meta_Write_Watch::unstored_keys(
+            'user',
+            0,
+            array_fill_keys( array_keys( array_intersect_key( $params + $extra, array_flip( self::PROFILE_META ) ) ), Meta_Write_Watch::ANY_VALUE ),
+            function () use ( $params, $extra ) {
+                return $this->rest_create( $params, $extra );
+            },
+            static function ( array $created ): int {
+                return (int) $created['id'];
+            }
+        );
 
         $notified = false;
         if ( $send_email ) {
@@ -178,12 +191,15 @@ class Create_User extends Base_Tool {
             $notified = true;
         }
 
-        return array(
-            'id'                    => $data['id'],
-            'username'              => $data['username'],
-            'email'                 => $data['email'],
-            'roles'                 => $data['roles'],
-            'new_user_notification' => $notified,
+        return Meta_Write_Watch::with_not_stored(
+            array(
+                'id'                    => $data['id'],
+                'username'              => $data['username'],
+                'email'                 => $data['email'],
+                'roles'                 => $data['roles'],
+                'new_user_notification' => $notified,
+            ),
+            $not_stored
         );
     }
 

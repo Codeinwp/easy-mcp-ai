@@ -15,6 +15,10 @@ class Token_Manager {
 
     private $last_validation_error = null;
 
+    const ERROR_UNREADABLE = 'credential_unreadable';
+
+    private $read_failed = false;
+
     public function create_token( $name, $wp_user_id, $allowed_tools = array( '*' ), $expires_at = null ) {
         global $wpdb;
         $raw_token   = Token_Keys::mint_prefix( self::TOKEN_PREFIX ) . bin2hex( random_bytes( 32 ) );
@@ -92,8 +96,9 @@ class Token_Manager {
     private function count_active_tokens( $user_id ) {
         global $wpdb;
         $table = $wpdb->prefix . 'easy_mcp_ai_tokens';
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         $count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `{$table}` WHERE wp_user_id = %d AND is_active = 1 AND (expires_at IS NULL OR expires_at >= %s)", $user_id, gmdate( 'Y-m-d H:i:s' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- plugin-owned table; the count must be fresh.
-        return ( null === $count || false === $count ) ? null : (int) $count;
+        return ( $read->failed() || null === $count || false === $count ) ? null : (int) $count;
     }
 
     public function get_user_tokens( $user_id, $page = 1 ) {
@@ -141,7 +146,12 @@ class Token_Manager {
         }
         $table = esc_sql( $wpdb->prefix . 'easy_mcp_ai_tokens' );
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- cached above; table name is plugin-controlled, not user input.
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         $token = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE token_hash = %s AND is_active = 1", $token_hash ), ARRAY_A );
+        if ( $read->failed() ) {
+            $this->last_validation_error = new \WP_Error( self::ERROR_UNREADABLE, __( 'The database did not answer the key lookup.', 'easy-mcp-ai' ) );
+            return false;
+        }
         if ( ! $token ) {
             return false;
         }
@@ -213,19 +223,29 @@ class Token_Manager {
     }
 
     public function get_token_by_id( $token_id ) {
-        $cache_key = 'token_id_' . absint( $token_id );
-        $cached    = wp_cache_get( $cache_key, 'easy_mcp_ai' );
+        $this->read_failed = false;
+        $cache_key         = 'token_id_' . absint( $token_id );
+        $cached            = wp_cache_get( $cache_key, 'easy_mcp_ai' );
         if ( false !== $cached ) {
             return $cached;
         }
         return $this->read_token_by_id( $token_id );
     }
 
+    public function read_failed(): bool {
+        return $this->read_failed;
+    }
+
     public function read_token_by_id( $token_id ) {
         global $wpdb;
         $table = esc_sql( $wpdb->prefix . 'easy_mcp_ai_tokens' );
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- cached below; table name is plugin-controlled, not user input.
-        $token = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE id = %d", absint( $token_id ) ), ARRAY_A );
+        $token             = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table}` WHERE id = %d", absint( $token_id ) ), ARRAY_A );
+        $this->read_failed = $read->failed();
+        if ( $this->read_failed ) {
+            return null;
+        }
         if ( null !== $token ) {
             \wp_cache_set( 'token_id_' . absint( $token_id ), $token, 'easy_mcp_ai', 60 );
         }

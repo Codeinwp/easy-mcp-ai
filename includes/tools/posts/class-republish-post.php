@@ -16,6 +16,7 @@ use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 use Easy_MCP_AI\Tools\Menus\Navigation_Labels;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
+use Easy_MCP_AI\Tools\Stored_Post_Fields;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -158,7 +159,7 @@ class Republish_Post extends Base_Tool {
                 $builder  = $this->write_builder( $pair, $original, $copy );
                 $building = false;
                 self::require_lock( $id, $lock );
-                $fields = $this->write_fields( $route, $copy );
+                $fields = $this->write_fields( $route, $id, $copy );
                 self::require_lock( $id, $lock );
                 self::release_yoast_link( $original, $copy );
             } catch ( \Throwable $e ) {
@@ -229,6 +230,7 @@ class Republish_Post extends Base_Tool {
             'skipped_taxonomies' => $fields['skipped_taxonomies'],
             'skipped_template'   => $fields['skipped_template'],
             'skipped_format'     => $fields['skipped_format'],
+            'skipped_featured_media' => $fields['skipped_featured_media'] ?? '',
             'builder'            => $builder,
             'warnings'           => $pair['warnings'],
         ) + $navigation;
@@ -358,7 +360,7 @@ class Republish_Post extends Base_Tool {
                 $alike[] = $key;
                 continue;
             }
-            $refused[] = sprintf( '"%1$s" (%2$s restricts this field for your role)', $key, $provider->get_label() );
+            $refused[] = sprintf( '"%1$s" (%2$s)', $key, $provider->edit_refusal( $key, get_current_user_id(), (int) $original->ID ) );
         }
         if ( array() !== $refused ) {
             throw new \InvalidArgumentException( sprintf( 'You are not allowed to change %1$s on post %2$d, which the copy holds with another value. Nothing was written.', implode( ', ', $refused ), (int) $original->ID ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -724,15 +726,18 @@ class Republish_Post extends Base_Tool {
         return '';
     }
 
-    private function write_fields( string $route, object $copy ): array {
-        $format   = self::copied_format( $copy );
-        $template = self::copied_template( $copy );
-        $params   = array(
-            'title'          => $copy->post_title,
-            'content'        => $copy->post_content,
-            'excerpt'        => $copy->post_excerpt,
-            'featured_media' => (int) get_post_thumbnail_id( (int) $copy->ID ),
+    private function write_fields( string $route, int $original_id, object $copy ): array {
+        $format    = self::copied_format( $copy );
+        $template  = self::copied_template( $copy );
+        $thumbnail = Duplicate_Post::copied_featured_media( (int) $copy->ID, (string) $copy->post_type, 'update_item' );
+        $params    = array(
+            'title'   => $copy->post_title,
+            'content' => $copy->post_content,
+            'excerpt' => $copy->post_excerpt,
         );
+        if ( ! isset( $thumbnail['skipped_featured_media'] ) ) {
+            $params['featured_media'] = $thumbnail['featured_media'] ?? 0;
+        }
         if ( ! isset( $format['skipped_format'] ) ) {
             $params['format'] = $format['format'] ?? 'standard';
         }
@@ -744,12 +749,15 @@ class Republish_Post extends Base_Tool {
             $params = array_intersect_key( $params, array_flip( $item_fields ) );
         }
         $terms = $this->copied_terms( $copy );
-        $updated = $this->rest_request( 'POST', $route, array_replace( $params, $terms['params'] ), 'id,link' );
+        $body    = array_replace( $params, $terms['params'] );
+        $updated = $this->rest_request( 'POST', $route, $body, 'id,link' );
+        Stored_Post_Fields::refuse_unstored( $original_id, (string) $copy->post_type, Stored_Post_Fields::expected( $body, true ), 'updated' );
         return array(
             'link'               => (string) ( $updated['link'] ?? '' ),
             'skipped_taxonomies' => $terms['skipped'],
             'skipped_template'   => $template['skipped_template'] ?? '',
             'skipped_format'     => $format['skipped_format'] ?? '',
+            'skipped_featured_media' => $thumbnail['skipped_featured_media'] ?? null,
         );
     }
 

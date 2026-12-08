@@ -20,15 +20,13 @@ class Media_Adapter extends Command_Handler {
     const FEATURED_NO_POST = 'wp_cli_run refuses --featured_image without --post_id: the featured image is set on that post, and WP-CLI would import the file and set nothing.';
     const POST_MISSING     = 'wp_cli_run refuses --post_id=%1$s: no post has that ID, and WP-CLI would import the file unattached. Nothing was imported.';
 
+    const STDIN = '-';
+
     public function preflight_import( Invocation $inv, Context $ctx ): void {
         foreach ( $inv->args as $file ) {
-            if ( '' === (string) self::host( (string) $file ) ) {
+            if ( self::STDIN !== (string) $file && '' === (string) self::host( (string) $file ) ) {
                 $ctx->out->error( sprintf( self::LOCAL_FILE, (string) $file ) );
             }
-        }
-        $porcelain = Read_Value::flag( $inv->assoc, 'porcelain' );
-        if ( is_string( $porcelain ) && ! in_array( $porcelain, array( 'url' ), true ) ) {
-            $ctx->out->error( sprintf( 'Invalid value for <porcelain>: %s. Expected flag or \'url\'.', $porcelain ) );
         }
         if ( Read_Value::flag( $inv->assoc, 'featured_image' ) && ! isset( $inv->assoc['post_id'] ) ) {
             $ctx->out->error( self::FEATURED_NO_POST );
@@ -38,6 +36,9 @@ class Media_Adapter extends Command_Handler {
     public function plan_import( Invocation $inv ): array {
         $plan = array();
         foreach ( $inv->args as $file ) {
+            if ( self::STDIN === (string) $file ) {
+                continue;
+            }
             $plan[] = array(
                 'tool'      => self::TOOL,
                 'arguments' => self::arguments( $inv, (string) $file ),
@@ -70,13 +71,26 @@ class Media_Adapter extends Command_Handler {
         );
 
         if ( null === $porcelain ) {
-            $batch->report();
+            $batch->report( (bool) Read_Value::flag( $assoc_args, 'skip-duplicates' ) );
         } elseif ( $batch->result()['failures'] ) {
             $ctx->out->halt( 1 );
         }
     }
 
     private function import_one( Invocation $inv, Context $ctx, Batch $batch, string $file, ?string $porcelain, ?string $post_id ): string {
+        if ( self::STDIN === $file ) {
+            $ctx->out->warning( 'Unable to import file from STDIN. Reason: No input provided.' );
+            return Batch::FAILURE;
+        }
+        if ( Read_Value::flag( $inv->assoc, 'skip-duplicates' ) ) {
+            $existing = $this->duplicate_attachment( self::duplicate_name( $inv->assoc, $file ) );
+            if ( null !== $existing ) {
+                if ( null === $porcelain ) {
+                    $ctx->out->log( "Skipped importing file '$file'. Reason: already exists as attachment ID $existing." );
+                }
+                return Batch::SKIP;
+            }
+        }
         $result = $batch->delegate( self::TOOL, self::arguments( $inv, $file ) );
         if ( Batch::is_rate_limited( $result ) ) {
             return Batch::FAILURE;
@@ -150,8 +164,18 @@ class Media_Adapter extends Command_Handler {
     }
 
     public static function import_name( string $file, string $slug ): string {
-        $name = (string) strtok( self::basename( $file ), '?' );
-        return $slug . '.' . pathinfo( $name, PATHINFO_EXTENSION );
+        return (string) preg_replace( '/\.[^.]+$/', '', $slug ) . '.' . pathinfo( self::source_name( $file ), PATHINFO_EXTENSION );
+    }
+
+    private static function source_name( string $file ): string {
+        return (string) explode( '?', self::basename( $file ), 2 )[0];
+    }
+
+    private static function duplicate_name( array $assoc, string $file ): string {
+        if ( ! empty( $assoc['file_name'] ) && is_string( $assoc['file_name'] ) ) {
+            return self::import_name( $file, $assoc['file_name'] );
+        }
+        return self::source_name( $file );
     }
 
     private static function basename( string $path ): string {
@@ -175,6 +199,47 @@ class Media_Adapter extends Command_Handler {
                 return null !== \get_post( $post_id );
             }
         );
+    }
+
+    protected function duplicate_attachment( string $basename ): ?int {
+        $id = $this->call(
+            __FUNCTION__,
+            array( $basename ),
+            static function () use ( $basename ) {
+                $ext             = pathinfo( $basename, PATHINFO_EXTENSION );
+                $name            = pathinfo( $basename, PATHINFO_FILENAME );
+                $scaled_basename = $name . '-scaled' . ( $ext ? '.' . $ext : '' );
+
+                $meta_clauses = array( 'relation' => 'OR' );
+                foreach ( array( $basename, $scaled_basename ) as $variant ) {
+                    $meta_clauses[] = array(
+                        'key'     => '_wp_attached_file',
+                        'value'   => $variant,
+                        'compare' => '=',
+                    );
+                    $meta_clauses[] = array(
+                        'key'     => '_wp_attached_file',
+                        'value'   => '/' . $variant,
+                        'compare' => 'LIKE',
+                    );
+                }
+
+                $posts = \get_posts(
+                    array(
+                        'post_type'              => 'attachment',
+                        'post_status'            => 'any',
+                        'posts_per_page'         => 1,
+                        'meta_query'             => $meta_clauses, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- WP-CLI's own lookup.
+                        'fields'                 => 'ids',
+                        'no_found_rows'          => true,
+                        'update_post_meta_cache' => false,
+                        'update_post_term_cache' => false,
+                    )
+                );
+                return empty( $posts ) ? null : (int) $posts[0];
+            }
+        );
+        return null === $id ? null : (int) $id;
     }
 
     protected function original_url( int $id, string $fallback ): string {

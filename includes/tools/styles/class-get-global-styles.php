@@ -22,7 +22,7 @@ class Get_Global_Styles extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Gets the current global styles (theme.json) settings and styles. Requires an active block theme. Returns { id, settings, styles, title }. Optional `include_variations` (default false) adds `available_variations: [{ slug, title, scope }]` — the style variations the active theme ships (its /styles/*.json files, shown as "Browse styles" in the Site Editor). `scope` is `full`, `color` (a colour-only partial) or `typography` (a typography-only partial); when a theme ships a full variation and a partial under the same title, the full one keeps the bare slug and the partials are `<slug>-color` / `<slug>-typography`; every slug in the list is unique — a later variation whose slug is already taken gets `-2`, `-3`, … appended (so a full "Noon Color" next to a colour-only "Noon" is `noon-color-2`). Pass a slug exactly as listed to wp_update_global_styles `variation_slug` to apply one. Optional `merged` (default false) adds `merged_settings: { color: { palette, gradients }, typography: { fontFamilies, fontSizes }, spacing: { spacingSizes }, layout: { contentSize, wideSize } }`, the presets the block editor offers (core defaults unless the theme switches them off, the theme\'s presets and the saved user styles, each list keyed by origin `default` / `theme` / `custom`, entries as WordPress stores them), and also works on a classic theme, where the result is just `{ merged_settings }`.';
+        return 'Gets the current global styles (theme.json) settings and styles. Requires an active block theme. Returns { id, settings, styles, title }. Optional `include_variations` (default false) adds `available_variations: [{ slug, title, scope }]` — the style variations the active theme ships (its /styles/*.json files, shown as "Browse styles" in the Site Editor). `scope` is `full`, `color` (a colour-only partial) or `typography` (a typography-only partial); when a theme ships a full variation and a partial under the same title, the full one keeps the bare slug and the partials are `<slug>-color` / `<slug>-typography`; every slug in the list is unique — a later variation whose slug is already taken gets `-2`, `-3`, … appended (so a full "Noon Color" next to a colour-only "Noon" is `noon-color-2`). Pass a slug exactly as listed to wp_update_global_styles `variation_slug` to apply one. Optional `merged` (default false) adds `merged_settings: { color: { palette, gradients }, typography: { fontFamilies, fontSizes }, spacing: { spacingSizes }, layout: { contentSize, wideSize } }`, the presets the block editor offers (core defaults unless the theme switches them off, the theme\'s presets and the saved user styles, each list keyed by origin `default` / `theme` / `custom`, entries as WordPress stores them; `contentSize` and `wideSize` are null where WordPress does not apply them to a block that inherits the default layout, as on most themes without theme.json), and also works on a classic theme, where the result is just `{ merged_settings }`.';
     }
 
     public function get_category() {
@@ -132,13 +132,37 @@ class Get_Global_Styles extends Base_Tool {
             $merged[ $section ][ $key ] = $this->presets_by_origin( $presets );
         }
 
-        $layout           = isset( $settings['layout'] ) && is_array( $settings['layout'] ) ? $settings['layout'] : array();
+        $layout           = isset( $settings['layout'] ) && is_array( $settings['layout'] ) && self::applies_layout_sizes() ? $settings['layout'] : array();
         $merged['layout'] = array(
             'contentSize' => isset( $layout['contentSize'] ) && is_string( $layout['contentSize'] ) ? $layout['contentSize'] : null,
             'wideSize'    => isset( $layout['wideSize'] ) && is_string( $layout['wideSize'] ) ? $layout['wideSize'] : null,
         );
 
         return $merged;
+    }
+
+    private static function applies_layout_sizes(): bool {
+        $version = (string) get_bloginfo( 'version' );
+        if ( version_compare( $version, '6.1-alpha', '<' ) ) {
+            return true;
+        }
+        if ( current_theme_supports( 'disable-layout-styles' ) ) {
+            return false;
+        }
+        if ( self::theme_has_theme_json() ) {
+            return true;
+        }
+        return version_compare( $version, '7.0-alpha', '>=' ) && wp_is_block_theme();
+    }
+
+    private static function theme_has_theme_json(): bool {
+        if ( function_exists( 'wp_theme_has_theme_json' ) ) {
+            return \wp_theme_has_theme_json();
+        }
+        if ( class_exists( 'WP_Theme_JSON_Resolver' ) && method_exists( 'WP_Theme_JSON_Resolver', 'theme_has_support' ) ) {
+            return \WP_Theme_JSON_Resolver::theme_has_support();
+        }
+        return true;
     }
 
     private function presets_by_origin( $presets ) {

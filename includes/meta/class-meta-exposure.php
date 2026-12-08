@@ -16,6 +16,7 @@ final class Meta_Exposure {
         'seopress'          => 'Easy_MCP_AI\\Meta\\Providers\\Seopress_Meta_Provider',
         'the-seo-framework' => 'Easy_MCP_AI\\Meta\\Providers\\Tsf_Meta_Provider',
         'divi'              => 'Easy_MCP_AI\\Meta\\Providers\\Divi_Meta_Provider',
+        'wpbakery'          => 'Easy_MCP_AI\\Meta\\Providers\\WPBakery_Meta_Provider',
     );
 
     private static $registered = false;
@@ -29,6 +30,10 @@ final class Meta_Exposure {
     private static $yielded = array();
 
     private static $hooked_types = array();
+
+    private static $copying = 0;
+
+    private static $creating_type = null;
 
     private static $hooked_meta_writes = false;
 
@@ -44,10 +49,14 @@ final class Meta_Exposure {
         return is_array( $enabled ) && in_array( $slug, $enabled, true );
     }
 
+    private static function is_switched_on( $slug, Meta_Field_Provider $provider ) {
+        return ! $provider->needs_group() || self::is_group_enabled( $slug );
+    }
+
     public static function enabled_providers() {
         $out = array();
         foreach ( self::all_providers() as $slug => $provider ) {
-            if ( self::is_group_enabled( $slug ) && $provider->is_active() ) {
+            if ( self::is_switched_on( $slug, $provider ) && $provider->is_active() ) {
                 $out[ $slug ] = $provider;
             }
         }
@@ -143,6 +152,19 @@ final class Meta_Exposure {
         }
     }
 
+    public static function copies_as_stored( callable $run ) {
+        ++self::$copying;
+        try {
+            return $run();
+        } finally {
+            --self::$copying;
+        }
+    }
+
+    public static function creating_post_type(): ?string {
+        return self::$creating_type;
+    }
+
     public static function guard_meta_write( $prepared_post, $request, $post_type ) {
         if ( is_wp_error( $prepared_post ) || empty( self::$exposed[ $post_type ] ) ) {
             return $prepared_post;
@@ -154,20 +176,25 @@ final class Meta_Exposure {
         $user_id = get_current_user_id();
         $post_id = isset( $prepared_post->ID ) ? (int) $prepared_post->ID : 0;
         $refused = array();
-        foreach ( array_keys( $meta ) as $key ) {
-            $key = (string) $key;
-            if ( ! isset( self::$exposed[ $post_type ][ $key ] ) ) {
-                continue;
+        self::$creating_type = 0 === $post_id ? (string) $post_type : null;
+        try {
+            foreach ( array_keys( $meta ) as $key ) {
+                $key = (string) $key;
+                if ( ! isset( self::$exposed[ $post_type ][ $key ] ) ) {
+                    continue;
+                }
+                $provider = self::$exposed[ $post_type ][ $key ];
+                if ( ! $provider->can_edit_field( $key, $user_id, $post_id ) ) {
+                    $refused[ $key ] = (string) $provider->edit_refusal( $key, $user_id, $post_id );
+                }
             }
-            $provider = self::$exposed[ $post_type ][ $key ];
-            if ( ! $provider->can_edit_field( $key, $user_id, $post_id ) ) {
-                $refused[ $key ] = $provider->get_label();
-            }
+        } finally {
+            self::$creating_type = null;
         }
         if ( ! empty( $refused ) ) {
             $parts = array();
-            foreach ( $refused as $key => $label ) {
-                $parts[] = sprintf( '"%s" (%s restricts this field for your role)', $key, $label );
+            foreach ( $refused as $key => $reason ) {
+                $parts[] = sprintf( '"%s" (%s)', $key, $reason );
             }
             return new \WP_Error(
                 'easy_mcp_ai_meta_forbidden',
@@ -320,7 +347,9 @@ final class Meta_Exposure {
             'description'       => isset( $field['description'] ) ? (string) $field['description'] : '',
             'show_in_rest'      => empty( $schema ) ? true : array( 'schema' => $schema ),
             'sanitize_callback' => static function ( $value, $meta_key, $object_type = 'post', $object_subtype = '' ) use ( $provider, $key, $vendor_sanitize ) {
-                $value = $provider->sanitize( $key, $value );
+                if ( 0 === self::$copying ) {
+                    $value = $provider->sanitize( $key, $value );
+                }
                 if ( null !== $vendor_sanitize ) {
                     $value = call_user_func( $vendor_sanitize, $value, $meta_key, $object_type, $object_subtype );
                 }
@@ -398,7 +427,7 @@ final class Meta_Exposure {
                 $out[ $key ] = sprintf( '"%s" is a %s meta key, but %s is not active on this site.', $key, $label, $label );
                 continue;
             }
-            if ( ! self::is_group_enabled( $slug ) ) {
+            if ( ! self::is_switched_on( $slug, $provider ) ) {
                 $out[ $key ] = sprintf(
                     '"%s" is a %s meta key. %s is installed but its integration is not enabled under Easy MCP AI → Tools; once an administrator enables it, this key can be written here%s.',
                     $key,

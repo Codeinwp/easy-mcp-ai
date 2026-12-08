@@ -86,11 +86,12 @@ class Audit_List extends Base_Tool {
         $rows  = $repo->attach_labels( $repo->query( $filters, $limit, $offset ) );
 
         $items = array();
+        $masks = \Easy_MCP_AI\Credential_Options::value_masks();
         foreach ( $rows as $r ) {
             $arguments = null;
             if ( ! empty( $r['arguments'] ) ) {
                 $decoded   = json_decode( (string) $r['arguments'], true );
-                $arguments = is_array( $decoded ) ? $decoded : (string) $r['arguments'];
+                $arguments = is_array( $decoded ) ? \Easy_MCP_AI\Audit_Log_Repository::shown_arguments( $decoded, $masks ) : (string) \Easy_MCP_AI\Credential_Options::mask_values( (string) $r['arguments'], $masks )[0];
             }
             $items[] = array(
                 'id'              => (int) $r['id'],

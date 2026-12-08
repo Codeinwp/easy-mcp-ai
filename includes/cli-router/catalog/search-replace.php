@@ -18,17 +18,35 @@ multisite, this will just be the tables for the current site unless
 Search/replace intelligently handles PHP serialized data, and does not
 change primary key values.
 
+The JSON-encoded form of the search string is replaced as well, so a
+search for `https://example.com` also matches `https:\\/\\/example.com`
+in JSON stored in the database. This does not apply with `--regex`,
+where the pattern itself has to account for escaped slashes.
+
+Tables without a primary key are skipped. To check whether a table has a
+primary key, run `wp db query \'DESCRIBE <table>\'` and look for \'PRI\' in
+the Key column.
+
 ## OPTIONS
 
-<old>
+[<old>]
 : A string to search for within the database.
 
-<new>
+[<new>]
 : Replace instances of the first string with this new string.
 
 [<table>...]
 : List of database tables to restrict the replacement to. Wildcards are
 supported, e.g. `\'wp_*options\'` or `\'wp_post*\'`.
+
+[--old=<value>]
+: An alternative way to specify the search string. Use this when the
+search string starts with \'--\' (e.g., --old=\'--some-text\').
+
+[--new=<value>]
+: An alternative way to specify the replacement string. Use this when the
+replacement string starts with \'--\' (e.g., --new=\'--other-text\') or is
+empty.
 
 [--dry-run]
 : Run the entire search/replace operation and show report, but don\'t save
@@ -62,15 +80,19 @@ specify multiple tables. Wildcards are supported, e.g. `\'wp_*options\'` or `\'w
 
 [--skip-columns=<columns>]
 : Do not perform the replacement on specific columns. Use commas to
-specify multiple columns.
+specify multiple columns. Table-qualified column names ("table.column")
+are supported to apply the skip to a specific table only.
 
 [--include-columns=<columns>]
 : Perform the replacement on specific columns. Use commas to
-specify multiple columns.
+specify multiple columns. Table-qualified column names ("table.column")
+are supported to apply the inclusion to a specific table only.
 
 [--precise]
-: Force the use of PHP (instead of SQL) which is more thorough,
-but slower.
+: Force the use of PHP (instead of SQL) for all columns. By default, the command
+uses fast SQL queries, but automatically switches to PHP for columns containing
+serialized data. Use this flag to ensure PHP processes all columns, which is
+slower but handles complex serialized data structures more reliably.
 
 [--recurse-objects]
 : Enable recursing into objects to replace strings. Defaults to true;
@@ -134,6 +156,15 @@ Warning: causes a significant slow down, similar or worse to enabling --precise 
     # Search/replace to a SQL file without transforming the database
     $ wp search-replace foo bar --export=database.sql
 
+    # Search/replace string containing hyphens
+    $ wp search-replace --old=\'--old-string\' --new=\'new-string\'
+
+    # Remove a string by replacing it with an empty value
+    $ wp search-replace --old=\'remove-me\' --new=\'\'
+
+    # Use precise mode for complex serialized data
+    $ wp search-replace \'oldurl.com\' \'newurl.com\' --precise
+
     # Bash script: Search/replace production to development url (multisite compatible)
     #!/bin/bash
     if $(wp --url=http://example.com core is-installed --network); then
@@ -145,13 +176,13 @@ Warning: causes a significant slow down, similar or worse to enabling --precise 
         'params' => array(
             array(
                 'name' => 'old',
-                'optional' => false,
+                'optional' => true,
                 'repeating' => false,
                 'type' => 'positional',
             ),
             array(
                 'name' => 'new',
-                'optional' => false,
+                'optional' => true,
                 'repeating' => false,
                 'type' => 'positional',
             ),
@@ -160,6 +191,22 @@ Warning: causes a significant slow down, similar or worse to enabling --precise 
                 'optional' => true,
                 'repeating' => true,
                 'type' => 'positional',
+            ),
+            array(
+                'desc' => 'An alternative way to specify the search string. Use this when the',
+                'name' => 'old',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'An alternative way to specify the replacement string. Use this when the',
+                'name' => 'new',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
             ),
             array(
                 'name' => 'dry-run',
@@ -186,7 +233,7 @@ Warning: causes a significant slow down, similar or worse to enabling --precise 
                 'type' => 'flag',
             ),
             array(
-                'desc' => '',
+                'desc' => 'Write transformed data as SQL file instead of saving replacements to',
                 'name' => 'export',
                 'optional' => true,
                 'repeating' => false,
@@ -299,7 +346,7 @@ Warning: causes a significant slow down, similar or worse to enabling --precise 
                 'type' => 'flag',
             ),
             array(
-                'desc' => '',
+                'desc' => 'Log the items changed. If <file> is not supplied or is "-", will output to STDOUT.',
                 'name' => 'log',
                 'optional' => true,
                 'repeating' => false,
@@ -324,6 +371,6 @@ Warning: causes a significant slow down, similar or worse to enabling --precise 
             ),
         ),
         'shortdesc' => 'Searches/replaces strings in the database.',
-        'synopsis' => '<old> <new> [<table>...] [--dry-run] [--network] [--all-tables-with-prefix] [--all-tables] [--export[=<file>]] [--export_insert_size=<rows>] [--skip-tables=<tables>] [--skip-columns=<columns>] [--include-columns=<columns>] [--precise] [--recurse-objects] [--verbose] [--regex] [--regex-flags=<regex-flags>] [--regex-delimiter=<regex-delimiter>] [--regex-limit=<regex-limit>] [--format=<format>] [--report] [--report-changed-only] [--log[=<file>]] [--before_context=<num>] [--after_context=<num>]',
+        'synopsis' => '[<old>] [<new>] [<table>...] [--old=<value>] [--new=<value>] [--dry-run] [--network] [--all-tables-with-prefix] [--all-tables] [--export[=<file>]] [--export_insert_size=<rows>] [--skip-tables=<tables>] [--skip-columns=<columns>] [--include-columns=<columns>] [--precise] [--recurse-objects] [--verbose] [--regex] [--regex-flags=<regex-flags>] [--regex-delimiter=<regex-delimiter>] [--regex-limit=<regex-limit>] [--format=<format>] [--report] [--report-changed-only] [--log[=<file>]] [--before_context=<num>] [--after_context=<num>]',
     ),
 );

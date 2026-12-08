@@ -34,8 +34,8 @@ default: 0
 ## EXAMPLES
 
     # Add cache.
-    $ wp cache add my_key my_group my_value 300
-    Success: Added object \'my_key\' in group \'my_value\'.',
+    $ wp cache add my_key my_value my_group 300
+    Success: Added object \'my_key\' in group \'my_group\'.',
         'name' => 'add',
         'params' => array(
             array(
@@ -329,10 +329,10 @@ default: default
 ---
 
 [--expiration=<expiration>]
- : Define how long to keep the value, in seconds. `0` means as long as possible.
- ---
- default: 0
- ---
+: Define how long to keep the value, in seconds. `0` means as long as possible.
+---
+default: 0
+---
 
 [--format=<format>]
 : The serialization format for the value.
@@ -383,6 +383,15 @@ options:
                 'value_optional' => false,
             ),
             array(
+                'default' => 0,
+                'desc' => 'Define how long to keep the value, in seconds. `0` means as long as possible.',
+                'name' => 'expiration',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'default' => 'plaintext',
                 'desc' => 'The serialization format for the value.',
                 'name' => 'format',
@@ -397,7 +406,7 @@ options:
             ),
         ),
         'shortdesc' => 'Update a nested value from the cache.',
-        'synopsis' => '<action> <key> <key-path>... [<value>] [--group=<group>] [--format=<format>]',
+        'synopsis' => '<action> <key> <key-path>... [<value>] [--group=<group>] [--expiration=<expiration>] [--format=<format>]',
     ),
     'cache pluck' => array(
         'command' => 'cache pluck',

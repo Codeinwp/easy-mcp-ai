@@ -11,13 +11,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Update_Theme extends Base_Tool {
 
     use Lifecycle_Guard;
+    use Theme_Folder;
 
     public function get_name() {
         return 'wp_update_theme';
     }
 
     public function get_description() {
-        return 'Updates one installed theme to its available new version, exactly as the "Update now" link on Appearance → Themes does (download and replace the theme files; the active theme stays active). Required: `stylesheet` (the theme folder name — the `stylesheet` field from wp_list_themes, which also reports `update_available` and `new_version`). Optional: `version` — install that exact wordpress.org version instead (a downgrade is allowed), as `wp theme update --version` does; it needs the install_themes capability as well and works only for a theme wordpress.org\'s update data lists as its own; refused when the theme is already at that version or wordpress.org does not list it. Returns { stylesheet, name, old_version, new_version, active (whether it is the active theme or its parent), messages (the upgrader log, last 20 lines, with every URL cut to its host because package URLs can carry licence keys) }. Refused when no update is available (without `version`), when file modifications are disabled (DISALLOW_FILE_MODS), when WordPress would need FTP/SSH credentials to write the files, and on multisite unless you are a super admin with manage_network_themes. The update runs within this request; while the active theme is being replaced WordPress puts the site in maintenance mode.';
+        return 'Updates one installed theme to its available new version, exactly as the "Update now" link on Appearance → Themes does (download and replace the theme files; the active theme stays active). Required: `stylesheet` (the theme folder name — the `stylesheet` field from wp_list_themes, which also reports `update_available` and `new_version`). Optional: `version` — install that exact wordpress.org version instead (a downgrade is allowed), as `wp theme update --version` does; it needs the install_themes capability as well and works only for a theme wordpress.org\'s update data lists as its own; refused when the theme is already at that version or wordpress.org does not list it. Returns { stylesheet, name, old_version, new_version, active (whether it is the active theme or its parent), messages (the upgrader log, last 20 lines, with every URL cut to its host because package URLs can carry licence keys) }. Refused when no update is available (without `version`), when a theme_root filter makes WordPress update another folder than the one the theme is in, when file modifications are disabled (DISALLOW_FILE_MODS), when WordPress would need FTP/SSH credentials to write the files, and on multisite unless you are a super admin with manage_network_themes. The update runs within this request; while the active theme is being replaced WordPress puts the site in maintenance mode.';
     }
 
     public function get_category() {
@@ -64,6 +65,7 @@ class Update_Theme extends Base_Tool {
         }
 
         list( $name, $old_version ) = $this->installed_header( $stylesheet );
+        self::refuse_another_target( $stylesheet );
 
         $this->load_upgrader();
         $this->assert_filesystem_available( get_theme_root( $stylesheet ) );
@@ -249,6 +251,13 @@ class Update_Theme extends Base_Tool {
             );
         }
         return array( (string) $theme->get( 'Name' ), (string) $theme->get( 'Version' ) );
+    }
+
+    private static function refuse_another_target( string $stylesheet ): void {
+        $folder = (string) wp_get_theme( $stylesheet )->get_stylesheet_directory();
+        if ( '' === $folder || ! self::same_folder( $folder, self::upgrader_writes( (string) get_theme_root( $stylesheet ), $stylesheet ) ) ) {
+            throw new \RuntimeException( sprintf( 'Theme "%s" is outside the folder WordPress would update it in (a theme_root filter answers another folder). Update it on the server. Nothing was changed.', $stylesheet ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
     }
 
     private function assert_update_available( string $stylesheet, string $name, string $old_version ) {

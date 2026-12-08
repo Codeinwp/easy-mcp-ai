@@ -6,6 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 class Yoast_Update_Post_Seo extends Base_Tool {
@@ -189,11 +190,12 @@ class Yoast_Update_Post_Seo extends Base_Tool {
 			'twitter_description' => '_yoast_wpseo_twitter-description',
 		);
 
-		$updated = array();
+		$updated    = array();
+		$not_stored = array();
 
 		foreach ( $meta_map as $arg_key => $meta_key ) {
 			if ( isset( $arguments[ $arg_key ] ) ) {
-				if ( Seo_Post_Meta::update( $post_id, $meta_key, wp_slash( Seo_Text::clean( $arguments[ $arg_key ] ) ) ) ) {
+				if ( Seo_Post_Meta::update( $post_id, $meta_key, wp_slash( Seo_Text::clean( $arguments[ $arg_key ] ) ), $not_stored ) ) {
 					$updated[] = $arg_key;
 				}
 			}
@@ -201,8 +203,8 @@ class Yoast_Update_Post_Seo extends Base_Tool {
 
 		foreach ( self::IMAGE_URLS as $arg_key => $meta_key ) {
 			if ( isset( $urls[ $arg_key ] ) ) {
-				$url_changed = Seo_Post_Meta::update( $post_id, $meta_key, $urls[ $arg_key ] );
-				$id_changed  = Image_Attachment_Id::store_for_post( $post_id, self::IMAGE_IDS[ $arg_key ], $urls[ $arg_key ] );
+				$url_changed = Seo_Post_Meta::update( $post_id, $meta_key, $urls[ $arg_key ], $not_stored );
+				$id_changed  = Image_Attachment_Id::store_for_post( $post_id, self::IMAGE_IDS[ $arg_key ], $urls[ $arg_key ], $not_stored );
 				if ( $url_changed || $id_changed ) {
 					$updated[] = $arg_key;
 				}
@@ -234,7 +236,7 @@ class Yoast_Update_Post_Seo extends Base_Tool {
 			$writes['primary_term'] = array( '_yoast_wpseo_primary_' . $primary_term['taxonomy'], (string) $primary_term['term'] );
 		}
 		foreach ( $writes as $field => $write ) {
-			if ( Seo_Post_Meta::update( $post_id, $write[0], $write[1] ) ) {
+			if ( Seo_Post_Meta::update( $post_id, $write[0], $write[1], $not_stored ) ) {
 				$updated[] = $field;
 			}
 		}
@@ -243,10 +245,13 @@ class Yoast_Update_Post_Seo extends Base_Tool {
 			$this->clear_page_cache( array( $post_id ) );
 		}
 
-		return array(
-			'post_id'        => $post_id,
-			'updated_fields' => $updated,
-			'fields'         => self::stored_fields( $post_id, $arguments, array_merge( $meta_map, self::IMAGE_URLS ) ),
+		return Meta_Write_Watch::with_not_stored(
+			array(
+				'post_id'        => $post_id,
+				'updated_fields' => $updated,
+				'fields'         => self::stored_fields( $post_id, $arguments, array_merge( $meta_map, self::IMAGE_URLS ) ),
+			),
+			$not_stored
 		);
 	}
 

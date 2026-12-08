@@ -37,7 +37,6 @@ final class Option_Lock {
     }
 
     public static function acquire_waiting( string $name, int $ttl, int $wait, string $holder ): string {
-        global $wpdb;
         $deadline = microtime( true ) + $wait;
         do {
             $lock = self::acquire( $name, $ttl );
@@ -45,7 +44,7 @@ final class Option_Lock {
                 return $lock;
             }
             if ( self::failed() ) {
-                throw new \RuntimeException( sprintf( 'The database refused the lock this call takes before saving (%s), so nothing was changed.', $wpdb->last_error ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                throw new \RuntimeException( 'The database refused the lock this call takes before saving, so nothing was changed.' );
             }
             usleep( 100000 );
         } while ( microtime( true ) < $deadline );
@@ -53,9 +52,8 @@ final class Option_Lock {
     }
 
     public static function lost_cause( string $holder, int $ttl ): string {
-        global $wpdb;
         return self::failed()
-            ? sprintf( 'The database refused the renewal of this call\'s lock (%s)', $wpdb->last_error )
+            ? 'The database refused the renewal of this call\'s lock'
             : sprintf( 'Another %s call took this call\'s lock over (possible only after this call held it for %d seconds)', $holder, $ttl );
     }
 

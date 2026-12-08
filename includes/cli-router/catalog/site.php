@@ -86,8 +86,15 @@ return array(
         'fields' => null,
         'longdesc' => '## OPTIONS
 
---slug=<slug>
+[--slug=<slug>]
 : Path for the new site. Subdomain on subdomain installs, directory on subdirectory installs.
+Required if --site-url is not provided.
+
+[--site-url=<url>]
+: Full URL for the new site. Use this to specify a custom domain instead of the auto-generated one.
+For subdomain installs, this allows you to use a different base domain (e.g., \'http://site.example.com\' instead of \'http://site.main.example.com\').
+For subdirectory installs, this allows you to use a different path.
+If provided, --slug is optional and will be derived from the URL. If both --slug and --site-url are provided, --slug will be used as the base for internal operations (like user creation), while the domain/path from --site-url will be used for the actual site URL.
 
 [--title=<title>]
 : Title of the new site. Default: prettified slug.
@@ -106,14 +113,31 @@ return array(
 
 ## EXAMPLES
 
+    # Create a site with auto-generated domain
     $ wp site create --slug=example
-    Success: Site 3 created: http://www.example.com/example/',
+    Success: Site 3 created: http://www.example.com/example/
+
+    # Create a site with a custom domain (subdomain multisite)
+    $ wp site create --site-url=http://site.example.com
+    Success: Site 4 created: http://site.example.com/
+
+    # Create a site with a custom subdirectory (subdirectory multisite)
+    $ wp site create --site-url=http://example.com/custom/path/
+    Success: Site 5 created: http://example.com/custom/path/',
         'name' => 'create',
         'params' => array(
             array(
                 'desc' => 'Path for the new site. Subdomain on subdomain installs, directory on subdirectory installs.',
                 'name' => 'slug',
-                'optional' => false,
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Full URL for the new site. Use this to specify a custom domain instead of the auto-generated one.',
+                'name' => 'site-url',
+                'optional' => true,
                 'repeating' => false,
                 'type' => 'assoc',
                 'value_optional' => false,
@@ -156,7 +180,7 @@ return array(
             ),
         ),
         'shortdesc' => 'Creates a site in a multisite installation.',
-        'synopsis' => '--slug=<slug> [--title=<title>] [--email=<email>] [--network_id=<network-id>] [--private] [--porcelain]',
+        'synopsis' => '[--slug=<slug>] [--site-url=<url>] [--title=<title>] [--email=<email>] [--network_id=<network-id>] [--private] [--porcelain]',
     ),
     'site deactivate' => array(
         'command' => 'site deactivate',
@@ -213,6 +237,9 @@ return array(
 [--keep-tables]
 : Delete the blog from the list, but don\'t drop its tables.
 
+[--delete-tables-with-prefix]
+: Delete all tables with the site\'s database table prefix after deleting the site.
+
 ## EXAMPLES
 
     $ wp site delete 123
@@ -246,18 +273,25 @@ return array(
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'delete-tables-with-prefix',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Deletes a site in a multisite installation.',
-        'synopsis' => '[<site-id>] [--slug=<slug>] [--yes] [--keep-tables]',
+        'synopsis' => '[<site-id>] [--slug=<slug>] [--yes] [--keep-tables] [--delete-tables-with-prefix]',
     ),
     'site empty' => array(
         'command' => 'site empty',
         'fields' => null,
-        'longdesc' => 'Truncates posts, comments, and terms tables to empty a site of its
+        'longdesc' => 'Truncates posts, comments, terms, and links tables to empty a site of its
 content. Doesn\'t affect site configuration (options) or users.
 
-If running a persistent object cache, make sure to flush the cache
-after emptying the site, as the cache values will be invalid otherwise.
+Flushes the object cache after emptying the site to ensure stale data
+is not served. On a Multisite installation, this will flush the cache
+for all sites.
 
 To also empty custom database tables, you\'ll need to hook into command
 execution:
@@ -300,7 +334,7 @@ WP_CLI::add_hook( \'after_invoke:site empty\', function(){
                 'type' => 'flag',
             ),
         ),
-        'shortdesc' => 'Empties a site of its content (posts, comments, terms, and meta).',
+        'shortdesc' => 'Empties a site of its content (posts, comments, terms, links, and meta).',
         'synopsis' => '[--uploads] [--yes]',
     ),
     'site generate' => array(
@@ -400,6 +434,134 @@ options:
         'shortdesc' => 'Generate some sites.',
         'synopsis' => '[--count=<number>] [--slug=<slug>] [--email=<email>] [--network_id=<network-id>] [--private] [--format=<format>]',
     ),
+    'site get' => array(
+        'command' => 'site get',
+        'fields' => array(
+            'default' => array(
+                'blog_id',
+                'url',
+                'last_updated',
+                'registered',
+            ),
+            'optional' => array(
+                'site_id',
+                'domain',
+                'path',
+                'public',
+                'archived',
+                'mature',
+                'spam',
+                'deleted',
+                'lang_id',
+            ),
+        ),
+        'longdesc' => '## OPTIONS
+
+<site>
+: Site ID or URL of the site to get. For subdirectory sites, use the full URL (e.g., http://example.com/subdir/).
+
+[--field=<field>]
+: Instead of returning the whole site, returns the value of a single field.
+
+[--fields=<fields>]
+: Limit the output to specific fields. Defaults to all fields.
+
+[--format=<format>]
+: Render output in a particular format.
+---
+default: table
+options:
+  - table
+  - csv
+  - json
+  - yaml
+---
+
+## AVAILABLE FIELDS
+
+These fields will be displayed by default for the site:
+
+* blog_id
+* url
+* last_updated
+* registered
+
+These fields are optionally available:
+
+* site_id
+* domain
+* path
+* public
+* archived
+* mature
+* spam
+* deleted
+* lang_id
+
+## EXAMPLES
+
+    # Get site by ID
+    $ wp site get 1
+    +---------+-------------------------+---------------------+---------------------+
+    | blog_id | url                     | last_updated        | registered          |
+    +---------+-------------------------+---------------------+---------------------+
+    | 1       | http://example.com/     | 2025-01-01 12:00:00 | 2025-01-01 12:00:00 |
+    +---------+-------------------------+---------------------+---------------------+
+
+    # Get site URL by site ID
+    $ wp site get 1 --field=url
+    http://example.com/
+
+    # Get site ID by URL
+    $ wp site get http://example.com/subdir/ --field=blog_id
+    2
+
+    # Delete a site by URL
+    $ wp site delete $(wp site get http://example.com/subdir/ --field=blog_id) --yes
+    Success: The site at \'http://example.com/subdir/\' was deleted.',
+        'name' => 'get',
+        'params' => array(
+            array(
+                'name' => 'site',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Instead of returning the whole site, returns the value of a single field.',
+                'name' => 'field',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Limit the output to specific fields. Defaults to all fields.',
+                'name' => 'fields',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'table',
+                'desc' => 'Render output in a particular format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'yaml',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Gets details about a site in a multisite installation.',
+        'synopsis' => '<site> [--field=<field>] [--fields=<fields>] [--format=<format>]',
+    ),
     'site list' => array(
         'command' => 'site list',
         'fields' => array(
@@ -423,18 +585,146 @@ options:
         ),
         'longdesc' => '## OPTIONS
 
-[--network=<id>]
-: The network to which the sites belong.
+[--network=<id>|site_id|network_id]
+: The network to which the sites belong. `--site_id` is the name of the
+column this filters, `--network_id` is WP_Site_Query\'s name for it, and
+both are accepted as aliases. `--network` wins when more than one is given.
 
 [--<field>=<value>]
-: Filter by one or more fields (see "Available Fields" section). However,
-\'url\' isn\'t an available filter, as it comes from \'home\' in wp_options.
+: Filter by one or more fields (see "Available Fields" section), or pass any
+other argument accepted by WP_Site_Query. However, \'url\' isn\'t an available
+filter, as it comes from \'home\' in wp_options.
+Note: \'--path\' conflicts with the global parameter of the same name; use
+\'--site-path\' to filter by path instead.
 
 [--site__in=<value>]
 : Only list the sites with these blog_id values (comma-separated).
 
+[--site__not_in=<value>]
+: Exclude the sites with these blog_id values (comma-separated).
+
 [--site_user=<value>]
 : Only list the sites with this user.
+
+[--site-path=<path>]
+: Filter by path. Avoids conflict with the global `--path` parameter.
+
+[--path__in=<value>]
+: Only list the sites with these paths (comma-separated).
+
+[--path__not_in=<value>]
+: Exclude the sites with these paths (comma-separated).
+
+[--blog_id=<blog_id>|ID]
+: Filter by site ID. `--ID` is WP_Site_Query\'s name for the same filter
+and is accepted as an alias.
+
+[--network__in=<value>]
+: Only list the sites belonging to these network IDs (comma-separated).
+
+[--network__not_in=<value>]
+: Exclude the sites belonging to these network IDs (comma-separated).
+
+[--domain=<domain>]
+: Filter by domain.
+
+[--domain__in=<value>]
+: Only list the sites with these domains (comma-separated).
+
+[--domain__not_in=<value>]
+: Exclude the sites with these domains (comma-separated).
+
+[--registered=<date>]
+: Filter by the date the site was registered. Accepts a timestamp or a
+date; a value carrying no time of day matches that whole day.
+
+[--last_updated=<date>]
+: Filter by the date the site was last updated. Accepts a timestamp or a
+date; a value carrying no time of day matches that whole day.
+
+[--public=<public>]
+: Filter by whether the site is public. Accepts 1 or 0.
+
+[--archived=<archived>]
+: Filter by whether the site is archived. Accepts 1 or 0.
+
+[--mature=<mature>]
+: Filter by whether the site is flagged as mature. Accepts 1 or 0.
+
+[--spam=<spam>]
+: Filter by whether the site is flagged as spam. Accepts 1 or 0.
+
+[--deleted=<deleted>]
+: Filter by whether the site is flagged as deleted. Accepts 1 or 0.
+
+[--lang_id=<lang_id>]
+: Filter by language ID.
+
+[--lang__in=<value>]
+: Only list the sites with these language IDs (comma-separated).
+
+[--lang__not_in=<value>]
+: Exclude the sites with these language IDs (comma-separated).
+
+[--search=<string>]
+: Only list the sites matching this search term. Searches the domain and
+path columns unless `--search_columns` narrows it.
+
+[--search_columns=<columns>]
+: Comma-separated list of columns `--search` looks in. Accepts \'domain\'
+and \'path\'.
+
+[--meta_key=<meta_key>]
+: Filter by this site meta key. The site meta arguments need WordPress 5.1
+or later, which is where multisite gained the table they read.
+
+[--meta_value=<meta_value>]
+: Filter by this site meta value. Used together with `--meta_key`.
+
+[--meta_compare=<meta_compare>]
+: Operator to test the meta value against. Accepts the operators
+WP_Meta_Query supports, such as \'=\', \'!=\', \'LIKE\' or \'IN\'.
+
+[--meta_type=<meta_type>]
+: Cast the meta value to this type, such as \'NUMERIC\' or \'DATE\'.
+
+[--meta_query=<meta_query>]
+: A WP_Meta_Query clause list, as JSON, for conditions the meta_* arguments
+above cannot express.
+
+[--date_query=<date_query>]
+: A WP_Date_Query clause list, as JSON, for ranges `--registered` and
+`--last_updated` cannot express. Giving those as well narrows this further
+rather than replacing it.
+
+[--number=<number>]
+: Limit the number of sites returned.
+
+[--offset=<offset>]
+: Number of sites to skip. Used together with `--number`.
+
+[--no_found_rows=<no_found_rows>]
+: Whether to skip counting the total rows the query matches. Accepts 1 or 0.
+
+[--update_site_cache=<update_site_cache>]
+: Whether to prime the object cache with the sites found. Accepts 1 or 0.
+Turning it off saves work when listing a large network once.
+
+[--update_site_meta_cache=<update_site_meta_cache>]
+: Whether to prime the object cache with the site meta of the sites found.
+Accepts 1 or 0.
+
+[--orderby=<field>]
+: Order the results by this field, such as \'blog_id\', \'domain\', \'path\',
+\'registered\', \'last_updated\' or \'site__in\'.
+
+[--order=<order>]
+: Whether to order the results ascending or descending.
+---
+options:
+  - asc
+  - desc
+---
 
 [--field=<field>]
 : Prints the value of a single field for each site.
@@ -481,11 +771,24 @@ These fields are optionally available:
     # Output a simple list of site URLs
     $ wp site list --field=url
     http://www.example.com/
+    http://www.example.com/subdir/
+
+    # Output site URLs, most recently registered first
+    $ wp site list --orderby=registered --order=desc --field=url
+    http://www.example.com/subdir/
+    http://www.example.com/
+
+    # Search for sites by domain or path
+    $ wp site list --search=subdir --field=url
     http://www.example.com/subdir/',
         'name' => 'list',
         'params' => array(
             array(
-                'desc' => 'The network to which the sites belong.',
+                'aliases' => array(
+                    'site_id',
+                    'network_id',
+                ),
+                'desc' => 'The network to which the sites belong. `--site_id` is the name of the',
                 'name' => 'network',
                 'optional' => true,
                 'repeating' => false,
@@ -507,9 +810,296 @@ These fields are optionally available:
                 'value_optional' => false,
             ),
             array(
+                'desc' => 'Exclude the sites with these blog_id values (comma-separated).',
+                'name' => 'site__not_in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
                 'desc' => 'Only list the sites with this user.',
                 'name' => 'site_user',
                 'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by path. Avoids conflict with the global `--path` parameter.',
+                'name' => 'site-path',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Only list the sites with these paths (comma-separated).',
+                'name' => 'path__in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Exclude the sites with these paths (comma-separated).',
+                'name' => 'path__not_in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'aliases' => array(
+                    'ID',
+                ),
+                'desc' => 'Filter by site ID. `--ID` is WP_Site_Query\'s name for the same filter',
+                'name' => 'blog_id',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Only list the sites belonging to these network IDs (comma-separated).',
+                'name' => 'network__in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Exclude the sites belonging to these network IDs (comma-separated).',
+                'name' => 'network__not_in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by domain.',
+                'name' => 'domain',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Only list the sites with these domains (comma-separated).',
+                'name' => 'domain__in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Exclude the sites with these domains (comma-separated).',
+                'name' => 'domain__not_in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by the date the site was registered. Accepts a timestamp or a',
+                'name' => 'registered',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by the date the site was last updated. Accepts a timestamp or a',
+                'name' => 'last_updated',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by whether the site is public. Accepts 1 or 0.',
+                'name' => 'public',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by whether the site is archived. Accepts 1 or 0.',
+                'name' => 'archived',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by whether the site is flagged as mature. Accepts 1 or 0.',
+                'name' => 'mature',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by whether the site is flagged as spam. Accepts 1 or 0.',
+                'name' => 'spam',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by whether the site is flagged as deleted. Accepts 1 or 0.',
+                'name' => 'deleted',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by language ID.',
+                'name' => 'lang_id',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Only list the sites with these language IDs (comma-separated).',
+                'name' => 'lang__in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Exclude the sites with these language IDs (comma-separated).',
+                'name' => 'lang__not_in',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Only list the sites matching this search term. Searches the domain and',
+                'name' => 'search',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Comma-separated list of columns `--search` looks in. Accepts \'domain\'',
+                'name' => 'search_columns',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by this site meta key. The site meta arguments need WordPress 5.1',
+                'name' => 'meta_key',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Filter by this site meta value. Used together with `--meta_key`.',
+                'name' => 'meta_value',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Operator to test the meta value against. Accepts the operators',
+                'name' => 'meta_compare',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Cast the meta value to this type, such as \'NUMERIC\' or \'DATE\'.',
+                'name' => 'meta_type',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'A WP_Meta_Query clause list, as JSON, for conditions the meta_* arguments',
+                'name' => 'meta_query',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'A WP_Date_Query clause list, as JSON, for ranges `--registered` and',
+                'name' => 'date_query',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Limit the number of sites returned.',
+                'name' => 'number',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Number of sites to skip. Used together with `--number`.',
+                'name' => 'offset',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to skip counting the total rows the query matches. Accepts 1 or 0.',
+                'name' => 'no_found_rows',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to prime the object cache with the sites found. Accepts 1 or 0.',
+                'name' => 'update_site_cache',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to prime the object cache with the site meta of the sites found.',
+                'name' => 'update_site_meta_cache',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Order the results by this field, such as \'blog_id\', \'domain\', \'path\',',
+                'name' => 'orderby',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Whether to order the results ascending or descending.',
+                'name' => 'order',
+                'optional' => true,
+                'options' => array(
+                    'asc',
+                    'desc',
+                ),
                 'repeating' => false,
                 'type' => 'assoc',
                 'value_optional' => false,
@@ -549,7 +1139,7 @@ These fields are optionally available:
             ),
         ),
         'shortdesc' => 'Lists all sites in a multisite installation.',
-        'synopsis' => '[--network=<id>] [--<field>=<value>] [--site__in=<value>] [--site_user=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]',
+        'synopsis' => '[--network=<id>|site_id|network_id] [--<field>=<value>] [--site__in=<value>] [--site__not_in=<value>] [--site_user=<value>] [--site-path=<path>] [--path__in=<value>] [--path__not_in=<value>] [--blog_id=<blog_id>|ID] [--network__in=<value>] [--network__not_in=<value>] [--domain=<domain>] [--domain__in=<value>] [--domain__not_in=<value>] [--registered=<date>] [--last_updated=<date>] [--public=<public>] [--archived=<archived>] [--mature=<mature>] [--spam=<spam>] [--deleted=<deleted>] [--lang_id=<lang_id>] [--lang__in=<value>] [--lang__not_in=<value>] [--search=<string>] [--search_columns=<columns>] [--meta_key=<meta_key>] [--meta_value=<meta_value>] [--meta_compare=<meta_compare>] [--meta_type=<meta_type>] [--meta_query=<meta_query>] [--date_query=<date_query>] [--number=<number>] [--offset=<offset>] [--no_found_rows=<no_found_rows>] [--update_site_cache=<update_site_cache>] [--update_site_meta_cache=<update_site_meta_cache>] [--orderby=<field>] [--order=<order>] [--field=<field>] [--fields=<fields>] [--format=<format>]',
     ),
     'site mature' => array(
         'command' => 'site mature',

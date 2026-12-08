@@ -24,7 +24,10 @@ to be explicitly globalized.
 : Load and execute file without loading WordPress.
 
 [--use-include]
-: Process the provided file via include instead of evaluating its contents.',
+: Process the provided file via include instead of evaluating its contents.
+
+[--hook=<hook>]
+: Execute file after a specific WordPress hook has fired.',
         'name' => 'eval-file',
         'params' => array(
             array(
@@ -51,8 +54,16 @@ to be explicitly globalized.
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Execute file after a specific WordPress hook has fired.',
+                'name' => 'hook',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Loads and executes a PHP file.',
-        'synopsis' => '<file> [<arg>...] [--skip-wordpress] [--use-include]',
+        'synopsis' => '<file> [<arg>...] [--skip-wordpress] [--use-include] [--hook=<hook>]',
     ),
 );

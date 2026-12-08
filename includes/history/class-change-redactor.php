@@ -87,6 +87,7 @@ class Change_Redactor {
     }
 
     public static function redact( $value ) {
+        $value = \Easy_MCP_AI\Nested_Secrets::for_record( $value );
         if ( ! is_array( $value ) ) {
             return array( 'value' => $value, 'truncated' => false, 'size_bytes' => is_string( $value ) ? strlen( $value ) : 0 );
         }
@@ -108,27 +109,16 @@ class Change_Redactor {
             }
             $in_address = in_array( (string) $parent_key, $blocks, true );
 
-            if ( isset( $value['key'] ) && is_string( $value['key'] )
-                && array_key_exists( 'value', $value )
-                && self::is_sensitive( $value['key'] )
-            ) {
-                $pair          = $value;
-                $pair['value'] = self::MASK;
-                return $pair;
-            }
+            $old_pair = isset( $value['key'] ) && is_string( $value['key'] ) && array_key_exists( 'value', $value ) && self::is_sensitive( $value['key'] );
 
             $out = array();
             foreach ( $value as $k => $v ) {
                 $key = (string) $k;
-                if ( self::is_sensitive( $key ) ) {
+                if ( self::is_sensitive( $key ) || ( $old_pair && 'value' === $key ) ) {
                     $out[ $k ] = self::MASK;
                     continue;
                 }
                 if ( $in_address && in_array( $key, $personal, true ) ) {
-                    $out[ $k ] = self::MASK;
-                    continue;
-                }
-                if ( 'license' === \Easy_MCP_AI\Ascii::lower( (string) $parent_key ) && 'key' === \Easy_MCP_AI\Ascii::lower( $key ) ) {
                     $out[ $k ] = self::MASK;
                     continue;
                 }
@@ -178,6 +168,9 @@ class Change_Redactor {
     }
 
     public static function redact_retained_row( array $row ): array {
+        if ( in_array( $row['object_type'] ?? '', array( 'option', 'site_option', 'db_row' ), true ) ) {
+            return self::member_store_row( $row );
+        }
         if ( 'user_meta' !== ( $row['object_type'] ?? '' ) ) {
             return $row;
         }
@@ -193,7 +186,56 @@ class Change_Redactor {
         return $row;
     }
 
+    private static function member_store_row( array $row ): array {
+        foreach ( array( 'before_value', 'after_value' ) as $side ) {
+            $stored = isset( $row[ $side ] ) && is_string( $row[ $side ] ) ? json_decode( $row[ $side ], true ) : null;
+            if ( ! is_array( $stored ) ) {
+                continue;
+            }
+            $masked = 'db_row' === $row['object_type']
+                ? self::member_store_image( (string) ( $row['object_subtype'] ?? '' ), $stored )
+                : ( null === \Easy_MCP_AI\Credential_Options::member_store( (string) ( $row['object_id'] ?? '' ) ) ? $stored : self::member_store_side( (string) $row['object_id'], $stored ) );
+            if ( $masked !== $stored ) {
+                $row[ $side ] = (string) wp_json_encode( $masked );
+            }
+        }
+        return $row;
+    }
+
+    private static function member_store_image( string $table, array $image ): array {
+        $table = \Easy_MCP_AI\Ascii::lower( $table );
+        if ( 1 === preg_match( '/^(?:\d+_)?options\z/', $table ) ) {
+            list( $name, $value ) = array( 'option_name', 'option_value' );
+        } elseif ( 'sitemeta' === $table ) {
+            list( $name, $value ) = array( 'meta_key', 'meta_value' );
+        } else {
+            return $image;
+        }
+        if ( ! isset( $image[ $name ] ) || ! array_key_exists( $value, $image ) ) {
+            return $image;
+        }
+        $image[ $value ] = \Easy_MCP_AI\Credential_Options::scrub_stored( (string) $image[ $name ], $image[ $value ] )[0];
+        return $image;
+    }
+
+    public static function member_store_side( string $option, array $side ): array {
+        if ( ! array_key_exists( 'value', $side ) ) {
+            return $side;
+        }
+        $path  = isset( $side['path'] ) && is_array( $side['path'] ) ? array_values( $side['path'] ) : array();
+        $whole = $side['value'];
+        foreach ( array_reverse( $path ) as $key ) {
+            $whole = array( $key => $whole );
+        }
+        $whole         = \Easy_MCP_AI\Credential_Options::scrub_stored( $option, $whole )[0];
+        $side['value'] = Change_Recorder::option_slice( $whole, $path );
+        return $side;
+    }
+
     public static function option_name_is_sensitive( $name ) {
+        if ( \Easy_MCP_AI\Credential_Options::is_credential( (string) $name ) ) {
+            return true;
+        }
         $name = \Easy_MCP_AI\Ascii::lower( (string) $name );
         if ( self::is_sensitive( $name ) ) {
             return true;

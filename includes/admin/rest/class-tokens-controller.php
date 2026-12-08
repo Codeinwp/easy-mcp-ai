@@ -291,8 +291,7 @@ class Tokens_Controller extends Admin_Rest_Controller {
         if ( is_numeric( $result ) && (int) $result > 0 ) {
             return $fallback;
         }
-        global $wpdb;
-        if ( is_object( $wpdb ) && ! empty( $wpdb->last_error ) ) {
+        if ( $this->token_manager->read_failed() ) {
             return $this->fail(
                 'easy_mcp_ai_token_unconfirmed',
                 \__( 'The change could not be confirmed: the database refused reading the key back. Reload the keys to see whether it is still there and what it allows.', 'easy-mcp-ai' ),
@@ -320,6 +319,9 @@ class Tokens_Controller extends Admin_Rest_Controller {
     private function find( $request ) {
         $id  = \absint( $request->get_param( 'id' ) );
         $row = $id ? $this->token_manager->get_token_by_id( $id ) : null;
+        if ( $id && null === $row && $this->token_manager->read_failed() ) {
+            return $this->fail( 'easy_mcp_ai_token_unread', \__( 'The key could not be read: the database did not answer, so nothing was changed. Try again.', 'easy-mcp-ai' ), 500 );
+        }
         if ( ! is_array( $row ) || empty( $row['id'] ) ) {
             return $this->fail( 'easy_mcp_ai_token_not_found', \__( 'Token not found.', 'easy-mcp-ai' ), 404 );
         }

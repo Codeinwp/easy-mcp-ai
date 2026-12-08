@@ -134,7 +134,11 @@ final class Fetchers {
     }
 
     private static function post( $arg ) {
-        $post = \get_post( $arg );
+        $post_id = (int) $arg;
+        if ( 0 === $post_id ) {
+            return false;
+        }
+        $post = \get_post( $post_id );
         return null === $post ? false : $post;
     }
 
@@ -182,7 +186,7 @@ final class Fetchers {
             return false;
         }
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- WP-CLI's Site fetcher reads the row itself.
-        $site = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->blogs} WHERE blog_id = %d", $arg ) );
+        $site = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->blogs} WHERE blog_id = %d", (int) $arg ) );
         return ! empty( $site ) ? $site : false;
     }
 
@@ -216,6 +220,8 @@ final class Fetchers {
         if ( ! self::load_plugin_api() ) {
             return false;
         }
+        $name = (string) $name;
+
         // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter, as WP-CLI reads it.
         foreach ( \apply_filters( 'all_plugins', \get_plugins() ) as $file => $_ ) {
             if ( "$name.php" === $file ||

@@ -36,6 +36,14 @@ set, the default value is it.
 [--config=<file>]
 : Configure the server with a specific .ini file.
 
+[--adapt-scheme]
+: Replace HTTPS URLs matching the original site URL with HTTP in server responses.
+Useful when the site is configured with HTTPS but the development server runs on HTTP.
+
+[<passthrough>...]
+: Optional arguments to pass to the PHP binary. Any arguments after `--`
+will be passed through to the `php` command.
+
 ## EXAMPLES
 
     # Make the instance available on any address (with port 8080)
@@ -57,6 +65,20 @@ set, the default value is it.
     PHP 7.0.9 Development Server started at Mon Aug 22 12:09:04 2016
     Listening on http://localhost:8080
     Document root is /
+    Press Ctrl-C to quit.
+
+    # Pass extra parameters to the PHP binary
+    $ wp server --docroot=public -- -dzend_extension=xdebug.so
+    PHP 7.4.0 Development Server started at Wed Nov 10 18:00:00 2025
+    Listening on http://localhost:8080
+    Document root is /var/www/public
+    Press Ctrl-C to quit.
+
+    # Adapt HTTPS links when the site is configured with HTTPS
+    $ wp server --adapt-scheme
+    PHP 8.0.0 Development Server started at Wed Nov 10 18:00:00 2025
+    Listening on http://localhost:8080
+    Document root is /var/www/html
     Press Ctrl-C to quit.',
         'name' => 'server',
         'params' => array(
@@ -94,8 +116,20 @@ set, the default value is it.
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
+            array(
+                'name' => 'adapt-scheme',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'passthrough',
+                'optional' => true,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
         ),
         'shortdesc' => 'Launches PHP\'s built-in web server for a specific WordPress installation.',
-        'synopsis' => '[--host=<host>] [--port=<port>] [--docroot=<path>] [--config=<file>]',
+        'synopsis' => '[--host=<host>] [--port=<port>] [--docroot=<path>] [--config=<file>] [--adapt-scheme] [<passthrough>...]',
     ),
 );

@@ -175,9 +175,14 @@ class Create_Product_Variation extends Base_Tool {
 
 		$this->maybe_force_draft( $params );
 
-		$data = $this->rest_request( 'POST', '/wc/v3/products/' . $product_id . '/variations', $params );
+		list( $data, $unstored_alt ) = $this->with_image_alt_watched(
+			$params,
+			function () use ( $product_id, $params ) {
+				return $this->rest_request( 'POST', '/wc/v3/products/' . $product_id . '/variations', $params );
+			}
+		);
 
-		return $this->with_variation_images( $params, $data, array(
+		$reply = $this->with_variation_images( $params, $data, array(
 			'id'             => $data['id'],
 			'product_id'     => $product_id,
 			'sku'            => $data['sku'] ?? '',
@@ -188,5 +193,6 @@ class Create_Product_Variation extends Base_Tool {
 			'stock_quantity' => $data['stock_quantity'] ?? null,
 			'attributes'     => $data['attributes'] ?? array(),
 		) );
+		return $this->with_unstored_alt( $reply, $unstored_alt );
 	}
 }

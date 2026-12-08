@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Diagnostics;
 
+use Easy_MCP_AI\Database_Read;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -369,15 +371,13 @@ class Check_Observability {
         foreach ( array( 'audit_log', 'change_log' ) as $suffix ) {
             $table = $wpdb->prefix . 'easy_mcp_ai_' . $suffix;
 
-            if ( property_exists( $wpdb, 'last_error' ) ) {
-                $wpdb->last_error = '';
-            }
+            $read = new Database_Read( $wpdb );
 
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; diagnostics must read live state.
             $count = $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" );
             // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-            if ( null === $count && property_exists( $wpdb, 'last_error' ) && '' !== (string) $wpdb->last_error ) {
+            if ( $read->failed() ) {
                 return null;
             }
 

@@ -44,6 +44,7 @@ final class Plugin_Handler extends Command_Handler {
 
     const PLUGIN_CHECKSUMS_ENDPOINT = 'https://downloads.wordpress.org/plugin-checksums/';
     const CORE_CHECKSUMS_ENDPOINT   = 'https://api.wordpress.org/core/checksums/1.0/';
+    const PLUGIN_INFO_ENDPOINT      = 'https://api.wordpress.org/plugins/info/1.2/';
 
     const STATUS_TEMPLATE = "Plugin %9{{slug}}%n details:\n    Name: {{name}}\n    Status: {{status}}%n\n    Version: {{version}}\n    Author: {{author}}\n    Description: {{description}}\n";
 
@@ -193,15 +194,18 @@ final class Plugin_Handler extends Command_Handler {
         return \current_user_can( 'update_plugins' );
     }
 
-    public static function hidden_updates_warning(): string {
+    public static function hidden_updates_cause(): string {
         if ( function_exists( 'wp_is_file_mod_allowed' ) && ! \wp_is_file_mod_allowed( 'capability_update_core' ) ) {
-            $cause = 'file modifications are disabled on this site (DISALLOW_FILE_MODS, or a file_mod_allowed filter), so WordPress withholds update data from every user';
-        } elseif ( \is_multisite() && ! \is_super_admin() ) {
-            $cause = 'on a multisite network WordPress shows update data only to super admins (the update_plugins capability)';
-        } else {
-            $cause = 'it needs the update_plugins capability, which your account lacks';
+            return 'file modifications are disabled on this site (DISALLOW_FILE_MODS, or a file_mod_allowed filter), so WordPress withholds update data from every user';
         }
-        return sprintf( 'Plugin updates are not shown and no update check was made: %s.', $cause );
+        if ( \is_multisite() && ! \is_super_admin() ) {
+            return 'on a multisite network WordPress shows update data only to super admins (the update_plugins capability)';
+        }
+        return 'it needs the update_plugins capability, which your account lacks';
+    }
+
+    public static function hidden_updates_warning(): string {
+        return sprintf( 'Plugin updates are not shown and no update check was made: %s.', self::hidden_updates_cause() );
     }
 
     public static function item_list( bool $see_updates ): array {
@@ -219,14 +223,13 @@ final class Plugin_Handler extends Command_Handler {
         }
         $recently_active_files = array_keys( (array) $recently_active );
 
-        $reason = null;
         foreach ( self::all_plugins() as $file => $details ) {
             $file            = (string) $file;
             $all_update_info = $see_updates ? \get_site_transient( 'update_plugins' ) : false;
             $update_info     = self::update_info( $all_update_info, $file );
 
             $duplicate_names[ self::plugin_name( $file ) ][] = $file;
-            $items[ $file ] = self::item_row( $file, (array) $details, $update_info, $auto_updates, $recently_active_files, $reason );
+            $items[ $file ] = self::item_row( $file, (array) $details, $update_info, $auto_updates, $recently_active_files );
 
             if ( null === $update_info && is_object( $all_update_info ) ) {
                 self::apply_no_update( $items[ $file ], $all_update_info, $file );
@@ -242,8 +245,8 @@ final class Plugin_Handler extends Command_Handler {
         return ( is_object( $all_update_info ) && isset( $all_update_info->response[ $file ] ) && null !== $all_update_info->response[ $file ] ) ? (array) $all_update_info->response[ $file ] : null;
     }
 
-    private static function item_row( string $file, array $details, ?array $update_info, array $auto_updates, array $recently_active_files, ?string &$reason ): array {
-        $update = self::item_update( $file, $update_info, $reason );
+    private static function item_row( string $file, array $details, ?array $update_info, array $auto_updates, array $recently_active_files ): array {
+        $update = self::item_update( $file, $update_info );
         return array(
             'name'                      => self::plugin_name( $file ),
             'status'                    => self::status_of( $file ),
@@ -256,6 +259,7 @@ final class Plugin_Handler extends Command_Handler {
             'description'               => wordwrap( isset( $details['Description'] ) ? (string) $details['Description'] : '' ),
             'file'                      => $file,
             'auto_update'               => in_array( $file, $auto_updates, true ),
+            'auto_update_indicated'     => isset( $update_info ) && isset( $update_info['autoupdate'] ) ? (bool) $update_info['autoupdate'] : false,
             'author'                    => isset( $details['Author'] ) ? $details['Author'] : '',
             'tested_up_to'              => '',
             'requires'                  => $update['requires'],
@@ -263,16 +267,17 @@ final class Plugin_Handler extends Command_Handler {
             'wporg_status'              => '',
             'wporg_last_updated'        => '',
             'recently_active'           => in_array( $file, $recently_active_files, true ),
-            'update_unavailable_reason' => isset( $reason ) ? $reason : '',
+            'update_unavailable_reason' => $update['reason'],
         );
     }
 
-    private static function item_update( string $file, ?array $update_info, ?string &$reason ): array {
+    private static function item_update( string $file, ?array $update_info ): array {
         $plugin_data  = self::plugin_data( $file );
         $requires     = self::offer_field( $update_info, 'requires' );
         $requires_php = self::offer_field( $update_info, 'requires_php' );
 
         $compatible_php = empty( $requires_php ) || version_compare( PHP_VERSION, (string) $requires_php, '>=' );
+        $reason         = '';
 
         if ( ! $compatible_php ) {
             $update = 'unavailable';
@@ -288,6 +293,7 @@ final class Plugin_Handler extends Command_Handler {
 
         return array(
             'update'         => $update,
+            'reason'         => $reason,
             'update_version' => self::offer_field( $update_info, 'new_version' ),
             'update_package' => self::offer_field( $update_info, 'package' ),
             'requires'       => null === $requires ? self::non_empty_header( $plugin_data, 'RequiresWP' ) : $requires,
@@ -312,21 +318,21 @@ final class Plugin_Handler extends Command_Handler {
         }
         $requires = self::no_update_requires( $plugin_update_info );
 
-        if ( version_compare( (string) $item['version'], $latest, '>' ) ) {
-            $item['update']       = self::INVALID_VERSION_MESSAGE;
-            $item['requires']     = $requires['requires'];
-            $item['requires_php'] = $requires['requires_php'];
-        }
-
         if ( version_compare( (string) $item['version'], $latest, '<' ) ) {
             $item['update']         = 'unavailable';
             $item['update_version'] = $latest;
             $item['requires']       = $requires['requires'];
             $item['requires_php']   = $requires['requires_php'];
 
-            $requires_text = isset( $plugin_update_info->requires ) ? (string) $plugin_update_info->requires : '';
+            if ( isset( $plugin_update_info->requires ) && version_compare( (string) $wp_version, (string) $plugin_update_info->requires, '<' ) ) {
+                $reason = "This update requires WordPress version {$plugin_update_info->requires}, but the version installed is {$wp_version}.";
+            } elseif ( ! isset( $plugin_update_info->package ) ) {
+                $reason = 'Update file not provided. Contact author for more details';
+            } else {
+                $reason = 'Update not available';
+            }
 
-            $item['update_unavailable_reason'] = "This update requires WordPress version {$requires_text}, but the version installed is {$wp_version}.";
+            $item['update_unavailable_reason'] = $reason;
         }
     }
 
@@ -381,11 +387,32 @@ final class Plugin_Handler extends Command_Handler {
 
     public function is_active( Invocation $inv, Context $ctx ): void {
         $network_wide = Read_Value::flag( $inv->assoc, 'network' );
-        $plugin       = self::find( isset( $inv->args[0] ) ? (string) $inv->args[0] : '' );
+        $name         = isset( $inv->args[0] ) ? (string) $inv->args[0] : '';
+        $plugin       = self::find( $name );
         if ( ! $plugin ) {
+            $listed = self::listed_as_active( $name, (bool) $network_wide );
+            if ( '' !== $listed && ! Fetchers::of( 'plugin' )->get( $name ) && \is_wp_error( \validate_plugin( $listed ) ) ) {
+                $ctx->out->warning( "Plugin '{$name}' is marked as active but the plugin file does not exist." );
+            }
             $ctx->out->halt( 1 );
         }
         $ctx->out->halt( ( $network_wide ? 'active-network' : 'active' ) === self::status_of( (string) $plugin->file ) ? 0 : 1 );
+    }
+
+    private static function listed_as_active( string $name, bool $network_wide ): string {
+        $active_plugins = $network_wide ? \get_site_option( 'active_sitewide_plugins', array() ) : \get_option( 'active_plugins', array() );
+        if ( ! is_array( $active_plugins ) ) {
+            $active_plugins = array();
+        }
+        foreach ( $network_wide ? array_keys( $active_plugins ) : $active_plugins as $plugin_file ) {
+            if ( ! is_string( $plugin_file ) ) {
+                continue;
+            }
+            if ( "{$name}.php" === $plugin_file || $plugin_file === $name || ( dirname( $plugin_file ) === $name && '.' !== $name ) ) {
+                return $plugin_file;
+            }
+        }
+        return '';
     }
 
     public function path( Invocation $inv, Context $ctx ): void {
@@ -523,7 +550,8 @@ final class Plugin_Handler extends Command_Handler {
     }
 
     private static function add_mu_rows( array &$items ): void {
-        foreach ( (array) \get_mu_plugins() as $file => $mu_plugin ) {
+        $mu_plugins = array_replace( self::mu_folder_plugins(), (array) \get_mu_plugins() );
+        foreach ( $mu_plugins as $file => $mu_plugin ) {
             $file           = (string) $file;
             $items[ $file ] = array(
                 'name'               => self::plugin_name( $file ),
@@ -611,13 +639,11 @@ final class Plugin_Handler extends Command_Handler {
         );
 
         $api   = self::query_plugins( $api_args, $ctx );
-        $items = $api->plugins;
-
-        self::add_plugin_urls( $items );
+        $items = self::with_plugin_urls( $api->plugins );
 
         if ( 'table' === $format ) {
-            $info  = isset( $api->info ) ? $api->info : array();
-            $count = is_array( $info ) && isset( $info['results'] ) ? $info['results'] : 'unknown';
+            $info  = isset( $api->info ) ? (array) $api->info : array();
+            $count = isset( $info['results'] ) ? $info['results'] : 'unknown';
             $ctx->out->success( sprintf( 'Showing %s of %s %s.', count( $items ), $count, 'plugins' ) );
         }
 
@@ -628,7 +654,18 @@ final class Plugin_Handler extends Command_Handler {
         if ( ! function_exists( 'plugins_api' ) && is_readable( ABSPATH . 'wp-admin/includes/plugin-install.php' ) ) {
             require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
         }
-        $api = \plugins_api( 'query_plugins', $api_args );
+        $large = static function ( $args, $url ) {
+            if ( 0 === strpos( (string) $url, 'http' ) && false !== strpos( (string) $url, '//api.wordpress.org/plugins/info/' ) ) {
+                $args['limit_response_size'] = \Easy_MCP_AI\Http_Decode_Bound::LARGE_LIMIT;
+            }
+            return $args;
+        };
+        \add_filter( 'http_request_args', $large, PHP_INT_MAX, 2 );
+        try {
+            $api = \plugins_api( 'query_plugins', $api_args );
+        } finally {
+            \remove_filter( 'http_request_args', $large, PHP_INT_MAX );
+        }
 
         if ( \is_wp_error( $api ) ) {
             $ctx->out->error( $api->get_error_message() . ' Try again' );
@@ -641,12 +678,15 @@ final class Plugin_Handler extends Command_Handler {
         return $api;
     }
 
-    private static function add_plugin_urls( iterable $items ): void {
-        foreach ( $items as $item_object ) {
-            if ( $item_object instanceof \stdClass ) {
+    private static function with_plugin_urls( array $items ): array {
+        foreach ( $items as $index => $item_object ) {
+            if ( is_array( $item_object ) ) {
+                $items[ $index ]['url'] = 'https://wordpress.org/plugins/' . ( isset( $item_object['slug'] ) ? (string) $item_object['slug'] : '' ) . '/';
+            } elseif ( $item_object instanceof \stdClass ) {
                 $item_object->url = "https://wordpress.org/plugins/{$item_object->slug}/";
             }
         }
+        return $items;
     }
 
     public function preflight_auto_updates( Invocation $inv, Context $ctx ): void {
@@ -912,7 +952,9 @@ final class Plugin_Handler extends Command_Handler {
         $assoc_args  = $inv->assoc;
         $all         = (bool) Read_Value::flag( $assoc_args, 'all', false );
         $strict      = (bool) Read_Value::flag( $assoc_args, 'strict', false );
-        $plugins     = self::unfiltered_many( $all ? self::all_plugin_names() : array_values( array_map( 'strval', $inv->args ) ), $ctx->out );
+        $args        = array_values( array_map( 'strval', $inv->args ) );
+        $plugins     = self::unfiltered_many( $all ? self::all_plugin_names( $ctx->out ) : $args, $ctx->out );
+        $mu_plugins  = Read_Value::flag( $assoc_args, 'exclude-mu-plugins', false ) ? array() : self::all_mu_plugins();
         $exclude     = Read_Value::flag( $assoc_args, 'exclude', '' );
         $version_arg = isset( $assoc_args['version'] ) ? $assoc_args['version'] : '';
 
@@ -920,15 +962,15 @@ final class Plugin_Handler extends Command_Handler {
             $ctx->out->error( 'You need to specify either one or more plugin slugs to check or use the --all flag to check all plugins.' );
         }
 
-        $exclude_list = explode( ',', (string) $exclude );
-        self::refuse_over_cap( $inv, $ctx, $plugins, $exclude_list );
+        $exclude_list = array_map( 'trim', explode( ',', (string) $exclude ) );
+        self::refuse_over_cap( $inv, $ctx, $plugins, $mu_plugins, $args, $exclude_list );
 
-        $skips        = 0;
-        $errors       = array();
-        $plugins_data = null;
+        $skips    = 0;
+        $errors   = array();
+        $versions = self::versions_to_check( $ctx, $plugins, $version_arg, $exclude_list );
 
         foreach ( $plugins as $plugin ) {
-            $version = self::version_to_check( $plugin, $version_arg, $plugins_data );
+            $version = isset( $versions[ $plugin->file ] ) ? $versions[ $plugin->file ] : false;
 
             if ( in_array( $plugin->name, $exclude_list, true ) ) {
                 ++$skips;
@@ -940,7 +982,29 @@ final class Plugin_Handler extends Command_Handler {
                 continue;
             }
 
+            if ( ! file_exists( WP_PLUGIN_DIR . '/' . $plugin->file ) ) {
+                $ctx->out->warning( "Plugin {$plugin->name} main file is missing: {$plugin->file}" );
+            }
+
             if ( ! self::verify_plugin( $ctx, $plugin, $version, $strict, $errors ) ) {
+                ++$skips;
+            }
+        }
+
+        $total = count( $plugins );
+
+        foreach ( $mu_plugins as $mu_file => $mu_plugin ) {
+            $mu_file     = (string) $mu_file;
+            $plugin_name = self::plugin_name( $mu_file );
+
+            if ( ! empty( $args ) ) {
+                if ( ! in_array( $plugin_name, $args, true ) ) {
+                    continue;
+                }
+                ++$total;
+            }
+
+            if ( in_array( $plugin_name, $exclude_list, true ) || ! self::verify_mu_plugin( $ctx, $mu_file, (array) $mu_plugin, $plugin_name, $version_arg, $strict, $errors ) ) {
                 ++$skips;
             }
         }
@@ -950,17 +1014,74 @@ final class Plugin_Handler extends Command_Handler {
             $formatter->display_items( $errors );
         }
 
-        $total     = count( $plugins );
+        if ( $all ) {
+            $total += count( $mu_plugins );
+        }
+
         $failures  = count( array_unique( array_column( $errors, 'plugin_name' ) ) );
         $successes = $total - $failures - $skips;
 
         Values::report_batch( $ctx->out, 'plugin', 'verify', $total, $successes, $failures, $skips );
     }
 
-    private static function refuse_over_cap( Invocation $inv, Context $ctx, array $plugins, array $exclude_list ): void {
+    private static function all_mu_plugins(): array {
+        self::load_plugin_admin();
+        return array_merge( (array) \get_mu_plugins(), self::mu_folder_plugins() );
+    }
+
+    private static function mu_folder_plugins(): array {
+        if ( ! defined( 'WPMU_PLUGIN_DIR' ) || ! is_dir( WPMU_PLUGIN_DIR ) ) {
+            return array();
+        }
+        return self::plugins_of_folder( self::mu_folder_argument( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR ) );
+    }
+
+    private static function plugins_of_folder( ?string $folder ): array {
+        if ( null === $folder ) {
+            return array();
+        }
+        self::load_plugin_admin();
+        return (array) \get_plugins( $folder );
+    }
+
+    public static function mu_folder_argument( string $plugins_dir, string $mu_dir ): ?string {
+        list( $from_root, $from ) = self::rooted_path( $plugins_dir );
+        list( $to_root, $to )     = self::rooted_path( $mu_dir );
+        if ( $from_root !== $to_root ) {
+            return null;
+        }
+        while ( $from && $to && $from[0] === $to[0] ) {
+            array_shift( $from );
+            array_shift( $to );
+        }
+        return '/' . str_repeat( '../', count( $from ) ) . implode( '/', $to );
+    }
+
+    private static function rooted_path( string $dir ): array {
+        $real = realpath( $dir );
+        $path = str_replace( '\\', '/', false === $real ? $dir : $real );
+        $root = '';
+        if ( 1 === preg_match( '#^[A-Za-z]:(?=/|\z)#', $path, $drive ) ) {
+            $root = \Easy_MCP_AI\Ascii::lower( $drive[0] );
+            $path = substr( $path, 2 );
+        } elseif ( 1 === preg_match( '#^//[^/]+/[^/]+#', $path, $share ) ) {
+            $root = \Easy_MCP_AI\Ascii::lower( $share[0] );
+            $path = substr( $path, strlen( $share[0] ) );
+        }
+        $path = trim( $path, '/' );
+        return array( $root, '' === $path ? array() : explode( '/', $path ) );
+    }
+
+    private static function refuse_over_cap( Invocation $inv, Context $ctx, array $plugins, array $mu_plugins, array $args, array $exclude_list ): void {
         $checked = 0;
         foreach ( $plugins as $plugin ) {
             if ( ! in_array( $plugin->name, $exclude_list, true ) ) {
+                ++$checked;
+            }
+        }
+        foreach ( array_keys( $mu_plugins ) as $mu_file ) {
+            $name = self::plugin_name( (string) $mu_file );
+            if ( ! in_array( $name, $exclude_list, true ) && ( empty( $args ) || in_array( $name, $args, true ) ) ) {
                 ++$checked;
             }
         }
@@ -969,15 +1090,86 @@ final class Plugin_Handler extends Command_Handler {
         }
     }
 
-    private static function version_to_check( object $plugin, $version_arg, ?array &$plugins_data ) {
-        if ( ! empty( $version_arg ) ) {
-            return $version_arg;
+    private static function versions_to_check( Context $ctx, array $plugins, $version_arg, array $exclude_list ): array {
+        $versions     = array();
+        $plugins_data = null;
+        foreach ( $plugins as $plugin ) {
+            if ( 'hello' === $plugin->name || in_array( $plugin->name, $exclude_list, true ) ) {
+                continue;
+            }
+            if ( ! empty( $version_arg ) ) {
+                $versions[ $plugin->file ] = $version_arg;
+                continue;
+            }
+            if ( null === $plugins_data ) {
+                self::load_plugin_admin();
+                $plugins_data = \get_plugins();
+            }
+            $versions[ $plugin->file ] = array_key_exists( $plugin->file, $plugins_data ) ? $plugins_data[ $plugin->file ]['Version'] : self::fetch_version_from_wp_org( $ctx, dirname( (string) $plugin->file ) );
         }
-        if ( null === $plugins_data ) {
-            self::load_plugin_admin();
-            $plugins_data = \get_plugins();
+        return $versions;
+    }
+
+    private static function fetch_version_from_wp_org( Context $ctx, string $plugin_slug ) {
+        $query = array(
+            'action'  => 'plugin_information',
+            'request' => array(
+                'locale' => 'en_US',
+                'slug'   => $plugin_slug,
+            ),
+        );
+        try {
+            $plugin_data = self::json_get_request( self::PLUGIN_INFO_ENDPOINT . '?' . http_build_query( $query, '', '&' ) );
+        } catch ( \RuntimeException $exception ) {
+            return false;
         }
-        return array_key_exists( $plugin->file, $plugins_data ) ? $plugins_data[ $plugin->file ]['Version'] : false;
+
+        if ( ! is_array( $plugin_data ) || empty( $plugin_data['version'] ) || ! is_scalar( $plugin_data['version'] ) ) {
+            return false;
+        }
+
+        $version = (string) $plugin_data['version'];
+        $ctx->out->warning( "Could not determine the version of plugin {$plugin_slug} from its files. Assuming the current stable version ({$version}) from WordPress.org." );
+
+        return $version;
+    }
+
+    private static function verify_mu_plugin( Context $ctx, string $mu_file, array $mu_plugin, string $plugin_name, $version_arg, bool $strict, array &$errors ): bool {
+        $is_single_file = false === strpos( $mu_file, '/' );
+
+        $version = ! empty( $version_arg ) ? $version_arg : ( ! empty( $mu_plugin['Version'] ) ? $mu_plugin['Version'] : false );
+        if ( false === $version ) {
+            $ctx->out->warning( "Could not retrieve the version for must-use plugin {$plugin_name}, skipping." );
+            return false;
+        }
+
+        try {
+            $checksums = self::get_plugin_checksums( $plugin_name, (string) $version );
+            if ( false === $checksums ) {
+                throw new \RuntimeException( "Could not retrieve the checksums for version {$version} of must-use plugin {$plugin_name}, skipping." ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+        } catch ( \RuntimeException $exception ) {
+            $ctx->out->warning( $is_single_file ? "Must-use plugin '{$mu_file}' appears to be a custom file or loader plugin and cannot be verified." : $exception->getMessage() );
+            return false;
+        }
+
+        $files = $is_single_file ? array( $mu_file ) : self::files_under( WPMU_PLUGIN_DIR . '/' . dirname( $mu_file ) );
+        foreach ( $files as $file ) {
+            if ( ! array_key_exists( $file, $checksums ) ) {
+                $errors[] = self::checksum_error( $plugin_name, $file, 'File was added' );
+                continue;
+            }
+
+            if ( ! $strict && in_array( strtolower( $file ), array( 'readme.txt', 'readme.md' ), true ) ) {
+                continue;
+            }
+
+            $result = self::check_file_checksum( $is_single_file ? $file : dirname( $mu_file ) . '/' . $file, $checksums[ $file ], WPMU_PLUGIN_DIR );
+            if ( true !== $result ) {
+                $errors[] = self::checksum_error( $plugin_name, $file, is_string( $result ) ? $result : 'Checksum does not match' );
+            }
+        }
+        return true;
     }
 
     private static function verify_plugin( Context $ctx, object $plugin, $version, bool $strict, array &$errors ): bool {
@@ -1089,11 +1281,28 @@ final class Plugin_Handler extends Command_Handler {
         return $data;
     }
 
-    private static function all_plugin_names(): array {
+    private static function all_plugin_names( Output $out ): array {
         self::load_plugin_admin();
         $names = array();
         foreach ( array_keys( \get_plugins() ) as $file ) {
             $names[] = self::plugin_name( (string) $file );
+        }
+
+        $plugin_dir = WP_PLUGIN_DIR;
+        if ( is_dir( $plugin_dir ) && is_readable( $plugin_dir ) ) {
+            try {
+                foreach ( new \DirectoryIterator( $plugin_dir ) as $fileinfo ) {
+                    if ( $fileinfo->isDot() || ! $fileinfo->isDir() || $fileinfo->isLink() ) {
+                        continue;
+                    }
+                    $dir = $fileinfo->getFilename();
+                    if ( ! in_array( $dir, $names, true ) ) {
+                        $names[] = $dir;
+                    }
+                }
+            } catch ( \UnexpectedValueException $e ) {
+                $out->warning( "Could not scan plugin directory '{$plugin_dir}': " . $e->getMessage() );
+            }
         }
         return $names;
     }
@@ -1113,6 +1322,10 @@ final class Plugin_Handler extends Command_Handler {
                     break;
                 }
             }
+            if ( ! $match && self::is_plugin_folder( $name ) ) {
+                $file  = $name . '/' . $name . '.php';
+                $match = (object) compact( 'name', 'file' );
+            }
             if ( $match ) {
                 $found[] = $match;
             } else {
@@ -1122,6 +1335,18 @@ final class Plugin_Handler extends Command_Handler {
         return $found;
     }
 
+    private static function is_plugin_folder( string $name ): bool {
+        $wp_plugin_dir_real = realpath( WP_PLUGIN_DIR );
+        $plugin_dir_real    = realpath( WP_PLUGIN_DIR . '/' . $name );
+
+        return false !== $wp_plugin_dir_real
+            && false !== $plugin_dir_real
+            && is_dir( $plugin_dir_real )
+            && ! is_link( $plugin_dir_real )
+            && ( $plugin_dir_real === $wp_plugin_dir_real
+                || 0 === strpos( $plugin_dir_real, $wp_plugin_dir_real . DIRECTORY_SEPARATOR ) );
+    }
+
     private static function get_plugin_files( string $path ): array {
         $folder = dirname( WP_PLUGIN_DIR . '/' . $path );
 
@@ -1129,6 +1354,10 @@ final class Plugin_Handler extends Command_Handler {
             return (array) $path;
         }
 
+        return self::files_under( $folder );
+    }
+
+    private static function files_under( string $folder ): array {
         $root     = rtrim( $folder, '/\\' ) . '/';
         $filtered = array();
         try {
@@ -1147,8 +1376,8 @@ final class Plugin_Handler extends Command_Handler {
         return $filtered;
     }
 
-    private static function check_file_checksum( string $path, $checksums ) {
-        $absolute = WP_PLUGIN_DIR . '/' . $path;
+    private static function check_file_checksum( string $path, $checksums, ?string $base_dir = null ) {
+        $absolute = ( null === $base_dir ? WP_PLUGIN_DIR : $base_dir ) . '/' . $path;
         if ( is_array( $checksums ) && array_key_exists( 'sha256', $checksums ) ) {
             return in_array( hash_file( 'sha256', $absolute ), (array) $checksums['sha256'], true );
         }

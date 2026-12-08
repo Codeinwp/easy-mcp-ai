@@ -50,15 +50,17 @@ final class Term_Meta_Handler extends Meta_Command {
         $term_id = (int) $object_id;
         $this->ctx->require_cap( 'edit_term', $term_id );
         $refusal = self::integration_refusal( $meta_key );
+        $whole   = null;
         if ( null === $refusal ) {
             try {
                 $this->assert_term_meta_key_allowed( $meta_key, self::term( $term_id ), 'add_term_meta' );
             } catch ( \RuntimeException $e ) {
                 $refusal = $e->getMessage();
+                $whole   = self::whole_refusal( $e );
             }
         }
         if ( null !== $refusal ) {
-            $this->ctx->out->error( $refusal );
+            $this->refuse( $refusal, $whole );
         }
         $result = \add_term_meta( $term_id, $meta_key, $meta_value );
         return ! ( function_exists( 'is_wp_error' ) && \is_wp_error( $result ) ) && false !== $result && null !== $result;
@@ -80,7 +82,7 @@ final class Term_Meta_Handler extends Meta_Command {
         if ( ! is_scalar( $object_id ) || ! function_exists( 'get_term' ) ) {
             return null;
         }
-        $term = \get_term( $object_id );
+        $term = \get_term( (int) $object_id );
         if ( ! is_object( $term ) || ( function_exists( 'is_wp_error' ) && \is_wp_error( $term ) ) || ! isset( $term->term_id, $term->taxonomy ) ) {
             return null;
         }

@@ -8,8 +8,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Page_Cache_Opt_Out {
 
-    const REST_NAMESPACE = '/easy-mcp-ai/v1';
-
     const LITESPEED_HEADER = 'X-LiteSpeed-Cache-Control';
 
     public static function on_rest_pre_serve_request( $served, $result = null, $request = null, $server = null ) {
@@ -30,8 +28,14 @@ final class Page_Cache_Opt_Out {
     }
 
     public static function is_own_route( string $route ): bool {
-        $route = '/' . ltrim( $route, '/' );
-        return self::REST_NAMESPACE === $route || 0 === strpos( $route, self::REST_NAMESPACE . '/' );
+        $route = '/' . \Easy_MCP_AI\Ascii::lower( ltrim( $route, '/' ) );
+        foreach ( \Easy_MCP_AI\Rest_Routes\Route_Gate::OWN_NAMESPACES as $namespace ) {
+            $namespace = '/' . $namespace;
+            if ( $namespace === $route || 0 === strpos( $route, $namespace . '/' ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function mark_uncacheable(): void {
@@ -39,5 +43,8 @@ final class Page_Cache_Opt_Out {
             define( 'DONOTCACHEPAGE', true );
         }
         \do_action( 'litespeed_control_set_nocache', 'easy-mcp-ai: MCP and OAuth responses are never stored' );
+        if ( function_exists( 'batcache_cancel' ) ) {
+            batcache_cancel();
+        }
     }
 }

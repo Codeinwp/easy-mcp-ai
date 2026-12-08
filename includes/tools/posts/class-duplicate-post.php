@@ -1,12 +1,16 @@
 <?php
 namespace Easy_MCP_AI\Tools\Posts;
 
+use Easy_MCP_AI\Database_Read;
+use Easy_MCP_AI\Meta\Meta_Exposure;
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
 use Easy_MCP_AI\Drafts\Strict_Ceiling;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
 use Easy_MCP_AI\Tools\Stored_Meta;
+use Easy_MCP_AI\Tools\Stored_Post_Fields;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -61,7 +65,7 @@ class Duplicate_Post extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Duplicates a post, page or custom post type item into a new one of the same type. Required: `post_id`. Optional: `title` (default: the original\'s title), `status` (draft/pending/private/publish, default draft; under Draft mode New content the copy is a draft, under Strict publish and private are refused). Copies the content, excerpt, terms of every taxonomy shown in the REST API, featured image, page template, post format, parent, menu order, comment and ping settings, password and post meta, page-builder layouts such as Elementor\'s included. Not copied: the date, slug (WordPress makes a new one), author (you become the author), sticky flag, comments, child pages and the original\'s editing history. Requires permission to edit the original and, for a custom post type item, the access wp_create_cpt_item needs. Refuses media, revisions, menu items, site editor entities and WooCommerce products. Returns { id, source_id, post_type, title, status, link, copied_meta_keys }, plus `skipped_meta_keys`, `skipped_taxonomies`, `skipped_template`, `skipped_format` (a stored post format WordPress does not know) or `skipped_fields` (menu_order, parent) when something was left out, `content_filtered: true` when WordPress filtered HTML from the content because you cannot post unfiltered HTML, and `status_error` when the copy was created but stayed a draft. An error after the copy was created (a meta key WordPress refused) names the draft. To put a reviewed copy live in place of a published original, keeping its URL, use wp_republish_post, never a publish of the copy (`next` says so when it applies).';
+        return 'Duplicates a post, page or custom post type item into a new one of the same type. Required: `post_id`. Optional: `title` (default: the original\'s title), `status` (draft/pending/private/publish, default draft; under Draft mode New content the copy is a draft, under Strict publish and private are refused). Copies the content, excerpt, terms of every taxonomy shown in the REST API, featured image, page template, post format, parent, menu order, comment and ping settings, password and post meta, page-builder layouts such as Elementor\'s included. Not copied: the date, slug (WordPress makes a new one), author (you become the author), sticky flag, comments, child pages and the original\'s editing history. Requires permission to edit the original and, for a custom post type item, the access wp_create_cpt_item needs. Refuses media, revisions, menu items, site editor entities and WooCommerce products. Returns { id, source_id, post_type, title, status, link, copied_meta_keys }, plus `skipped_meta_keys`, `skipped_taxonomies`, `skipped_template`, `skipped_featured_media` (a featured image ID naming no post or no image), `skipped_format` (a stored post format WordPress does not know) or `skipped_fields` (menu_order, parent) when something was left out, `content_filtered: true` when WordPress filtered HTML from the content because you cannot post unfiltered HTML, and `status_error` when the copy was created but stayed a draft. An error after the copy was created (a meta key WordPress refused) names the draft. To put a reviewed copy live in place of a published original, keeping its URL, use wp_republish_post, never a publish of the copy (`next` says so when it applies).';
     }
 
     public function get_category() {
@@ -124,6 +128,7 @@ class Duplicate_Post extends Base_Tool {
         $created  = $this->create_copy( $route, (string) $source->post_type, $fields );
         $new_id   = (int) $created['id'];
         self::refuse_other_created_type( $new_id, (string) $source->post_type );
+        Stored_Post_Fields::refuse_unstored( $new_id, (string) $source->post_type, Stored_Post_Fields::expected( $fields['params'], false ), 'created as a draft copy', array( 'id' => $new_id, 'source_id' => (int) $source->ID ) );
         try {
             $meta = self::copy_meta( (int) $source->ID, $new_id );
         } catch ( \Throwable $e ) {
@@ -133,6 +138,7 @@ class Duplicate_Post extends Base_Tool {
             throw new Detailed_Tool_Error( sprintf( 'Post %1$d was created as a draft copy, but WordPress refused %2$d of its meta keys: delete it, or finish it by hand.', $new_id, count( $meta['failed'] ) ), self::refused_meta_details( $meta['failed'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         update_post_meta( $new_id, self::COPY_OF_KEY, (int) $source->ID );
+        $recorded = (int) get_post_meta( $new_id, self::COPY_OF_KEY, true ) === (int) $source->ID;
 
         $reply = array(
             'id'               => $new_id,
@@ -145,7 +151,10 @@ class Duplicate_Post extends Base_Tool {
         );
         $reply = array_merge( $reply, $this->apply_status( $route . '/' . $new_id, $status ) );
         if ( 'publish' !== $reply['status'] && 'publish' === $source->post_status ) {
-            $reply['next'] = sprintf( 'Once the copy is reviewed, put it live in place of post %1$d with wp_republish_post { "copy_id": %2$d }. Publishing the copy instead makes it a second page at another URL.', (int) $source->ID, $new_id );
+            $reply['next'] = sprintf( 'Once the copy is reviewed, put it live in place of post %1$d with wp_republish_post { "copy_id": %2$d%3$s }. Publishing the copy instead makes it a second page at another URL.', (int) $source->ID, $new_id, $recorded ? '' : sprintf( ', "original_id": %d', (int) $source->ID ) );
+        }
+        if ( ! $recorded ) {
+            $reply['notice'] = sprintf( 'WordPress did not store which post this copy was made from: republishing it needs "original_id": %d.', (int) $source->ID );
         }
 
         $copy = get_post( $new_id );
@@ -248,6 +257,15 @@ class Duplicate_Post extends Base_Tool {
         return $status;
     }
 
+    public static function copied_featured_media( int $post_id, string $post_type, string $method ): array {
+        $thumbnail = (int) get_post_thumbnail_id( $post_id );
+        if ( 0 === $thumbnail ) {
+            return array();
+        }
+        $usable = $thumbnail > 0 && ( ! Stored_Post_Fields::core_handles( $post_type, 'featured_media', $method ) || ( get_post( $thumbnail ) && wp_get_attachment_image( $thumbnail, 'thumbnail' ) ) );
+        return $usable ? array( 'featured_media' => $thumbnail ) : array( 'skipped_featured_media' => $thumbnail );
+    }
+
     private function copied_fields( object $source, array $arguments ): array {
         $title = $source->post_title;
         if ( isset( $arguments['title'] ) && '' !== $arguments['title'] ) {
@@ -266,9 +284,11 @@ class Duplicate_Post extends Base_Tool {
         );
         $skipped = array();
 
-        $thumbnail = (int) get_post_thumbnail_id( (int) $source->ID );
-        if ( $thumbnail > 0 ) {
-            $params['featured_media'] = $thumbnail;
+        $thumbnail = self::copied_featured_media( (int) $source->ID, (string) $source->post_type, 'create_item' );
+        if ( isset( $thumbnail['featured_media'] ) ) {
+            $params['featured_media'] = $thumbnail['featured_media'];
+        } elseif ( isset( $thumbnail['skipped_featured_media'] ) ) {
+            $skipped['skipped_featured_media'] = $thumbnail['skipped_featured_media'];
         }
         $format = self::copied_format( $source );
         if ( isset( $format['format'] ) ) {
@@ -363,7 +383,11 @@ class Duplicate_Post extends Base_Tool {
     }
 
     public static function put_back_meta( int $copy_id, array $snapshot, array $changed ): array {
-        self::put_back( $copy_id, $snapshot['copied'], $snapshot['rows'] );
+        Meta_Exposure::copies_as_stored(
+            static function () use ( $copy_id, $snapshot ): void {
+                self::put_back( $copy_id, $snapshot['copied'], $snapshot['rows'] );
+            }
+        );
         $written = array_map(
             static function ( array $change ): array {
                 return array(
@@ -400,6 +424,14 @@ class Duplicate_Post extends Base_Tool {
     }
 
     private static function write_meta( int $copy_id, array $source, ?array $rows ): array {
+        return Meta_Exposure::copies_as_stored(
+            static function () use ( $copy_id, $source, $rows ): array {
+                return self::write_meta_as_stored( $copy_id, $source, $rows );
+            }
+        );
+    }
+
+    private static function write_meta_as_stored( int $copy_id, array $source, ?array $rows ): array {
         $failed  = array();
         $written = array();
         foreach ( $source['copied'] as $key => $values ) {
@@ -453,19 +485,32 @@ class Duplicate_Post extends Base_Tool {
     private static function replace_rows( int $post_id, string $key, array $rows, array $values, bool $all_or_nothing ): int {
         $added   = array();
         $refused = 0;
-        foreach ( $values as $value ) {
-            $meta_id = add_post_meta( $post_id, wp_slash( $key ), self::slash_strings( $value ) );
-            if ( ! $meta_id ) {
-                ++$refused;
-            } elseif ( is_int( $meta_id ) ) {
-                $added[] = $meta_id;
+        $watch   = new Meta_Write_Watch( 'post', array( $key => $values ), $post_id );
+        $watch->during(
+            static function () use ( $post_id, $key, $rows, $values, &$added, &$refused ): void {
+                foreach ( $values as $value ) {
+                    $meta_id = add_post_meta( $post_id, wp_slash( $key ), self::slash_strings( $value ) );
+                    if ( ! $meta_id ) {
+                        ++$refused;
+                    } elseif ( is_int( $meta_id ) && self::is_new_row( $meta_id, $post_id, $key, $rows ) ) {
+                        $added[] = $meta_id;
+                    }
+                }
             }
+        );
+        if ( array() !== $watch->verdict( $post_id )[0] && array() !== array_filter( $values ) ) {
+            $refused = count( $values );
         }
         $obsolete = $refused > 0 && $all_or_nothing ? array_reverse( $added ) : $rows;
         foreach ( $obsolete as $meta_id ) {
             delete_metadata_by_mid( 'post', $meta_id );
         }
         return $refused;
+    }
+
+    private static function is_new_row( int $meta_id, int $post_id, string $key, array $rows ): bool {
+        $row = get_metadata_by_mid( 'post', $meta_id );
+        return is_object( $row ) && (int) $row->post_id === $post_id && $key === (string) $row->meta_key && ! in_array( $meta_id, $rows, true );
     }
 
     private static function put_back( int $post_id, array $copied, array $rows ): void {
@@ -510,6 +555,7 @@ class Duplicate_Post extends Base_Tool {
 
     private static function stored_rows( int $post_id, ?string $key = null ): ?array {
         global $wpdb;
+        $read = new Database_Read( $wpdb );
         if ( null === $key ) {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the rows as stored, which a put-back restores and checks.
             $results = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_id", $post_id ) );
@@ -517,7 +563,7 @@ class Duplicate_Post extends Base_Tool {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the rows as stored, which a put-back restores and checks.
             $results = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s ORDER BY meta_id", $post_id, $key ) );
         }
-        if ( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error ) {
+        if ( $read->failed() ) {
             return null;
         }
         $by_id = array();
@@ -557,7 +603,14 @@ class Duplicate_Post extends Base_Tool {
         if ( Stored_Meta::form( $row->meta_value ) === Stored_Meta::form( $value ) ) {
             $status = 'same';
         } else {
-            $status = update_metadata_by_mid( 'post', $meta_id, $value ) ? 'written' : 'refused';
+            list( $written, $dropped ) = Meta_Write_Watch::row_dropped(
+                'post',
+                $meta_id,
+                static function () use ( $meta_id, $value ) {
+                    return update_metadata_by_mid( 'post', $meta_id, $value );
+                }
+            );
+            $status                    = $written && ! $dropped ? 'written' : 'refused';
         }
         return array(
             'status' => $status,

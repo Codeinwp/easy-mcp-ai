@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Stored_Meta;
 
@@ -17,7 +18,7 @@ class Update_Term_Meta extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates a single term meta key/value. Required: `term_id`, `key`, `value`. Optional: `value_format` (auto/plaintext/json, default auto). Returns { updated, unchanged, term_id, taxonomy, key } — `updated` is true when WordPress stored the value, `unchanged` is true when the key already held exactly this value so nothing was written; both false means WordPress did not store it. Scalars are stored as sent, backslashes included; an array or object (repeater rows, a settings blob), sent as JSON or as JSON-encoded text, is stored serialised — wp_get_term_meta returns it structured again. With value_format plaintext a string is stored exactly as sent, backslashes included, even when it looks like JSON; with json the string is decoded as JSON first (any JSON value but null). Authorization is WordPress\'s own: the per-term `edit_term` capability, and for a protected key (leading underscore) core\'s `edit_term_meta` check for that term and key — the key\'s registered auth callback plus any auth_term_meta filters; a protected key nothing has registered needs administrator privileges. A key containing a backslash is refused (WordPress removes it before it stores or matches the key). Not for Yoast SEO: Yoast keeps category and tag SEO in its own settings and never reads _yoast_wpseo_* term meta, so those keys are refused here, and the refusal names the tool that writes them.';
+        return 'Updates a single term meta key/value. Required: `term_id`, `key`, `value`. Optional: `value_format` (auto/plaintext/json, default auto). Returns { updated, unchanged, term_id, taxonomy, key } — `updated` is true when WordPress stored the value, `unchanged` is true when the key already held exactly this value so nothing was written; both false means WordPress did not store it, with a `notice` when a plugin answered the write as done and stored nothing. Scalars are stored as sent, backslashes included; an array or object (repeater rows, a settings blob), sent as JSON or as JSON-encoded text, is stored serialised — wp_get_term_meta returns it structured again. With value_format plaintext a string is stored exactly as sent, backslashes included, even when it looks like JSON; with json the string is decoded as JSON first (any JSON value but null). Authorization is WordPress\'s own: the per-term `edit_term` capability, and core\'s `edit_term_meta` check for that term and key — the key\'s registered auth callback plus any auth_term_meta filters, for every key (a key a plugin registered with a rule that denies is refused, administrators included); a protected key nothing has registered needs administrator privileges. A key containing a backslash is refused (WordPress removes it before it stores or matches the key). Not for Yoast SEO: Yoast keeps category and tag SEO in its own settings and never reads _yoast_wpseo_* term meta, so those keys are refused here, and the refusal names the tool that writes them.';
     }
 
     public function get_category() {
@@ -70,23 +71,35 @@ class Update_Term_Meta extends Base_Tool {
         $term_id = $this->parse_required_id( $arguments['term_id'], 'term_id' );
         $key     = $this->meta_key_arg( $arguments );
         $term    = $this->editable_term( $term_id );
-        $this->assert_term_meta_key_allowed( $key, $term, 'edit_term_meta' );
         $this->refuse_blocked_key( $key );
+        $this->assert_term_meta_key_allowed( $key, $term, 'edit_term_meta' );
 
-        $to_store = $this->value_to_store( $arguments['value'], $format );
-        $result   = $this->write_term_meta( $term_id, $key, $to_store );
+        $to_store  = $this->value_to_store( $arguments['value'], $format );
+        $unslashed = wp_unslash( $to_store );
+        list( $result, $dropped ) = Meta_Write_Watch::dropped(
+            'term',
+            $term_id,
+            $key,
+            $unslashed,
+            function () use ( $term_id, $key, $to_store ) {
+                return $this->write_term_meta( $term_id, $key, $to_store );
+            }
+        );
         if ( is_wp_error( $result ) ) {
             throw new \RuntimeException( $result->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
-        $unchanged = ( false === $result ) && $this->already_stored( $term_id, $key, wp_unslash( $to_store ), (string) $term->taxonomy );
+        $unchanged = ( false === $result ) && $this->already_stored( $term_id, $key, $unslashed, (string) $term->taxonomy );
 
-        return array(
-            'updated'   => ( false !== $result ),
-            'unchanged' => $unchanged,
-            'term_id'   => $term_id,
-            'taxonomy'  => $term->taxonomy,
-            'key'       => $key,
+        return array_merge(
+            array(
+                'updated'   => false !== $result && ! $dropped,
+                'unchanged' => $unchanged,
+                'term_id'   => $term_id,
+                'taxonomy'  => $term->taxonomy,
+                'key'       => $key,
+            ),
+            $dropped ? array( 'notice' => sprintf( Meta_Write_Watch::REASON, $key ) ) : array()
         );
     }
 

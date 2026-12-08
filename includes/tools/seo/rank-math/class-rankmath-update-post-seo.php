@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
@@ -221,19 +222,20 @@ class Rankmath_Update_Post_Seo extends Base_Tool {
 			'twitter_description'  => 'rank_math_twitter_description',
 		);
 
-		$updated = array();
+		$updated    = array();
+		$not_stored = array();
 
 		foreach ( $meta_map as $arg_key => $meta_key ) {
 			if ( isset( $arguments[ $arg_key ] ) ) {
 				$value = 'canonical_url' === $arg_key ? $canonical : Seo_Text::clean( $arguments[ $arg_key ] );
-				if ( Seo_Post_Meta::update( $post_id, $meta_key, wp_slash( $value ) ) ) {
+				if ( Seo_Post_Meta::update( $post_id, $meta_key, wp_slash( $value ), $not_stored ) ) {
 					$updated[] = $arg_key;
 				}
 			}
 		}
 
 		foreach ( $images as $network => $image ) {
-			if ( self::write_image( $post_id, self::SOCIAL_IMAGES[ $network ], $image ) ) {
+			if ( self::write_image( $post_id, self::SOCIAL_IMAGES[ $network ], $image, $not_stored ) ) {
 				array_push( $updated, ...$image['fields'] );
 			}
 		}
@@ -263,7 +265,7 @@ class Rankmath_Update_Post_Seo extends Base_Tool {
 			$writes[ $field ] = array( self::OVERLAYS[ $field ], $overlay );
 		}
 		foreach ( $writes as $field => $write ) {
-			if ( Seo_Post_Meta::update( $post_id, $write[0], $write[1] ) ) {
+			if ( Seo_Post_Meta::update( $post_id, $write[0], $write[1], $not_stored ) ) {
 				$updated[] = $field;
 			}
 		}
@@ -272,10 +274,13 @@ class Rankmath_Update_Post_Seo extends Base_Tool {
 			$this->clear_page_cache( array( $post_id ) );
 		}
 
-		return array(
-			'post_id'        => $post_id,
-			'updated_fields' => $updated,
-			'fields'         => self::stored_fields( $post_id, $arguments, $meta_map ),
+		return Meta_Write_Watch::with_not_stored(
+			array(
+				'post_id'        => $post_id,
+				'updated_fields' => $updated,
+				'fields'         => self::stored_fields( $post_id, $arguments, $meta_map ),
+			),
+			$not_stored
 		);
 	}
 
@@ -478,14 +483,14 @@ class Rankmath_Update_Post_Seo extends Base_Tool {
 		);
 	}
 
-	private static function write_image( int $post_id, array $keys, array $image ): bool {
+	private static function write_image( int $post_id, array $keys, array $image, array &$not_stored ): bool {
 		$before = self::stored_image( $post_id, $keys );
 		if ( 0 === $image['id'] ) {
-			delete_post_meta( $post_id, $keys['url'] );
-			delete_post_meta( $post_id, $keys['id'] );
+			Seo_Post_Meta::delete( $post_id, $keys['url'], $not_stored );
+			Seo_Post_Meta::delete( $post_id, $keys['id'], $not_stored );
 		} else {
-			update_post_meta( $post_id, $keys['url'], $image['url'] );
-			update_post_meta( $post_id, $keys['id'], (string) $image['id'] );
+			Seo_Post_Meta::update( $post_id, $keys['url'], $image['url'], $not_stored );
+			Seo_Post_Meta::update( $post_id, $keys['id'], (string) $image['id'], $not_stored );
 		}
 		return self::stored_image( $post_id, $keys ) !== $before;
 	}

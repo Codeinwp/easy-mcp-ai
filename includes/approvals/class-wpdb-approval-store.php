@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Approvals;
 
+use Easy_MCP_AI\Database_Read;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -8,6 +10,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; the name is prefix + a constant, never input, and approval state must be read fresh.
 
 class Wpdb_Approval_Store implements Approval_Store {
+
+    const DECLINE_OPTION_PREFIX = 'easy_mcp_ai_approval_void_';
 
     const FORMATS = array(
         'approval_id' => '%s', 'auth_source' => '%s', 'token_id' => '%d', 'oauth_client_id' => '%s',
@@ -61,6 +65,9 @@ class Wpdb_Approval_Store implements Approval_Store {
             "UPDATE `{$this->table()}` SET status = %s, decided_by = %d, decided_at = %s, decision_via = %s{$clear} WHERE approval_id = %s AND status = 'pending' AND expires_at > %s",
             (string) $status, (int) $decided_by, (string) $now, (string) $decision_via, (string) $approval_id, (string) $now
         ) );
+        if ( 1 === (int) $affected && Approval_Gate::STATUS_DENIED === $status ) {
+            \Easy_MCP_AI\Usage\Connect_Counters::approval_denied();
+        }
         return 1 === (int) $affected;
     }
 
@@ -71,6 +78,59 @@ class Wpdb_Approval_Store implements Approval_Store {
             (string) $now, (string) $approval_id, (string) $now
         ) );
         return 1 === (int) $affected;
+    }
+
+    public function withdraw( $approval_id, $decided_by, $decision_via, $now ) {
+        global $wpdb;
+        $affected = $wpdb->query( $wpdb->prepare(
+            "UPDATE `{$this->table()}` SET status = 'denied', decided_by = %d, decided_at = %s, decision_via = %s, arguments = NULL WHERE approval_id = %s AND status = 'approved' AND expires_at > %s",
+            (int) $decided_by, (string) $now, (string) $decision_via, (string) $approval_id, (string) $now
+        ) );
+        if ( 1 === (int) $affected ) {
+            \Easy_MCP_AI\Usage\Connect_Counters::approval_denied();
+        }
+        return 1 === (int) $affected;
+    }
+
+    public function hold_decline( $approval_id, $until ) {
+        $name = self::DECLINE_OPTION_PREFIX . $approval_id;
+        \update_option( $name, (int) $until, false );
+        return (int) $until === $this->held_decline_until( $approval_id );
+    }
+
+    public function held_decline_until( $approval_id ) {
+        global $wpdb;
+        $read  = new Database_Read( $wpdb );
+        $value = $wpdb->get_var( $wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1",
+            self::DECLINE_OPTION_PREFIX . $approval_id
+        ) );
+        if ( $read->failed() ) {
+            return null;
+        }
+        if ( null === $value ) {
+            return 0;
+        }
+        return is_string( $value ) && ctype_digit( $value ) ? (int) $value : 0;
+    }
+
+    public function release_decline( $approval_id ) {
+        \delete_option( self::DECLINE_OPTION_PREFIX . $approval_id );
+    }
+
+    public function delete_expired_declines( $now, $limit = 500 ) {
+        global $wpdb;
+        $names = $wpdb->get_col( $wpdb->prepare(
+            "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d LIMIT %d",
+            $wpdb->esc_like( self::DECLINE_OPTION_PREFIX ) . '%',
+            (int) $now,
+            (int) $limit
+        ) );
+        $deleted = 0;
+        foreach ( (array) $names as $name ) {
+            $deleted += \delete_option( (string) $name ) ? 1 : 0;
+        }
+        return $deleted;
     }
 
     public function update( $approval_id, array $fields ) {

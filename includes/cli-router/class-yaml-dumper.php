@@ -16,7 +16,7 @@ final class Yaml_Dumper {
     public static function dump( $data ): string {
         $string = "---\n";
 
-        if ( $data ) {
+        if ( null !== $data && '' !== $data && ( ! is_array( $data ) || count( $data ) > 0 ) ) {
             $array       = (array) $data;
             $is_sequence = self::is_sequence( $array );
             foreach ( $array as $key => $value ) {
@@ -35,7 +35,7 @@ final class Yaml_Dumper {
             $value = (array) $value;
         }
         if ( is_array( $value ) ) {
-            if ( empty( $value ) ) {
+            if ( 0 === count( $value ) ) {
                 return self::dump_node( $key, array(), $indent, $in_sequence );
             }
             $string = self::dump_node( $key, self::REMPTY, $indent, $in_sequence );
@@ -56,7 +56,10 @@ final class Yaml_Dumper {
     }
 
     private static function is_sequence( array $array ): bool {
-        return array() !== $array && array_keys( $array ) === range( 0, count( $array ) - 1 );
+        if ( function_exists( 'array_is_list' ) ) {
+            return array_is_list( $array ); // phpcs:ignore PHPCompatibility.FunctionUse.NewFunctions.array_is_listFound -- guarded, as in Spyc.
+        }
+        return array() === $array || array_keys( $array ) === range( 0, count( $array ) - 1 );
     }
 
     private static function dump_node( $key, $value, int $indent, bool $in_sequence ): string {

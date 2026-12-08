@@ -61,6 +61,9 @@ class Maintenance_Mode_Handler extends Command_Handler {
 
     private function get_maintenance_mode_status( Context $ctx ): bool {
         $file = (array) $this->wp( 'maintenance_file' );
+        if ( false === $file['root'] ) {
+            $ctx->out->error( 'Could not determine the WordPress root directory.' );
+        }
         if ( empty( $file['exists'] ) ) {
             return false;
         }
@@ -89,12 +92,17 @@ class Maintenance_Mode_Handler extends Command_Handler {
     }
 
     protected function call_maintenance_file(): array {
-        $file = trailingslashit( ABSPATH ) . '.maintenance';
+        $root = trailingslashit( str_replace( '\\', '/', ABSPATH ) );
+        $file = trailingslashit( $root ) . '.maintenance';
         if ( ! file_exists( $file ) ) {
-            return array( 'exists' => false );
+            return array(
+                'root'   => $root,
+                'exists' => false,
+            );
         }
         $contents = @file_get_contents( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- WP_Filesystem_Direct::get_contents() is this call.
         return array(
+            'root'     => $root,
             'exists'   => true,
             'contents' => false === $contents ? '' : $contents,
         );

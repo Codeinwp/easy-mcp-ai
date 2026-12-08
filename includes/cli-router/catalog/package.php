@@ -99,6 +99,115 @@ There are no optionally available fields.
         'shortdesc' => 'Browses WP-CLI packages available for installation.',
         'synopsis' => '[--fields=<fields>] [--format=<format>]',
     ),
+    'package get' => array(
+        'command' => 'package get',
+        'fields' => array(
+            'default' => array(
+                'name',
+                'authors',
+                'version',
+                'update',
+                'update_version',
+            ),
+            'optional' => array(
+                'description',
+            ),
+        ),
+        'hook' => 'before_wp_load',
+        'longdesc' => '## OPTIONS
+
+<name>
+: Name of the package to get information for.
+
+[--fields=<fields>]
+: Limit the output to specific fields. Defaults to all fields.
+
+[--format=<format>]
+: Render output in a particular format.
+---
+default: table
+options:
+  - table
+  - csv
+  - json
+  - yaml
+---
+
+[--skip-update-check]
+: Skip checking for updates. This is faster and avoids authentication issues with GitHub or Composer repositories.
+
+## AVAILABLE FIELDS
+
+These fields will be displayed by default for each package:
+
+* name
+* authors
+* version
+* update
+* update_version
+
+These fields are optionally available:
+
+* description
+
+## EXAMPLES
+
+    # Get information about an installed package.
+    $ wp package get wp-cli/scaffold-package-command
+    +----------------+---------------------------------+
+    | Field          | Value                           |
+    +----------------+---------------------------------+
+    | name           | wp-cli/scaffold-package-command |
+    | authors        | Daniel Bachhuber                |
+    | version        | dev-main                        |
+    | update         | available                       |
+    | update_version | 2.x-dev                         |
+    +----------------+---------------------------------+
+
+    # Get the version of a package.
+    $ wp package get wp-cli/server-command --fields=version --format=json
+    {"version":"dev-main"}',
+        'name' => 'get',
+        'params' => array(
+            array(
+                'name' => 'name',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Limit the output to specific fields. Defaults to all fields.',
+                'name' => 'fields',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'table',
+                'desc' => 'Render output in a particular format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'yaml',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'skip-update-check',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Gets information about an installed WP-CLI package.',
+        'synopsis' => '<name> [--fields=<fields>] [--format=<format>] [--skip-update-check]',
+    ),
     'package install' => array(
         'command' => 'package install',
         'fields' => null,
@@ -106,10 +215,16 @@ There are no optionally available fields.
         'longdesc' => 'Packages are required to be a valid Composer package, and can be
 specified as:
 
-* Package name from WP-CLI\'s package index.
+* Package name, such as `wp-cli/server-command`.
 * Git URL accessible by the current shell user.
 * Path to a directory on the local machine.
 * Local or remote .zip file.
+
+A package name is looked up in WP-CLI\'s package index, which is deprecated,
+and then on Packagist. If neither has it, WP-CLI tries
+`https://github.com/<package-name>.git` and then
+`https://gitlab.com/<package-name>.git`. Set the `GITHUB_TOKEN` or
+`GITLAB_TOKEN` environment variable to avoid rate limiting on that check.
 
 Packages are installed to `~/.wp-cli/packages/` by default. Use the
 `WP_CLI_PACKAGES_DIR` environment variable to provide a custom path.
@@ -138,13 +253,28 @@ Names can optionally include a version constraint
 [--insecure]
 : Retry downloads without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
 
+[--interaction]
+: Control interactive mode. Use `--no-interaction` to disable prompts (interactive by default). Useful for scripting.
+
 ## EXAMPLES
 
-    # Install a package hosted at a git URL.
+    # Install the latest stable version of a package.
     $ wp package install runcommand/hook
 
-    # Install the latest stable version.
+    # Install a specific version.
+    $ wp package install wp-cli/server-command:2.0.0
+
+    # Install with caret operator (allows non-breaking updates).
+    $ wp package install wp-cli/server-command:^1.0
+
+    # Install with tilde operator (allows patch-level updates).
+    $ wp package install wp-cli/server-command:~1.2
+
+    # Install the latest stable version (explicitly specified).
     $ wp package install wp-cli/server-command:@stable
+
+    # Install from a development branch.
+    $ wp package install wp-cli/server-command:dev-main
 
     # Install a package hosted at a GitLab.com URL.
     $ wp package install https://gitlab.com/foo/wp-cli-bar-command.git
@@ -165,9 +295,44 @@ Names can optionally include a version constraint
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'interaction',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Installs a WP-CLI package.',
-        'synopsis' => '<name|git|path|zip> [--insecure]',
+        'synopsis' => '<name|git|path|zip> [--insecure] [--interaction]',
+    ),
+    'package is-installed' => array(
+        'command' => 'package is-installed',
+        'fields' => null,
+        'hook' => 'before_wp_load',
+        'longdesc' => 'Returns exit code 0 when installed, 1 when uninstalled.
+
+## OPTIONS
+
+<name>
+: The package to check.
+
+## EXAMPLES
+
+    # Check whether "foo/bar" is installed; exit status 0 if installed, otherwise 1
+    $ wp package is-installed foo/bar
+    $ echo $?
+    1',
+        'name' => 'is-installed',
+        'params' => array(
+            array(
+                'name' => 'name',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+        ),
+        'shortdesc' => 'Checks if a given package is installed.',
+        'synopsis' => '<name>',
     ),
     'package list' => array(
         'command' => 'package list',
@@ -201,6 +366,9 @@ options:
   - yaml
 ---
 
+[--skip-update-check]
+: Skip checking for updates. This is faster and avoids authentication issues with GitHub or Composer repositories.
+
 ## AVAILABLE FIELDS
 
 These fields will be displayed by default for each package:
@@ -223,7 +391,15 @@ These fields are optionally available:
     | name                  | authors          | version  | update    | update_version |
     +-----------------------+------------------+----------+-----------+----------------+
     | wp-cli/server-command | Daniel Bachhuber | dev-main | available | 2.x-dev        |
-    +-----------------------+------------------+----------+-----------+----------------+',
+    +-----------------------+------------------+----------+-----------+----------------+
+
+    # List installed packages without checking for updates.
+    $ wp package list --skip-update-check
+    +-----------------------+------------------+----------+--------+----------------+
+    | name                  | authors          | version  | update | update_version |
+    +-----------------------+------------------+----------+--------+----------------+
+    | wp-cli/server-command | Daniel Bachhuber | dev-main | none   |                |
+    +-----------------------+------------------+----------+--------+----------------+',
         'name' => 'list',
         'params' => array(
             array(
@@ -250,9 +426,15 @@ These fields are optionally available:
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
+            array(
+                'name' => 'skip-update-check',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Lists installed WP-CLI packages.',
-        'synopsis' => '[--fields=<fields>] [--format=<format>]',
+        'synopsis' => '[--fields=<fields>] [--format=<format>] [--skip-update-check]',
     ),
     'package path' => array(
         'command' => 'package path',
@@ -302,6 +484,9 @@ These fields are optionally available:
 [--insecure]
 : Retry downloads without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
 
+[--interaction]
+: Control interactive prompts. Use `--no-interaction` to disable interactive questions (useful for scripting).
+
 ## EXAMPLES
 
     # Uninstall package.
@@ -324,16 +509,32 @@ These fields are optionally available:
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'interaction',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Uninstalls a WP-CLI package.',
-        'synopsis' => '<name> [--insecure]',
+        'synopsis' => '<name> [--insecure] [--interaction]',
     ),
     'package update' => array(
         'command' => 'package update',
         'fields' => null,
         'hook' => 'before_wp_load',
-        'longdesc' => '## EXAMPLES
+        'longdesc' => '[<package-name>...]
+: One or more package names to update. If not specified, all packages will be updated.
 
+[--insecure]
+: Retry downloads without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
+
+[--interaction]
+: Control interactive mode. Use `--no-interaction` to disable prompts (interactive by default). Useful for scripting.
+
+## EXAMPLES
+
+    # Update all packages.
     $ wp package update
     Using Composer to update packages...
     ---
@@ -346,10 +547,40 @@ These fields are optionally available:
     Writing lock file
     Generating autoload files
     ---
-    Success: Packages updated.',
+    Success: Packages updated.
+
+    # Update a specific package.
+    $ wp package update wp-cli/server-command
+    Using Composer to update packages...
+    ---
+    Loading composer repositories with package information
+    Updating dependencies
+    Writing lock file
+    Generating autoload files
+    ---
+    Success: Package updated successfully.',
         'name' => 'update',
-        'params' => array(),
-        'shortdesc' => 'Updates all installed WP-CLI packages to their latest version.',
-        'synopsis' => '',
+        'params' => array(
+            array(
+                'name' => 'package-name',
+                'optional' => true,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'insecure',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'interaction',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Updates installed WP-CLI packages to their latest version.',
+        'synopsis' => '[<package-name>...] [--insecure] [--interaction]',
     ),
 );

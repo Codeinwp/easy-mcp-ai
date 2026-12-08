@@ -190,6 +190,7 @@ class Update_Post extends Base_Tool {
         Create_Post::apply_date_gmt_and_password( $arguments, $params );
 
         $meta_sent = $this->apply_meta_argument( $arguments, $params );
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', 'post' );
 
         foreach ( $clear as $field ) {
             $params[ $field ] = '';
@@ -202,11 +203,19 @@ class Update_Post extends Base_Tool {
 
         $echoed = self::echoed_fields( $params, self::ECHOED_FIELDS );
         $fields = implode( ',', array_merge( array( 'id', 'title', 'status', 'modified', 'link' ), $echoed, $meta_sent ? array( 'meta' ) : array() ) );
-        $data   = $translation->alone( $params, $arguments )
-            ? $this->rest_request( 'GET', '/wp/v2/posts/' . $post_id, array( 'context' => 'edit' ), $fields )
-            : $this->rest_post_update( 'PUT', '/wp/v2/posts/' . $post_id, $params, $fields, $post_id, ! empty( $arguments['resave'] ) );
+        list( $data, $unstored ) = $translation->alone( $params, $arguments )
+            ? array( $this->rest_request( 'GET', '/wp/v2/posts/' . $post_id, array( 'context' => 'edit' ), $fields ), array() )
+            : $this->with_meta_watched(
+                $params,
+                'post',
+                'post',
+                $post_id,
+                function () use ( $post_id, $params, $fields, $arguments ) {
+                    return $this->rest_post_update( 'PUT', '/wp/v2/posts/' . $post_id, $params, $fields, $post_id, ! empty( $arguments['resave'] ) );
+                }
+            );
 
-        $result     = $this->result( $data, $params, $created_tag_ids, $meta_sent );
+        $result     = $this->result( $data, $params, $created_tag_ids, $meta_sent, $unstored );
         $translated = $translation->finish( $post_id );
         return array_merge( self::with_updated( $result, $data, $echoed, $params, $post_id ), $translated ) + Content_Hash::of_post( $post_id, true );
     }
@@ -325,7 +334,7 @@ class Update_Post extends Base_Tool {
         return $params;
     }
 
-    private function result( array $data, array $params, ?array $created_tag_ids, bool $meta_sent ): array {
+    private function result( array $data, array $params, ?array $created_tag_ids, bool $meta_sent, array $unstored ): array {
         $result = array(
             'id'       => $data['id'],
             'title'    => $data['title']['raw'] ?? $data['title']['rendered'],
@@ -337,7 +346,7 @@ class Update_Post extends Base_Tool {
             $result['created_tag_ids'] = $created_tag_ids;
         }
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'post', 'post' ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', 'post' ) );
         }
         return $result;
     }

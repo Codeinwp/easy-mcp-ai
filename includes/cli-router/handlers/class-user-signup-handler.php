@@ -27,7 +27,7 @@ final class User_Signup_Handler extends Command_Handler {
 
     const MSG_LIST_CAP   = "wp_cli_run returns at most %d signups in one 'wp user signup list' command, and the network has %d. Page it with --per_page=<n>, narrow it with a --<field>=<value> filter, or count it with --format=count.";
     const REFUSE_KEY     = 'it filters on the activation key, which wp_cli_run never prints';
-    const REFUSE_UNKNOWN = 'it is not a column of the signups table, and WP-CLI would ignore it';
+    const REFUSE_SECRET  = 'it filters on a signup meta value that wp_cli_run prints as [REDACTED]';
 
     public function list_( Invocation $inv, Context $ctx ): void {
         global $wpdb;
@@ -41,13 +41,23 @@ final class User_Signup_Handler extends Command_Handler {
             $assoc_args['fields'] = self::OBJ_FIELDS;
         }
 
-        $per_page = (int) Read_Value::flag( $assoc_args, 'per_page' );
-        $limit    = $per_page ? $wpdb->prepare( 'LIMIT %d', $per_page ) : '';
-        $query    = "SELECT * FROM $wpdb->signups {$limit}";
+        $per_page = Read_Value::flag( $assoc_args, 'per_page' );
+
+        $filter_args = array_diff_key(
+            $assoc_args,
+            array_flip( array( 'fields', 'field', 'format', 'per_page' ) )
+        );
+
+        $limit = ( $per_page && empty( $filter_args ) ) ? $wpdb->prepare( 'LIMIT %d', (int) $per_page ) : '';
+        $query = "SELECT * FROM $wpdb->signups {$limit}";
 
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- WP-CLI's own query; the LIMIT is prepared above.
         $results = $wpdb->get_results( $query, ARRAY_A );
-        $signups = self::matching( (array) $results, $assoc_args );
+        $signups = self::matching( (array) $results, $filter_args );
+
+        if ( $per_page ) {
+            $signups = array_slice( $signups, 0, (int) $per_page );
+        }
 
         $format = Read_Value::flag( $assoc_args, 'format', 'table' );
         if ( 'count' !== $format && count( $signups ) > self::LIST_MAX ) {
@@ -67,11 +77,14 @@ final class User_Signup_Handler extends Command_Handler {
         $formatter->display_items( $signups );
     }
 
-    private static function matching( array $results, array $assoc_args ): array {
+    private static function matching( array $results, array $filter_args ): array {
         $signups = array();
         foreach ( $results as $item ) {
-            foreach ( array_keys( $item ) as $field ) {
-                if ( isset( $assoc_args[ $field ] ) && $assoc_args[ $field ] !== $item[ $field ] ) {
+            $item = self::prepare( $item );
+            foreach ( $filter_args as $field => $value ) {
+                $item_val   = is_scalar( $item[ $field ] ?? null ) ? (string) $item[ $field ] : '';
+                $filter_val = is_scalar( $value ) ? (string) $value : '';
+                if ( ! isset( $item[ $field ] ) || $item_val !== $filter_val ) {
                     continue 2;
                 }
             }
@@ -80,14 +93,37 @@ final class User_Signup_Handler extends Command_Handler {
         return $signups;
     }
 
+    public static function prepare( array $item ): array {
+        if ( empty( $item['meta'] ) || ! is_string( $item['meta'] ) || ! function_exists( 'is_serialized' ) || ! \is_serialized( $item['meta'] ) ) {
+            return $item;
+        }
+        // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- classes are refused, so nothing is instantiated.
+        $meta_data = @unserialize( trim( $item['meta'] ), array( 'allowed_classes' => false ) );
+        if ( ! is_array( $meta_data ) ) {
+            return $item;
+        }
+        foreach ( $meta_data as $meta_key => $meta_value ) {
+            if ( ! isset( $item[ $meta_key ] ) ) {
+                $item[ $meta_key ] = $meta_value;
+            }
+        }
+        if ( isset( $meta_data['add_to_blog'] ) && ! isset( $item['blog_id'] ) ) {
+            $item['blog_id'] = $meta_data['add_to_blog'];
+        } elseif ( isset( $meta_data['blog_id'] ) && ! isset( $item['add_to_blog'] ) ) {
+            $item['add_to_blog'] = $meta_data['blog_id'];
+        }
+        return $item;
+    }
+
     public function get( Invocation $inv, Context $ctx ): void {
         $this->require_multisite( $ctx );
         $signup     = Fetchers::of( 'signup' )->get_check( isset( $inv->args[0] ) ? $inv->args[0] : '', $ctx->out );
+        $signup     = self::prepare( (array) $signup );
         $assoc_args = $inv->assoc;
         if ( empty( $assoc_args['fields'] ) ) {
-            $assoc_args['fields'] = array_keys( (array) $signup );
+            $assoc_args['fields'] = array_keys( $signup );
         }
-        $rows      = $this->mask( $ctx, array( (array) $signup ), $assoc_args );
+        $rows      = $this->mask( $ctx, array( $signup ), $assoc_args );
         $formatter = $this->formatter_for( $ctx, $assoc_args );
         $formatter->display_items( array( (object) $rows[0] ) );
     }
@@ -244,14 +280,34 @@ final class User_Signup_Handler extends Command_Handler {
         }
         $meta_shown = in_array( 'meta', $shown, true );
         foreach ( $rows as $i => $row ) {
-            if ( array_key_exists( 'activation_key', $row ) ) {
-                $rows[ $i ]['activation_key'] = Redactor::MASK;
-            }
-            if ( array_key_exists( 'meta', $row ) && is_string( $row['meta'] ) ) {
-                $rows[ $i ]['meta'] = self::mask_row_meta( $ctx, $row, $meta_shown );
+            foreach ( $row as $key => $value ) {
+                $key = (string) $key;
+                if ( 'activation_key' === $key ) {
+                    $rows[ $i ][ $key ] = Redactor::MASK;
+                } elseif ( 'meta' === $key ) {
+                    if ( is_string( $value ) ) {
+                        $rows[ $i ][ $key ] = self::mask_row_meta( $ctx, $row, $meta_shown );
+                    }
+                } elseif ( ! in_array( $key, self::COLUMNS, true ) ) {
+                    $rows[ $i ][ $key ] = self::mask_unpacked( $ctx, $row, $key, $value, in_array( $key, $shown, true ) );
+                }
             }
         }
         return $rows;
+    }
+
+    private static function mask_unpacked( Context $ctx, array $row, string $key, $value, bool $shown ) {
+        $masked = array();
+        if ( Option_Handler::key_is_secret( $key ) ) {
+            $value    = Redactor::MASK;
+            $masked[] = $key;
+        } elseif ( is_array( $value ) ) {
+            $value = self::mask_secret_values( $value, $masked );
+        }
+        if ( $masked && $shown ) {
+            $ctx->redacted( sprintf( "field '%s' of signup %s", $key, isset( $row['signup_id'] ) && is_scalar( $row['signup_id'] ) ? (string) $row['signup_id'] : '?' ) );
+        }
+        return $value;
     }
 
     private static function shown_fields( array $assoc_args ): array {
@@ -265,7 +321,7 @@ final class User_Signup_Handler extends Command_Handler {
         $masked = self::mask_meta( $row['meta'], $keys );
         if ( $meta_shown ) {
             foreach ( $keys as $key ) {
-                $ctx->redacted( sprintf( "meta '%s' of signup %s", $key, isset( $row['signup_id'] ) ? (string) $row['signup_id'] : '?' ) );
+                $ctx->redacted( sprintf( "meta '%s' of signup %s", $key, isset( $row['signup_id'] ) && is_scalar( $row['signup_id'] ) ? (string) $row['signup_id'] : '?' ) );
             }
         }
         return $masked;
@@ -310,8 +366,8 @@ final class User_Signup_Handler extends Command_Handler {
             }
             if ( 'activation_key' === $key ) {
                 $errors[] = sprintf( ' --%s parameter is not available through wp_cli_run: %s', $key, self::REFUSE_KEY );
-            } elseif ( ! in_array( $key, self::COLUMNS, true ) ) {
-                $errors[] = sprintf( ' --%s parameter is not available through wp_cli_run: %s', $key, self::REFUSE_UNKNOWN );
+            } elseif ( ! in_array( $key, self::COLUMNS, true ) && Option_Handler::key_is_secret( $key ) ) {
+                $errors[] = sprintf( ' --%s parameter is not available through wp_cli_run: %s', $key, self::REFUSE_SECRET );
             }
         }
         if ( $errors ) {

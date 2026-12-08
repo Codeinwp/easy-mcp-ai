@@ -61,7 +61,8 @@ final class Post_Meta_Adapter extends Meta_Command {
             $tool,
             $object_id,
             static function ( object $post ) use ( $command, $tool ): ?string {
-                return \current_user_can( 'edit_post', (int) $post->ID ) ? null : sprintf( self::MSG_EDIT_CAP, $command, (int) $post->ID, $tool );
+                $id = 'wp_delete_post_meta' === $tool ? \Easy_MCP_AI\Cli_Router\Handlers\Post_Meta_Handler::rows_owner( (int) $post->ID ) : (int) $post->ID;
+                return \current_user_can( 'edit_post', $id ) ? null : sprintf( self::MSG_EDIT_CAP, $command, $id, $tool );
             }
         );
         if ( 'delete' !== $subcommand ) {

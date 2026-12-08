@@ -19,7 +19,7 @@ class List_Pages extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists WordPress pages. Optional: `status` (publish/draft/pending/private/future/trash/any — default publish), `search`, `parent` (filter by parent page ID; use 0 for top-level only), `parent_exclude` (parent page IDs to leave out; not with `parent`), `include` or `exclude` (page IDs; not both), `slug` (list of slugs), `author` (user ID), `author_exclude` (array of user IDs to exclude), `after` / `before` (ISO 8601 date-time range on publish date), `has_password` (true/false), `date_query` / `tax_query` / `meta_query` (WP_Query clause lists, at most 10 clauses, 3 levels; tax_query only on taxonomies registered for pages and shown in the REST API; meta_query only on meta keys registered with show_in_rest for pages, needs edit_posts, never on plugin-integration SEO keys, and with a status other than publish also edit_others_pages (private: read_private_pages; any: both)), `per_page` (default 10, max 100), `page`, `offset` (skip N pages; replaces `page`), `orderby` (date/id/title/slug/modified/menu_order/parent/author/include/comment_count/rand/meta_value/meta_value_num — default date; meta_value needs a meta_query), `order` (asc/desc), `context` (view by default; edit lists only pages you can edit), `raw_columns` (boolean, with context edit only: each page also carries `raw`, every database column as stored — raw post_title, post_name, post_date, comment_count and the rest). Returns { pages: [{ id, title, status, date, modified, slug, parent, menu_order, link, raw (only with raw_columns) }], total, total_pages, page, per_page }. Pages are hierarchical — use `parent` to browse the tree.';
+        return 'Lists WordPress pages. Optional: `status` (publish/draft/pending/private/future/trash/any — default publish), `search`, `parent` (filter by parent page ID; use 0 for top-level only), `parent_exclude` (parent page IDs to leave out; not with `parent`), `include` or `exclude` (page IDs; not both), `slug` (list of slugs), `author` (user ID), `author_exclude` (array of user IDs to exclude), `after` / `before` (ISO 8601 date-time range on publish date), `has_password` (true/false), `date_query` / `tax_query` / `meta_query` (WP_Query clause lists, at most 10 clauses, 3 levels; tax_query only on taxonomies registered for pages and shown in the REST API; meta_query only on meta keys registered with show_in_rest for pages, needs edit_posts, never on plugin-integration SEO keys, and with a status other than publish also edit_others_pages (private: read_private_pages; any: both)), `per_page` (default 10, max 100), `page`, `offset` (skip N pages; replaces `page`), `orderby` (date/id/title/slug/modified/menu_order/parent/author/include/comment_count/rand/meta_value/meta_value_num — default date; meta_value needs a meta_query), `order` (asc/desc), `context` (view by default; edit lists only pages you can edit), `raw_columns` (boolean, with context edit only: each page also carries `raw`, every database column as stored, post_password masked — raw post_title, post_name, post_date, comment_count and the rest). Returns { pages: [{ id, title, status, date, modified, slug, parent, menu_order, link, raw (only with raw_columns) }], total, total_pages, page, per_page }. Pages are hierarchical — use `parent` to browse the tree.';
     }
 
     public function get_category() {
@@ -155,9 +155,12 @@ class List_Pages extends Base_Tool {
             $result[] = self::page_row( $page, $raw );
         }
 
-        return array_merge(
-            array( 'pages' => Translation_Read::label_rows( $result ) ),
-            $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $pages ) )
+        return List_CPT_Items::with_raw_redacted(
+            array_merge(
+                array( 'pages' => Translation_Read::label_rows( $result ) ),
+                $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $pages ) )
+            ),
+            'pages'
         );
     }
 

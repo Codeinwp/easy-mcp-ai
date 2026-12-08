@@ -16,10 +16,13 @@ class Approval_Gate {
     const REPLAY_SECONDS = 300;
     const REQUEST_KEY = 'approve';
     const FORM_PROTOCOL = '2026-07-28';
+    const VIA_URL = 'url';
     const META_KEY = 'easy-mcp-ai/approval';
     const INNER_TOOLS_META = 'easy-mcp-ai/inner_tools';
     const PREVIEW_MAX = 2000;
     const DETAILS_MAX = 200000;
+
+    const DENIED_MESSAGE = 'The user denied this operation; nothing was run.';
 
     const STATUS_PENDING  = 'pending';
     const STATUS_APPROVED = 'approved';
@@ -30,6 +33,8 @@ class Approval_Gate {
     private $store;
     private $token_unattended;
     private $now;
+
+    private $text_scrubber = null;
 
     public function __construct( Approval_Store $store, $token_unattended = null, $now = null ) {
         $this->store            = $store;
@@ -43,6 +48,11 @@ class Approval_Gate {
 
     public static function enabled() {
         return (bool) \Easy_MCP_AI\Config::get( 'approval_required' );
+    }
+
+    public static function url_mode_enabled(): bool {
+        $on = true === \Easy_MCP_AI\Config::get( 'approval_url_elicitation' );
+        return true === \apply_filters( 'easy_mcp_ai_approval_url_elicitation', $on );
     }
 
     public static function matches_any( $tool_name, array $patterns, ?string $route = null ) {
@@ -215,7 +225,7 @@ class Approval_Gate {
         return $names;
     }
 
-    public function evaluate( $tool, array $arguments, array $identity, array $params, $client_caps = null, $client_protocol = null ) {
+    public function evaluate( $tool, array $arguments, array $identity, array $params, $client_caps = null, $client_protocol = null, bool $client_call = false ) {
         if ( ! self::requires_approval( $tool, $arguments ) ) {
             return array( 'kind' => 'run' );
         }
@@ -257,7 +267,14 @@ class Approval_Gate {
                 return array( 'kind' => 'refused', 'reason' => 'store_failed', 'message' => 'The approval could not be recorded; the operation was not run.' );
             }
         }
-        return array( 'kind' => $this->offers_form_for( $pending, $client_caps, $client_protocol ) ? 'ask_form' : 'ask', 'row' => $pending );
+        return array( 'kind' => $this->ask_kind( $pending, $client_caps, $client_protocol, $client_call ), 'row' => $pending );
+    }
+
+    private function ask_kind( array $row, ?array $client_caps, ?string $client_protocol, bool $client_call ): string {
+        if ( $this->offers_form_for( $row, $client_caps, $client_protocol ) ) {
+            return 'ask_form';
+        }
+        return $client_call && $this->offers_url_for( $row, $client_caps, $client_protocol ) ? 'ask_url' : 'ask';
     }
 
     public function stored_replay( $tool, array $arguments, array $identity, array $params = array() ): ?array {
@@ -293,7 +310,32 @@ class Approval_Gate {
         if ( ! is_array( $result ) || ! empty( $result['isError'] ) ) {
             return null;
         }
+        $result = self::masked_receipt( $result );
+        if ( null === $result ) {
+            return null;
+        }
+        if ( isset( $result['structuredContent'] ) && is_array( $result['structuredContent'] ) ) {
+            $result['structuredContent'] = \Easy_MCP_AI\MCP\Server::structured_content( $result['structuredContent'] );
+            if ( null === $result['structuredContent'] ) {
+                unset( $result['structuredContent'] );
+            }
+        }
         return array( 'kind' => 'replay', 'row' => $row, 'result' => $result );
+    }
+
+    private static function masked_receipt( array $result ): ?array {
+        $masks = \Easy_MCP_AI\Credential_Options::value_masks();
+        foreach ( array( 'content', 'structuredContent' ) as $part ) {
+            if ( ! isset( $result[ $part ] ) || ! is_array( $result[ $part ] ) ) {
+                continue;
+            }
+            $masked = \Easy_MCP_AI\Credential_Options::mask_values( $result[ $part ], $masks )[0];
+            if ( ! is_array( $masked ) ) {
+                return null;
+            }
+            $result[ $part ] = $masked;
+        }
+        return $result;
     }
 
     private function evaluate_retry( array $identity, array $params, string $hash, array $shown, ?array $client_caps, ?string $client_protocol = null ): array {
@@ -307,12 +349,24 @@ class Approval_Gate {
         if ( $state['h'] !== $hash ) {
             return array( 'kind' => 'refused', 'reason' => 'args_changed', 'message' => 'The arguments differ from the ones the user was asked to approve; nothing was run. Call the tool again to request a fresh approval.' );
         }
-        $row = $this->store->find( $state['op'] );
+        $responses = isset( $params['inputResponses'] ) && is_array( $params['inputResponses'] ) ? $params['inputResponses'] : array();
+        $answer    = isset( $responses[ self::REQUEST_KEY ] ) && is_array( $responses[ self::REQUEST_KEY ] ) ? $responses[ self::REQUEST_KEY ] : null;
+        $declined = isset( $state['m'] ) && self::VIA_URL === $state['m']
+            && is_array( $answer ) && isset( $answer['action'] ) && 'decline' === $answer['action'];
+        try {
+            $row = $this->store->find( $state['op'] );
+        } catch ( \Throwable $e ) {
+            if ( $declined ) {
+                $this->remember_withdrawal( (string) $state['op'], (int) $state['exp'] );
+            }
+            throw $e;
+        }
+        if ( ! $row && $declined ) {
+            $this->remember_withdrawal( (string) $state['op'], (int) $state['exp'] );
+        }
         if ( ! $row || ! $this->row_is_valid( $row, $identity ) ) {
             return array( 'kind' => 'refused', 'reason' => 'unknown', 'message' => 'The approval was not found or has expired; call the tool again to request a fresh one.' );
         }
-        $responses = isset( $params['inputResponses'] ) && is_array( $params['inputResponses'] ) ? $params['inputResponses'] : array();
-        $answer    = isset( $responses[ self::REQUEST_KEY ] ) && is_array( $responses[ self::REQUEST_KEY ] ) ? $responses[ self::REQUEST_KEY ] : null;
         if ( null === $answer ) {
             if ( self::STATUS_PENDING === $row['status'] ) {
                 return array( 'kind' => $this->offers_form_for( $row, $client_caps, $client_protocol ) ? 'ask_form' : 'ask', 'row' => $row );
@@ -321,7 +375,13 @@ class Approval_Gate {
             $action   = isset( $answer['action'] ) ? (string) $answer['action'] : '';
             $content  = isset( $answer['content'] ) && is_array( $answer['content'] ) ? $answer['content'] : array();
             $decision = isset( $content['decision'] ) ? (string) $content['decision'] : '';
-            if ( self::STATUS_PENDING === $row['status'] ) {
+            if ( ! empty( $row['details'] ) ) {
+                $declined = $this->url_answer( $row, $action, $identity );
+                if ( null !== $declined ) {
+                    return $declined;
+                }
+                $row = $this->store->find( $row['approval_id'] ) ?: $row;
+            } elseif ( self::STATUS_PENDING === $row['status'] ) {
                 if ( 'accept' === $action && 'approve' === $decision ) {
                     $this->store->decide( $row['approval_id'], self::STATUS_APPROVED, (int) $identity['wp_user_id'], 'form', $this->now_mysql() );
                 } elseif ( 'decline' === $action || ( 'accept' === $action && 'deny' === $decision ) ) {
@@ -336,7 +396,7 @@ class Approval_Gate {
             return $this->redeem_or_refuse( $row, $shown );
         }
         if ( self::STATUS_DENIED === $row['status'] ) {
-            return array( 'kind' => 'refused', 'reason' => 'denied', 'message' => 'The user denied this operation; nothing was run.' );
+            return self::refusal_denied();
         }
         if ( self::STATUS_CONSUMED === $row['status'] ) {
             $replay = $this->replay_of( $row );
@@ -348,8 +408,108 @@ class Approval_Gate {
         return array( 'kind' => 'ask', 'row' => $row );
     }
 
+    private function url_answer( array $row, string $action, array $identity ): ?array {
+        if ( 'decline' !== $action ) {
+            return null;
+        }
+        $user = (int) $identity['wp_user_id'];
+        $now  = $this->now_mysql();
+        try {
+            if ( self::STATUS_PENDING === $row['status'] && $this->store->decide( $row['approval_id'], self::STATUS_DENIED, $user, self::VIA_URL, $now ) ) {
+                $this->clear_details( $row );
+                return self::refusal_denied();
+            }
+            $current = $this->store->find( $row['approval_id'] );
+            if ( is_array( $current ) && self::STATUS_APPROVED === $current['status'] ) {
+                $this->remember_withdrawal( (string) $row['approval_id'], $this->timestamp( $row['expires_at'] ) );
+                if ( $this->store->withdraw( $row['approval_id'], $user, self::VIA_URL, $now ) ) {
+                    $this->clear_details( $current );
+                    $this->forget_withdrawal( (string) $row['approval_id'] );
+                    return self::refusal_withdrawn();
+                }
+                $current = $this->store->find( $row['approval_id'] );
+            }
+        } catch ( \Throwable $e ) {
+            $current = null;
+        }
+        if ( is_array( $current ) && self::STATUS_DENIED === $current['status'] ) {
+            return self::refusal_denied();
+        }
+        if ( is_array( $current ) && self::STATUS_CONSUMED === $current['status'] ) {
+            $replay = $this->replay_of( $current );
+            return $replay ? $replay : array( 'kind' => 'refused', 'reason' => 'consumed', 'message' => 'This approval was already used; call the tool again without the approval state to start over.' );
+        }
+        if ( ! is_array( $current ) || self::STATUS_APPROVED === $current['status'] ) {
+            $this->remember_withdrawal( (string) $row['approval_id'], $this->timestamp( $row['expires_at'] ) );
+        }
+        return array( 'kind' => 'refused', 'reason' => 'decline_unrecorded', 'message' => self::DENIED_MESSAGE );
+    }
+
+    private function clear_details( array $row ): void {
+        try {
+            $this->store->update( $row['approval_id'], self::cleared( $row, array() ) );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+        }
+    }
+
+    private static function refusal_denied(): array {
+        return array( 'kind' => 'refused', 'reason' => 'denied', 'message' => self::DENIED_MESSAGE );
+    }
+
+    private static function refusal_withdrawn(): array {
+        return array( 'kind' => 'refused', 'reason' => 'withdrawn', 'message' => 'The user approved this on the approval page, then declined it here, so the approval was withdrawn and cannot be used again. Nothing was run.' );
+    }
+
+    private function remember_withdrawal( string $approval_id, int $expires ): bool {
+        try {
+            return (bool) $this->store->hold_decline( $approval_id, max( $expires, $this->time() ) + 60 );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+            return false;
+        }
+    }
+
+    private function withdrawal_held( string $approval_id ): ?bool {
+        try {
+            $until = $this->store->held_decline_until( $approval_id );
+        } catch ( \Throwable $e ) {
+            return null;
+        }
+        return null === $until ? null : (int) $until > $this->time();
+    }
+
+    private function forget_withdrawal( string $approval_id ): void {
+        try {
+            $this->store->release_decline( $approval_id );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+        }
+    }
+
+    private function withdraw_remembered( array $row ): array {
+        try {
+            if ( $this->store->withdraw( $row['approval_id'], (int) $row['wp_user_id'], self::VIA_URL, $this->now_mysql() ) ) {
+                $this->clear_details( $row );
+                $this->forget_withdrawal( (string) $row['approval_id'] );
+                return self::refusal_withdrawn();
+            }
+        } catch ( \Throwable $e ) {
+            unset( $e );
+        }
+        return array( 'kind' => 'refused', 'reason' => 'withdrawn', 'message' => self::DENIED_MESSAGE );
+    }
+
     private function redeem_or_refuse( array $row, array $shown ): array {
-        if ( ! hash_equals( (string) $row['preview_hash'], self::preview_hash( self::cut( $shown['summary'] ), $shown['details'] ) ) ) {
+        $held = $this->withdrawal_held( (string) $row['approval_id'] );
+        if ( true === $held ) {
+            return $this->withdraw_remembered( $row );
+        }
+        if ( null === $held ) {
+            return array( 'kind' => 'refused', 'reason' => 'unavailable', 'message' => 'the approval system could not record this request, so the operation was not run. Try again shortly.' );
+        }
+        $now = self::preview_hash( self::cut( $shown['summary'] ), $shown['details'] );
+        if ( ! hash_equals( (string) $row['preview_hash'], $now ) && ! hash_equals( $now, $this->shown_hash( $row ) ) ) {
             $this->store->update( $row['approval_id'], self::cleared( $row, array( 'status' => self::STATUS_EXPIRED, 'arguments' => null ) ) );
             return array( 'kind' => 'refused', 'reason' => 'drift', 'message' => 'The target changed after the user approved it (the approved description no longer matches); nothing was run. Call the tool again to request a fresh approval.' );
         }
@@ -358,6 +518,10 @@ class Approval_Gate {
 
     public function claim( array $row ): bool {
         if ( ! $this->store->claim( $row['approval_id'], $this->now_mysql() ) ) {
+            return false;
+        }
+        if ( false !== $this->withdrawal_held( (string) $row['approval_id'] ) ) {
+            $this->clear_details( $row );
             return false;
         }
         $cleared = self::cleared( $row, array() );
@@ -396,12 +560,7 @@ class Approval_Gate {
     }
 
     public function build_input_required( $id, array $row ) {
-        $state = $this->sign_state( array(
-            'op'  => $row['approval_id'],
-            'sub' => self::principal( $row ),
-            'h'   => $row['args_hash'],
-            'exp' => $this->timestamp( $row['expires_at'] ),
-        ) );
+        $row = $this->shown_row( $row );
         return \Easy_MCP_AI\MCP\JSON_RPC::success_response( $id, array(
             'resultType'    => 'input_required',
             'inputRequests' => array(
@@ -425,11 +584,47 @@ class Approval_Gate {
                     ),
                 ),
             ),
-            'requestState'  => $state,
+            'requestState'  => $this->request_state( $row ),
         ) );
     }
 
+    public function build_url_input_required( $id, array $row ): array {
+        $row = $this->shown_row( $row );
+        return \Easy_MCP_AI\MCP\JSON_RPC::success_response( $id, array(
+            'resultType'    => 'input_required',
+            'inputRequests' => array(
+                self::REQUEST_KEY => array(
+                    'method' => 'elicitation/create',
+                    'params' => array(
+                        'mode'    => 'url',
+                        'url'     => self::approve_url( $row['approval_id'] ),
+                        'message' => sprintf(
+                            /* translators: %s: one-line summary of the operation waiting for approval. Keep the two line breaks. */
+                            __( "Approve or deny this request on the page at the link, then come back here and continue.\nNothing is changed until you approve it on that page.\nRequest: %s", 'easy-mcp-ai' ),
+                            $row['preview']
+                        ),
+                    ),
+                ),
+            ),
+            'requestState'  => $this->request_state( $row, true ),
+        ) );
+    }
+
+    private function request_state( array $row, bool $url_mode = false ): string {
+        $state = array(
+            'op'  => $row['approval_id'],
+            'sub' => self::principal( $row ),
+            'h'   => $row['args_hash'],
+            'exp' => $this->timestamp( $row['expires_at'] ),
+        );
+        if ( $url_mode ) {
+            $state['m'] = self::VIA_URL;
+        }
+        return $this->sign_state( $state );
+    }
+
     public function build_approval_result( array $row, bool $issue_card_secret = false ): array {
+        $row       = $this->shown_row( $row );
         $url       = self::approve_url( $row['approval_id'] );
         $page_only = ! empty( $row['details'] );
         $card_secret = null;
@@ -536,12 +731,73 @@ class Approval_Gate {
         if ( ! is_array( $caps ) ) {
             return '';
         }
-        $elicit = array_key_exists( 'elicitation', $caps );
-        $form   = $elicit && ( empty( $caps['elicitation'] ) || ( is_array( $caps['elicitation'] ) && array_key_exists( 'form', $caps['elicitation'] ) ) );
-        if ( $form ) {
+        if ( ! empty( $row['details'] ) ) {
+            return __( 'Only this page shows this request in full, so it can be approved only here. If your AI client is waiting for you, go back to it once you have decided.', 'easy-mcp-ai' );
+        }
+        $protocol = isset( $row['client_protocol'] ) && is_string( $row['client_protocol'] ) ? $row['client_protocol'] : null;
+        if ( self::FORM_PROTOCOL === $protocol && self::client_supports( $caps, 'form' ) ) {
             return __( 'Your AI client offered an in-chat prompt for this first; this page is the fallback.', 'easy-mcp-ai' );
         }
         return __( 'Your AI client does not support in-chat approval prompts yet, so this page is used instead.', 'easy-mcp-ai' );
+    }
+
+    public function shown_row( array $row ): array {
+        $scrub = $this->shown_scrubber( $row );
+        if ( isset( $row['preview'] ) && is_string( $row['preview'] ) ) {
+            $row['preview'] = $scrub( $row['preview'] );
+        }
+        if ( isset( $row['details'] ) && is_string( $row['details'] ) && '' !== $row['details'] ) {
+            $details = json_decode( $row['details'], true );
+            if ( is_array( $details ) ) {
+                $row['details'] = \wp_json_encode( self::shown_details( $details, $scrub ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+            }
+        }
+        return $row;
+    }
+
+    private function shown_hash( array $row ): string {
+        $stored = isset( $row['details'] ) && is_string( $row['details'] ) && '' !== $row['details'] ? json_decode( $row['details'], true ) : array();
+        if ( ! is_array( $stored ) || ! hash_equals( (string) $row['preview_hash'], self::preview_hash( (string) ( $row['preview'] ?? '' ), $stored ) ) ) {
+            return '';
+        }
+        $shown   = $this->shown_row( $row );
+        $details = isset( $shown['details'] ) && is_string( $shown['details'] ) ? json_decode( $shown['details'], true ) : null;
+        return self::preview_hash( (string) ( $shown['preview'] ?? '' ), is_array( $details ) ? $details : array() );
+    }
+
+    private function shown_scrubber( array $row ): callable {
+        $call = $this->text_scrubber;
+        if ( null === $call ) {
+            $arguments = isset( $row['arguments'] ) && is_string( $row['arguments'] ) ? json_decode( $row['arguments'], true ) : null;
+            $call      = is_array( $arguments ) ? \Easy_MCP_AI\MCP\Server::preview_scrubber( $arguments ) : null;
+        }
+        $stored = \Easy_MCP_AI\Credential_Options::value_masks();
+        return static function ( string $text ) use ( $call, $stored ): string {
+            if ( null !== $call ) {
+                $text = $call( $text );
+            }
+            return array() === $stored ? $text : str_replace( $stored, \Easy_MCP_AI\Nested_Secrets::MASK, $text );
+        };
+    }
+
+    private static function shown_details( array $details, callable $scrub ): array {
+        foreach ( $details as $index => $detail ) {
+            if ( ! is_array( $detail ) ) {
+                continue;
+            }
+            foreach ( array( 'after', 'before' ) as $side ) {
+                if ( ! isset( $detail[ $side ] ) || ! is_string( $detail[ $side ] ) ) {
+                    continue;
+                }
+                $read = \Easy_MCP_AI\Nested_Secrets::for_record( $scrub( $detail[ $side ] ) );
+                $text = is_string( $read ) ? $read : \Easy_MCP_AI\Nested_Secrets::MASK;
+                $details[ $index ][ $side ] = $text;
+                if ( 'before' === $side && $text !== $detail['before'] && ! isset( $detail['before_hidden'] ) ) {
+                    $details[ $index ]['before_hidden'] = hash_hmac( 'sha256', $detail['before'], \wp_salt( 'auth' ) );
+                }
+            }
+        }
+        return $details;
     }
 
     public static function row_signature_valid( array $row ) {
@@ -632,16 +888,34 @@ class Approval_Gate {
         }
         $generic = Base_Tool::generic_description( $tool, $arguments );
         $summary = self::flatten( '' === trim( $text ) ? $generic : $text );
-        return array(
-            'summary' => $summary,
-            'details' => Base_Tool::approval_details_for(
-                $tool,
-                $arguments,
-                static function () use ( $generic, $summary ): bool {
-                    return self::flatten( $generic ) === $summary;
-                }
-            ),
+        $details = Base_Tool::approval_details_for(
+            $tool,
+            $arguments,
+            static function () use ( $generic, $summary ): bool {
+                return self::flatten( $generic ) === $summary;
+            }
         );
+        if ( null === $this->text_scrubber ) {
+            return array(
+                'summary' => $summary,
+                'details' => $details,
+            );
+        }
+        foreach ( $details as $index => $detail ) {
+            foreach ( array( 'after', 'before' ) as $side ) {
+                if ( isset( $detail[ $side ] ) ) {
+                    $details[ $index ][ $side ] = ( $this->text_scrubber )( $detail[ $side ] );
+                }
+            }
+        }
+        return array(
+            'summary' => self::flatten( ( $this->text_scrubber )( $summary ) ),
+            'details' => $details,
+        );
+    }
+
+    public function scrub_text_with( ?callable $scrubber ): void {
+        $this->text_scrubber = $scrubber;
     }
 
     private static function size_refusal( array $shown ): ?string {
@@ -722,14 +996,18 @@ class Approval_Gate {
     }
 
     private function offers_form( $client_caps, $client_protocol ) {
-        return self::FORM_PROTOCOL === $client_protocol && $this->client_supports_form( $client_caps );
+        return self::FORM_PROTOCOL === $client_protocol && self::client_supports( $client_caps, 'form' );
     }
 
     private function offers_form_for( array $row, ?array $client_caps, ?string $client_protocol ): bool {
         return empty( $row['details'] ) && $this->offers_form( $client_caps, $client_protocol );
     }
 
-    private function client_supports_form( $client_caps ) {
+    private function offers_url_for( array $row, ?array $client_caps, ?string $client_protocol ): bool {
+        return ! empty( $row['details'] ) && self::FORM_PROTOCOL === $client_protocol && self::client_supports( $client_caps, 'url' ) && self::url_mode_enabled();
+    }
+
+    private static function client_supports( $client_caps, string $mode ): bool {
         if ( ! is_array( $client_caps ) || ! array_key_exists( 'elicitation', $client_caps ) ) {
             return false;
         }
@@ -740,7 +1018,7 @@ class Approval_Gate {
         if ( ! is_array( $elicit ) ) {
             return false;
         }
-        return empty( $elicit ) || array_key_exists( 'form', $elicit );
+        return ( 'form' === $mode && empty( $elicit ) ) || array_key_exists( $mode, $elicit );
     }
 
     private function time() {

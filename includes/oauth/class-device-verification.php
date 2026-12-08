@@ -85,12 +85,19 @@ class Device_Verification {
 
         $normalized = Device_Authorization::normalize_user_code( $request->get_param( 'user_code' ) );
         $row        = self::live_pending_row( $normalized );
+        if ( false === $row ) {
+            return $this->render_unanswered();
+        }
         if ( null === $row ) {
             $this->log_event( 'auth_failure', 'code_not_found' );
             return $this->render_code_form( __( 'That code is not valid or has expired. Check the code shown by your application and try again.', 'easy-mcp-ai' ) );
         }
 
-        $client = ( new Client_Registry() )->get_client( (string) $row->client_id );
+        $registry = new Client_Registry();
+        $client   = $registry->get_client( (string) $row->client_id );
+        if ( null === $client && $registry->unread() ) {
+            return $this->render_unanswered();
+        }
         if ( null === $client ) {
             $this->log_event( 'auth_failure', 'client_inactive', $row );
             return $this->render_code_form( __( 'The application that requested this code is no longer registered.', 'easy-mcp-ai' ) );
@@ -113,6 +120,9 @@ class Device_Verification {
         }
 
         $row = self::live_pending_row( $normalized );
+        if ( false === $row ) {
+            return $this->render_unanswered();
+        }
         if ( null === $row ) {
             $this->log_event( 'auth_failure', 'code_not_found' );
             return $this->render_code_form( __( 'That code is no longer pending. It may have expired, or a decision was already recorded.', 'easy-mcp-ai' ) );
@@ -142,7 +152,12 @@ class Device_Verification {
             return $this->refuse_approval( $row, $normalized, $role_limit->get_error_code(), $role_limit->get_error_message() );
         }
 
-        $consent_id = Authorization_Endpoint::store_consent( (int) $user->ID, (string) $row->client_id, $scope_string, $role_limit );
+        $ends_at = Authorization_Endpoint::submitted_grant_end( $request, (int) $user->ID, (string) $row->client_id );
+        if ( \is_wp_error( $ends_at ) ) {
+            return $this->refuse_approval( $row, $normalized, $ends_at->get_error_code(), $ends_at->get_error_message() );
+        }
+
+        $consent_id = Authorization_Endpoint::store_consent( (int) $user->ID, (string) $row->client_id, $scope_string, $role_limit, $ends_at );
         if ( $consent_id <= 0 ) {
             $this->log_event( 'auth_failure', 'consent_write_failed', $row );
             return $this->render_code_form( __( 'The approval could not be saved. Please try again.', 'easy-mcp-ai' ) );
@@ -155,6 +170,7 @@ class Device_Verification {
         }
 
         $this->log_event( 'success', 'approved', $row, $scope_string );
+        \Easy_MCP_AI\Usage\Connect_Counters::reached( 'approved' );
 
         return $this->render_result(
             true,
@@ -168,15 +184,26 @@ class Device_Verification {
             return null;
         }
         $row = Device_Authorization::find_by_user_code( $normalized );
-        if ( null === $row || Device_Authorization::STATUS_PENDING !== $row->status || Device_Authorization::is_expired( $row ) ) {
+        if ( ! is_object( $row ) ) {
+            return $row;
+        }
+        if ( Device_Authorization::STATUS_PENDING !== $row->status || Device_Authorization::is_expired( $row ) ) {
             return null;
         }
         return $row;
     }
 
+    private function render_unanswered() {
+        return $this->render_code_form( __( 'The database did not answer, so the code could not be checked. Nothing was approved or denied. Enter the code again.', 'easy-mcp-ai' ), 503 );
+    }
+
     private function refuse_approval( $row, string $normalized, string $reason, string $message ) {
         $this->log_event( 'auth_failure', $reason, $row );
-        $client = ( new Client_Registry() )->get_client( (string) $row->client_id );
+        $registry = new Client_Registry();
+        $client   = $registry->get_client( (string) $row->client_id );
+        if ( null === $client && $registry->unread() ) {
+            return $this->render_unanswered();
+        }
         if ( null === $client ) {
             return $this->render_code_form( __( 'The application that requested this code is no longer registered.', 'easy-mcp-ai' ) );
         }
@@ -221,13 +248,20 @@ class Device_Verification {
                 'context_value' => Device_Authorization::format_user_code( $normalized ),
                 'notice'        => $notice,
                 'role_limit'    => Role_Limit::for_grant( (int) $user->ID, (string) $row->client_id ),
+                'grant_end'     => self::running_grant_end( (int) $user->ID, (string) $row->client_id ),
             )
         );
+        \Easy_MCP_AI\Usage\Connect_Counters::reached( 'consent' );
 
         $response = new \WP_REST_Response( $html, 200 );
         $response->header( 'Content-Type', 'text/html; charset=utf-8' );
         $this->add_security_headers( $response, $script_nonce );
         return $response;
+    }
+
+    private static function running_grant_end( int $user_id, string $client_id ): ?string {
+        $end = Grant_End::for_grant( $user_id, $client_id );
+        return is_string( $end ) && ! Grant_End::has_ended( $end, time() ) ? $end : null;
     }
 
     private function render_result( $approved, $title, $message ) {

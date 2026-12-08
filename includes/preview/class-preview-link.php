@@ -165,13 +165,77 @@ final class Preview_Link {
     }
 
     private static function link_for( object $post, string $token ): string {
+        $permalink = (string) \get_permalink( $post );
         return \add_query_arg(
-            array(
-                'preview'       => 'true',
-                self::QUERY_VAR => $token,
+            array_merge(
+                self::missing_selector( $post, $permalink ),
+                array(
+                    'preview'       => 'true',
+                    self::QUERY_VAR => $token,
+                )
             ),
-            \get_permalink( $post )
+            $permalink
         );
+    }
+
+    private static function missing_selector( object $post, string $permalink ): array {
+        $type = (string) $post->post_type;
+        if ( self::names_a_post( $permalink, $type ) || ! self::is_home_address( $permalink ) || self::is_static_front_page( $post ) ) {
+            return array();
+        }
+        $id = (int) $post->ID;
+        if ( 'page' === $type ) {
+            return array( 'page_id' => $id );
+        }
+        if ( 'post' === $type ) {
+            return array( 'p' => $id );
+        }
+        return array(
+            'post_type' => $type,
+            'p'         => $id,
+        );
+    }
+
+    private static function names_a_post( string $url, string $type ): bool {
+        $query = array();
+        parse_str( (string) \wp_parse_url( $url, PHP_URL_QUERY ), $query );
+        $type_object = \get_post_type_object( $type );
+        $slugs       = array( 'name', 'pagename', 'attachment', 'subpost' );
+        if ( $type_object && is_string( $type_object->query_var ) && '' !== $type_object->query_var ) {
+            $slugs[] = $type_object->query_var;
+        }
+        foreach ( array_merge( array( 'p', 'page_id', 'attachment_id', 'subpost_id' ), $slugs ) as $key ) {
+            if ( ! isset( $query[ $key ] ) || ! is_string( $query[ $key ] ) || '' === trim( $query[ $key ] ) ) {
+                continue;
+            }
+            if ( in_array( $key, $slugs, true ) || \absint( $query[ $key ] ) > 0 ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function is_static_front_page( object $post ): bool {
+        return 'page' === $post->post_type
+            && 'page' === \get_option( 'show_on_front' )
+            && (int) \get_option( 'page_on_front' ) === (int) $post->ID;
+    }
+
+    private static function is_home_address( string $url ): bool {
+        $home      = \home_url( '/' );
+        $path      = self::home_path( $url );
+        $home_path = self::home_path( $home );
+        if ( ! preg_match( '#[^A-Za-z0-9/._~-]#', $path . $home_path ) && ! preg_match( '/[\x00-\x20\x7f]/', $url ) ) {
+            $path      = strtolower( $path );
+            $home_path = strtolower( $home_path );
+        }
+        return strtolower( (string) \wp_parse_url( $url, PHP_URL_HOST ) ) === strtolower( (string) \wp_parse_url( $home, PHP_URL_HOST ) )
+            && $path === $home_path;
+    }
+
+    private static function home_path( string $url ): string {
+        $path = rtrim( (string) \wp_parse_url( $url, PHP_URL_PATH ), '/' );
+        return rtrim( (string) preg_replace( '#/index\.php\z#', '', $path ), '/' );
     }
 
     private static function signature( int $post_id, int $user_id, int $expires ): string {
@@ -225,9 +289,7 @@ final class Preview_Link {
     }
 
     private static function send_private_headers(): void {
-        if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-            define( 'DONOTCACHEPAGE', true );
-        }
+        \Easy_MCP_AI\Cache\Page_Cache_Opt_Out::apply_to_direct_response();
         if ( headers_sent() ) {
             return;
         }

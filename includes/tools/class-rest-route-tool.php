@@ -5,10 +5,14 @@ namespace Easy_MCP_AI\Tools;
 use Easy_MCP_AI\Approvals\Preview_Values;
 use Easy_MCP_AI\MCP\Detailed_Runtime_Error;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
+use Easy_MCP_AI\MCP\Wp_Die_Trap;
 use Easy_MCP_AI\Rest_Routes\Dedicated_Tools;
 use Easy_MCP_AI\Rest_Routes\Namespace_State;
+use Easy_MCP_AI\Rest_Routes\Route_Catalogue;
 use Easy_MCP_AI\Rest_Routes\Route_Gate;
 use Easy_MCP_AI\Rest_Routes\Wordfence_Routes;
+use Easy_MCP_AI\Tools\Menus\Menu_Item_Meta_Writes;
+use Easy_MCP_AI\Tools\Menus\Menu_Item_Stored_Fields;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -36,6 +40,27 @@ abstract class Rest_Route_Tool extends Base_Tool {
         } catch ( \InvalidArgumentException $e ) {
             return null;
         }
+    }
+
+    public function redact_for_record( array $arguments ) {
+        $path  = strtolower( rtrim( (string) $this->approval_route( $arguments ), '/' ) );
+        $names = array();
+        if ( '/wp/v2/settings' === $path ) {
+            $names = array_keys( \Easy_MCP_AI\Credential_Options::rest_settings() );
+        } elseif ( '/akismet/v1/key' === $path ) {
+            $names = array( 'key' );
+        }
+        foreach ( array( 'query', 'body' ) as $part ) {
+            if ( ! isset( $arguments[ $part ] ) || ! is_array( $arguments[ $part ] ) ) {
+                continue;
+            }
+            foreach ( $names as $name ) {
+                if ( array_key_exists( $name, $arguments[ $part ] ) ) {
+                    $arguments[ $part ][ $name ] = \Easy_MCP_AI\Credential_Options::MASK;
+                }
+            }
+        }
+        return \Easy_MCP_AI\Credential_Options::mask_values( $arguments, \Easy_MCP_AI\Credential_Options::value_masks() )[0];
     }
 
     public function describe( array $arguments ) {
@@ -154,19 +179,64 @@ abstract class Rest_Route_Tool extends Base_Tool {
 
         $notes    = array();
         $before   = self::changes_so_far();
+        $writes   = new Menu_Item_Meta_Writes();
+        $sent     = array_merge( (array) $query, (array) $body );
         $response = $this->around_dispatch(
-            function () use ( $request, $resolved ) {
-                return self::dispatch( $request, $resolved );
+            function () use ( $request, $resolved, $writes ) {
+                return $writes->during(
+                    static function () use ( $request, $resolved ) {
+                        return self::dispatch( $request, $resolved );
+                    }
+                );
             },
             $notes
         );
+        if ( ! $response->is_error() ) {
+            $this->refuse_unstored_menu_item( $method, $path, $resolved, $sent, $response, $writes );
+        }
         if ( null !== $fields ) {
             $response = self::filter_fields( $response, $server, $request );
         }
         if ( $response->is_error() ) {
+            $response->set_data( \Easy_MCP_AI\Credential_Options::mask_values( $response->get_data(), \Easy_MCP_AI\Credential_Options::value_masks() )[0] );
             throw self::error_for( $method, $path, $response );
         }
         return $this->result( $method, $path, $resolved, $query, $response, $before, $notes );
+    }
+
+    private function refuse_unstored_menu_item( string $method, string $path, array $resolved, array $sent, \WP_REST_Response $response, Menu_Item_Meta_Writes $writes ): void {
+        $callback = $resolved['handler']['callback'] ?? null;
+        if ( ! $this->reports_changes() || ! is_array( $callback ) || ! isset( $callback[0], $callback[1] )
+            || ! $callback[0] instanceof \WP_REST_Menu_Items_Controller || ! in_array( strtolower( (string) $callback[1] ), array( 'create_item', 'update_item' ), true ) ) {
+            return;
+        }
+        $id = self::menu_item_id( $resolved, $response, $writes );
+        if ( $id <= 0 ) {
+            return;
+        }
+        $mismatch = Menu_Item_Stored_Fields::save_mismatch( $id, $sent, $writes );
+        if ( null !== $mismatch ) {
+            throw new \RuntimeException( sprintf( '%1$s %2$s answered success for menu item %3$d, but %4$s. Any other field sent may have been saved; read the item again before retrying.', $method, $path, $id, $mismatch ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+    }
+
+    private static function menu_item_id( array $resolved, \WP_REST_Response $response, Menu_Item_Meta_Writes $writes ): int {
+        if ( isset( $resolved['url_params']['id'] ) ) {
+            return (int) $resolved['url_params']['id'];
+        }
+        $data = $response->get_data();
+        if ( is_array( $data ) && isset( $data['id'] ) ) {
+            return (int) $data['id'];
+        }
+        $headers  = array_change_key_case( (array) $response->get_headers(), CASE_LOWER );
+        $location = isset( $headers['location'] ) && is_string( $headers['location'] ) ? $headers['location'] : '';
+        parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+        $route = isset( $query['rest_route'] ) && is_string( $query['rest_route'] ) ? $query['rest_route'] : (string) wp_parse_url( $location, PHP_URL_PATH );
+        if ( preg_match( '#/(\d+)/?$#', $route, $m ) ) {
+            return (int) $m[1];
+        }
+        $items = $writes->items();
+        return 1 === count( $items ) ? $items[0] : 0;
     }
 
     private static function filter_fields( \WP_REST_Response $response, $server, \WP_REST_Request $request ): \WP_REST_Response {
@@ -209,7 +279,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
         $query    = self::object_argument( $arguments, 'query' );
         $body     = $this->sends_body() ? self::object_argument( $arguments, 'body' ) : array();
         $resolved = Route_Gate::resolve_loading( \rest_get_server(), $method, $path );
-        $refusal  = Route_Gate::refusal( $method, $resolved, $query + $body );
+        $refusal  = Route_Gate::refusal( $method, $resolved, $body + $query );
         if ( null === $refusal ) {
             $refusal = Route_Gate::parameter_conflict( $resolved['url_params'], $query ) ?? Route_Gate::parameter_conflict( $resolved['url_params'], $body );
         }
@@ -227,7 +297,9 @@ abstract class Rest_Route_Tool extends Base_Tool {
             throw new \RuntimeException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         $this->refuse_builder_owned_route_write( $path, $query, $body );
+        self::refuse_events_calendar_save( $method, $resolved );
         self::refuse_duplicate_acf_fields( $method, $params );
+        self::refuse_meta_written_twice( $method, $resolved, $params );
         $secret = \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::write_refusal( $method, $path, $params );
         if ( null !== $secret ) {
             throw Detailed_Runtime_Error::for_validation( $secret ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -261,11 +333,192 @@ abstract class Rest_Route_Tool extends Base_Tool {
         $this->refuse_builder_owned_write( (int) $post->ID, array_key_exists( 'content', $sent ), isset( $sent['meta'] ) && is_array( $sent['meta'] ) ? $sent['meta'] : array() );
     }
 
+    private static function refuse_events_calendar_save( string $method, array $resolved ): void {
+        $route = strtolower( Route_Catalogue::display( (string) ( $resolved['route'] ?? '' ) ) );
+        $saves = array(
+            'POST /tribe/events/v1/events'                 => 'wp_tec_create_event',
+            'POST /tribe/events/v1/events/{id}'            => 'wp_tec_update_event',
+            'PUT /tribe/events/v1/events/{id}'             => 'wp_tec_update_event',
+            'PATCH /tribe/events/v1/events/{id}'           => 'wp_tec_update_event',
+            'POST /tribe/events/v1/events/by-slug/{slug}'  => 'wp_tec_update_event',
+            'PUT /tribe/events/v1/events/by-slug/{slug}'   => 'wp_tec_update_event',
+            'PATCH /tribe/events/v1/events/by-slug/{slug}' => 'wp_tec_update_event',
+            'POST /tribe/events/v1/venues'                 => 'wp_tec_create_venue',
+            'POST /tribe/events/v1/organizers'             => 'wp_tec_create_organizer',
+        );
+        if ( ! isset( $saves[ $method . ' ' . $route ] ) ) {
+            return;
+        }
+        $tool = $saves[ $method . ' ' . $route ];
+        throw new \RuntimeException( self::events_calendar_refusal( $method, $route, $tool, Post_Type_Tool_Hint::may_reach( $tool ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+    }
+
+    private static function events_calendar_refusal( string $method, string $route, string $tool, bool $named ): string {
+        $reasons = array(
+            'wp_tec_create_event'     => 'this route reports fields it did not store as saved.',
+            'wp_tec_update_event'     => 'this route reports fields it did not store as saved, and drops every field it is not sent.',
+            'wp_tec_create_venue'     => 'this route reports fields it did not store as saved, and saves over a venue of the same name.',
+            'wp_tec_create_organizer' => 'this route reports fields it did not store as saved, and saves over an organizer of the same name.',
+        );
+        return sprintf( '%1$s %2$s is refused and nothing was changed%3$s: %4$s', $method, $route, $named ? '. Use ' . $tool : '', $reasons[ $tool ] );
+    }
+
     private static function refuse_duplicate_acf_fields( string $method, array $params ): void {
         if ( ! in_array( $method, array( 'POST', 'PUT', 'PATCH' ), true ) || ! isset( $params['acf'] ) || ! is_array( $params['acf'] ) || ! function_exists( 'acf_is_field_key' ) ) {
             return;
         }
         \Easy_MCP_AI\Tools\ACF\Acf_Sent_Fields::refuse_rest_duplicates( $params['acf'] );
+    }
+
+    private static function refuse_meta_written_twice( string $method, array $resolved, array $params ): void {
+        if ( ! in_array( $method, array( 'POST', 'PUT', 'PATCH' ), true ) ) {
+            return;
+        }
+        if ( isset( $params['meta'] ) && is_array( $params['meta'] ) ) {
+            $target = self::meta_target( $resolved['handler'] );
+            if ( null !== $target ) {
+                \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_written_twice( $params['meta'], $target[0], $target[1] );
+            }
+            $autosaved = self::autosave_target( $resolved['handler'] );
+            if ( null !== $autosaved ) {
+                \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_revisioned_twice( $params['meta'], $autosaved );
+            }
+        }
+        $woocommerce = self::woocommerce_target( $resolved['handler'] );
+        if ( null === $woocommerce ) {
+            return;
+        }
+        list( $kind, $lines, $customers, $cast ) = $woocommerce;
+        if ( $customers ) {
+            $params = self::without_protected_customer_meta( $params );
+        }
+        if ( 'batch' === $kind ) {
+            \Easy_MCP_AI\Tools\WooCommerce\WC_Meta_Data::refuse_in_batch( $params, array() !== $lines );
+            return;
+        }
+        $id     = $resolved['url_params']['id'] ?? '';
+        $object = ( '' !== $id ? array( 'id' => (int) $id ) : array() ) + $params;
+        if ( array() !== $lines ) {
+            \Easy_MCP_AI\Tools\WooCommerce\WC_Meta_Data::refuse_in_order( $object, '', $cast, $lines );
+        } else {
+            \Easy_MCP_AI\Tools\WooCommerce\WC_Meta_Data::refuse_in_object( $object, '', $cast );
+        }
+    }
+
+    private static function handler_method( array $handler ): ?array {
+        $callback = $handler['callback'] ?? null;
+        if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) || ! is_object( $callback[0] ) || ! is_string( $callback[1] ) ) {
+            return null;
+        }
+        return array( $callback[0], \Easy_MCP_AI\Ascii::lower( $callback[1] ) );
+    }
+
+    private static function meta_target( array $handler ): ?array {
+        $method = self::handler_method( $handler );
+        if ( null === $method ) {
+            return null;
+        }
+        $controller = $method[0];
+        $users_me = 'update_current_item' === $method[1] && $controller instanceof \WP_REST_Users_Controller;
+        if ( ! $users_me && ! in_array( $method[1], array( 'create_item', 'update_item' ), true ) ) {
+            return null;
+        }
+        $kinds      = array(
+            'post'    => array( 'WP_REST_Posts_Controller', 'post_type' ),
+            'term'    => array( 'WP_REST_Terms_Controller', 'taxonomy' ),
+            'comment' => array( 'WP_REST_Comments_Controller', '' ),
+            'user'    => array( 'WP_REST_Users_Controller', '' ),
+        );
+        foreach ( $kinds as $kind => list( $class, $property ) ) {
+            if ( ! $controller instanceof $class || ( '' !== $property && ! property_exists( $class, $property ) ) ) {
+                continue;
+            }
+            $schema = $controller->get_item_schema();
+            if ( empty( $schema['properties']['meta'] ) ) {
+                return null;
+            }
+            if ( '' === $property ) {
+                return array( $kind, '' );
+            }
+            $reflected = new \ReflectionProperty( $class, $property );
+            if ( PHP_VERSION_ID < 80100 ) {
+                $reflected->setAccessible( true );
+            }
+            return array( $kind, (string) $reflected->getValue( $controller ) );
+        }
+        return null;
+    }
+
+    private static function autosave_target( array $handler ): ?string {
+        $method = self::handler_method( $handler );
+        if ( null === $method || 'create_item' !== $method[1] || ! $method[0] instanceof \WP_REST_Autosaves_Controller || ! property_exists( \WP_REST_Autosaves_Controller::class, 'parent_post_type' ) ) {
+            return null;
+        }
+        $property = new \ReflectionProperty( \WP_REST_Autosaves_Controller::class, 'parent_post_type' );
+        if ( PHP_VERSION_ID < 80100 ) {
+            $property->setAccessible( true );
+        }
+        return (string) $property->getValue( $method[0] );
+    }
+
+    private static function woocommerce_target( array $handler ): ?array {
+        $method = self::handler_method( $handler );
+        if ( null === $method ) {
+            return null;
+        }
+        list( $controller, $name ) = $method;
+        $v4_orders  = 'Automattic\\WooCommerce\\Internal\\RestApi\\Routes\\V4\\Orders\\Controller';
+        $v4_refunds = 'Automattic\\WooCommerce\\Internal\\RestApi\\Routes\\V4\\Refunds\\Controller';
+        if ( $controller instanceof $v4_orders || $controller instanceof $v4_refunds ) {
+            if ( ! in_array( $name, array( 'create_item', 'update_item' ), true ) ) {
+                return null;
+            }
+            return array( 'single', $controller instanceof $v4_orders ? \Easy_MCP_AI\Tools\WooCommerce\WC_Meta_Data::V4_ORDER_LINES : array(), false, $controller instanceof $v4_orders );
+        }
+        $customers = $controller instanceof \WC_REST_Customers_V2_Controller;
+        if ( ! $customers && ! $controller instanceof \WC_REST_CRUD_Controller ) {
+            return null;
+        }
+        $kinds = array(
+            'create_item' => 'single',
+            'update_item' => 'single',
+            'batch_items' => 'batch',
+        );
+        if ( ! isset( $kinds[ $name ] ) ) {
+            return null;
+        }
+        $schema = method_exists( $controller, 'get_item_schema' ) ? $controller->get_item_schema() : array();
+        if ( ! isset( $schema['properties']['meta_data'] ) ) {
+            return null;
+        }
+        $orders = $controller instanceof \WC_REST_Orders_V2_Controller && ! $controller instanceof \WC_REST_Order_Refunds_V2_Controller;
+        return array( $kinds[ $name ], $orders ? \Easy_MCP_AI\Tools\WooCommerce\WC_Meta_Data::ORDER_LINES : array(), $customers, true );
+    }
+
+    private static function without_protected_customer_meta( array $params ): array {
+        $strip = static function ( array $object ): array {
+            if ( isset( $object['meta_data'] ) && is_array( $object['meta_data'] ) ) {
+                $object['meta_data'] = array_filter(
+                    $object['meta_data'],
+                    static function ( $entry ): bool {
+                        return ! is_array( $entry ) || ! isset( $entry['key'] ) || ! is_string( $entry['key'] ) || ! is_protected_meta( $entry['key'], 'user' );
+                    }
+                );
+            }
+            return $object;
+        };
+        $params = $strip( $params );
+        foreach ( array( 'create', 'update' ) as $list ) {
+            if ( isset( $params[ $list ] ) && is_array( $params[ $list ] ) ) {
+                $params[ $list ] = array_map(
+                    static function ( $item ) use ( $strip ) {
+                        return is_array( $item ) ? $strip( $item ) : $item;
+                    },
+                    $params[ $list ]
+                );
+            }
+        }
+        return $params;
     }
 
     private static function switched_off_tool_refusal( string $method, array $resolved, array $params ): ?string {
@@ -307,11 +560,16 @@ abstract class Rest_Route_Tool extends Base_Tool {
                 return new \WP_Error( 'easy_mcp_ai_route_changed', 'WordPress matched a different route than the one this call was checked against, so it was not run.', array( 'status' => 409 ) );
             }
             $refusal = Route_Gate::refusal( $dispatched->get_method(), array( 'route' => (string) $route, 'namespace' => $namespace ), self::request_params( $dispatched ) );
-            return null === $refusal ? null : new \WP_Error( 'easy_mcp_ai_nested_route_refused', 'The route called another route that these tools never reach. ' . $refusal, array( 'status' => 403 ) );
+            return null === $refusal ? null : new \WP_Error( 'easy_mcp_ai_nested_route_refused', 'The route called another route that these tools never reach. ' . str_replace( \Easy_MCP_AI\Credential_Options::NOTHING_CHANGED, '', $refusal ), array( 'status' => 403 ) );
         };
         \add_filter( 'rest_dispatch_request', $confirm, PHP_INT_MIN, 3 );
         try {
-            return \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::filter_response( $request->get_route(), \rest_do_request( $request ) );
+            return Wp_Die_Trap::run(
+                static function () use ( $request ) {
+                    return \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::filter_response( $request->get_route(), \rest_do_request( $request ) );
+                },
+                $request->get_method() . ' ' . $request->get_route()
+            );
         } finally {
             \remove_filter( 'rest_dispatch_request', $confirm, PHP_INT_MIN );
         }
@@ -323,12 +581,15 @@ abstract class Rest_Route_Tool extends Base_Tool {
     }
 
     private function result( string $method, string $path, array $resolved, array $query, \WP_REST_Response $response, ?int $before, array $notes ): array {
-        $data   = $response->get_data();
-        $result = array(
+        list( $data, $redacted ) = self::without_credentials( $response->get_data(), $resolved['route'] );
+        $result                  = array(
             'status'    => (int) $response->get_status(),
             'route'     => $path,
             'namespace' => $resolved['namespace'],
         );
+        if ( array() !== $redacted ) {
+            $result['redacted'] = $redacted;
+        }
         $headers    = array_change_key_case( (array) $response->get_headers(), CASE_LOWER );
         $pagination = self::pagination( $headers, $query );
         if ( null !== $pagination ) {
@@ -364,8 +625,40 @@ abstract class Rest_Route_Tool extends Base_Tool {
             );
             return $result;
         }
+        if ( 'GET' === $method && is_string( $encoded ) && ( isset( $query['page'] ) || isset( $query['per_page'] ) ) ) {
+            $mismatch = Route_Pagination_Mismatch::of( $query, Route_Pagination_Mismatch::decode( $encoded ), self::read_argument( $resolved['route'], 'per_page' ) );
+            if ( null !== $mismatch ) {
+                $result = array( 'pagination_mismatch' => $mismatch ) + $result;
+            }
+        }
         $result['data'] = $data;
         return $result;
+    }
+
+    private static function without_credentials( $data, string $route ): array {
+        $redacted = array();
+        if ( '/wp/v2/settings' === strtolower( $route ) && is_array( $data ) ) {
+            foreach ( \Easy_MCP_AI\Credential_Options::rest_settings() as $name => $credential ) {
+                if ( ! array_key_exists( $name, $data ) ) {
+                    continue;
+                }
+                $member = $credential['member'];
+                if ( null !== $member && is_array( $data[ $name ] ) ) {
+                    if ( isset( $data[ $name ][ $member ] ) && '' !== $data[ $name ][ $member ] ) {
+                        $data[ $name ][ $member ] = \Easy_MCP_AI\Credential_Options::MASK;
+                        $redacted[]               = $name . '.' . $member;
+                    }
+                } elseif ( '' !== $data[ $name ] && null !== $data[ $name ] ) {
+                    $data[ $name ] = \Easy_MCP_AI\Credential_Options::MASK;
+                    $redacted[]    = $name;
+                }
+            }
+        }
+        list( $data, $count ) = \Easy_MCP_AI\Credential_Options::mask_values( $data, \Easy_MCP_AI\Credential_Options::value_masks() );
+        if ( $count > 0 ) {
+            $redacted[] = sprintf( '%d %s holding a credential an option stores', $count, 1 === $count ? 'value' : 'values' );
+        }
+        return array( $data, $redacted );
     }
 
     private static function error_for( string $method, string $path, \WP_REST_Response $response ): \Exception {
@@ -401,6 +694,11 @@ abstract class Rest_Route_Tool extends Base_Tool {
             'page'        => $page,
             'next_page'   => $page < $pages ? $page + 1 : null,
         );
+    }
+
+    private static function read_argument( string $route, string $name ): ?array {
+        $routes = (array) \rest_get_server()->get_routes();
+        return \Easy_MCP_AI\MCP\Off_Schema_Refusal::served_parameter( (array) ( $routes[ $route ] ?? array() ), 'GET', $name );
     }
 
     private static function changes_so_far(): ?int {

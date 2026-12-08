@@ -99,7 +99,7 @@ final class User_Meta_Adapter extends Meta_Command {
         $arguments = array_merge( $arguments, $this->value_arguments( $value, is_string( $value ) ) );
         $result    = $this->delegate( 'wp_update_user_meta', $arguments );
         if ( ! $result['ok'] ) {
-            $this->ctx->out->error( (string) $result['error'] );
+            $this->refuse( (string) $result['error'], $result['details'] );
         }
         return ! empty( $result['payload']['updated'] );
     }
@@ -115,7 +115,7 @@ final class User_Meta_Adapter extends Meta_Command {
         );
         $result    = $this->delegate( 'wp_update_user_meta', $arguments );
         if ( ! $result['ok'] ) {
-            $this->ctx->out->error( (string) $result['error'] );
+            $this->refuse( (string) $result['error'], $result['details'] );
         }
         return ! empty( $result['payload']['updated'] );
     }
@@ -130,7 +130,7 @@ final class User_Meta_Adapter extends Meta_Command {
         }
         $result = $this->delegate( 'wp_delete_user_meta', $arguments );
         if ( ! $result['ok'] ) {
-            $this->ctx->out->error( (string) $result['error'] );
+            $this->refuse( (string) $result['error'], $result['details'] );
         }
         return ! empty( $result['payload']['deleted'] );
     }

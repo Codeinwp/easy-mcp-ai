@@ -227,6 +227,106 @@ options:
         'shortdesc' => 'Shows the status of auto-updates for a theme.',
         'synopsis' => '[<theme>...] [--all] [--enabled-only] [--disabled-only] [--field=<field>] [--format=<format>]',
     ),
+    'theme check-update' => array(
+        'command' => 'theme check-update',
+        'fields' => array(
+            'default' => array(
+                'name',
+                'status',
+                'version',
+                'update_version',
+            ),
+            'optional' => array(),
+        ),
+        'longdesc' => 'Lists the available theme updates. Similar to `wp core check-update`.
+
+## OPTIONS
+
+[<theme>...]
+: One or more themes to check for updates.
+
+[--all]
+: If set, all themes will be checked for updates.
+
+[--field=<field>]
+: Prints the value of a single field for each update.
+
+[--fields=<fields>]
+: Limit the output to specific object fields. Defaults to name,status,version,update_version.
+
+[--format=<format>]
+: Render output in a particular format.
+---
+default: table
+options:
+  - table
+  - csv
+  - json
+  - yaml
+---
+
+## EXAMPLES
+
+    # Check for theme updates
+    $ wp theme check-update
+    +------------+----------+---------+----------------+
+    | name       | status   | version | update_version |
+    +------------+----------+---------+----------------+
+    | twentytwelve | inactive | 2.0     | 2.1            |
+    +------------+----------+---------+----------------+
+
+    # List themes with available updates in JSON format
+    $ wp theme check-update --format=json
+    [{"name":"twentytwelve","status":"inactive","version":"2.0","update_version":"2.1"}]',
+        'name' => 'check-update',
+        'params' => array(
+            array(
+                'name' => 'theme',
+                'optional' => true,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'all',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'desc' => 'Prints the value of a single field for each update.',
+                'name' => 'field',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Limit the output to specific object fields. Defaults to name,status,version,update_version.',
+                'name' => 'fields',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'table',
+                'desc' => 'Render output in a particular format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'yaml',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Checks for theme updates without performing them.',
+        'synopsis' => '[<theme>...] [--all] [--field=<field>] [--fields=<fields>] [--format=<format>]',
+    ),
     'theme delete' => array(
         'alias' => 'uninstall',
         'command' => 'theme delete',
@@ -316,6 +416,72 @@ enabled for them independently.
         'shortdesc' => 'Disables a theme on a WordPress multisite install.',
         'synopsis' => '<theme> [--network]',
     ),
+    'theme download' => array(
+        'command' => 'theme download',
+        'fields' => null,
+        'hook' => 'before_wp_load',
+        'longdesc' => '## OPTIONS
+
+<slug>
+: Slug of the theme to download.
+
+[--target-path=<path>]
+: Directory to store the downloaded zip file. Defaults to the current directory.
+
+[--version=<version>]
+: Version to download. Accepts a version number or `dev`.
+
+[--force]
+: Overwrite destination file if it already exists.
+
+[--insecure]
+: Retry download without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
+
+## EXAMPLES
+
+    $ wp theme download twentytwelve
+    Downloading twentytwelve (1.3)...
+    Success: Downloaded theme package to /path/to/twentytwelve.1.3.zip',
+        'name' => 'download',
+        'params' => array(
+            array(
+                'name' => 'slug',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Directory to store the downloaded zip file. Defaults to the current directory.',
+                'name' => 'target-path',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Version to download. Accepts a version number or `dev`.',
+                'name' => 'version',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'force',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'insecure',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Downloads a theme zip package without loading WordPress.',
+        'synopsis' => '<slug> [--target-path=<path>] [--version=<version>] [--force] [--insecure]',
+    ),
     'theme enable' => array(
         'command' => 'theme enable',
         'fields' => null,
@@ -391,6 +557,7 @@ the "network" flag has no influence on this.
                 'tags',
                 'theme_root',
                 'theme_root_uri',
+                'type',
             ),
             'optional' => array(),
         ),
@@ -475,7 +642,7 @@ options:
         'longdesc' => '## OPTIONS
 
 <theme|zip|url>...
-: One or more themes to install. Accepts a theme slug, the path to a local zip file, or a URL to a remote zip file.
+: One or more themes to install. Accepts a theme slug, the path to a local zip file, a URL to a remote zip file, or a URL to a WordPress.org theme directory.
 
 [--version=<version>]
 : If set, get that particular version from wordpress.org, instead of the
@@ -495,6 +662,9 @@ specified by the theme authors.
 [--insecure]
 : Retry downloads without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
 
+[--slug=<slug>]
+: Use this as the target directory name when installing from a zip file. Cannot be used when installing multiple themes.
+
 ## EXAMPLES
 
     # Install the latest version from wordpress.org and activate
@@ -512,7 +682,17 @@ specified by the theme authors.
     $ wp theme install ../my-theme.zip
 
     # Install from a remote zip file
-    $ wp theme install http://s3.amazonaws.com/bucketname/my-theme.zip?AWSAccessKeyId=123&Expires=456&Signature=abcdef',
+    $ wp theme install http://s3.amazonaws.com/bucketname/my-theme.zip?AWSAccessKeyId=123&Expires=456&Signature=abcdef
+
+    # Install from a WordPress.org theme directory URL
+    $ wp theme install https://wordpress.org/themes/twentysixteen/
+    Detected WordPress.org themes directory URL, using slug: twentysixteen
+    Installing Twenty Sixteen (1.2)
+    Downloading install package from http://downloads.wordpress.org/theme/twentysixteen.1.2.zip...
+    Unpacking the package...
+    Installing the theme...
+    Theme installed successfully.
+    Success: Installed 1 of 1 themes.',
         'name' => 'install',
         'params' => array(
             array(
@@ -553,9 +733,17 @@ specified by the theme authors.
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Use this as the target directory name when installing from a zip file. Cannot be used when installing multiple themes.',
+                'name' => 'slug',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Installs one or more themes.',
-        'synopsis' => '<theme|zip|url>... [--version=<version>] [--force] [--ignore-requirements] [--activate] [--insecure]',
+        'synopsis' => '<theme|zip|url>... [--version=<version>] [--force] [--ignore-requirements] [--activate] [--insecure] [--slug=<slug>]',
     ),
     'theme is-active' => array(
         'command' => 'theme is-active',
@@ -565,7 +753,7 @@ specified by the theme authors.
 ## OPTIONS
 
 <theme>
-: The plugin to check.
+: The theme to check.
 
 ## EXAMPLES
 
@@ -623,12 +811,14 @@ specified by the theme authors.
                 'version',
                 'update_version',
                 'auto_update',
+                'type',
             ),
             'optional' => array(
                 'update_package',
                 'update_id',
                 'title',
                 'description',
+                'auto_update_indicated',
             ),
         ),
         'longdesc' => '## OPTIONS
@@ -654,7 +844,7 @@ options:
   - yaml
 ---
 
-[--status=<status>]
+[--status=<status>...]
 : Filter the output by theme status.
 ---
 options:
@@ -676,6 +866,7 @@ These fields will be displayed by default for each theme:
 * version
 * update_version
 * auto_update
+* type
 
 These fields are optionally available:
 
@@ -683,14 +874,15 @@ These fields are optionally available:
 * update_id
 * title
 * description
+* auto_update_indicated
 
 ## EXAMPLES
 
     # List inactive themes.
     $ wp theme list --status=inactive --format=csv
-    name,status,update,version,update_version,auto_update
-    twentyfourteen,inactive,none,3.8,,off
-    twentysixteen,inactive,available,3.0,3.1,off',
+    name,status,update,version,update_version,auto_update,type
+    twentyfourteen,inactive,none,3.8,,off,classic
+    twentysixteen,inactive,available,3.0,3.1,off,classic',
         'name' => 'list',
         'params' => array(
             array(
@@ -740,7 +932,7 @@ These fields are optionally available:
                     'parent',
                     'inactive',
                 ),
-                'repeating' => false,
+                'repeating' => true,
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
@@ -752,7 +944,7 @@ These fields are optionally available:
             ),
         ),
         'shortdesc' => 'Gets a list of themes.',
-        'synopsis' => '[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>] [--status=<status>] [--skip-update-check]',
+        'synopsis' => '[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>] [--status=<status>...] [--skip-update-check]',
     ),
     'theme mod get' => array(
         'command' => 'theme mod get',
@@ -1168,6 +1360,7 @@ options:
     ),
     'theme status' => array(
         'command' => 'theme status',
+        'deprecated' => 'Use `wp theme list` or `wp theme get <theme>` instead.',
         'fields' => null,
         'longdesc' => '## OPTIONS
 
@@ -1234,6 +1427,12 @@ options:
 
 [--insecure]
 : Retry downloads without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
+
+[--auto-update-indicated]
+: Only update themes where the server response indicates an automatic update. Updates to the version indicated by the server, not necessarily the latest version. Cannot be used with `--version`, `--minor`, or `--patch`.
+
+[--include-vcs]
+: Include themes that are version-controlled with a VCS (e.g. git, svn, hg). Skipped by default.
 
 ## EXAMPLES
 
@@ -1348,8 +1547,20 @@ options:
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'auto-update-indicated',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'include-vcs',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Updates one or more themes.',
-        'synopsis' => '[<theme>...] [--all] [--exclude=<theme-names>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure]',
+        'synopsis' => '[<theme>...] [--all] [--exclude=<theme-names>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure] [--auto-update-indicated] [--include-vcs]',
     ),
 );

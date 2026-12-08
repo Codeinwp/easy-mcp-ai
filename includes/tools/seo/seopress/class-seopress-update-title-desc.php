@@ -92,11 +92,17 @@ class Seopress_Update_Title_Desc extends Base_Tool {
 		$keys   = array_values( array_intersect_key( array( 'title' => '_seopress_titles_title', 'description' => '_seopress_titles_desc' ), $body ) );
 		$before = Seopress_Stored_Meta::read( $post_id, $keys );
 
-		$this->rest_request( 'PUT', '/seopress/v1/posts/' . $post_id . '/title-description-metas', $body );
+		$not_stored = Seopress_Stored_Meta::unstored(
+			$post_id,
+			array_keys( $before ),
+			function () use ( $post_id, $body ) {
+				return $this->rest_request( 'PUT', '/seopress/v1/posts/' . $post_id . '/title-description-metas', $body );
+			}
+		);
 		if ( array() !== $body ) {
 			$this->clear_page_cache( array( $post_id ) );
 		}
 
-		return Seopress_Stored_Meta::reply( $post_id, $before );
+		return Seopress_Stored_Meta::reply( $post_id, $before, $not_stored );
 	}
 }

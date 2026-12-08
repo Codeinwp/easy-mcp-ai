@@ -1319,7 +1319,7 @@ class Rebuild_Planner {
     }
 
     public static function value_problem( array $row, $value ) {
-        if ( '[REDACTED]' === $value ) {
+        if ( '[REDACTED]' === $value || ( is_string( $value ) && null !== \Easy_MCP_AI\Nested_Secrets::placeholder_path( array( $value ) ) ) ) {
             return 'redacted';
         }
         if ( is_array( $value ) ) {

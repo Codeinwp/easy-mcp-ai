@@ -21,7 +21,7 @@ class Edit_Media_Image extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Edits a library image (crop, rotate, flip, resize) and saves the result as a NEW media attachment named `<original>-edited`; the source attachment and every post using it are left unchanged. Required: `media_id`, `operations` (1-10, applied in order). Each operation: `{type: "crop", x, y, width, height}` in pixels; `{type: "rotate", angle}` (90, 180 or 270, clockwise); `{type: "flip", horizontal, vertical}`; `{type: "resize", width, height, crop}` (one or both sides; `crop: true` fills exactly width x height, cutting from the centre, and both must be within the current image size; WordPress never enlarges). The image is edited as it is now (after an edit saved in wp-admin, the edited version). The first operation works in the `width` x `height` that `wp_get_media` reports; each later one works on the result of the one before. An old photo stored sideways with a camera-orientation tag is edited upright, so its width and height are swapped; a refusal names the size. An operation that would change nothing is refused. Optional `title`, `alt_text`, `caption` for the copy (default: the source\'s). Returns { id, parent_id, title, alt_text, mime_type, source_url, width, height, file, operations }. To use the copy, set it as a featured image or insert it into content; to undo, delete it with `wp_delete_media`. Refused when the original file is not on this server (media kept on a CDN or cloud storage).';
+        return 'Edits a library image (crop, rotate, flip, resize) and saves the result as a NEW media attachment named `<original>-edited`; the source attachment and every post using it are left unchanged. Required: `media_id`, `operations` (1-10, applied in order). Each operation: `{type: "crop", x, y, width, height}` in pixels; `{type: "rotate", angle}` (90, 180 or 270, clockwise); `{type: "flip", horizontal, vertical}`; `{type: "resize", width, height, crop}` (one or both sides; `crop: true` fills exactly width x height, cutting from the centre, and both must be within the current image size; WordPress never enlarges). The image is edited as it is now (after an edit saved in wp-admin, the edited version). The first operation works in the `width` x `height` that `wp_get_media` reports; each later one works on the result of the one before. An old photo stored sideways with a camera-orientation tag is edited upright, so its width and height are swapped; a refusal names the size. An operation that would change nothing is refused. Optional `title`, `alt_text`, `caption` for the copy (default: the source\'s); an alt text WordPress did not store is refused and the copy removed. Returns { id, parent_id, title, alt_text, mime_type, source_url, width, height, file, operations }. To use the copy, set it as a featured image or insert it into content; to undo, delete it with `wp_delete_media`. Refused when the original file is not on this server (media kept on a CDN or cloud storage).';
     }
 
     public function get_category() {
@@ -417,7 +417,14 @@ class Edit_Media_Image extends Base_Tool {
     protected function finish_copy( int $new_id, int $media_id, array $saved, array $source, string $alt ): array {
         try {
             if ( '' !== $alt ) {
-                \update_post_meta( $new_id, '_wp_attachment_image_alt', \wp_slash( $alt ) );
+                Alt_Text_Write::check(
+                    $new_id,
+                    \wp_slash( $alt ),
+                    '',
+                    static function () use ( $new_id, $alt ) {
+                        \update_post_meta( $new_id, '_wp_attachment_image_alt', \wp_slash( $alt ) );
+                    }
+                );
             }
 
             $meta = $this->generate_metadata( $new_id, (string) $saved['path'] );
@@ -442,13 +449,18 @@ class Edit_Media_Image extends Base_Tool {
 
             $meta = \apply_filters( 'wp_edited_image_metadata', $meta, $new_id, $media_id );
             $this->update_attachment_metadata( $new_id, $meta );
+            $stored = $this->attachment_metadata( $new_id );
+            if ( ! is_array( $stored ) || empty( $stored['width'] ) || empty( $stored['height'] ) ) {
+                throw new \RuntimeException( 'WordPress did not store the metadata of the edited image' );
+            }
             return $meta;
         } catch ( \Throwable $e ) {
-            $this->delete_attachment( $new_id );
-            if ( $this->file_exists( (string) $saved['path'] ) ) {
+            $removed = $this->delete_attachment( $new_id );
+            if ( $removed && $this->file_exists( (string) $saved['path'] ) ) {
                 $this->delete_file( (string) $saved['path'] );
             }
-            throw new \RuntimeException( sprintf( '%s; the new attachment %d was removed again.', rtrim( $this->redact_paths( $e->getMessage() ), '.' ), $new_id ), 0, $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            $ending = $removed ? 'the new attachment %d was removed again.' : 'WordPress did not delete the new attachment %d: delete it in the Media Library.';
+            throw new \RuntimeException( sprintf( '%s; ' . $ending, rtrim( $this->redact_paths( $e->getMessage() ), '.' ), $new_id ), 0, $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
     }
 
@@ -493,8 +505,9 @@ class Edit_Media_Image extends Base_Tool {
         return (array) \wp_generate_attachment_metadata( $attachment_id, $path );
     }
 
-    protected function delete_attachment( int $attachment_id ): void {
+    protected function delete_attachment( int $attachment_id ): bool {
         \wp_delete_attachment( $attachment_id, true );
+        return null === \get_post( $attachment_id );
     }
 
     protected function delete_file( string $path ): void {

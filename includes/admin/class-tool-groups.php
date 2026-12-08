@@ -71,6 +71,7 @@ class Tool_Groups {
             'seopress'          => array( 'label' => 'SEOPress',            'class' => '',                  'fn' => 'seopress_get_service' ),
             'slim-seo'          => array( 'label' => 'Slim SEO',            'class' => 'SlimSEO\Container', 'fn' => '' ),
             'the-seo-framework' => array( 'label' => 'The SEO Framework',   'class' => '',                  'fn' => 'tsf' ),
+            'squirrly-seo'      => array( 'label' => 'Squirrly SEO',        'class' => 'SQ_Classes_Helpers_Tools', 'fn' => '' ),
         );
 
         $known_external = array(

@@ -24,7 +24,7 @@ final class Unmanaged_Layers {
         'varnish'    => array(
             'label'     => 'Varnish',
             'headers'   => array( 'HTTP_X_VARNISH' ),
-            'purged_by' => array( 'proxy-cache-purge', 'breeze', 'wp-fastest-cache', 'w3-total-cache', 'wp-rocket', 'nginx-helper' ),
+            'purged_by' => array( 'proxy-cache-purge', 'clp-varnish-cache', 'breeze', 'wp-fastest-cache', 'w3-total-cache', 'wp-rocket', 'nginx-helper' ),
             'where'     => 'The hosting panel\'s cache tools, or a Varnish purge plugin such as Proxy Cache Purge.',
         ),
         'fastly'     => array(

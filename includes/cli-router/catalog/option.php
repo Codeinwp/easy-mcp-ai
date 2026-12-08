@@ -229,7 +229,7 @@ options:
 : Pattern to exclude. Use wildcards ( * and ? ) to match option name.
 
 [--autoload=<value>]
-: Match only autoload options when value is on, and only not-autoload option when off.
+: Match only autoload options when value is on, and only not-autoload option when off. On WordPress 6.6 and later, options with the `auto` and `auto-on` values count as autoload options.
 
 [--transients]
 : List only transients. Use `--no-transients` to ignore all transients.
@@ -334,7 +334,7 @@ These fields are optionally available:
                 'value_optional' => false,
             ),
             array(
-                'desc' => 'Match only autoload options when value is on, and only not-autoload option when off.',
+                'desc' => 'Match only autoload options when value is on, and only not-autoload option when off. On WordPress 6.6 and later, options with the `auto` and `auto-on` values count as autoload options.',
                 'name' => 'autoload',
                 'optional' => true,
                 'repeating' => false,
@@ -634,7 +634,7 @@ options:
 : The new value. If omitted, the value is read from STDIN.
 
 [--autoload=<autoload>]
-: Requires WP 4.2. Should this option be automatically loaded.
+: Should this option be automatically loaded.
 ---
 options:
   - \'on\'
@@ -697,7 +697,7 @@ options:
                 'type' => 'positional',
             ),
             array(
-                'desc' => 'Requires WP 4.2. Should this option be automatically loaded.',
+                'desc' => 'Should this option be automatically loaded.',
                 'name' => 'autoload',
                 'optional' => true,
                 'options' => array(

@@ -147,7 +147,12 @@ final class Catalog {
         return self::index()['global_synopsis_names'];
     }
 
-    public static function suggestion( string $word, array $candidates ): string {
+    public static function global_assoc_names(): array {
+        $index = self::index();
+        return isset( $index['global_assoc_names'] ) ? $index['global_assoc_names'] : array();
+    }
+
+    public static function suggestion( string $word, array $candidates, bool $use_vocabulary = true ): string {
         $suggestion_map = array(
             'add'        => 'create',
             'check'      => 'check-update',
@@ -171,7 +176,7 @@ final class Catalog {
             'v'          => 'version',
         );
 
-        if ( array_key_exists( $word, $suggestion_map ) && in_array( $suggestion_map[ $word ], $candidates, true ) ) {
+        if ( $use_vocabulary && array_key_exists( $word, $suggestion_map ) && in_array( $suggestion_map[ $word ], $candidates, true ) ) {
             return $suggestion_map[ $word ];
         }
 

@@ -18,6 +18,24 @@ $emai_moderate = static function ( string $tool ): array {
     );
 };
 
+$emai_fields = array(
+    'comment_agent',
+    'comment_approved',
+    'comment_author',
+    'comment_author_email',
+    'comment_author_IP',
+    'comment_author_url',
+    'comment_content',
+    'comment_date',
+    'comment_date_gmt',
+    'comment_karma',
+    'comment_parent',
+    'comment_post_ID',
+    'comment_type',
+    'comment_meta',
+    'user_id',
+);
+
 $emai_meta = static function ( string $method, bool $write, array $params ): array {
     $route = array(
         'route'   => 'own',
@@ -54,7 +72,7 @@ return array(
         'method'    => 'create',
         'tools'     => array( 'wp_create_comment' ),
         'write'     => true,
-        'params'    => array( 'porcelain' ),
+        'params'    => array_merge( $emai_fields, array( 'porcelain' ) ),
         'generic'   => true,
         'preflight' => 'preflight_create',
     ),
@@ -138,7 +156,7 @@ return array(
         'method'    => 'update',
         'tools'     => array( 'wp_update_comment' ),
         'write'     => true,
-        'params'    => array( 'id' ),
+        'params'    => array_merge( array( 'id' ), $emai_fields ),
         'generic'   => true,
         'bulk'      => 50,
         'plan'      => 'plan_update',

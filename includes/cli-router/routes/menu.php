@@ -40,6 +40,14 @@ return array(
         'write'   => true,
         'params'  => array( 'menu', 'post-id', 'title', 'link', 'description', 'attr-title', 'target', 'classes', 'position', 'parent-id', 'porcelain' ),
     ),
+    'menu item add-post-type-archive' => array(
+        'route'   => 'delegate',
+        'adapter' => 'Menu_Adapter',
+        'method'  => 'item_add_post_type_archive',
+        'tools'   => array( 'wp_create_menu_item' ),
+        'write'   => true,
+        'params'  => array( 'menu', 'post-type', 'title', 'link', 'description', 'attr-title', 'target', 'classes', 'position', 'parent-id', 'porcelain' ),
+    ),
     'menu item add-term'   => array(
         'route'   => 'delegate',
         'adapter' => 'Menu_Adapter',
@@ -57,6 +65,14 @@ return array(
         'bulk'    => 50,
         'plan'    => 'plan_item_delete',
         'params'  => array( 'db-id' ),
+    ),
+    'menu item get'        => array(
+        'route'   => 'delegate',
+        'adapter' => 'Menu_Adapter',
+        'method'  => 'item_get',
+        'tools'   => array( 'wp_list_menu_items' ),
+        'write'   => false,
+        'params'  => array( 'db-id', 'field', 'fields', 'format' ),
     ),
     'menu item list'       => array(
         'route'   => 'delegate',

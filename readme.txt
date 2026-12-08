@@ -4,7 +4,7 @@ Tags: mcp, claude, chatgpt, wordpress-mcp, connector
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.5.2
+Stable tag: 2.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,7 +33,7 @@ Easy MCP AI connects Claude to WordPress from the Claude web app, desktop app, C
 2. In Claude, open **Settings → Connectors**, add a connector, paste your MCP server URL, then click **Connect**.
 3. Sign in to WordPress, choose what the AI may read or change, and click **Approve**.
 
-For Claude Code, run the command shown on the dashboard, then use `/mcp` in Claude Code to sign in. See the [Claude integration guides](https://easymcpai.com/integrations/claude-ai).
+For Claude Code, run the command shown on the dashboard, then use `/mcp` in Claude Code to sign in. At a plain-HTTP address other than `localhost`, `127.0.0.1` or `::1`, Claude Code cannot sign in through the browser, so follow the steps the dashboard shows there instead: an API key on a local site, HTTPS on a public one. See the [Claude integration guides](https://easymcpai.com/integrations/claude-ai).
 
 = Connect ChatGPT to WordPress =
 
@@ -164,7 +164,7 @@ Yes. Easy MCP AI is the MCP server that Claude connects to. Install Easy MCP AI 
 
 = How do I use Claude Code with WordPress? =
 
-Run the command shown on the dashboard, then run the `/mcp` command in Claude Code to sign in. Claude Code uses the same MCP server URL and the same approval screen as the Claude apps, so that screen is where you choose what Claude Code may read or change. You do not need any other MCP plugin for this.
+Run the command shown on the dashboard, then run the `/mcp` command in Claude Code to sign in. At a plain-HTTP address other than `localhost`, `127.0.0.1` or `::1`, Claude Code cannot sign in through the browser, so follow the steps the dashboard shows there instead: an API key on a local site, HTTPS on a public one. Claude Code uses the same MCP server URL and the same approval screen as the Claude apps, so that screen is where you choose what Claude Code may read or change. You do not need any other MCP plugin for this.
 
 = How do I connect ChatGPT to WordPress? =
 
@@ -245,26 +245,71 @@ Flexible SSL sends requests to your server over plain HTTP, so the OAuth sign-in
 
 == Changelog ==
 
-= 2.5.2 =
-- Fixed Google service account key errors naming the exact signing failure cause.
-- Added tools to read and update WP Mail SMTP settings.
-- Fixed replies naming tools the connection cannot reach.
-- Fixed moving menu items that use empty links as dropdown parents.
-- Fixed menu updates clearing Avada mega-menu settings.
-- Added dry-run mode to preview Additional CSS updates before saving.
-- Fixed wp_update_theme_mod to edit Blocksy header and footer placements.
-- Fixed the dashboard explaining load failures and expired sessions clearly.
-- Fixed switched-on integrations listing tools after their plugin was deactivated.
-- Fixed inserts that silently dropped text sent in two places.
-- Fixed the dashboard showing Connected for an unfinished client approval.
-- Added Search Console tools to submit and delete sitemaps in batches.
-- Fixed ACF calls sending one field twice by name and key.
-- Added Elementor layout start for block-editor and classic drafts.
-- Fixed listing post types whose taxonomy uses the status field.
-- Fixed rate limits and sign-in lockouts never clearing on sites using LiteSpeed Caches object cache.
-- Fixed Customizer tools failing when menus contain a WPML language switcher.
-- Fixed admin screens staying empty on WordPress 6.2 to 6.5.
-- Update Dependencies
+= 2.6.0 =
+- Added the Code Tools add-on that runs PHP, SQL and file writes ([details](https://easymcpai.com/code-tools-addon)).
+- Added an expiry choice for OAuth connections on the approval screen.
+- Added Squirrly SEO tools that read and update site identity schema
+- Added tools to read and update AIOSEO search appearance settings
+- Added a waiting dialog that shows the browser approval link.
+- Added tool failure, speed, app, approval and connection counts to shared usage data.
+- Added WPBakery page Custom CSS reading and updating to post meta tools.
+- Added WP-CLI 3.0.1 commands and parameters to wp_cli_run.
+- Added Seraphinite Accelerator cache clearing to wp_clear_cache.
+- Added 10Web Booster cache clearing to wp_clear_cache.
+- Added FlyingPress page cache clearing to cache clearing.
+- Fixed menu tools reporting failed parent saves as moved items.
+- Fixed admin pages, meta permissions, WPForms edits, media downloads and list results.
+- Fixed OAuth sign-in validation, cached sign-in pages and Claude Code setup.
+- Fixed media tools reporting success when WordPress did not save alt text.
+- Fixed menu tools reporting success when WordPress did not store changes.
+- Fixed layout widths reported on themes where WordPress does not apply them
+- Fixed cron and error-log tools appearing for sub-site admins.
+- Fixed duplicate meta keys reporting success while saving only one value.
+- Fixed tool calls returning broken downloads instead of readable errors.
+- Fixed refused MCP connections showing no reason in Claude Code.
+- Fixed theme deletion falsely reporting success for themes in extra folders.
+- Fixed cron event runs ending with no reply by refusing unsafe hooks.
+- Fixed wrong post-type errors wrongly showing as permission denied
+- Fixed sitemap submission failing with HTTP 411 error.
+- Fixed paged REST reads returning the first page instead of the requested page.
+- Fixed Elementor loop-item edits incorrectly reporting a save failure.
+- Fixed media uploads rejecting GPX files accepted by WordPress.
+- Fixed AI tools, approvals and logs exposing or changing stored credentials.
+- Fixed post, page and CPT saves reporting unstored templates or images as saved.
+- Fixed WS Form read and edit tools showing as destructive
+- Fixed Elementor V4 refusal to state why the tool is unavailable.
+- Fixed the next WP-CLI command silently doing nothing after activating the plugin with WP-CLI 3.0.
+- Fixed refused Google Analytics and Search Console settings showing as saved.
+- Fixed change history showing internal approval updates as tool changes.
+- Fixed role delete refusing roles stored without a capabilities list.
+- Fixed draft preview links that opened the front page instead of the draft
+- Fixed Change history listing the plugins own data as tool changes
+- Fixed Divi 5 pages and Theme Builder layouts not saving on Divi 5.19.1.
+- Fixed Elementor media uploads offering unusable links when Elementor MCP is off.
+- Fixed theme setting updates reporting published when WordPress stored nothing.
+- Fixed Tools save failing when Rank Math Headless support is off
+- Fixed search results marking unsearched pages as verified zero matches.
+- Fixed cache clearing to detect WP Rocket versions before 3.16.
+- Fixed Jetpack Boost cache message when its page cache is off.
+- Fixed site cache clearing to include CloudPanel Varnish cache.
+- Fixed event, venue and organizer tools reporting refused website, cost or image writes as success.
+- Fixed two simultaneous theme setting deletions restoring each others deleted item.
+- Fixed refused image, SEO, and copy writes reported as stored.
+- Fixed wp_create_user reporting refused profile fields as saved.
+- Fixed post meta updates reporting unstored values as saved.
+- Fixed rewrite, update-db and site commands reporting success when writes failed.
+- Fixed count tools answering 0 instead of an error on failed queries
+- Fixed cancelled database reads reporting false success or missing rows.
+- Fixed cron event schedule reporting success when nothing was scheduled.
+- Fixed site empty and term recount reporting success when writes were not stored.
+- Fixed site empty and term recount confirming writes against stored values.
+- Fixed refused credential lookups answering as final refusals instead of server errors.
+- Fixed site empty reporting success when the default category was not stored.
+- Fixed search-replace reporting job states WordPress did not store.
+- Fixed header image removal showing as published when WordPress kept the old header.
+- Fixed tools reporting dropped meta writes as saved.
+- Fixed WPForms Lite Connect site key showing in tool replies.
+- Updated dependencies
 
 [See changelog for all versions](https://easymcpai.com/changelog).
 

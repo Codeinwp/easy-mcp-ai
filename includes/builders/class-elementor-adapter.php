@@ -1064,17 +1064,18 @@ final class Elementor_Adapter extends Layout_Adapter {
         );
         $written = &$this->save_rows['written'];
         $known   = &$this->save_rows['known'];
+        $began   = false;
         try {
             $saved = self::recording_writes(
                 $post_id,
-                static function () use ( $document, $plan ) {
-                    return $document->save( array( 'elements' => $plan['data'] ) );
+                static function () use ( $document, $plan, &$began ) {
+                    return self::watched_save( $document, array( 'elements' => $plan['data'] ), $began );
                 },
                 $this->save_rows['before'],
                 $written,
                 $known
             );
-            if ( true !== $saved ) {
+            if ( ! self::saved( $saved, $began ) ) {
                 throw new \RuntimeException( sprintf( 'Elementor did not save post %d: Document::save() refused it.', $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
             if ( $unchanged( false ) ) {
@@ -1131,11 +1132,12 @@ final class Elementor_Adapter extends Layout_Adapter {
         $row      = self::post_row( $original_id );
         $written  = null;
         $known    = true;
+        $began    = false;
         try {
             $saved = self::recording_writes(
                 $original_id,
-                static function () use ( $document, $layout ) {
-                    return $document->save( array( 'elements' => $layout ) );
+                static function () use ( $document, $layout, &$began ) {
+                    return self::watched_save( $document, array( 'elements' => $layout ), $began );
                 },
                 $row,
                 $written,
@@ -1144,7 +1146,7 @@ final class Elementor_Adapter extends Layout_Adapter {
         } catch ( \Throwable $e ) {
             throw new \RuntimeException( sprintf( 'Elementor\'s save of the copy\'s layout onto post %d failed: %s', $original_id, $e->getMessage() ) . self::replaced_content( $original_id, $row, $written, $known ), 0, $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        if ( true !== $saved ) {
+        if ( ! self::saved( $saved, $began ) ) {
             throw new \RuntimeException( sprintf( 'Elementor did not save the copy\'s layout onto post %d: Document::save() refused it.', $original_id ) . self::replaced_content( $original_id, $row, $written, $known ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         wp_cache_delete( $original_id, 'post_meta' );
@@ -1153,6 +1155,25 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( $emptied || ( $after === $before && ( ! is_array( $expected ) || wp_json_encode( array_values( $expected['stored'] ) ) !== $before ) ) ) {
             throw new \RuntimeException( sprintf( 'Elementor reported post %1$d saved, but its stored layout %2$s: something stopped the write of %3$s (a plugin filter or a database error).', $original_id, $emptied ? 'is empty' : 'did not change', self::DATA_KEY ) . self::replaced_content( $original_id, $row, $written, $known ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+    }
+
+    private static function watched_save( object $document, array $data, bool &$began ) {
+        $began = false;
+        $watch = static function ( $saving ) use ( $document, &$began ): void {
+            if ( $saving === $document ) {
+                $began = true;
+            }
+        };
+        add_action( 'elementor/document/before_save', $watch, PHP_INT_MIN );
+        try {
+            return $document->save( $data );
+        } finally {
+            remove_action( 'elementor/document/before_save', $watch, PHP_INT_MIN );
+        }
+    }
+
+    private static function saved( $saved, bool $began ): bool {
+        return true === $saved || ( null === $saved && $began );
     }
 
     private static function replaced_content( int $post_id, array $before, ?array $written, bool $known ): string {

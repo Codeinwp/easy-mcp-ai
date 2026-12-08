@@ -74,7 +74,10 @@ class Change_Recorder {
         'easy_mcp_ai_sr_', 'easy_mcp_ai_last_tool_call', 'easy_mcp_ai_cache_',
         'easy_mcp_ai_layout_lock_',
         'easy_mcp_ai_yoast_settings_lock', 'easy_mcp_ai_rank_math_settings_lock',
+        'easy_mcp_ai_aioseo_settings_lock',
+        'easy_mcp_ai_squirrly_settings_lock',
         'easy_mcp_ai_divi_options_lock',
+        'easy_mcp_ai_theme_mods_lock',
         'easy_mcp_ai_cloud_register', 'easy_mcp_ai_cloud_key', 'easy_mcp_ai_cloud_site_id',
         'easy_mcp_ai_tool_policy_lock',
         'easy_mcp_ai_translation_lock',
@@ -82,6 +85,22 @@ class Change_Recorder {
         'easy_mcp_ai_self_create_',
         'easy_mcp_ai_cloud_ref_',
         'easy_mcp_ai_call_observations',
+        'easy_mcp_ai_connect',
+        'easy_mcp_ai_db_version', 'easy_mcp_ai_token_schema_version', 'easy_mcp_ai_oauth_db_version',
+        'easy_mcp_ai_tasks_db_version', 'easy_mcp_ai_approvals_db_version', 'easy_mcp_ai_schema_retry_',
+        'easy_mcp_ai_tool_policy', 'easy_mcp_ai_abilities_seed_pending', 'easy_mcp_ai_vendor_ability_ticks_settled',
+        'easy_mcp_ai_learnpress_enable_pending', 'easy_mcp_ai_elementor_enable_pending', 'easy_mcp_ai_abilities_tick_lock',
+        'easy_mcp_ai_approval_void_',
+        'easy_mcp_ai_oauth_site_host', 'easy_mcp_ai_oauth_cimd_state', 'easy_mcp_ai_oauth_cimd_checked_since', 'easy_mcp_ai_oauth_root_discovery',
+        'easy_mcp_ai_diagnostics_last_run', 'easy_mcp_ai_header_probe_secret', 'easy_mcp_ai_rest_auth_observed',
+        'easy_mcp_ai_gsc_sites_cache', 'easy_mcp_ai_gsc_sites_cache_owner',
+        'easy_mcp_ai_ga_properties_cache', 'easy_mcp_ai_ga_properties_cache_owner', 'easy_mcp_ai_external_data_balances',
+        'easy_mcp_ai_skills_release', 'easy_mcp_ai_skills_state',
+        'easy_mcp_ai_setup_complete', 'easy_mcp_ai_review_ask_calls', 'easy_mcp_ai_review_ask_closed', 'easy_mcp_ai_usage_consent_asked',
+        'easy_mcp_ai_install', 'easy-mcp-ai_version', 'easy_mcp_ai_review_flag', 'easy_mcp_ai_translate_flag',
+        'easy_mcp_ai_welcome_upsell_flag', 'easy_mcp_ai_crash_data', 'easy_mcp_ai_ran_migrations', 'easy_mcp_ai_migrated_version',
+        'easy_mcp_ai_code_tools_site', 'easy_mcp_ai_code_tools_backup_', 'easy_mcp_ai_code_tools_install',
+        'easy-mcp-ai-code-tools_version', 'easy_mcp_ai_code_tools_license_data', 'easy_mcp_ai_code_tools_crash_data',
     );
 
     private static $user_meta_blocked_exact  = array( 'session_tokens' );
@@ -1983,8 +2002,12 @@ class Change_Recorder {
         } elseif ( in_array( $object_type, array( 'option', 'site_option' ), true ) ) {
             $identifier_sensitive = Change_Redactor::option_name_is_sensitive( $oid );
         }
+        $member_store = in_array( $object_type, array( 'option', 'site_option' ), true ) && null !== \Easy_MCP_AI\Credential_Options::member_store( $oid );
 
         foreach ( array( 'before_value', 'after_value' ) as $f ) {
+            if ( $member_store && is_array( $payload[ $f ] ?? null ) ) {
+                $payload[ $f ] = Change_Redactor::member_store_side( $oid, $payload[ $f ] );
+            }
             if ( is_array( $payload[ $f ] ?? null ) ) {
                 $payload[ $f ] = self::expand_for_storage( $payload[ $f ] );
                 if ( $identifier_sensitive ) {

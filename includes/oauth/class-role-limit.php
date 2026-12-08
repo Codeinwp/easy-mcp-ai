@@ -79,10 +79,18 @@ final class Role_Limit {
         global $wpdb;
         $table = $wpdb->prefix . 'easy_mcp_ai_oauth_consents';
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; name is prefixed by $wpdb->prefix (trusted); read on every request on purpose.
-        $row = $wpdb->get_row( $wpdb->prepare( "SELECT role_limit FROM {$table} WHERE wp_user_id = %d AND client_id = %s LIMIT 1", $user_id, $client_id ) );
+        $columns = Grant_End::column_ready() ? 'role_limit, ends_at' : 'role_limit';
+        $read    = new \Easy_MCP_AI\Database_Read( $wpdb );
+        $row     = $wpdb->get_row( $wpdb->prepare( "SELECT {$columns} FROM {$table} WHERE wp_user_id = %d AND client_id = %s LIMIT 1", $user_id, $client_id ) );
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() ) {
+            return array();
+        }
         if ( ! is_object( $row ) ) {
-            return '' !== (string) $wpdb->last_error ? array() : false;
+            return false;
+        }
+        if ( Grant_End::has_ended( isset( $row->ends_at ) ? $row->ends_at : null, time() ) ) {
+            return false;
         }
         return self::decode( isset( $row->role_limit ) ? $row->role_limit : null );
     }

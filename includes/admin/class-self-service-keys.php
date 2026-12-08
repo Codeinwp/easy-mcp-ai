@@ -120,13 +120,31 @@ class Self_Service_Keys {
     public function revoke( $id ) {
         if ( ! self::enabled() ) { return new \WP_Error( 'forbidden', __( 'Self-service keys are not available for your account.', 'easy-mcp-ai' ) ); }
         $token = $this->manager->get_token_by_id( $id );
+        if ( ! $token && $this->manager->read_failed() ) {
+            return new \WP_Error( 'revoke', __( 'The key was not revoked: the database did not answer when it was looked up. Please try again.', 'easy-mcp-ai' ) );
+        }
         if ( ! $token || (int) $token['wp_user_id'] !== \get_current_user_id() ) {
             return new \WP_Error( 'forbidden', __( 'You can only revoke your own keys.', 'easy-mcp-ai' ) );
         }
-        if ( false === $this->manager->revoke_token( $id, \get_current_user_id() ) ) {
+        $changed = $this->manager->revoke_token( $id, \get_current_user_id() );
+        if ( false === $changed ) {
             return new \WP_Error( 'revoke', __( 'The key could not be revoked. Please try again.', 'easy-mcp-ai' ) );
         }
-        return true;
+        return (int) $changed > 0 ? true : $this->revoke_that_changed_nothing( (int) $id );
+    }
+
+    private function revoke_that_changed_nothing( int $id ) {
+        $stored = $this->manager->read_token_by_id( $id );
+        if ( $this->manager->read_failed() ) {
+            return new \WP_Error( 'revoke', __( 'It could not be confirmed that the key was revoked: the database did not answer. Reload this page to see whether it is still active.', 'easy-mcp-ai' ) );
+        }
+        if ( ! is_array( $stored ) || empty( $stored['is_active'] ) ) {
+            return true;
+        }
+        if ( (int) $stored['wp_user_id'] !== \get_current_user_id() ) {
+            return new \WP_Error( 'forbidden', __( 'This key was not revoked: it now belongs to another user, and it still works for them.', 'easy-mcp-ai' ) );
+        }
+        return new \WP_Error( 'revoke', __( 'The key could not be revoked. Please try again.', 'easy-mcp-ai' ) );
     }
 
     private function guard_request( $nonce ) {
@@ -143,6 +161,9 @@ class Self_Service_Keys {
         $result = $this->create( \wp_unslash( $_POST ) );
         if ( \is_wp_error( $result ) ) { \wp_die( \esc_html( $result->get_error_message() ), '', array( 'response' => 400, 'back_link' => true ) ); }
         Token_Manager::stash_new_token( $result );
+        if ( ! Token_Manager::new_token_waiting( (int) $result['id'] ) ) {
+            \wp_die( \esc_html__( 'This key was created, but it can no longer be shown. Revoke it below and create another.', 'easy-mcp-ai' ), '', array( 'response' => 409, 'back_link' => true ) );
+        }
         \wp_safe_redirect( \admin_url( 'profile.php?easy_mcp_key=' . $result['id'] . '#easy-mcp-keys' ) );
         exit;
     }

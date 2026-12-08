@@ -217,7 +217,7 @@ class App_Page {
     }
 
     public function maybe_redirect() {
-        if ( \wp_doing_ajax() || ! \current_user_can( 'manage_options' ) ) {
+        if ( ( defined( 'WP_CLI' ) && WP_CLI ) || \wp_doing_ajax() || ! \current_user_can( 'manage_options' ) ) {
             return;
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing check.

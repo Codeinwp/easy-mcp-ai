@@ -63,6 +63,7 @@ abstract class Base_Tool {
             'wp_seopress_' => 'SEOPress',
             'wp_slimseo_'  => 'Slim SEO',
             'wp_tsf_'      => 'The SEO Framework',
+            'wp_squirrly_' => 'Squirrly SEO',
             'wp_ability_'  => 'Ability',
         );
 
@@ -1169,7 +1170,7 @@ abstract class Base_Tool {
         return true;
     }
 
-    protected function ignored_meta_report( array $sent, $persisted, string $object_type = 'post', string $post_type = '' ): array {
+    protected function ignored_meta_report( array $sent, $persisted, array $unstored, string $object_type = 'post', string $post_type = '' ): array {
         $registered = self::takes_meta( $object_type, $post_type ) ? self::rest_meta_names( $object_type, $post_type ) : array();
         $persisted  = is_array( $persisted ) ? $persisted : array();
         $ignored    = array();
@@ -1178,8 +1179,16 @@ abstract class Base_Tool {
                 $ignored[] = (string) $key;
             }
         }
-        if ( empty( $ignored ) ) {
+        $unstored = array_values( array_diff( $unstored, $ignored ) );
+        if ( empty( $ignored ) && empty( $unstored ) ) {
             return array();
+        }
+        $kept = empty( $unstored ) ? '' : sprintf( \Easy_MCP_AI\Meta\Meta_Write_Watch::REASON, implode( ', ', $unstored ) );
+        if ( empty( $ignored ) ) {
+            return array(
+                'meta_ignored' => $unstored,
+                'notice'       => $kept,
+            );
         }
         $scopes = array(
             'post'    => 'this post type',
@@ -1190,6 +1199,9 @@ abstract class Base_Tool {
             $scopes[ $object_type ],
             implode( ', ', $ignored )
         );
+        if ( '' !== $kept ) {
+            $notice .= ' ' . $kept;
+        }
         $explained = array();
         if ( class_exists( '\\Easy_MCP_AI\\Meta\\Meta_Exposure' ) ) {
             $explained = \Easy_MCP_AI\Meta\Meta_Exposure::explain_ignored_keys( $ignored );
@@ -1204,12 +1216,28 @@ abstract class Base_Tool {
             }
         }
         return array(
-            'meta_ignored' => $ignored,
+            'meta_ignored' => array_merge( $ignored, $unstored ),
             'notice'       => $notice,
         );
     }
 
-    private static function takes_meta( string $object_type, string $post_type ): bool {
+    protected function with_meta_watched( array $params, string $object_type, string $post_type, int $object_id, callable $request ): array {
+        if ( ! isset( $params['meta'] ) || ! is_array( $params['meta'] ) ) {
+            return array( $request(), array() );
+        }
+        return \Easy_MCP_AI\Meta\Meta_Write_Watch::unstored_names(
+            $object_type,
+            $object_id,
+            $post_type,
+            $params['meta'],
+            $request,
+            static function ( $data ): int {
+                return is_array( $data ) ? absint( $data['id'] ?? 0 ) : 0;
+            }
+        );
+    }
+
+    public static function takes_meta( string $object_type, string $post_type ): bool {
         if ( 'comment' === $object_type ) {
             return true;
         }
@@ -1391,6 +1419,19 @@ abstract class Base_Tool {
     }
 
     protected function dispatch_post_update( \WP_REST_Request $request, int $post_id, bool $resave ) {
+        return $this->dispatch_post_update_as_sent( $request, $post_id, $resave, Stored_Post_Fields::sent_in( $request ) );
+    }
+
+    private function dispatch_post_update_as_sent( \WP_REST_Request $request, int $post_id, bool $resave, array $sent ) {
+        $expected = Stored_Post_Fields::expected( $sent, true );
+        $response = $this->dispatch_post_update_unchecked( $request, $post_id, $resave );
+        if ( ! is_wp_error( $response ) && ! $response->is_error() ) {
+            Stored_Post_Fields::refuse_unstored( $post_id, (string) get_post_type( $post_id ), $expected, 'updated' );
+        }
+        return $response;
+    }
+
+    private function dispatch_post_update_unchecked( \WP_REST_Request $request, int $post_id, bool $resave ) {
         $route   = (string) preg_replace( '#/' . $post_id . '/?$#', '/{id}', $request->get_route() );
         $method  = $request->get_method();
         $refusal = null;
@@ -1413,7 +1454,7 @@ abstract class Base_Tool {
 
     protected function rest_post_update( string $method, string $route, array $params, ?string $fields, int $post_id, bool $resave ) {
         $request = self::build_rest_request( $method, $route, $params, $fields );
-        return self::refuse_rest_error( $request, $this->dispatch_post_update( $request, $post_id, $resave ) )->get_data();
+        return self::refuse_rest_error( $request, $this->dispatch_post_update_as_sent( $request, $post_id, $resave, $params ) )->get_data();
     }
 
     protected static function resave_property( string $what ): array {

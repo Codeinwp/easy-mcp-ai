@@ -26,6 +26,329 @@ return array(
         'user meta set' => 'user meta update',
     ),
     'composites' => array(
+        'ability' => array(
+            'command' => 'ability',
+            'global_prefix' => '',
+            'hook' => 'after_wp_load',
+            'longdesc' => 'The Abilities API, introduced in WordPress 6.9, provides a standardized way
+to register and discover distinct units of functionality within a WordPress site.
+
+## EXAMPLES
+
+    # List all registered abilities.
+    $ wp ability list
+    +---------------------------+----------------------+----------+------------------------------------------+
+    | name                      | label                | category | description                              |
+    +---------------------------+----------------------+----------+------------------------------------------+
+    | core/get-site-info        | Get Site Information | site     | Returns site information configured i... |
+    | core/get-user-info        | Get User Information | user     | Returns basic profile details for the... |
+    | core/get-environment-info | Get Environment Info | site     | Returns core details about the site\'s... |
+    +---------------------------+----------------------+----------+------------------------------------------+
+
+    # Get details of a specific ability.
+    $ wp ability get core/get-site-info --fields=name,label,category,readonly,public,show_in_rest
+    +---------------+----------------------+
+    | Field         | Value                |
+    +---------------+----------------------+
+    | name          | core/get-site-info   |
+    | label         | Get Site Information |
+    | category      | site                 |
+    | readonly      | 1                    |
+    | public        | 1                    |
+    | show_in_rest  | 1                    |
+    +---------------+----------------------+
+
+    # Execute an ability with JSON input (required for array values).
+    $ wp ability run core/get-site-info --input=\'{"fields":["name","version"]}\' --user=admin
+    {
+        "name": "Test Blog",
+        "version": "6.9"
+    }
+
+    # Check if an ability exists.
+    $ wp ability exists core/get-site-info
+    $ echo $?
+    0
+
+    # Check if user can run an ability.
+    $ wp ability can-run core/get-site-info
+    $ echo $?
+    0
+
+    # Validate input before execution.
+    $ wp ability validate core/get-site-info --input=\'{"fields":["name","version"]}\'
+    Success: Input is valid.',
+            'shortdesc' => 'Lists, inspects, and executes abilities registered via the WordPress Abilities API.',
+            'subcommands' => array(
+                'can-run',
+                'category',
+                'exists',
+                'get',
+                'list',
+                'run',
+                'validate',
+            ),
+        ),
+        'ability category' => array(
+            'command' => 'ability category',
+            'global_prefix' => '
+
+',
+            'hook' => 'after_wp_load',
+            'longdesc' => 'The Abilities API, introduced in WordPress 6.9, uses categories to organize
+related abilities for better discoverability.
+
+## EXAMPLES
+
+    # List all registered ability categories.
+    $ wp ability category list
+    +------+-------+-----------------------------------------------------+
+    | slug | label | description                                         |
+    +------+-------+-----------------------------------------------------+
+    | site | Site  | Abilities that retrieve or modify site information. |
+    | user | User  | Abilities that retrieve or modify user information. |
+    +------+-------+-----------------------------------------------------+
+
+    # Get details of a specific category.
+    $ wp ability category get site
+    +-------------+-----------------------------------------------------+
+    | Field       | Value                                               |
+    +-------------+-----------------------------------------------------+
+    | slug        | site                                                |
+    | label       | Site                                                |
+    | description | Abilities that retrieve or modify site information. |
+    | meta        | {}                                                  |
+    +-------------+-----------------------------------------------------+
+
+    # Check if a category exists.
+    $ wp ability category exists site
+    $ echo $?
+    0',
+            'shortdesc' => 'Lists and inspects ability categories registered via the WordPress Abilities API.',
+            'subcommands' => array(
+                'exists',
+                'get',
+                'list',
+            ),
+        ),
+        'ai' => array(
+            'command' => 'ai',
+            'global_prefix' => '',
+            'hook' => 'after_wp_load',
+            'longdesc' => '## EXAMPLES
+
+    # Check AI capabilities status
+    $ wp ai status
+    +------------------+-----------+
+    | Capability       | Supported |
+    +------------------+-----------+
+    | Text Generation  | Yes       |
+    | Image Generation | No        |
+    +------------------+-----------+
+
+    # Generate text from a prompt
+    $ wp ai generate text "Write a haiku about WordPress"
+    Success: Generated text:
+    Open source and free
+    Empowering creators
+    WordPress shines bright
+
+    # Generate an image from a prompt
+    $ wp ai generate image "A futuristic WordPress logo" --destination-file=logo.png
+    Success: Image saved to logo.png
+
+    # Check if a prompt is supported
+    $ wp ai check "Summarize this text"
+    Success: Text generation is supported for this prompt.',
+            'shortdesc' => 'Interacts with the WordPress AI Client for text and image generation.',
+            'subcommands' => array(
+                'check',
+                'generate',
+                'is-supported',
+                'status',
+            ),
+        ),
+        'block' => array(
+            'command' => 'block',
+            'global_prefix' => '',
+            'longdesc' => '## EXAMPLES
+
+    # List all registered block types
+    $ wp block type list
+
+    # Get a specific block pattern
+    $ wp block pattern get my-theme/hero
+
+    # List block styles for a specific block
+    $ wp block style list --block=core/button
+
+    # Export a block template
+    $ wp block template export twentytwentyfour//single --stdout
+
+    # Create a synced pattern
+    $ wp block synced-pattern create --title="My Pattern" --content=\'<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->\'',
+            'shortdesc' => 'Manages WordPress block editor blocks and related entities.',
+            'subcommands' => array(
+                'binding',
+                'pattern',
+                'pattern-category',
+                'style',
+                'synced-pattern',
+                'template',
+                'type',
+            ),
+        ),
+        'block binding' => array(
+            'command' => 'block binding',
+            'global_prefix' => '',
+            'longdesc' => 'Get information on block binding sources from the WP_Block_Bindings_Registry.
+Block bindings allow dynamic data to be connected to block attributes.
+
+## EXAMPLES
+
+    # List all registered binding sources
+    $ wp block binding list
+
+    # Get details about the post-meta binding
+    $ wp block binding get core/post-meta --format=json',
+            'shortdesc' => 'Retrieves details on registered block binding sources.',
+            'subcommands' => array(
+                'get',
+                'list',
+            ),
+        ),
+        'block pattern' => array(
+            'command' => 'block pattern',
+            'global_prefix' => '',
+            'longdesc' => 'Get information on WordPress\' built-in and custom block patterns from the
+WP_Block_Patterns_Registry.
+
+## EXAMPLES
+
+    # List all registered block patterns
+    $ wp block pattern list
+
+    # Get details about a specific pattern
+    $ wp block pattern get core/query-standard-posts --format=json
+
+    # List patterns in a specific category
+    $ wp block pattern list --category=featured',
+            'shortdesc' => 'Retrieves details on registered block patterns.',
+            'subcommands' => array(
+                'get',
+                'list',
+            ),
+        ),
+        'block pattern-category' => array(
+            'command' => 'block pattern-category',
+            'global_prefix' => '',
+            'longdesc' => 'Get information on block pattern categories from the
+WP_Block_Pattern_Categories_Registry.
+
+## EXAMPLES
+
+    # List all registered pattern categories
+    $ wp block pattern-category list
+
+    # Get details about a specific category
+    $ wp block pattern-category get featured --format=json',
+            'shortdesc' => 'Retrieves details on registered block pattern categories.',
+            'subcommands' => array(
+                'get',
+                'list',
+            ),
+        ),
+        'block style' => array(
+            'command' => 'block style',
+            'global_prefix' => '',
+            'longdesc' => 'Get information on block style variations from the WP_Block_Styles_Registry.
+
+## EXAMPLES
+
+    # List all registered block styles
+    $ wp block style list
+
+    # List styles for a specific block
+    $ wp block style list --block=core/button
+
+    # Get details about a specific style
+    $ wp block style get core/button outline',
+            'shortdesc' => 'Retrieves details on registered block styles.',
+            'subcommands' => array(
+                'get',
+                'list',
+            ),
+        ),
+        'block synced-pattern' => array(
+            'command' => 'block synced-pattern',
+            'global_prefix' => '',
+            'longdesc' => 'Synced patterns are stored as the \'wp_block\' post type and can be either
+synced (changes reflect everywhere) or not synced (regular patterns).
+
+## EXAMPLES
+
+    # List all synced patterns
+    $ wp block synced-pattern list
+
+    # Create a synced pattern
+    $ wp block synced-pattern create --title="My Pattern" --content=\'<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->\'
+
+    # Delete a synced pattern
+    $ wp block synced-pattern delete 123',
+            'shortdesc' => 'Manages synced patterns (reusable blocks).',
+            'subcommands' => array(
+                'create',
+                'delete',
+                'get',
+                'list',
+                'update',
+            ),
+        ),
+        'block template' => array(
+            'command' => 'block template',
+            'global_prefix' => '',
+            'longdesc' => 'Get information on block templates used in Full Site Editing (FSE) themes.
+
+## EXAMPLES
+
+    # List all templates
+    $ wp block template list
+
+    # List template parts for the header area
+    $ wp block template list --type=wp_template_part --area=header
+
+    # Get a specific template
+    $ wp block template get twentytwentyfour//single',
+            'shortdesc' => 'Retrieves details on block templates and template parts.',
+            'subcommands' => array(
+                'export',
+                'get',
+                'list',
+            ),
+        ),
+        'block type' => array(
+            'command' => 'block type',
+            'global_prefix' => '',
+            'longdesc' => 'Get information on WordPress\' built-in and custom block types from the
+WP_Block_Type_Registry.
+
+## EXAMPLES
+
+    # List all registered block types
+    $ wp block type list
+
+    # Get details about a specific block type
+    $ wp block type get core/paragraph --format=json
+
+    # List all core blocks
+    $ wp block type list --namespace=core',
+            'shortdesc' => 'Retrieves details on registered block types.',
+            'subcommands' => array(
+                'exists',
+                'get',
+                'list',
+            ),
+        ),
         'cache' => array(
             'command' => 'cache',
             'global_prefix' => '',
@@ -33,7 +356,7 @@ return array(
 request (and is emptied at the end). Use a persistent object cache drop-in
 to persist the object cache between requests.
 
-[Read the codex article](https://codex.wordpress.org/Class_Reference/WP_Object_Cache)
+[Read the documentation](https://developer.wordpress.org/reference/classes/wp_object_cache)
 for more detail.
 
 ## EXAMPLES
@@ -65,7 +388,8 @@ for more detail.
         'cap' => array(
             'command' => 'cap',
             'global_prefix' => '',
-            'longdesc' => 'See references for [Roles and Capabilities](https://codex.wordpress.org/Roles_and_Capabilities) and [WP User class](https://codex.wordpress.org/Class_Reference/WP_User).
+            'longdesc' => 'See references for [Roles and Capabilities](https://wordpress.org/documentation/article/roles-and-capabilities) and
+[WP User class](https://developer.wordpress.org/reference/classes/wp_user).
 
 ## EXAMPLES
 
@@ -133,7 +457,24 @@ for more detail.
             'hook' => 'before_wp_load',
             'longdesc' => 'Aliases are shorthand references to WordPress installs. For instance,
 `@dev` could refer to a development install and `@prod` could refer to a production install.
-This command gives you and option to add, update and delete, the registered aliases you have available.
+This command gives you an option to add, update and delete, the registered aliases you have available.
+
+Environment variables can be used in alias definitions using the syntax `${env.VARIABLE_NAME}`.
+This allows you to centralize configuration in environment variables or .env files.
+
+## SECURITY CONSIDERATIONS
+
+When environment variables are used in aliases, their interpolated values will appear in command
+output (e.g., `wp cli alias list` or `wp cli alias get`). If you have sensitive data in environment
+variables (such as passwords or API keys), be aware that these values may be exposed in:
+
+- Terminal output when listing or viewing aliases
+- Log files if command output is redirected
+- Shell history if used in command arguments
+
+To view aliases without interpolating environment variables, use the `--raw` flag.
+
+Learn more about [running commands remotely](https://make.wordpress.org/cli/handbook/guides/running-commands-remotely/).
 
 ## EXAMPLES
 
@@ -160,7 +501,21 @@ This command gives you and option to add, update and delete, the registered alia
 
     # Delete alias.
     $ wp cli alias delete @prod
-    Success: Deleted \'@prod\' alias.',
+    Success: Deleted \'@prod\' alias.
+
+    # Use environment variables in alias definitions.
+    # In wp-cli.yml:
+    # @prod:
+    #   ssh: ${env.PROD_USER}@${env.PROD_HOST}:${env.PROD_PATH}
+    #   user: ${env.PROD_WP_USER}
+    $ export PROD_USER=myuser PROD_HOST=example.com PROD_PATH=/var/www PROD_WP_USER=admin
+    $ wp @prod option get home
+
+    # View aliases without environment variable interpolation.
+    $ wp cli alias list --raw
+
+    # Run a command against a group of aliases in parallel.
+    $ WP_CLI_ALIAS_GROUPS_PARALLEL=1 wp @all plugin status',
             'shortdesc' => 'Retrieves, sets and updates aliases for WordPress Installations.',
             'subcommands' => array(
                 'add',
@@ -186,7 +541,7 @@ This command gives you and option to add, update and delete, the registered alia
     # Remove all cached files except for the newest version of each one.
     $ wp cli cache prune
     Success: Cache pruned.',
-            'shortdesc' => 'Manages the internal WP-CLI cache,.',
+            'shortdesc' => 'Manages the internal WP-CLI cache.',
             'subcommands' => array(
                 'clear',
                 'prune',
@@ -212,7 +567,35 @@ This command gives you and option to add, update and delete, the registered alia
     # Trash all spam comments.
     $ wp comment delete $(wp comment list --status=spam --format=ids)
     Success: Trashed comment 264.
-    Success: Trashed comment 262.',
+    Success: Trashed comment 262.
+
+    # Create a note for a block (WordPress 6.9+).
+    $ wp comment create --comment_post_ID=15 --comment_content="This block needs revision" --comment_author="editor" --comment_type="note"
+    Success: Created comment 945.
+
+    # List notes for a specific post (WordPress 6.9+).
+    $ wp comment list --type=note --post_id=15
+    +------------+---------------------+----------------------------------+
+    | comment_ID | comment_date        | comment_content                  |
+    +------------+---------------------+----------------------------------+
+    | 945        | 2024-11-10 14:30:00 | This block needs revision        |
+    +------------+---------------------+----------------------------------+
+
+    # Reply to a note (WordPress 6.9+).
+    $ wp comment create --comment_post_ID=15 --comment_content="Updated per feedback" --comment_author="editor" --comment_type="note" --comment_parent=945
+    Success: Created comment 946.
+
+    # Resolve a note by adding a comment with status meta (WordPress 6.9+).
+    $ wp comment create --comment_post_ID=15 --comment_content="Resolving" --comment_author="editor" --comment_type="note" --comment_parent=945 --porcelain
+    947
+    $ wp comment meta add 947 _wp_note_status resolved
+    Success: Added custom field.
+
+    # Reopen a resolved note (WordPress 6.9+).
+    $ wp comment create --comment_post_ID=15 --comment_content="Reopening for further review" --comment_author="editor" --comment_type="note" --comment_parent=945 --porcelain
+    948
+    $ wp comment meta add 948 _wp_note_status reopen
+    Success: Added custom field.',
             'shortdesc' => 'Creates, updates, deletes, and moderates comments.',
             'subcommands' => array(
                 'approve',
@@ -297,6 +680,14 @@ This command gives you and option to add, update and delete, the registered alia
     $ wp config get table_prefix
     wp_
 
+    # Add a new constant to the wp-config.php file.
+    $ wp config add WP_DEBUG true --raw
+    Success: Added the constant \'WP_DEBUG\' to the \'wp-config.php\' file with the raw value \'true\'.
+
+    # Update or add a constant to the wp-config.php file.
+    $ wp config update WP_DEBUG false --raw
+    Success: Updated the constant \'WP_DEBUG\' in the \'wp-config.php\' file with the raw value \'false\'.
+
     # Set the WP_DEBUG constant to true.
     $ wp config set WP_DEBUG true --raw
     Success: Updated the constant \'WP_DEBUG\' in the \'wp-config.php\' file with the raw value \'true\'.
@@ -323,6 +714,7 @@ This command gives you and option to add, update and delete, the registered alia
     Success: Shuffled the salt keys.',
             'shortdesc' => 'Generates and reads the wp-config.php file.',
             'subcommands' => array(
+                'add',
                 'create',
                 'delete',
                 'edit',
@@ -333,6 +725,23 @@ This command gives you and option to add, update and delete, the registered alia
                 'path',
                 'set',
                 'shuffle-salts',
+                'update',
+            ),
+        ),
+        'connectors' => array(
+            'command' => 'connectors',
+            'global_prefix' => '',
+            'longdesc' => '## EXAMPLES
+
+    # List all available connectors
+    $ wp connectors list
+
+    # Get details about a specific connector
+    $ wp connectors get openai',
+            'shortdesc' => 'Lists and retrieves information about AI connectors.',
+            'subcommands' => array(
+                'get',
+                'list',
             ),
         ),
         'core' => array(
@@ -356,6 +765,7 @@ This command gives you and option to add, update and delete, the registered alia
             'shortdesc' => 'Downloads, installs, updates, and manages a WordPress installation.',
             'subcommands' => array(
                 'check-update',
+                'check-update-db',
                 'download',
                 'install',
                 'is-installed',
@@ -473,7 +883,31 @@ This command gives you and option to add, update and delete, the registered alia
                 'reset',
                 'search',
                 'size',
+                'status',
                 'tables',
+                'users',
+            ),
+        ),
+        'db users' => array(
+            'command' => 'db users',
+            'global_prefix' => '
+
+',
+            'hook' => 'after_wp_config_load',
+            'longdesc' => 'Creating users needs a database account with the `CREATE USER` privilege
+(and `GRANT OPTION` for `--grant-privileges`), which the one in wp-config.php
+usually doesn\'t have. Pass a privileged account with `--dbuser` and `--dbpass`.
+
+## EXAMPLES
+
+    # Create a user with full privileges on the WordPress database, prompting for both passwords.
+    $ wp db users create appuser localhost --grant-privileges --dbuser=root --prompt=dbpass
+    1/1 [--dbpass=<value>]:
+    Password:
+    Success: Created database user \'appuser\'@\'localhost\' with all privileges on \'wp_database\'.',
+            'shortdesc' => 'Manages MySQL and MariaDB user accounts.',
+            'subcommands' => array(
+                'create',
             ),
         ),
         'embed' => array(
@@ -579,6 +1013,101 @@ This command gives you and option to add, update and delete, the registered alia
                 'match',
             ),
         ),
+        'font' => array(
+            'command' => 'font',
+            'global_prefix' => '',
+            'longdesc' => '## EXAMPLES
+
+    # List all font collections
+    $ wp font collection list
+
+    # Install a font family from a collection
+    $ wp font family install google-fonts inter
+
+    # List installed font families
+    $ wp post list --post_type=wp_font_family
+
+    # List installed font faces
+    $ wp post list --post_type=wp_font_face',
+            'shortdesc' => 'Manages WordPress fonts.',
+            'subcommands' => array(
+                'collection',
+                'face',
+                'family',
+            ),
+        ),
+        'font collection' => array(
+            'command' => 'font collection',
+            'global_prefix' => '',
+            'longdesc' => 'Font collections are predefined sets of fonts that can be used in WordPress.
+Collections are registered by WordPress core or themes and cannot be created
+or deleted via the command line.
+
+## EXAMPLES
+
+    # List all font collections
+    $ wp font collection list
+    +------------------+-------------------+---------+
+    | slug             | name              | count   |
+    +------------------+-------------------+---------+
+    | google-fonts     | Google Fonts      | 1500    |
+    +------------------+-------------------+---------+
+
+    # Get details about a specific font collection
+    $ wp font collection get google-fonts
+    +-------+------------------+
+    | Field | Value            |
+    +-------+------------------+
+    | slug  | google-fonts     |
+    | name  | Google Fonts     |
+    +-------+------------------+',
+            'shortdesc' => 'Manages font collections.',
+            'subcommands' => array(
+                'get',
+                'is-registered',
+                'list',
+                'list-categories',
+                'list-families',
+            ),
+        ),
+        'font face' => array(
+            'command' => 'font face',
+            'global_prefix' => '',
+            'longdesc' => 'To list, get, create, update or delete font faces, use `wp post` with
+`--post_type=wp_font_face`.
+
+## EXAMPLES
+
+    # Install a font face for an existing family
+    $ wp font face install 42 --src="https://example.com/font.woff2" --font-weight=700
+    Success: Created font face 43.
+
+    # List installed font faces
+    $ wp post list --post_type=wp_font_face',
+            'shortdesc' => 'Manages font faces.',
+            'subcommands' => array(
+                'install',
+            ),
+        ),
+        'font family' => array(
+            'command' => 'font family',
+            'global_prefix' => '',
+            'longdesc' => 'To list, get, create, update or delete font families, use `wp post` with
+`--post_type=wp_font_family`.
+
+## EXAMPLES
+
+    # Install a font family from a collection
+    $ wp font family install google-fonts inter
+    Success: Installed font family "Inter" (ID: 42) with 9 font faces.
+
+    # List installed font families
+    $ wp post list --post_type=wp_font_family',
+            'shortdesc' => 'Manages font families.',
+            'subcommands' => array(
+                'install',
+            ),
+        ),
         'i18n' => array(
             'command' => 'i18n',
             'global_prefix' => '',
@@ -589,11 +1118,86 @@ This command gives you and option to add, update and delete, the registered alia
     $ wp i18n make-pot . languages/my-plugin.pot',
             'shortdesc' => 'Provides internationalization tools for WordPress projects.',
             'subcommands' => array(
+                'audit',
                 'make-json',
                 'make-mo',
                 'make-php',
                 'make-pot',
                 'update-po',
+            ),
+        ),
+        'icon' => array(
+            'command' => 'icon',
+            'global_prefix' => '',
+            'longdesc' => 'Icons are registered in code with `wp_register_icon()` by WordPress core,
+themes, and plugins, and always belong to an icon collection. Because they
+only exist for the duration of a request, they cannot be created or deleted
+from the command line.
+
+Icon names are namespaced with the slug of the collection they belong to,
+in the form `collection/icon-name`.
+
+## EXAMPLES
+
+    # List all registered icons
+    $ wp icon list
+    +-----------------+------------+------------+
+    | name            | label      | collection |
+    +-----------------+------------+------------+
+    | core/arrow-down | Arrow Down | core       |
+    | core/plus       | Plus       | core       |
+    +-----------------+------------+------------+
+
+    # Get details about a single icon
+    $ wp icon get core/plus --fields=name,label,collection
+    +------------+-----------+
+    | Field      | Value     |
+    +------------+-----------+
+    | name       | core/plus |
+    | label      | Plus      |
+    | collection | core      |
+    +------------+-----------+
+
+    # Render an icon at a given size, ready to be embedded in a template
+    $ wp icon render core/plus --size=48 --label="Add item" > plus.svg',
+            'shortdesc' => 'Manages registered SVG icons.',
+            'subcommands' => array(
+                'collection',
+                'get',
+                'is-registered',
+                'list',
+                'render',
+            ),
+        ),
+        'icon collection' => array(
+            'command' => 'icon collection',
+            'global_prefix' => '
+
+',
+            'longdesc' => 'Icon collections group registered SVG icons by source, and act as the
+namespace of the icons belonging to them. WordPress core registers the
+`core` collection, while themes and plugins register their own with
+`wp_register_icon_collection()`. Because collections only exist for the
+duration of a request, they cannot be created or deleted from the command
+line.
+
+## EXAMPLES
+
+    # List all icon collections
+    $ wp icon collection list
+    +------+-----------+--------------------------+-------+
+    | slug | label     | description              | count |
+    +------+-----------+--------------------------+-------+
+    | core | WordPress | Default icon collection. | 88    |
+    +------+-----------+--------------------------+-------+
+
+    # List the icons of a collection
+    $ wp icon list --collection=core',
+            'shortdesc' => 'Manages icon collections.',
+            'subcommands' => array(
+                'get',
+                'is-registered',
+                'list',
             ),
         ),
         'language' => array(
@@ -813,6 +1417,11 @@ This command gives you and option to add, update and delete, the registered alia
     Imported file \'/home/person/Downloads/image.png\' as attachment ID 1753 and attached to post 123 as featured image.
     Success: Imported 1 of 1 images.
 
+    # Import an image from STDIN.
+    $ curl http://example.com/image.jpg | wp media import -
+    Imported file \'STDIN\' as attachment ID 1754.
+    Success: Imported 1 of 1 items.
+
     # List all registered image sizes
     $ wp media image-size
     +---------------------------+-------+--------+-------+
@@ -829,13 +1438,23 @@ This command gives you and option to add, update and delete, the registered alia
     # Fix orientation for specific images.
     $ wp media fix-orientation 63
     1/1 Fixing orientation for "Portrait_6" (ID 63).
-    Success: Fixed 1 of 1 images.',
-            'shortdesc' => 'Imports files as attachments, regenerates thumbnails, or lists registered image sizes.',
+    Success: Fixed 1 of 1 images.
+
+    # Remove all generated thumbnails, without confirmation.
+    $ wp media prune --yes
+    Found 3 images to prune.
+    1/3 Pruned thumbnails for "Sydney Harbor Bridge" (ID 760).
+    2/3 Pruned thumbnails for "Boardwalk" (ID 757).
+    3/3 Pruned thumbnails for "Sunburst Over River" (ID 756).
+    Success: Pruned 3 of 3 images.',
+            'shortdesc' => 'Imports files as attachments, regenerates thumbnails, replaces existing attachment files, or lists registered image sizes.',
             'subcommands' => array(
                 'fix-orientation',
                 'image-size',
                 'import',
+                'prune',
                 'regenerate',
+                'replace',
             ),
         ),
         'menu' => array(
@@ -896,8 +1515,10 @@ This command gives you and option to add, update and delete, the registered alia
             'subcommands' => array(
                 'add-custom',
                 'add-post',
+                'add-post-type-archive',
                 'add-term',
                 'delete',
+                'get',
                 'list',
                 'update',
             ),
@@ -973,6 +1594,21 @@ This command gives you and option to add, update and delete, the registered alia
             'global_prefix' => '',
             'longdesc' => 'See the [Plugin Settings API](https://developer.wordpress.org/plugins/settings/settings-api/) and the [Theme Options](https://developer.wordpress.org/themes/customize-api/) for more information on adding customized options.
 
+## COMMON OPTIONS
+
+These are some of the most commonly used WordPress options:
+
+* `siteurl` - Site URL, e.g. http://example.com
+* `blogname` - Site title
+* `blogdescription` - Site tagline
+* `admin_email` - Administration email address
+* `default_role` - Default role for new users
+* `timezone_string` - Local timezone, e.g. "America/New_York"
+* `home` - Home URL, e.g. http://example.com
+* `blog_public` - Discourage search engines when set to 0
+
+For the full list of available options, see the [Option Reference](https://developer.wordpress.org/apis/options/).
+
 ## EXAMPLES
 
     # Get site URL.
@@ -1010,6 +1646,10 @@ This command gives you and option to add, update and delete, the registered alia
             'longdesc' => 'WP-CLI packages are community-maintained projects built on WP-CLI. They can
 contain WP-CLI commands, but they can also just extend WP-CLI in some way.
 
+Composer is downloaded on first use to the WP-CLI cache (`WP_CLI_CACHE_DIR`).
+Set `WP_CLI_COMPOSER_BINARY` to a readable Composer Phar or executable to use
+an existing installation instead.
+
 Learn how to create your own command from the
 [Commands Cookbook](https://make.wordpress.org/cli/handbook/guides/commands-cookbook/)
 
@@ -1023,9 +1663,9 @@ Learn how to create your own command from the
     | wp-cli/server-command | Daniel Bachhuber | dev-main | available | 2.x-dev        |
     +-----------------------+------------------+----------+-----------+----------------+
 
-    # Install the latest development version of the package.
+    # Install the latest stable version of the package.
     $ wp package install wp-cli/server-command
-    Installing package wp-cli/server-command (dev-main)
+    Installing package wp-cli/server-command (^2.0)
     Updating /home/person/.wp-cli/packages/composer.json to require the package...
     Using Composer to install the package...
     ---
@@ -1050,7 +1690,9 @@ Learn how to create your own command from the
             'shortdesc' => 'Lists, installs, and removes WP-CLI packages.',
             'subcommands' => array(
                 'browse',
+                'get',
                 'install',
+                'is-installed',
                 'list',
                 'path',
                 'uninstall',
@@ -1094,10 +1736,13 @@ Learn how to create your own command from the
             'subcommands' => array(
                 'activate',
                 'auto-updates',
+                'check-update',
                 'deactivate',
                 'delete',
+                'download',
                 'get',
                 'install',
+                'install-dependencies',
                 'is-active',
                 'is-installed',
                 'list',
@@ -1155,17 +1800,63 @@ Learn how to create your own command from the
     Success: Trashed post 123.',
             'shortdesc' => 'Manages posts, content, and meta.',
             'subcommands' => array(
+                'block',
                 'create',
                 'delete',
                 'edit',
                 'exists',
                 'generate',
                 'get',
+                'has-block',
+                'has-blocks',
                 'list',
                 'meta',
+                'revision',
                 'term',
                 'update',
                 'url-to-id',
+            ),
+        ),
+        'post block' => array(
+            'command' => 'post block',
+            'global_prefix' => '
+
+',
+            'longdesc' => 'Provides commands for inspecting, manipulating, and managing
+Gutenberg blocks in post content.
+
+## EXAMPLES
+
+    # List all blocks in a post.
+    $ wp post block list 123
+    +------------------+-------+
+    | blockName        | count |
+    +------------------+-------+
+    | core/paragraph   | 2     |
+    | core/heading     | 1     |
+    +------------------+-------+
+
+    # Parse blocks in a post to JSON.
+    $ wp post block parse 123 --format=json
+
+    # Insert a paragraph block.
+    $ wp post block insert 123 core/paragraph --content="Hello World"',
+            'shortdesc' => 'Manages blocks within post content.',
+            'subcommands' => array(
+                'clone',
+                'count',
+                'export',
+                'extract',
+                'get',
+                'import',
+                'insert',
+                'list',
+                'move',
+                'parse',
+                'remove',
+                'render',
+                'replace',
+                'update',
             ),
         ),
         'post meta' => array(
@@ -1200,6 +1891,26 @@ Learn how to create your own command from the
                 'patch',
                 'pluck',
                 'update',
+            ),
+        ),
+        'post revision' => array(
+            'command' => 'post revision',
+            'global_prefix' => '
+
+',
+            'longdesc' => '## EXAMPLES
+
+    # Restore a post revision
+    $ wp post revision restore 123
+    Success: Restored revision 123.
+
+    # Show diff between two revisions
+    $ wp post revision diff 123 456',
+            'shortdesc' => 'Manages post revisions.',
+            'subcommands' => array(
+                'diff',
+                'prune',
+                'restore',
             ),
         ),
         'post term' => array(
@@ -1267,8 +1978,8 @@ Learn how to create your own command from the
         'rewrite' => array(
             'command' => 'rewrite',
             'global_prefix' => '',
-            'longdesc' => 'See the WordPress [Rewrite API](https://codex.wordpress.org/Rewrite_API) and
-[WP Rewrite](https://codex.wordpress.org/Class_Reference/WP_Rewrite) class reference.
+            'longdesc' => 'See the WordPress [Rewrite API](https://developer.wordpress.org/apis/rewrite) and
+[WP Rewrite](https://developer.wordpress.org/reference/classes/wp_rewrite) class reference.
 
 ## EXAMPLES
 
@@ -1298,7 +2009,8 @@ Learn how to create your own command from the
         'role' => array(
             'command' => 'role',
             'global_prefix' => '',
-            'longdesc' => 'See references for [Roles and Capabilities](https://codex.wordpress.org/Roles_and_Capabilities) and [WP User class](https://codex.wordpress.org/Class_Reference/WP_User).
+            'longdesc' => 'See references for [Roles and Capabilities](https://wordpress.org/documentation/article/roles-and-capabilities) and
+[WP User class](https://developer.wordpress.org/reference/classes/wp_user).
 
 ## EXAMPLES
 
@@ -1378,6 +2090,8 @@ Learn how to create your own command from the
     "Inactive Widgets",wp_inactive_widgets',
             'shortdesc' => 'Lists registered sidebars.',
             'subcommands' => array(
+                'exists',
+                'get',
                 'list',
             ),
         ),
@@ -1408,6 +2122,7 @@ Learn how to create your own command from the
                 'delete',
                 'empty',
                 'generate',
+                'get',
                 'list',
                 'mature',
                 'meta',
@@ -1487,6 +2202,18 @@ Learn how to create your own command from the
                 'update',
             ),
         ),
+        'site-health' => array(
+            'command' => 'site-health',
+            'global_prefix' => '',
+            'longdesc' => '',
+            'shortdesc' => 'Manage Site Health',
+            'subcommands' => array(
+                'check',
+                'info',
+                'list-info-sections',
+                'status',
+            ),
+        ),
         'super-admin' => array(
             'command' => 'super-admin',
             'global_prefix' => '',
@@ -1540,7 +2267,7 @@ Learn how to create your own command from the
         'term' => array(
             'command' => 'term',
             'global_prefix' => '',
-            'longdesc' => 'See reference for [taxonomies and their terms](https://codex.wordpress.org/Taxonomies).
+            'longdesc' => 'See reference for [taxonomies and their terms](https://wordpress.org/documentation/article/taxonomies).
 
 ## EXAMPLES
 
@@ -1567,7 +2294,12 @@ Learn how to create your own command from the
     # Recount posts assigned to each categories and tags
     $ wp term recount category post_tag
     Success: Updated category term count
-    Success: Updated post_tag term count',
+    Success: Updated post_tag term count
+
+    # Prune terms with 0 or 1 published posts
+    $ wp term prune post_tag
+    Deleted post_tag 15.
+    Success: Pruned 1 of 5 terms.',
             'shortdesc' => 'Manages taxonomy terms and term meta, with create, delete, and list commands.',
             'subcommands' => array(
                 'create',
@@ -1577,6 +2309,7 @@ Learn how to create your own command from the
                 'list',
                 'meta',
                 'migrate',
+                'prune',
                 'recount',
                 'update',
             ),
@@ -1653,8 +2386,10 @@ Learn how to create your own command from the
             'subcommands' => array(
                 'activate',
                 'auto-updates',
+                'check-update',
                 'delete',
                 'disable',
+                'download',
                 'enable',
                 'get',
                 'install',
@@ -1753,7 +2488,11 @@ the transient cache skips the database and simply wraps the WP Object Cache.
 
     # Delete all transients.
     $ wp transient delete --all
-    Success: 14 transients deleted from the database.',
+    Success: 14 transients deleted from the database.
+
+    # Delete all site transients.
+    $ wp transient delete --all --network
+    Success: 2 transients deleted from the database.',
             'shortdesc' => 'Adds, gets, and deletes entries in the WordPress Transient Cache.',
             'subcommands' => array(
                 'delete',
@@ -1768,7 +2507,8 @@ the transient cache skips the database and simply wraps the WP Object Cache.
         'user' => array(
             'command' => 'user',
             'global_prefix' => '',
-            'longdesc' => 'See references for [Roles and Capabilities](https://codex.wordpress.org/Roles_and_Capabilities) and [WP User class](https://codex.wordpress.org/Class_Reference/WP_User).
+            'longdesc' => 'See references for [Roles and Capabilities](https://wordpress.org/documentation/article/roles-and-capabilities)
+and [WP User class](https://developer.wordpress.org/reference/classes/wp_user).
 
 ## EXAMPLES
 
@@ -1803,6 +2543,7 @@ the transient cache skips the database and simply wraps the WP Object Cache.
                 'list',
                 'list-caps',
                 'meta',
+                'privacy-request',
                 'remove-cap',
                 'remove-role',
                 'reset-password',
@@ -1914,6 +2655,50 @@ the transient cache skips the database and simply wraps the WP Object Cache.
                 'update',
             ),
         ),
+        'user privacy-request' => array(
+            'command' => 'user privacy-request',
+            'global_prefix' => '
+
+',
+            'longdesc' => '## EXAMPLES
+
+    # List all privacy requests.
+    $ wp user privacy-request list
+    +----+-------------------+----------------------+-------------------+--------------------+
+    | ID | user_email        | action_name          | status            | created_timestamp  |
+    +----+-------------------+----------------------+-------------------+--------------------+
+    | 1  | bob@example.com   | export_personal_data | request-pending   | 1713779524         |
+    +----+-------------------+----------------------+-------------------+--------------------+
+
+    # Create a new data export request.
+    $ wp user privacy-request create bob@example.com export_personal_data
+    Success: Created privacy request 1.
+
+    # Erase personal data for request 1.
+    $ wp user privacy-request erase 1
+    Success: Erased personal data for request 1.
+
+    # Export personal data for request 1.
+    $ wp user privacy-request export 1
+    Success: Exported personal data to: /var/www/html/wp-content/uploads/wp-personal-data-exports/wp-personal-data-export-bob-example-com-1.zip
+
+    # Mark request 1 as complete.
+    $ wp user privacy-request complete 1
+    Success: Completed 1 of 1 privacy requests.
+
+    # Delete request 1.
+    $ wp user privacy-request delete 1
+    Success: Deleted 1 of 1 privacy requests.',
+            'shortdesc' => 'Manages user privacy requests (GDPR personal data export and erasure).',
+            'subcommands' => array(
+                'complete',
+                'create',
+                'delete',
+                'erase',
+                'export',
+                'list',
+            ),
+        ),
         'user session' => array(
             'command' => 'user session',
             'global_prefix' => '
@@ -2020,17 +2805,22 @@ the transient cache skips the database and simply wraps the WP Object Cache.
                 'delete',
                 'list',
                 'move',
+                'patch',
                 'reset',
                 'update',
             ),
         ),
     ),
     'families' => array(
+        'ability' => 'ability',
+        'ai' => 'ai',
+        'block' => 'block',
         'cache' => 'cache',
         'cap' => 'cap',
         'cli' => 'cli',
         'comment' => 'comment',
         'config' => 'config',
+        'connectors' => 'connectors',
         'core' => 'core',
         'cron' => 'cron',
         'db' => 'db',
@@ -2038,8 +2828,10 @@ the transient cache skips the database and simply wraps the WP Object Cache.
         'eval' => 'eval',
         'eval-file' => 'eval-file',
         'export' => 'export',
+        'font' => 'font',
         'help' => 'help',
         'i18n' => 'i18n',
+        'icon' => 'icon',
         'import' => 'import',
         'language' => 'language',
         'maintenance-mode' => 'maintenance-mode',
@@ -2059,6 +2851,7 @@ the transient cache skips the database and simply wraps the WP Object Cache.
         'shell' => 'shell',
         'sidebar' => 'sidebar',
         'site' => 'site',
+        'site-health' => 'site-health',
         'super-admin' => 'super-admin',
         'taxonomy' => 'taxonomy',
         'term' => 'term',
@@ -2066,6 +2859,17 @@ the transient cache skips the database and simply wraps the WP Object Cache.
         'transient' => 'transient',
         'user' => 'user',
         'widget' => 'widget',
+    ),
+    'global_assoc_names' => array(
+        'path',
+        'url',
+        'ssh-args',
+        'http',
+        'user',
+        'require',
+        'exec',
+        'context',
+        'alias',
     ),
     'global_help' => '
 
@@ -2079,6 +2883,9 @@ the transient cache skips the database and simply wraps the WP Object Cache.
 
   --ssh=[<scheme>:][<user>@]<host|container>[:<port>][<path>]
       Perform operation against a remote server over SSH (or a container using scheme of "docker", "docker-compose", "docker-compose-run", "vagrant").
+
+  --ssh-args=<args>
+      Pass additional arguments to SSH (or other tools specified by --ssh scheme).
 
   --http=<http>
       Perform operation against a remote WordPress installation over HTTP.
@@ -2116,10 +2923,17 @@ the transient cache skips the database and simply wraps the WP Object Cache.
   --quiet
       Suppress informational messages.
 
+  --alias=<name>
+      Name of the alias to use. Aliases can reference local WordPress installations or remote SSH connections. Aliases are defined in the wp-cli.yml file.
+
+  --assume-https
+      Set $_SERVER[\'HTTPS\'] to make WordPress treat the site as HTTPS. Use when WordPress is behind an HTTPS proxy or load balancer.
+
 ',
     'global_synopsis_names' => array(
         'path',
         'url',
+        'ssh-args',
         'http',
         'user',
         'skip-plugins',
@@ -2132,12 +2946,30 @@ the transient cache skips the database and simply wraps the WP Object Cache.
         'debug',
         'prompt',
         'quiet',
+        'alias',
+        'assume-https',
     ),
     'globals' => array(
+        'alias' => array(
+            'default' => '',
+            'desc' => 'Name of the alias to use. Aliases can reference local WordPress installations or remote SSH connections. Aliases are defined in the wp-cli.yml file.',
+            'file' => '<name>',
+            'multiple' => false,
+            'runtime' => '=<name>',
+            'synopsis' => '',
+        ),
         'allow-root' => array(
             'default' => null,
             'file' => false,
             'hidden' => true,
+            'multiple' => false,
+            'runtime' => '',
+            'synopsis' => '',
+        ),
+        'assume-https' => array(
+            'default' => false,
+            'desc' => 'Set $_SERVER[\'HTTPS\'] to make WordPress treat the site as HTTPS. Use when WordPress is behind an HTTPS proxy or load balancer.',
+            'file' => '<bool>',
             'multiple' => false,
             'runtime' => '',
             'synopsis' => '',
@@ -2159,7 +2991,7 @@ the transient cache skips the database and simply wraps the WP Object Cache.
             'synopsis' => '',
         ),
         'context' => array(
-            'default' => 'cli',
+            'default' => 'auto',
             'desc' => 'Load WordPress in a given context.',
             'file' => '<context>',
             'multiple' => false,
@@ -2254,6 +3086,14 @@ the transient cache skips the database and simply wraps the WP Object Cache.
             'runtime' => '=[<scheme>:][<user>@]<host|container>[:<port>][<path>]',
             'synopsis' => '',
         ),
+        'ssh-args' => array(
+            'default' => array(),
+            'desc' => 'Pass additional arguments to SSH (or other tools specified by --ssh scheme).',
+            'file' => '<args>',
+            'multiple' => true,
+            'runtime' => '=<args>',
+            'synopsis' => '',
+        ),
         'url' => array(
             'default' => null,
             'desc' => 'Pretend request came from given URL. In multisite, this argument is how the target site is specified.',
@@ -2284,6 +3124,9 @@ the transient cache skips the database and simply wraps the WP Object Cache.
 
   --ssh=[<scheme>:][<user>@]<host|container>[:<port>][<path>]
       Perform operation against a remote server over SSH (or a container using scheme of "docker", "docker-compose", "docker-compose-run", "vagrant").
+
+  --ssh-args=<args>
+      Pass additional arguments to SSH (or other tools specified by --ssh scheme).
 
   --http=<http>
       Perform operation against a remote WordPress installation over HTTP.
@@ -2321,16 +3164,24 @@ the transient cache skips the database and simply wraps the WP Object Cache.
   --quiet
       Suppress informational messages.
 
-  Run \'wp help <command>\' to get more information on a specific command.
+  --alias=<name>
+      Name of the alias to use. Aliases can reference local WordPress installations or remote SSH connections. Aliases are defined in the wp-cli.yml file.
+
+  --assume-https
+      Set $_SERVER[\'HTTPS\'] to make WordPress treat the site as HTTPS. Use when WordPress is behind an HTTPS proxy or load balancer.
 
 ',
         'shortdesc' => 'Manage WordPress through the command-line.',
         'subcommands' => array(
+            'ability',
+            'ai',
+            'block',
             'cache',
             'cap',
             'cli',
             'comment',
             'config',
+            'connectors',
             'core',
             'cron',
             'db',
@@ -2338,8 +3189,10 @@ the transient cache skips the database and simply wraps the WP Object Cache.
             'eval',
             'eval-file',
             'export',
+            'font',
             'help',
             'i18n',
+            'icon',
             'import',
             'language',
             'maintenance-mode',
@@ -2359,6 +3212,7 @@ the transient cache skips the database and simply wraps the WP Object Cache.
             'shell',
             'sidebar',
             'site',
+            'site-health',
             'super-admin',
             'taxonomy',
             'term',
@@ -2368,6 +3222,6 @@ the transient cache skips the database and simply wraps the WP Object Cache.
             'widget',
         ),
     ),
-    'source_sha512' => 'be928f6b8ca1e8dfb9d2f4b75a13aa4aee0896f8a9a0a1c45cd5d2c98605e6172e6d014dda2e27f88c98befc16c040cbb2bd1bfa121510ea5cdf5f6a30fe8832',
-    'version' => '2.12.0',
+    'source_sha512' => '1483f4d6e463633adf961044b8dee3d231e74a5b44351cc37705ae42d48314262bd8f026218347211fab8b515d270f678d9665b97359de90c050403c70b6b66d',
+    'version' => '3.0.1',
 );

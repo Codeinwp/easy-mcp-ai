@@ -123,6 +123,7 @@ class Update_Comment extends Base_Tool {
 
         $fields    = $this->field_params( $arguments, $comment_id );
         $meta_sent = $this->apply_meta_argument( $arguments, $fields );
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $fields['meta'] ?? array(), 'comment', '' );
 
         if ( ! isset( $arguments['content'] ) && ! $fields ) {
             if ( null === $action ) {
@@ -141,7 +142,15 @@ class Update_Comment extends Base_Tool {
         $request = self::build_rest_request( 'POST', '/wp/v2/comments/' . $comment_id, $params );
         $keep_ip = self::keep_unsendable_ip( $params, $existing, $request );
         try {
-            $data = $this->dispatch_rest_request( $request );
+            list( $data, $unstored ) = $this->with_meta_watched(
+                $params,
+                'comment',
+                '',
+                $comment_id,
+                function () use ( $request ) {
+                    return $this->dispatch_rest_request( $request );
+                }
+            );
         } finally {
             if ( null !== $keep_ip ) {
                 remove_filter( 'rest_preprocess_comment', $keep_ip, PHP_INT_MAX );
@@ -157,7 +166,7 @@ class Update_Comment extends Base_Tool {
         );
 
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'comment' ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'comment' ) );
         }
 
         return $result;

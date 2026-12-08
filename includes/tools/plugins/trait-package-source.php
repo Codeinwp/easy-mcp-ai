@@ -389,6 +389,9 @@ trait Package_Source {
         if ( $declared > $max || $bytes > $max ) {
             throw new \RuntimeException( self::too_large_message( $max ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        if ( ! Streamed_Download::can_grow( $file ) ) {
+            throw Streamed_Download::refusal( 'nothing was installed' );
+        }
         if ( $bytes <= 0 ) {
             throw new \RuntimeException( 'The download was empty, so nothing was installed.' );
         }
@@ -409,8 +412,15 @@ trait Package_Source {
             if ( ! self::package_host_is_public( $host ) ) {
                 throw new \RuntimeException( sprintf( 'The host %s is not on the public internet (a private, local or reserved address, or it does not resolve), so nothing was downloaded.', substr( $host, 0, 60 ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
+            // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a full disk's warning is the answer.
+            if ( null !== $file && ! @touch( $file ) ) {
+                throw Streamed_Download::refusal( 'nothing was installed' );
+            }
             $response = $this->package_http_get( $url, $file, $max, $headers );
             if ( is_wp_error( $response ) ) {
+                if ( null !== $file && Streamed_Download::target_unwritable( $file, true ) ) {
+                    throw Streamed_Download::refusal( 'nothing was installed' );
+                }
                 throw new \RuntimeException( self::transport_failure( $response, $max ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
             $code = (int) wp_remote_retrieve_response_code( $response );
@@ -561,7 +571,7 @@ trait Package_Source {
                 return $dir;
             }
         }
-        throw new \RuntimeException( 'WordPress could not create a temporary folder for the package (its temporary directory is not writable), so nothing was downloaded.' );
+        throw Streamed_Download::refusal( 'nothing was installed' );
     }
 
     protected function discard_package( array $package ): void {

@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Users;
 
+use Easy_MCP_AI\Meta\Meta_Write_Watch;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,7 +17,7 @@ class Update_User_Meta extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates a user meta key/value. Required: `user_id`, `key`, `value`. Optional: `mode` ("update", the default, replaces the value with update_user_meta(); "add" appends one more row for the key with add_user_meta(), even when the key already exists), `value_format` ("plaintext", the default, stores `value` as sent; "json" decodes `value` as JSON first, so an object or array is stored as an array). Returns { updated: bool, user_id, key, mode, changed: bool, unchanged: bool, meta_id (add mode only) }: `changed` is whether the stored rows differ afterwards; `unchanged` is true when the key already held exactly this value, so nothing was written — `updated: false` with `unchanged: false` means WordPress refused the write. Users can update their own meta. Auth-sensitive keys are blocked for everyone, and so is a key with a character outside printable ASCII (an accented letter, a full-width form) or a backslash: the database compares keys ignoring accents and width, and WordPress strips a backslash before storing the key, so either could reach a protected key. Writes to any `_`-prefixed key require manage_options (additional admin-only allowlist via `easy_mcp_ai_user_meta_writable_protected_keys` filter).';
+        return 'Updates a user meta key/value. Required: `user_id`, `key`, `value`. Optional: `mode` ("update", the default, replaces the value with update_user_meta(); "add" appends one more row for the key with add_user_meta(), even when the key already exists), `value_format` ("plaintext", the default, stores `value` as sent; "json" decodes `value` as JSON first, so an object or array is stored as an array). Returns { updated: bool, user_id, key, mode, changed: bool, unchanged: bool, meta_id (add mode only) }: `changed` is whether the stored rows differ afterwards; `unchanged` is true when the key already held exactly this value, so nothing was written — `updated: false` with `unchanged: false` means WordPress refused the write, or a plugin answered it as done and stored nothing (`notice` then says so). Users can update their own meta. Auth-sensitive keys are blocked for everyone, and so is a key with a character outside printable ASCII (an accented letter, a full-width form) or a backslash: the database compares keys ignoring accents and width, and WordPress strips a backslash before storing the key, so either could reach a protected key. Writes to a protected key require manage_options (additional admin-only allowlist via `easy_mcp_ai_user_meta_writable_protected_keys` filter): any `_`-prefixed key, and any other key WordPress reports as protected for user meta that no plugin or theme rule claims. WordPress\'s own per-key check applies on top: a key a plugin or theme registered with its own permission rule (an auth callback or auth_user_meta filter) is refused when that rule does not let this account change it, administrators and allowlisted keys included.';
     }
 
     public function get_category() {
@@ -76,7 +77,7 @@ class Update_User_Meta extends Base_Tool {
         }
         $user_id = $this->parse_required_id( $arguments['user_id'], 'user_id' );
         self::refuse_unless_editable( $user_id );
-        $key = self::writable_key( $arguments['key'] );
+        $key = self::writable_key( $arguments['key'], $user_id );
 
         $mode = isset( $arguments['mode'] ) ? $arguments['mode'] : 'update';
         $this->refuse_unless_one_of( 'mode', $mode, array( 'update', 'add' ), $mode, '"update" or "add"' );
@@ -87,6 +88,7 @@ class Update_User_Meta extends Base_Tool {
         if ( 'json' === $format ) {
             $value = self::decode_json_value( $value );
         }
+        self::refuse_unless_wordpress_allows( 'add' === $mode ? 'add_user_meta' : 'edit_user_meta', $user_id, $key );
         $before = self::meta_rows( $user_id, $key );
 
         if ( 'add' === $mode ) {
@@ -105,7 +107,7 @@ class Update_User_Meta extends Base_Tool {
         }
     }
 
-    private static function writable_key( $raw ): string {
+    private static function writable_key( $raw, int $user_id ): string {
         $key = sanitize_text_field( (string) $raw );
         if ( '' === $key ) {
             throw new \InvalidArgumentException( 'Key cannot be empty.' );
@@ -125,20 +127,10 @@ class Update_User_Meta extends Base_Tool {
         if ( self::is_blocked_by_filter( $key ) ) {
             throw new \RuntimeException( 'This meta key cannot be written via MCP.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        if ( '_' === $key[0] ) {
-            self::refuse_protected_key( $key );
+        if ( self::holds_to_allowlist( $key, $user_id ) ) {
+            self::refuse_protected_key( $key, $user_id );
         }
         return $key;
-    }
-
-    private static function refuse_protected_key( string $key ): void {
-        if ( ! current_user_can( 'manage_options' ) ) {
-            throw new \RuntimeException( 'Protected meta keys require administrator privileges.' );
-        }
-        $allowed = apply_filters( 'easy_mcp_ai_user_meta_writable_protected_keys', array() );
-        if ( ! in_array( $key, (array) $allowed, true ) ) {
-            throw new \RuntimeException( sprintf( 'Protected meta key %s is not in the writable allowlist.', $key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
     }
 
     private static function meta_rows( int $user_id, string $key ): array {
@@ -147,31 +139,58 @@ class Update_User_Meta extends Base_Tool {
     }
 
     private static function add_row( int $user_id, string $key, $value, array $before ): array {
-        $meta_id = add_user_meta( $user_id, $key, wp_slash( $value ), false );
-        $after   = self::meta_rows( $user_id, $key );
-        return array(
-            'updated'   => ( false !== $meta_id ),
-            'user_id'   => $user_id,
-            'key'       => $key,
-            'mode'      => 'add',
-            'changed'   => ( false !== $meta_id ) || $after !== $before,
-            'unchanged' => false,
-            'meta_id'   => ( false !== $meta_id && is_numeric( $meta_id ) ) ? (int) $meta_id : null,
+        list( $meta_id, $dropped ) = Meta_Write_Watch::dropped(
+            'user',
+            $user_id,
+            $key,
+            $value,
+            static function () use ( $user_id, $key, $value ) {
+                return add_user_meta( $user_id, $key, wp_slash( $value ), false );
+            }
+        );
+        $added                     = false !== $meta_id && ! $dropped;
+        $after                     = self::meta_rows( $user_id, $key );
+        return array_merge(
+            array(
+                'updated'   => $added,
+                'user_id'   => $user_id,
+                'key'       => $key,
+                'mode'      => 'add',
+                'changed'   => $added || $after !== $before,
+                'unchanged' => false,
+                'meta_id'   => ( $added && is_numeric( $meta_id ) ) ? (int) $meta_id : null,
+            ),
+            self::dropped_notice( $dropped, $key )
         );
     }
 
     private static function update_rows( int $user_id, string $key, $value, array $before ): array {
-        $result    = update_user_meta( $user_id, $key, wp_slash( $value ) );
-        $after     = self::meta_rows( $user_id, $key );
-        $unchanged = self::is_unchanged( $result, $before, $value );
-        return array(
-            'updated'   => ( false !== $result ),
-            'user_id'   => $user_id,
-            'key'       => $key,
-            'mode'      => 'update',
-            'changed'   => $after !== $before,
-            'unchanged' => $unchanged,
+        list( $result, $dropped ) = Meta_Write_Watch::dropped(
+            'user',
+            $user_id,
+            $key,
+            $value,
+            static function () use ( $user_id, $key, $value ) {
+                return update_user_meta( $user_id, $key, wp_slash( $value ) );
+            }
         );
+        $after                    = self::meta_rows( $user_id, $key );
+        $unchanged                = self::is_unchanged( $result, $before, $value );
+        return array_merge(
+            array(
+                'updated'   => false !== $result && ! $dropped,
+                'user_id'   => $user_id,
+                'key'       => $key,
+                'mode'      => 'update',
+                'changed'   => $after !== $before,
+                'unchanged' => $unchanged,
+            ),
+            self::dropped_notice( $dropped, $key )
+        );
+    }
+
+    private static function dropped_notice( bool $dropped, string $key ): array {
+        return $dropped ? array( 'notice' => sprintf( Meta_Write_Watch::REASON, $key ) ) : array();
     }
 
     private static function decode_json_value( $value ) {

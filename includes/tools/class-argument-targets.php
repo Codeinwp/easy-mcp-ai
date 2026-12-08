@@ -51,10 +51,24 @@ final class Argument_Targets {
             'post_id'   => 'own',
             'post_type' => 'own',
         ),
+        'wp_aioseo_get_search_appearance' => array(
+            'post_type' => 'own',
+        ),
         'wp_aioseo_update_post_seo' => array(
             'fields'    => 'own_type',
             'post_id'   => 'own',
             'post_type' => 'own',
+        ),
+        'wp_aioseo_update_search_appearance' => array(
+            'article_type'       => 'own',
+            'description'        => 'own',
+            'max_image_preview'  => 'own',
+            'max_snippet'        => 'own',
+            'max_video_preview'  => 'own',
+            'post_type'          => 'own',
+            'schema_type'        => 'own',
+            'title'              => 'own',
+            'web_page_type'      => 'own',
         ),
         'wp_approve_comment' => array(
             'comment_id' => 'own',
@@ -1160,6 +1174,12 @@ final class Argument_Targets {
         ),
         'wp_spam_comment' => array(
             'comment_id' => 'own',
+        ),
+        'wp_squirrly_update_site_settings' => array(
+            'local_business' => 'own',
+            'organization'   => 'own',
+            'person'         => 'own',
+            'schema_type'    => 'own',
         ),
         'wp_switch_theme' => array(
             'stylesheet' => 'own',

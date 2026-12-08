@@ -18,6 +18,7 @@ final class Text_File {
     private $mtime;
     public $redacted_lines = 0;
     public $invalid_utf8_lines = 0;
+    private $in_pem = false;
 
     private function __construct( $handle, int $size, int $mtime ) {
         $this->handle = $handle;
@@ -64,11 +65,36 @@ final class Text_File {
 
     public function next_line(): ?string {
         $raw = $this->next_raw_line();
-        return null === $raw ? null : $this->clean( $raw );
+        if ( null === $raw ) {
+            return null;
+        }
+        $pem = $this->pem_line( $raw );
+        return null === $pem ? $this->clean( $raw ) : $pem;
     }
 
     public function skip_line(): bool {
-        return null !== $this->next_raw_line();
+        $raw = $this->next_raw_line();
+        if ( null === $raw ) {
+            return false;
+        }
+        $this->pem_line( $raw );
+        return true;
+    }
+
+    private function pem_line( string $raw ): ?string {
+        if ( $this->in_pem ) {
+            ++$this->redacted_lines;
+            $end = strpos( $raw, '-----END ' );
+            if ( false === $end ) {
+                return Text_Redactor::MASK;
+            }
+            $this->in_pem = false;
+            return Text_Redactor::MASK . self::redact( (string) substr( $raw, $end ) );
+        }
+        if ( false !== strpos( $raw, 'PRIVATE KEY-----' ) && 0 !== preg_match( '/-----BEGIN (?:[A-Z]{2,10} ){0,2}PRIVATE KEY-----(?:(?!-----END ).)*$/', $raw ) ) {
+            $this->in_pem = true;
+        }
+        return null;
     }
 
     private function next_raw_line(): ?string {

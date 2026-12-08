@@ -10,6 +10,11 @@ final class Route_Gate {
 
     const OWN_NAMESPACES = array( 'easy-mcp-ai/v1', 'easy-mcp-ai-admin/v1', 'easy-mcp-ai-profile/v1' );
 
+    const ENDS_REQUEST_ROUTES = array(
+        '/wp-rocket/v1/options/export' => array( 'GET', 'HEAD' ),
+        '/wp-block-editor/v1/export'   => array( 'GET', 'HEAD' ),
+    );
+
     const MAX_ROUTE_LENGTH = 2048;
 
     const CALL_TOOL_METHODS = array(
@@ -157,6 +162,9 @@ final class Route_Gate {
         if ( 'wp-abilities/v1' === $namespace && preg_match( '#/run$#', $route ) ) {
             return 'Abilities run through their own wp_ability_* tools, which apply the site\'s ability switches; the abilities run route cannot be called here.';
         }
+        if ( isset( self::ENDS_REQUEST_ROUTES[ $route ] ) && in_array( $method, self::ENDS_REQUEST_ROUTES[ $route ], true ) ) {
+            return 'This route sends a file download and ends the request, so no reply can come back.' . self::ends_request_pointer( $route );
+        }
         if ( 'wp/v2' === $namespace && false !== strpos( $route, '/application-passwords' ) ) {
             return 'Application Password routes cannot be called through these tools: a new password would outlive this key and bypass its tool list.';
         }
@@ -165,7 +173,33 @@ final class Route_Gate {
             if ( ! empty( $blocked ) ) {
                 return sprintf( 'The site address (url) and admin email (email) cannot be changed through these tools; remove %s from the request.', implode( ' and ', $blocked ) );
             }
+            return self::credential_setting_refusal( $params );
+        }
+        if ( 'akismet/v1' === $namespace && 'GET' !== $method && '/akismet/v1/key' === rtrim( $route, '/' ) ) {
+            return \Easy_MCP_AI\Credential_Options::refusal( \Easy_MCP_AI\Credential_Options::AKISMET_OPTION );
+        }
+        return \Easy_MCP_AI\Compat\Elementor_Abilities::proxy_refusal( $method, $route, $params );
+    }
+
+    private static function credential_setting_refusal( array $params ): ?string {
+        $credentials = \Easy_MCP_AI\Credential_Options::rest_settings();
+        foreach ( array_keys( $params ) as $name ) {
+            if ( isset( $credentials[ (string) $name ] ) ) {
+                return \Easy_MCP_AI\Credential_Options::refusal( $credentials[ (string) $name ]['name'] );
+            }
         }
         return null;
+    }
+
+    private static function ends_request_pointer( string $route ): string {
+        if ( '/wp-rocket/v1/options/export' === $route ) {
+            $cli_read = ! \is_multisite() || ( \is_super_admin() && \current_user_can( 'manage_network_options' ) );
+            if ( $cli_read && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_cli_run' ) ) {
+                return ' Its data is the wp_rocket_settings option; read it with wp_cli_run: option get wp_rocket_settings --format=json';
+            }
+            return ' Its data is the wp_rocket_settings option.';
+        }
+        $tools = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::reachable_list( array( 'wp_list_templates', 'wp_get_template' ) );
+        return '' === $tools ? '' : sprintf( ' The theme\'s templates and template parts can be read with %s.', $tools );
     }
 }

@@ -13,6 +13,10 @@ class Audit_Log_Repository {
 
     const SOURCE_UNKNOWN = 'unknown';
 
+    public static function shown_arguments( array $arguments, array $masks ) {
+        return \Easy_MCP_AI\Credential_Options::mask_values( $arguments, $masks )[0];
+    }
+
     public static function list_columns() {
         return 'id, token_id, tool_name, arguments, result_status, ip_address, '
             . 'auth_source, wp_user_id, oauth_client_id, duration_ms, created_at';

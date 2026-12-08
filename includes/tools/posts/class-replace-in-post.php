@@ -7,6 +7,7 @@ use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Tools\Appearance\Customizer_Changeset;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
+use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\Tools\Privacy_Requests;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -28,12 +29,24 @@ class Replace_In_Post extends Base_Tool {
 
     const SITE_CSS_TYPES = array( 'wp_global_styles', 'custom_css' );
 
+    const STORED_SETTINGS_TYPES = array(
+        'wpforms'             => array( 'WPForms', 'a WPForms form' ),
+        'wpforms-template'    => array( 'WPForms', 'a WPForms form template' ),
+        'mb-post-type'        => array( 'Meta Box', 'a Meta Box post type definition' ),
+        'mb-taxonomy'         => array( 'Meta Box', 'a Meta Box taxonomy definition' ),
+        'acf-field-group'     => array( 'ACF', 'an ACF field group' ),
+        'acf-field'           => array( 'ACF', 'an ACF field' ),
+        'acf-post-type'       => array( 'ACF', 'an ACF post type definition' ),
+        'acf-taxonomy'        => array( 'ACF', 'an ACF taxonomy definition' ),
+        'acf-ui-options-page' => array( 'ACF', 'an ACF options page definition' ),
+    );
+
     public function get_name() {
         return 'wp_replace_in_post';
     }
 
     public function get_description() {
-        return 'Performs search-and-replace inside ONE field of a post without re-uploading the full content. Required: `id`, `field` (post_content|post_excerpt|post_title), `search`, `replace`. Optional: `regex` (default false), `max_replacements` (-1 = unlimited), `expected_count` (refuse unless `search` matches exactly this many times). Refused with nothing written: no match, `search` equal to `replace` (literal mode), and in post_content an edit that would change which blocks there are or their order or nesting, or change a block\'s settings without its HTML (use wp_update_post_blocks for those). A Customizer changeset (pending Customizer changes) is refused: use wp_update_theme_mod. Limits: field 1 MB (20 KB in regex mode), result 2 MB, pattern 500 chars. Regex mode also rejects nested quantifiers and lowers pcre.backtrack_limit. Site owners can disable regex entirely via the `easy_mcp_ai_replace_in_post_allow_regex` filter. Returns { id, field, changed, matches_found, replacements_count, content_length_before, content_length_after, blocks_changed (post_content with blocks, when the edit changed any), ' . Content_Hash::WRITE_FIELDS . ' }. To count or locate the matches first without editing, use wp_find_in_post with the same search. Major token-saver for small edits to large posts.';
+        return 'Performs search-and-replace inside ONE field of a post without re-uploading the full content. Required: `id`, `field` (post_content|post_excerpt|post_title), `search`, `replace`. Optional: `regex` (default false), `max_replacements` (-1 = unlimited), `expected_count` (refuse unless `search` matches exactly this many times). Refused with nothing written: no match, `search` equal to `replace` (literal mode), and in post_content an edit that would change which blocks there are or their order or nesting, or change a block\'s settings without its HTML (use wp_update_post_blocks for those). A Customizer changeset (pending Customizer changes) is refused: use wp_update_theme_mod. A post holding a plugin\'s own settings (a WPForms form or template, a Meta Box or ACF definition, or a revision of one) is refused, whether or not the plugin is active. Limits: field 1 MB (20 KB in regex mode), result 2 MB, pattern 500 chars. Regex mode also rejects nested quantifiers and lowers pcre.backtrack_limit. Site owners can disable regex entirely via the `easy_mcp_ai_replace_in_post_allow_regex` filter. Returns { id, field, changed, matches_found, replacements_count, content_length_before, content_length_after, blocks_changed (post_content with blocks, when the edit changed any), ' . Content_Hash::WRITE_FIELDS . ' }. To count or locate the matches first without editing, use wp_find_in_post with the same search. Major token-saver for small edits to large posts.';
     }
 
     public function get_category() {
@@ -153,6 +166,10 @@ class Replace_In_Post extends Base_Tool {
         if ( null !== $post && ! Privacy_Requests::may_read( $post ) ) {
             throw new \RuntimeException( 'You do not have permission to edit this post.' );
         }
+        $refusal = null !== $post ? self::stored_settings_refusal( $post ) : null;
+        if ( null !== $refusal && current_user_can( 'edit_post', (int) $post->ID ) ) {
+            throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
         $target = $this->site_css_target( $arguments );
         if ( null === $target ) {
             return;
@@ -206,6 +223,34 @@ class Replace_In_Post extends Base_Tool {
             return null;
         }
         return is_object( $post ) ? $post : null;
+    }
+
+    private static function stored_settings_refusal( object $post ): ?string {
+        $type   = (string) $post->post_type;
+        $prefix = '';
+        if ( 'revision' === $type ) {
+            $parent_id = (int) $post->post_parent;
+            if ( $parent_id <= 0 ) {
+                return null;
+            }
+            wp_cache_delete( $parent_id, 'posts' );
+            $parent = get_post( $parent_id );
+            $type   = is_object( $parent ) ? (string) $parent->post_type : '';
+            $prefix = 'a revision of ';
+        }
+        if ( ! isset( self::STORED_SETTINGS_TYPES[ $type ] ) ) {
+            return null;
+        }
+        list( $owner, $what ) = self::STORED_SETTINGS_TYPES[ $type ];
+        $refusal              = sprintf( 'Post %1$d is %2$s%3$s, which only %4$s\'s own save keeps valid.', (int) $post->ID, $prefix, $what, $owner );
+        if ( null === get_post_type_object( $type ) ) {
+            $refusal .= sprintf( ' Edit it in %s once its type is registered.', $owner );
+        } elseif ( 'WPForms' === $owner && '' === $prefix && Post_Type_Tool_Hint::may_reach( 'wp_ability_wpforms_update_field' ) ) {
+            $refusal .= ' Change a field with wp_ability_wpforms_update_field.';
+        } else {
+            $refusal .= sprintf( ' Edit it in %s\'s own screens.', $owner );
+        }
+        return $refusal . ' Nothing was changed.';
     }
 
     private static function as_text( $value ): string {
@@ -314,6 +359,14 @@ class Replace_In_Post extends Base_Tool {
         $post = get_post( $post_id );
         if ( ! $post ) {
             throw new \InvalidArgumentException( 'Post not found.' );
+        }
+
+        $refusal = self::stored_settings_refusal( $post );
+        if ( null !== $refusal ) {
+            if ( ! current_user_can( 'edit_post', $post_id ) ) {
+                throw new \RuntimeException( 'You do not have permission to edit this post.' );
+            }
+            throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
         $subject = (string) $post->{$field};

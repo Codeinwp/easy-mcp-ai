@@ -89,8 +89,11 @@ trait Acf_Rest_Tool {
             $route,
             false
         );
-        return array( 'acf_fields' => $call['data']['acf'] ?? array() )
-            + Acf_Rest_Call::read_report( $call['data'], $call['opened'], $type );
+        return Acf_Reply_Masks::apply(
+            array( 'acf_fields' => $call['data']['acf'] ?? array() )
+                + Acf_Rest_Call::read_report( $call['data'], $call['opened'], $type ),
+            $call['fields']
+        );
     }
 
     protected function acf_write( $type, $id, $route, array $fields, bool $resave = false ) {
@@ -123,7 +126,10 @@ trait Acf_Rest_Tool {
                 $this->clear_page_cache( array(), array( $link ) );
             }
         }
-        return array( 'acf_fields' => $call['data']['acf'] ?? array() )
-            + Acf_Rest_Call::write_report( $fields, $call['saved'], $call['data'], $call['opened'], $type );
+        return Acf_Reply_Masks::apply(
+            array( 'acf_fields' => $call['data']['acf'] ?? array() )
+                + Acf_Rest_Call::write_report( $fields, $call['saved'], $call['data'], $call['opened'], $type ),
+            $call['fields']
+        );
     }
 }

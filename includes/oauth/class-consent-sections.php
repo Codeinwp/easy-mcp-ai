@@ -18,7 +18,7 @@ final class Consent_Sections {
         'site'         => array( 'settings', 'plugins', 'plugin_files', 'themes', 'theme_files', 'site_health', 'core_update', 'cache', 'history', 'audit' ),
         'integrations' => array(
             'woocommerce', 'wc_webhooks', 'wc_store', 'acf', 'acf_posts', 'buddypress', 'events', 'redirection', 'sitekit', 'divi', 'cf7', 'smartslider', 'wpforms', 'loco', 'mailsmtp', 'wordfence',
-            'yoast', 'aioseo', 'rankmath', 'seopress', 'slimseo', 'tsf',
+            'yoast', 'aioseo', 'rankmath', 'seopress', 'slimseo', 'tsf', 'squirrly',
             'gsc', 'ga', 'dfs', 'semrush', 'ahrefs', 'seranking',
         ),
         'powerful'     => array( 'rest', 'rest_delete', 'cli', 'mail' ),

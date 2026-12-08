@@ -405,6 +405,8 @@ class Tool_Registry {
             'Easy_MCP_AI\\Tools\\SEO\\Aioseo_Get_Post_Seo',
             'Easy_MCP_AI\\Tools\\SEO\\Aioseo_Update_Post_Seo',
             'Easy_MCP_AI\\Tools\\SEO\\Aioseo_Get_Breadcrumb',
+            'Easy_MCP_AI\\Tools\\SEO\\Aioseo_Get_Search_Appearance',
+            'Easy_MCP_AI\\Tools\\SEO\\Aioseo_Update_Search_Appearance',
             'Easy_MCP_AI\\Tools\\SEO\\Seopress_Get_Post_Seo',
             'Easy_MCP_AI\\Tools\\SEO\\Seopress_Update_Title_Desc',
             'Easy_MCP_AI\\Tools\\SEO\\Seopress_Update_Robots',
@@ -416,6 +418,8 @@ class Tool_Registry {
             'Easy_MCP_AI\\Tools\\SEO\\Slimseo_Update_Post_Seo',
             'Easy_MCP_AI\\Tools\\SEO\\Tsf_Get_Post_Seo',
             'Easy_MCP_AI\\Tools\\SEO\\Tsf_Update_Post_Seo',
+            'Easy_MCP_AI\\Tools\\SEO\\Squirrly\\Get_Site_Settings',
+            'Easy_MCP_AI\\Tools\\SEO\\Squirrly\\Update_Site_Settings',
             'Easy_MCP_AI\\Tools\\GSC\\List_Sites',
             'Easy_MCP_AI\\Tools\\GSC\\Get_Site',
             'Easy_MCP_AI\\Tools\\GSC\\Query_Performance',
@@ -624,9 +628,14 @@ class Tool_Registry {
         if ( ! class_exists( '\\Easy_MCP_AI\\Privileged\\Privileged_Groups' ) ) {
             return;
         }
-        foreach ( \Easy_MCP_AI\Privileged\Privileged_Groups::TOOL_CLASSES as $class ) {
-            if ( class_exists( $class ) ) {
+        foreach ( \Easy_MCP_AI\Privileged\Privileged_Groups::tool_classes() as $class ) {
+            try {
+                if ( ! class_exists( $class ) || ! is_subclass_of( $class, Privileged_Tool::class ) ) {
+                    continue;
+                }
                 $this->register( new $class() );
+            } catch ( \Throwable $e ) {
+                continue;
             }
         }
     }

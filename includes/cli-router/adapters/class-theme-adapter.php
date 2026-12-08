@@ -41,7 +41,7 @@ class Theme_Adapter extends Command_Handler {
 
     const INSTALL_PLACEHOLDER = '<the folder the ZIP names, known once installed>';
     const REFUSE_TOO_MANY = "wp_cli_run installs at most %d themes in one 'wp theme install' command, and this one names %d. Run it in smaller groups.";
-    const REFUSE_FIELD    = "wp_cli_run cannot print the '%s' field of 'wp theme list': %s";
+    const REFUSE_FIELD    = "wp_cli_run cannot print the '%s' field of 'wp %s': %s";
     const REASON_DESC     = 'wp_list_themes, which answers this command, does not return theme descriptions yet. `theme get <theme> --field=description` prints one.';
     const REASON_PACKAGE  = 'the update package URL can carry a licence key, and wp_list_themes never returns it.';
     const REFUSE_FILTER   = "wp_cli_run refuses the filter --%s: WP-CLI's theme list filters only on %s, and silently ignores any other --<field>=<value>.";
@@ -49,11 +49,17 @@ class Theme_Adapter extends Command_Handler {
     const REFUSE_OVER_CAP = "wp_cli_run runs at most %d items in one 'wp %s' command, and this one names %d. Run it in smaller groups.";
     const NOT_PLANNED     = "%s: its update appeared when wp_list_themes refreshed the update data, after this command's plan (the approval preview) was built from the stored data, so it was not updated. Run the command again to update it.";
 
-    const NOTE_MOD_STORED    = "The setting's sanitizer stored %s for '%s', so WP-CLI's check (the value read back equals the string passed) prints 'Could not update'.";
+    const NOTE_MOD_STORED    = "The setting's sanitizer stored %s for '%s', so WP-CLI's check (the stored value equals the string passed) fails with 'Could not update'.";
+
+    const REFUSE_CHECK = 'wp_cli_run cannot check for theme updates: %s.';
+
+    const WPORG_DETECTED = 'Detected WordPress.org %s directory URL, using slug: %s';
+
+    const VCS_SKIPPED = '%s: Skipped update because a VCS checkout was detected. Use --include-vcs to override.';
 
     const MOD_STAGED = "Theme mod %1\$s was not set live: %2\$s";
     const NOTE_ACTIVE_NOOP   = "Nothing changed: '%s' was already the active theme.";
-    const NOTE_REQUIREMENTS  = "WP-CLI checks the wordpress.org theme directory's Requires at least and Requires PHP before it downloads a theme (--ignore-requirements skips that check). wp_cli_run never makes that check, with or without the flag; WordPress's own check of the downloaded package's headers still refuses an incompatible theme, as it does under WP-CLI.";
+    const NOTE_REQUIREMENTS  = "WP-CLI checks the wordpress.org theme directory's Requires at least and Requires PHP before it downloads a theme; --ignore-requirements skips that check and WordPress's own check of the downloaded package's headers. wp_cli_run never makes the first check and cannot skip the second: wp_install_theme refuses a theme that needs a newer WordPress or PHP, with or without the flag.";
     const NOT_CAPTURED_FILES = 'Theme files are outside change history: a theme installed, updated or deleted here cannot be restored from it.';
 
     public function activate( Invocation $inv, Context $ctx ): void {
@@ -64,7 +70,7 @@ class Theme_Adapter extends Command_Handler {
     public function list_( Invocation $inv, Context $ctx ): void {
         $assoc = $inv->assoc;
         Fetchers::require_tool( $ctx, $inv, self::LISTER );
-        self::refuse_list_fields( $assoc, $ctx );
+        self::refuse_list_fields( $assoc, $ctx, $inv->command );
         $obj_fields = Theme_Handler::list_fields();
         self::refuse_list_filters( $assoc, array_merge( $obj_fields, array( 'requires', 'requires_php' ) ), $ctx );
 
@@ -83,6 +89,50 @@ class Theme_Adapter extends Command_Handler {
         $this->formatter( $ctx, $assoc, $obj_fields, 'theme' )->display_items( $all_items );
     }
 
+    public function check_update( Invocation $inv, Context $ctx ): void {
+        $assoc = $inv->assoc;
+        $all   = (bool) Read_Value::flag( $assoc, 'all', false );
+        Fetchers::require_tool( $ctx, $inv, self::LISTER );
+        self::refuse_list_fields( $assoc, $ctx, $inv->command );
+        $cause = Theme_Handler::hidden_updates_cause();
+        if ( null !== $cause ) {
+            $ctx->out->error( sprintf( self::REFUSE_CHECK, $cause ) );
+        }
+
+        $args = Theme_Handler::check_optional_args_and_all( array_values( array_map( 'strval', $inv->args ) ), $all, $ctx );
+        if ( ! $args ) {
+            return;
+        }
+
+        $all_items = self::listed_items( $ctx, $ctx->delegate( self::LISTER, array( 'skip_update_check' => false ) ) );
+        $items     = $all_items;
+        if ( ! $all ) {
+            $items = array();
+            foreach ( Fetchers::of( 'theme' )->get_many( $args, $ctx->out ) as $theme ) {
+                $stylesheet = (string) $theme->get_stylesheet();
+                if ( isset( $all_items[ $stylesheet ] ) ) {
+                    $items[ $stylesheet ] = $all_items[ $stylesheet ];
+                }
+            }
+        }
+
+        $items_with_updates = array_filter(
+            $items,
+            static function ( array $item ): bool {
+                return 'available' === $item['update'];
+            }
+        );
+        if ( empty( $items_with_updates ) ) {
+            $ctx->out->success( 'All themes are up to date.' );
+            return;
+        }
+
+        if ( ! isset( $assoc['fields'] ) ) {
+            $assoc['fields'] = 'name,status,version,update_version';
+        }
+        $this->formatter( $ctx, $assoc, Theme_Handler::list_fields(), 'theme' )->display_items( array_values( $items_with_updates ) );
+    }
+
     private static function listed_items( Context $ctx, array $listed ): array {
         if ( ! $listed['ok'] ) {
             $ctx->out->error( (string) $listed['error'] );
@@ -90,7 +140,59 @@ class Theme_Adapter extends Command_Handler {
         foreach ( (array) ( $listed['payload']['warnings'] ?? array() ) as $warning ) {
             $ctx->out->warning( (string) $warning );
         }
-        return self::items( (array) ( $listed['payload']['themes'] ?? array() ) );
+        return self::with_local_fields( self::items( (array) ( $listed['payload']['themes'] ?? array() ) ) );
+    }
+
+    private static function with_local_fields( array $items ): array {
+        $themes   = (array) Theme_Handler::wp( 'themes' );
+        $types    = (array) Theme_Handler::wp( 'theme_types' );
+        $see      = null === Theme_Handler::hidden_updates_cause();
+        $offers   = $see ? self::stored_offers() : array();
+        $versions = $see ? (array) Theme_Handler::wp( 'versions' ) : array();
+        $out      = array();
+        foreach ( $themes as $stylesheet => $data ) {
+            $stylesheet = (string) $stylesheet;
+            if ( isset( $items[ $stylesheet ] ) ) {
+                $out[ $stylesheet ] = $items[ $stylesheet ];
+            } elseif ( is_array( $data ) && isset( $data['errors'] ) ) {
+                $out[ $stylesheet ] = self::broken_item( $data, $see, isset( $offers[ $stylesheet ] ) ? (array) $offers[ $stylesheet ] : null, $versions );
+            }
+        }
+        $out += $items;
+        foreach ( array_keys( $out ) as $stylesheet ) {
+            $offer                                       = isset( $offers[ $stylesheet ] ) ? (array) $offers[ $stylesheet ] : array();
+            $out[ $stylesheet ]['auto_update_indicated'] = $see ? ! empty( $offer['autoupdate'] ) : null;
+            $out[ $stylesheet ]['type']                  = isset( $types[ $stylesheet ] ) ? (string) $types[ $stylesheet ] : 'classic';
+        }
+        return $out;
+    }
+
+    private static function broken_item( array $data, bool $see, ?array $offer, array $versions ): array {
+        $stylesheet = (string) $data['stylesheet'];
+        $update     = 'none';
+        if ( null !== $offer ) {
+            $update = self::offer_fits( $offer, $versions ) ? 'available' : 'unavailable';
+        }
+        $theme = array(
+            'name'                      => Theme_Handler::header_text( $data['Name'] ),
+            'version'                   => Theme_Handler::header_text( $data['Version'] ),
+            'author'                    => Theme_Handler::header_text( $data['Author'] ),
+            'update'                    => $see ? $update : null,
+            'update_version'            => $see ? (string) ( $offer['new_version'] ?? '' ) : null,
+            'update_unavailable_reason' => '',
+            'auto_update'               => $see ? in_array( $stylesheet, array_map( 'strval', (array) Theme_Handler::wp( 'site_option', array( 'auto_update_themes' ) ) ), true ) : null,
+            'requires'                  => (string) ( $offer['requires'] ?? Theme_Handler::header_text( $data['RequiresWP'] ) ),
+            'requires_php'              => (string) ( $offer['requires_php'] ?? Theme_Handler::header_text( $data['RequiresPHP'] ) ),
+        );
+        $item  = self::item_columns( $stylesheet, Theme_Handler::status_of( $data ), $theme ) + self::item_details( $theme );
+        if ( Theme_Handler::wp( 'is_multisite' ) ) {
+            $site            = Theme_Handler::wp( 'option', array( 'allowedthemes' ) );
+            $network         = Theme_Handler::wp( 'site_option', array( 'allowedthemes' ) );
+            $on_site         = is_array( $site ) && ! empty( $site[ $stylesheet ] );
+            $on_network      = is_array( $network ) && ! empty( $network[ $stylesheet ] );
+            $item['enabled'] = $on_network ? ( $on_site ? 'network,site' : 'network' ) : ( $on_site ? 'site' : 'no' );
+        }
+        return $item;
     }
 
     private static function shown_item( array $item, array &$obj_fields ): array {
@@ -110,6 +212,9 @@ class Theme_Adapter extends Command_Handler {
         if ( isset( $item['auto_update'] ) && is_bool( $item['auto_update'] ) ) {
             $item['auto_update'] = $item['auto_update'] ? 'on' : 'off';
         }
+        if ( isset( $item['auto_update_indicated'] ) && is_bool( $item['auto_update_indicated'] ) ) {
+            $item['auto_update_indicated'] = $item['auto_update_indicated'] ? 'yes' : 'no';
+        }
         return $item;
     }
 
@@ -119,6 +224,12 @@ class Theme_Adapter extends Command_Handler {
                 continue;
             }
             $field_filter = $assoc[ $field ];
+            if ( is_array( $field_filter ) ) {
+                if ( ! in_array( $item[ $field ], $field_filter, true ) ) {
+                    return false;
+                }
+                continue;
+            }
             if (
                 $item[ $field ] !== $field_filter
                 && ! in_array( $item[ $field ], array_map( 'trim', explode( ',', (string) $field_filter ) ), true )
@@ -151,6 +262,7 @@ class Theme_Adapter extends Command_Handler {
             if ( '' === $arg ) {
                 continue;
             }
+            $arg           = self::directory_slug( $arg )[1];
             $stylesheets[] = self::planned_stylesheet( $arg );
             $plan[]        = array(
                 'tool'      => self::INSTALL,
@@ -166,6 +278,13 @@ class Theme_Adapter extends Command_Handler {
             }
         }
         return $plan;
+    }
+
+    private static function directory_slug( string $arg ): array {
+        if ( Package_Arg::is_url( $arg ) && preg_match( '~^https?://wordpress\.org/(plugins|themes)/([^/]+)/?$~', $arg, $matches ) ) {
+            return array( $matches[1], $matches[2] );
+        }
+        return array( null, $arg );
     }
 
     private static function planned_stylesheet( string $arg ): string {
@@ -210,6 +329,10 @@ class Theme_Adapter extends Command_Handler {
         if ( empty( $slug ) ) {
             $ctx->out->warning( 'Ignoring ambiguous empty slug value.' );
             return Batch::SKIP;
+        }
+        list( $directory, $slug ) = self::directory_slug( $slug );
+        if ( null !== $directory ) {
+            $ctx->out->log( sprintf( self::WPORG_DETECTED, $directory, $slug ) );
         }
         list( $outcome, $installed ) = $this->install_one( $slug, $inv, $ctx, $batch );
         $theme                       = null !== $installed ? $installed : Package_Arg::shown( $slug );
@@ -404,21 +527,24 @@ class Theme_Adapter extends Command_Handler {
             $ctx->mark_changed();
             $ctx->out->error( sprintf( self::MOD_STAGED, $mod, isset( $result['payload']['message'] ) ? (string) $result['payload']['message'] : 'it was staged in the Customizer draft for a person to publish.' ) );
         }
-        if ( ! empty( $result['payload']['changed'] ) ) {
+        if ( ! empty( $result['payload']['changed'] ) || ( array_key_exists( 'changed', $result['payload'] ) && null === $result['payload']['changed'] ) ) {
             $ctx->mark_changed();
         }
+        if ( isset( $result['payload']['warning'] ) && is_string( $result['payload']['warning'] ) ) {
+            $ctx->out->warning( $result['payload']['warning'] );
+        }
 
-        if ( array_key_exists( 'value', $result['payload'] ) && self::mod_set_holds( $value, $result['payload']['value'] ) ) {
+        $stored = array_key_exists( 'stored', $result['payload'] ) ? $result['payload']['stored'] : null;
+        if ( self::mod_set_holds( $value, $stored ) ) {
             $ctx->out->success( "Theme mod {$mod} set to {$value}." );
         } else {
-            $stored = array_key_exists( 'stored', $result['payload'] ) ? $result['payload']['stored'] : null;
             $ctx->note( sprintf( self::NOTE_MOD_STORED, (string) json_encode( $stored, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR ), $mod ) );
-            $ctx->out->success( "Could not update theme mod {$mod}." );
+            $ctx->out->error( "Could not update theme mod {$mod}." );
         }
     }
 
-    private static function mod_set_holds( string $value, $read_back ): bool {
-        return $value === $read_back || ( is_array( $read_back ) && json_decode( $value, true ) === $read_back );
+    private static function mod_set_holds( string $value, $stored ): bool {
+        return $value === $stored || ( is_array( $stored ) && json_decode( $value, true ) === $stored );
     }
 
     public function plan_mod_remove( Invocation $inv ): array {
@@ -508,7 +634,7 @@ class Theme_Adapter extends Command_Handler {
             if ( ! isset( $offers[ $stylesheet ] ) || in_array( $stylesheet, $skip, true ) || in_array( $stylesheet, $out, true ) ) {
                 continue;
             }
-            if ( self::offer_fits( (array) $offers[ $stylesheet ], $versions ) ) {
+            if ( self::offer_fits( (array) $offers[ $stylesheet ], $versions ) && ! self::skipped_as_vcs( $stylesheet, $inv->assoc ) ) {
                 $out[] = $stylesheet;
             }
         }
@@ -635,6 +761,7 @@ class Theme_Adapter extends Command_Handler {
         $exclude         = self::exclude_flag( $assoc_args );
         $items_to_update = self::without_excluded( self::with_update( $items ), $exclude );
         $items_to_update = self::without_unavailable( $ctx, $items_to_update, $skipped );
+        $items_to_update = self::without_vcs( $ctx, $items_to_update, $assoc_args, $skipped );
 
         if ( $dry_run ) {
             $this->dry_run( $items_to_update, $format, $exclude, $ctx );
@@ -649,6 +776,9 @@ class Theme_Adapter extends Command_Handler {
         if ( 0 === $num_updated && $skipped ) {
             $errors  = $skipped;
             $skipped = null;
+        }
+        if ( in_array( $format, array( 'json', 'csv' ), true ) && $errors ) {
+            $ctx->out->halt( 1 );
         }
         Values::report_batch( $ctx->out, 'theme', 'update', $all ? count( $items_to_update ) : count( $args ), $num_updated, $errors, $skipped );
         if ( null !== $exclude ) {
@@ -723,6 +853,21 @@ class Theme_Adapter extends Command_Handler {
         return $items_to_update;
     }
 
+    private static function skipped_as_vcs( string $stylesheet, array $assoc_args ): bool {
+        return ! Read_Value::flag( $assoc_args, 'include-vcs', false ) && (bool) Theme_Handler::wp( 'vcs_checkout', array( $stylesheet ) );
+    }
+
+    private static function without_vcs( Context $ctx, array $items_to_update, array $assoc_args, int &$skipped ): array {
+        foreach ( $items_to_update as $item_key => $item_info ) {
+            if ( self::skipped_as_vcs( (string) $item_key, $assoc_args ) ) {
+                $ctx->out->warning( sprintf( self::VCS_SKIPPED, (string) $item_info['name'] ) );
+                ++$skipped;
+                unset( $items_to_update[ $item_key ] );
+            }
+        }
+        return $items_to_update;
+    }
+
     private static function only_planned( Context $ctx, array $items_to_update, array $planned, int &$skipped ): array {
         foreach ( $items_to_update as $item_key => $item_info ) {
             if ( ! in_array( (string) $item_info['update_id'], $planned, true ) ) {
@@ -747,12 +892,14 @@ class Theme_Adapter extends Command_Handler {
                 if ( ! $r['ok'] ) {
                     $result[ $item['update_id'] ] = null;
                     if ( ! Batch::is_rate_limited( $r ) ) {
+                        self::print_updating( $item, $ctx );
                         $ctx->out->log( (string) $r['error'] );
                     }
                     return Batch::FAILURE;
                 }
                 $result[ $item['update_id'] ] = true;
                 $ctx->mark_changed();
+                self::print_updating( $item, $ctx );
                 self::print_messages( (array) ( $r['payload']['messages'] ?? array() ), $ctx );
                 return Batch::SUCCESS;
             },
@@ -761,6 +908,12 @@ class Theme_Adapter extends Command_Handler {
             }
         );
         return $result;
+    }
+
+    private static function print_updating( array $item, Context $ctx ): void {
+        if ( is_string( $item['title'] ) && '' !== $item['title'] ) {
+            $ctx->out->log( sprintf( 'Updating %s...', html_entity_decode( $item['title'], ENT_QUOTES, 'UTF-8' ) ) );
+        }
     }
 
     private static function report_updates( Context $ctx, array $items_to_update, array $result, ?string $format ): int {
@@ -862,7 +1015,7 @@ class Theme_Adapter extends Command_Handler {
         );
     }
 
-    private static function refuse_list_fields( array $assoc, Context $ctx ): void {
+    private static function refuse_list_fields( array $assoc, Context $ctx, string $command ): void {
         $asked = array();
         if ( isset( $assoc['field'] ) && is_string( $assoc['field'] ) ) {
             $asked[] = $assoc['field'];
@@ -873,10 +1026,10 @@ class Theme_Adapter extends Command_Handler {
         foreach ( $asked as $field ) {
             $field = (string) $field;
             if ( in_array( $field, array( 'description', 'theme_description' ), true ) ) {
-                $ctx->out->error( sprintf( self::REFUSE_FIELD, $field, self::REASON_DESC ) );
+                $ctx->out->error( sprintf( self::REFUSE_FIELD, $field, $command, self::REASON_DESC ) );
             }
             if ( in_array( $field, array( 'update_package', 'theme_update_package' ), true ) ) {
-                $ctx->out->error( sprintf( self::REFUSE_FIELD, $field, self::REASON_PACKAGE ) );
+                $ctx->out->error( sprintf( self::REFUSE_FIELD, $field, $command, self::REASON_PACKAGE ) );
             }
         }
     }
@@ -906,7 +1059,7 @@ class Theme_Adapter extends Command_Handler {
 
     private static function names_a_slug( array $args ): bool {
         foreach ( $args as $arg ) {
-            if ( ! Package_Arg::is_url( $arg ) || null !== Package_Arg::wporg_slug( $arg, 'theme' ) ) {
+            if ( ! Package_Arg::is_url( $arg ) || null !== Package_Arg::wporg_slug( $arg, 'theme' ) || null !== self::directory_slug( $arg )[0] ) {
                 return true;
             }
         }

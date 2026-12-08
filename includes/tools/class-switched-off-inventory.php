@@ -7,6 +7,7 @@ use Easy_MCP_AI\Config;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\MCP\Tool_Status;
 use Easy_MCP_AI\OAuth\Scope_Map;
+use Easy_MCP_AI\Privileged\Code_Tools_Addon;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -29,6 +30,10 @@ final class Switched_Off_Inventory {
 
     const NOT_CONNECTED = 'not_connected';
 
+    const NOT_INSTALLED = 'not_installed';
+
+    const NOT_ACTIVE = 'not_active';
+
     const SUMMARY_MAX = 160;
 
     const PROVIDERS = array(
@@ -46,8 +51,36 @@ final class Switched_Off_Inventory {
             self::integration_tools(),
             self::abilities(),
             self::providers(),
-            self::tools( $registry )
+            self::tools( $registry ),
+            self::addon_tools( $registry )
         );
+    }
+
+    public static function addon_tools( ?object $registry ): array {
+        $missing = Code_Tools_Addon::missing();
+        if ( null === $missing ) {
+            return array();
+        }
+        $entries = array();
+        foreach ( Code_Tools_Addon::FOR_AGENTS as $name => $tool ) {
+            if ( null !== $registry && method_exists( $registry, 'get_tool' ) && null !== $registry->get_tool( $name ) ) {
+                continue;
+            }
+            $entries[] = array(
+                'kind'        => self::TOOL,
+                'name'        => $name,
+                'label'       => $tool['title'],
+                'summary'     => $tool['summary'] . ' ' . Code_Tools_Addon::AGENT_SITES,
+                'group'       => Code_Tools_Addon::AGENT_GROUP,
+                'group_label' => 'Code Tools add-on',
+                'access'      => 'write',
+                'state'       => Code_Tools_Addon::ABSENT === $missing ? self::NOT_INSTALLED : self::NOT_ACTIVE,
+                'where'       => Code_Tools_Addon::agent_where( $missing, $name ),
+                'covers'      => $tool['covers'],
+                'destructive' => true,
+            );
+        }
+        return $entries;
     }
 
     public static function integrations(): array {
@@ -152,7 +185,7 @@ final class Switched_Off_Inventory {
             $name = (string) $name;
             if ( ! Tool_State::is_enabled( $tool ) ) {
                 $status    = Tool_Status::off( $name, (bool) $tool->is_disabled_by_default() );
-                $entries[] = self::tool_entry( $tool, $name, self::OFF, 'off' === $status['status'] ? Tool_Status::in_admin( $status['where'] ) : Tool_Status::CONFIGURATION_PLACE );
+                $entries[] = self::tool_entry( $tool, $name, self::OFF, Tool_Status::off_place( $status ) );
             } elseif ( ! Server::matches_tool_patterns( $name, $patterns ) ) {
                 $entries[] = self::tool_entry( $tool, $name, self::PATTERN, Tool_Status::CONFIGURATION_PLACE );
             }
@@ -229,16 +262,10 @@ final class Switched_Off_Inventory {
 
     private static function ability_annotations( object $ability ): array {
         try {
-            if ( method_exists( $ability, 'get_meta_item' ) ) {
-                return (array) $ability->get_meta_item( 'annotations' );
-            }
-            if ( method_exists( $ability, 'get_annotations' ) ) {
-                return (array) $ability->get_annotations();
-            }
+            return Dynamic_Tool_Registrar::annotations_meta( $ability );
         } catch ( \Throwable $e ) {
             return array();
         }
-        return array();
     }
 
     public static function tool_entry( Base_Tool $tool, string $name, string $state, string $where ): array {

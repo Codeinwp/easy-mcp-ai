@@ -95,14 +95,6 @@ abstract class Db_Object_Command extends Command_Handler {
         return new Formatter( $ctx->out, $assoc_args, $fields, $this->obj_type );
     }
 
-    protected function _url( Context $ctx, array $args, Fetchers $fetcher, callable $callback ): void {
-        foreach ( $args as $obj_id ) {
-            $object = $fetcher->get_check( $obj_id, $ctx->out );
-            $key    = $this->obj_id_key;
-            $ctx->out->line( (string) call_user_func( $callback, is_object( $object ) ? $object->$key : $object[ $key ] ) );
-        }
-    }
-
     public static function error_to_string( $errors ): string {
         if ( is_string( $errors ) ) {
             return $errors;
@@ -115,7 +107,7 @@ abstract class Db_Object_Command extends Command_Handler {
             if ( is_array( $data ) || is_object( $data ) ) {
                 return json_encode( $data ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- the exact call WP-CLI makes.
             }
-            return '"' . $data . '"';
+            return '"' . ( is_scalar( $data ) ? $data : '' ) . '"';
         };
 
         if ( $errors instanceof \WP_Error ) {

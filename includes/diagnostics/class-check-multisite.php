@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Diagnostics;
 
+use Easy_MCP_AI\Database_Read;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -191,15 +193,13 @@ class Check_Multisite {
             $prefix = $wpdb->get_blog_prefix( (int) $site_id );
             $table  = $prefix . 'easy_mcp_ai_tokens';
 
-            if ( property_exists( $wpdb, 'last_error' ) ) {
-                $wpdb->last_error = '';
-            }
+            $read = new Database_Read( $wpdb );
 
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; SHOW TABLES cannot take a placeholder for the name.
             $found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
             // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
-            if ( null === $found && property_exists( $wpdb, 'last_error' ) && '' !== (string) $wpdb->last_error ) {
+            if ( $read->failed() ) {
                 return $empty;
             }
 

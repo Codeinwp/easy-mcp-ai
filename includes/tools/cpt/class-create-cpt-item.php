@@ -6,6 +6,8 @@ use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
+use Easy_MCP_AI\Tools\Posts\Update_Post;
+use Easy_MCP_AI\Tools\Stored_Post_Fields;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -161,13 +163,25 @@ class Create_CPT_Item extends Base_Tool {
         Hidden_Post_Types::run_for(
             $arguments['rest_base'] ?? null,
             function () use ( $arguments ): void {
-                list( $rest_base, $post_type ) = $this->checked_custom_type( $arguments );
-                $params                        = self::content_params( $arguments );
+                list( $rest_base, $post_type, $post_type_object ) = $this->checked_custom_type( $arguments );
+                $params = self::content_params( $arguments );
                 self::take_new_status( $params, $post_type );
                 self::post_type_route( $rest_base, null, 'POST' );
                 Translation_Write::plan( $arguments, $post_type, null );
+                self::precheck_featured_media( $arguments, $post_type, $post_type_object );
             }
         );
+    }
+
+    private static function precheck_featured_media( array $arguments, string $post_type, object $post_type_object ): void {
+        if ( ! isset( $arguments['featured_media'] ) ) {
+            return;
+        }
+        $id = self::parse_non_negative_int( $arguments['featured_media'], 'featured_media' );
+        self::refuse_unsupported_fields( array( 'featured_media' ), $post_type_object, $post_type );
+        if ( $id > 0 ) {
+            Update_Post::refuse_unusable_featured_media( $id );
+        }
     }
 
     public function execute( array $arguments ) {
@@ -193,9 +207,17 @@ class Create_CPT_Item extends Base_Tool {
         }
 
         $params += $translation->create_params();
-        $data    = $translation->save(
-            static function () use ( $rest_base, $params ): array {
-                return self::create_item( $rest_base, $params );
+        list( $data, $unstored ) = $this->with_meta_watched(
+            $params,
+            'post',
+            $post_type,
+            0,
+            static function () use ( $translation, $rest_base, $params ) {
+                return $translation->save(
+                    static function () use ( $rest_base, $params ): array {
+                        return self::create_item( $rest_base, $params );
+                    }
+                );
             }
         );
 
@@ -206,10 +228,12 @@ class Create_CPT_Item extends Base_Tool {
             'link'   => $data['link'] ?? '',
         );
         if ( $meta_sent ) {
-            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, 'post', $post_type ) );
+            $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', $post_type ) );
         }
 
-        return $result + $translation->finish( (int) $data['id'] );
+        $result += $translation->finish( (int) $data['id'] );
+        Stored_Post_Fields::refuse_unstored( (int) $data['id'], $post_type, Stored_Post_Fields::expected( $params, false ), 'created', $result );
+        return $result;
     }
 
     private function checked_custom_type( array $arguments ): array {
@@ -275,6 +299,10 @@ class Create_CPT_Item extends Base_Tool {
             $sent[] = 'meta';
         }
         self::refuse_unsupported_fields( $sent, $post_type_object, $post_type );
+        if ( isset( $params['featured_media'] ) && $params['featured_media'] > 0 ) {
+            Update_Post::refuse_unusable_featured_media( (int) $params['featured_media'] );
+        }
+        \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', $post_type );
         if ( isset( $arguments['tax_input'] ) ) {
             $params += self::tax_input_params( $arguments['tax_input'], $post_type, $params );
         }

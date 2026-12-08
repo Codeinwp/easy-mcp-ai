@@ -176,7 +176,9 @@ final class Post_Term_Adapter extends Terms_Command {
         if ( 'id' !== $field ) {
             return $terms;
         }
-        parent::prepare_terms( $field, $terms, $taxonomy );
+        if ( array() === parent::prepare_terms( $field, $terms, $taxonomy ) ) {
+            return array();
+        }
         $ids = array();
         foreach ( $terms as $term_id ) {
             $ids[] = (int) $term_id;

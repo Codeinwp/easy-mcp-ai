@@ -16,7 +16,15 @@ abstract class Meta_Field_Provider {
 
     abstract public function is_active();
 
+    public function needs_group(): bool {
+        return true;
+    }
+
     abstract public function get_fields();
+
+    public function edit_refusal( $key, $user_id, $post_id ) {
+        return sprintf( '%s restricts this field for your role', $this->get_label() );
+    }
 
     public function can_edit_field( $key, $user_id, $post_id ) {
         $fields = $this->get_fields();

@@ -65,6 +65,8 @@ class GSC_Client extends Abstract_Google_Client {
         );
         if ( null !== $body ) {
             $args['body'] = wp_json_encode( $body );
+        } elseif ( 'PUT' === $args['method'] ) {
+            $args['headers']['Content-Length'] = '0';
         }
 
         $response = \wp_remote_request( $url, $args );

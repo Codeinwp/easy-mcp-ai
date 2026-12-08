@@ -14,7 +14,7 @@ class Change_DB_Interceptor {
     private static $table_denylist = array(
         'users', 'usermeta',
         'easy_mcp_ai_tokens', 'easy_mcp_ai_audit_log', 'easy_mcp_ai_change_log',
-        'easy_mcp_ai_oauth_',
+        'easy_mcp_ai_oauth_', 'easy_mcp_ai_approvals', 'easy_mcp_ai_tasks',
     );
 
     private static $core_tables = array(
@@ -725,8 +725,15 @@ class Change_DB_Interceptor {
             && Change_Redactor::option_name_is_sensitive( (string) $row['option_name'] ) ) {
             $value_col = 'option_value';
         } elseif ( isset( $row['meta_key'] ) && array_key_exists( 'meta_value', $row )
-            && Change_Redactor::key_is_sensitive( (string) $row['meta_key'] ) ) {
+            && ( Change_Redactor::key_is_sensitive( (string) $row['meta_key'] )
+                || ( array_key_exists( 'site_id', $row ) && Change_Redactor::option_name_is_sensitive( (string) $row['meta_key'] ) ) ) ) {
             $value_col = 'meta_value';
+        }
+
+        if ( null === $value_col && isset( $row['option_name'] ) && array_key_exists( 'option_value', $row ) && ! array_key_exists( 'site_id', $row ) ) {
+            $row['option_value'] = \Easy_MCP_AI\Credential_Options::scrub_stored( (string) $row['option_name'], $row['option_value'] )[0];
+        } elseif ( null === $value_col && isset( $row['meta_key'] ) && array_key_exists( 'meta_value', $row ) && array_key_exists( 'site_id', $row ) ) {
+            $row['meta_value'] = \Easy_MCP_AI\Credential_Options::scrub_stored( (string) $row['meta_key'], $row['meta_value'] )[0];
         }
 
         $out = array();

@@ -22,11 +22,18 @@ return array(
 [--all]
 : Delete all hooks.
 
+[--match-args=<args>]
+: Only delete events whose arguments match the given JSON-encoded array or scalar value. Argument types must match exactly (for example, `["123"]` vs `[123]`). Requires exactly one hook name.
+
 ## EXAMPLES
 
     # Delete all scheduled cron events for the given hook
     $ wp cron event delete cron_test
-    Success: Deleted a total of 2 cron events.',
+    Success: Deleted a total of 2 cron events.
+
+    # Delete a specific cron event by hook and arguments
+    $ wp cron event delete cron_test --match-args=\'["123"]\'
+    Success: Deleted a total of 1 cron event.',
         'name' => 'delete',
         'params' => array(
             array(
@@ -55,9 +62,17 @@ return array(
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'desc' => 'Only delete events whose arguments match the given JSON-encoded array or scalar value. Argument types must match exactly (for example, `["123"]` vs `[123]`). Requires exactly one hook name.',
+                'name' => 'match-args',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Deletes all scheduled cron events for the given hook.',
-        'synopsis' => '[<hook>...] [--due-now] [--exclude=<hooks>] [--all]',
+        'synopsis' => '[<hook>...] [--due-now] [--exclude=<hooks>] [--all] [--match-args=<args>]',
     ),
     'cron event list' => array(
         'command' => 'cron event list',
@@ -75,6 +90,7 @@ return array(
                 'schedule',
                 'interval',
                 'next_run',
+                'actions',
             ),
         ),
         'longdesc' => '## OPTIONS
@@ -116,6 +132,7 @@ These fields are optionally available:
 * schedule
 * interval
 * next_run
+* actions
 
 ## EXAMPLES
 
@@ -186,7 +203,8 @@ These fields are optionally available:
 : One or more hooks to run.
 
 [--due-now]
-: Run all hooks due right now.
+: Run all hooks due right now. Respects the doing_cron transient to
+prevent overlapping runs.
 
 [--exclude=<hooks>]
 : Comma-separated list of hooks to exclude.
@@ -194,13 +212,22 @@ These fields are optionally available:
 [--all]
 : Run all hooks.
 
+[--network]
+: Run hooks across all sites in a multisite installation.
+
 ## EXAMPLES
 
     # Run all cron events due right now
     $ wp cron event run --due-now
     Executed the cron event \'cron_test_1\' in 0.01s.
     Executed the cron event \'cron_test_2\' in 0.006s.
-    Success: Executed a total of 2 cron events.',
+    Success: Executed a total of 2 cron events.
+
+    # Run all cron events due right now across all sites in a multisite
+    $ wp cron event run --due-now --network
+    Executed the cron event \'cron_test_1\' in 0.01s.
+    Executed the cron event \'cron_test_2\' in 0.006s.
+    Success: Executed a total of 2 cron events across 3 sites.',
         'name' => 'run',
         'params' => array(
             array(
@@ -229,9 +256,15 @@ These fields are optionally available:
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'network',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Runs the next scheduled cron event for the given hook.',
-        'synopsis' => '[<hook>...] [--due-now] [--exclude=<hooks>] [--all]',
+        'synopsis' => '[<hook>...] [--due-now] [--exclude=<hooks>] [--all] [--network]',
     ),
     'cron event schedule' => array(
         'command' => 'cron event schedule',

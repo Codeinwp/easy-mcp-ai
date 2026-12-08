@@ -91,7 +91,7 @@ final class Self_Protection {
 
     const HISTORY_CAPABILITY = 'easy_mcp_ai_view_all_history';
 
-    const PRIVILEGED_CAPABILITIES = array( 'easy_mcp_ai_read_files', 'easy_mcp_ai_run_wp_cli', 'easy_mcp_ai_execute_php', 'easy_mcp_ai_search_replace' );
+    const PRIVILEGED_CAPABILITIES = array( 'easy_mcp_ai_read_files', 'easy_mcp_ai_run_wp_cli', 'easy_mcp_ai_execute_php', 'easy_mcp_ai_search_replace', 'easy_mcp_ai_run_sql', 'easy_mcp_ai_write_files' );
 
     const OWN_COMMAND = 'easy-mcp-ai';
 
@@ -149,6 +149,17 @@ final class Self_Protection {
         return self::core_option( $name, $lc, $write );
     }
 
+    public static function member_store_write( string $group, string $id, string $leaf, array $args, int $key_at ): ?string {
+        if ( ! in_array( $leaf, array( 'add', 'update', 'delete', 'patch' ), true ) ) {
+            return null;
+        }
+        $at   = 'patch' === $leaf ? $key_at + 1 : $key_at;
+        $name = (string) ( $args[ $at ] ?? '' );
+        $path = 'patch' === $leaf ? array_map( 'strval', array_slice( $args, $at + 1 ) ) : array();
+        $why  = \Easy_MCP_AI\Credential_Options::member_refusal( $name, $leaf, $path, $group . ' patch update ' . ( '' === $id ? '' : $id . ' ' ) . trim( $name ) );
+        return null === $why ? null : self::LABEL . $why;
+    }
+
     private static function transient_row( string $name, string $lc, bool $write ): ?string {
         foreach ( self::TRANSIENT_STORAGE_PREFIXES as $prefix ) {
             if ( 0 === strpos( $lc, $prefix ) ) {
@@ -184,7 +195,8 @@ final class Self_Protection {
             if ( self::is_role_option( $lc ) ) {
                 return self::LABEL . sprintf( self::REASON_CORE_WRITE, $name, self::ROLE_OPTION_REASON );
             }
-            return null;
+            $credential = \Easy_MCP_AI\Credential_Options::refusal( $name );
+            return null === $credential ? null : self::LABEL . $credential;
         }
         if ( isset( self::SECRET_OPTIONS[ $lc ] ) ) {
             return self::LABEL . sprintf( self::REASON_SECRET_OPTION, $name, self::SECRET_OPTIONS[ $lc ] );

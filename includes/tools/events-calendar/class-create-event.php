@@ -128,15 +128,23 @@ class Create_Event extends Base_Tool {
 
         $this->maybe_force_draft( $params );
 
-        $data = $this->rest_request( 'POST', '/tribe/events/v1/events', $params );
+        $judged                = Event_Meta_Writes::sent( $arguments, Event_Meta_Writes::EVENT_FIELDS );
+        list( $data, $writes ) = Event_Meta_Writes::during(
+            $judged,
+            function () use ( $params ) {
+                return $this->rest_request( 'POST', '/tribe/events/v1/events', $params );
+            }
+        );
 
-        return array(
+        $reply = array(
             'id'         => $data['id'],
             'title'      => $data['title'],
             'start_date' => $data['start_date'],
             'end_date'   => $data['end_date'],
             'url'        => $data['url'],
         ) + self::saved_status( $data );
+        $writes->refuse_unstored( 'Event', absint( $data['id'] ), $judged, $arguments, true, $reply );
+        return $reply;
     }
 
     public static function saved_status( array $data ): array {

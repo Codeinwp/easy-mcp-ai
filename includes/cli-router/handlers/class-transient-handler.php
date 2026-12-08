@@ -72,6 +72,8 @@ class Transient_Handler extends Command_Handler {
         if ( Option_Handler::key_is_secret( $key ) ) {
             $value = Option_Handler::MASK;
             $ctx->redacted( "value of transient '{$key}'" );
+        } else {
+            $value = $ctx->scrubbed( $value, "value of transient '{$key}'" );
         }
 
         Values::print_value( $ctx->out, $value, $inv->assoc );
@@ -81,7 +83,7 @@ class Transient_Handler extends Command_Handler {
         $args       = $inv->args;
         $key        = (string) $this->arg( $inv, 0 );
         $value      = (string) $this->arg( $inv, 1 );
-        $expiration = isset( $args[2] ) ? $args[2] : 0;
+        $expiration = (int) ( isset( $args[2] ) ? $args[2] : 0 );
         $network    = (bool) Read_Value::flag( $inv->assoc, 'network' );
         $this->guard( $key, true, $ctx );
 
@@ -91,7 +93,7 @@ class Transient_Handler extends Command_Handler {
         $from    = $this->now();
         if ( $this->set_observed( $key, $value, $expiration, $network ) ) {
             Option_Handler::refuse_unstored( $ctx, Option_Handler::write_refusal( $this->stored_value( $key, $network ), $stored, $value ), 'transient', "Transient: {$key}" );
-            $this->refuse_unstored_timeout( $ctx, $key, $network, (int) $expiration, $from, $value );
+            $this->refuse_unstored_timeout( $ctx, $key, $network, $expiration, $from, $value );
             $ctx->mark_changed();
             $ctx->out->success( 'Transient added.' );
         } else {
@@ -244,6 +246,9 @@ class Transient_Handler extends Command_Handler {
         }
 
         $key_path = Meta_Command::key_path( array_slice( $args, 1 ) );
+        if ( ! Option_Handler::key_is_secret( $key ) ) {
+            $value = $ctx->scrubbed( $value, "value of transient '{$key}'", implode( '.', $key_path ) );
+        }
 
         try {
             $value = Meta_Command::pluck_value( $value, $key_path );
@@ -273,7 +278,7 @@ class Transient_Handler extends Command_Handler {
             $patch_value = null;
         } else {
             if ( count( $key_path ) > 1 ) {
-                $patch_value = Read_Value::read( $ctx->out, array_pop( $key_path ), $inv->assoc );
+                $patch_value = Read_Value::read( $ctx->out, (string) array_pop( $key_path ), $inv->assoc );
             } else {
                 $patch_value = null;
             }
@@ -374,7 +379,7 @@ class Transient_Handler extends Command_Handler {
         return $network ? \get_site_transient( $key ) : \get_transient( $key );
     }
 
-    private function set_observed( string $key, $value, $expiration, bool $network ): bool {
+    private function set_observed( string $key, $value, int $expiration, bool $network ): bool {
         $hook             = $network ? "expiration_of_site_transient_{$key}" : "expiration_of_transient_{$key}";
         $this->applied    = null;
         $this->observed   = false;
@@ -406,7 +411,7 @@ class Transient_Handler extends Command_Handler {
         return (int) \apply_filters( $network ? "expiration_of_site_transient_{$key}" : "expiration_of_transient_{$key}", $expiration, $value, $key ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- core's own filter, read as set_transient() reads it.
     }
 
-    protected function set_transient( string $key, $value, $expiration, bool $network ): bool {
+    protected function set_transient( string $key, $value, int $expiration, bool $network ): bool {
         return (bool) ( $network ? \set_site_transient( $key, $value, $expiration ) : \set_transient( $key, $value, $expiration ) );
     }
 
@@ -469,7 +474,7 @@ class Transient_Handler extends Command_Handler {
         return isset( $args[ $index ] ) ? $args[ $index ] : '';
     }
 
-    private function transient_expiration( string $name, bool $is_site_transient, bool $human_readable ) {
+    private function transient_expiration( string $name, bool $is_site_transient, bool $human_readable ): string {
         if ( $is_site_transient ) {
             if ( \is_multisite() ) {
                 $expiration = (int) $this->get_site_option( '_site_transient_timeout_' . $name );
@@ -485,7 +490,7 @@ class Transient_Handler extends Command_Handler {
         }
 
         if ( ! $human_readable ) {
-            return $expiration;
+            return (string) $expiration;
         }
 
         $now = $this->now();

@@ -37,7 +37,9 @@ final class User_Adapter extends Db_Object_Command {
     const MSG_OWN_PASSWORD   = "wp_cli_run does not change the password of your own WordPress user (user %d): it would reset this connection's login cookies and put a new session in the response. Change it on your profile in wp-admin.";
     const MSG_NO_ROLE_CREATE = 'wp_cli_run cannot create a user with no role: wp_create_user gives every new user a role (default_role when none is named). Create the user, then remove the role with `user remove-role <user>`.';
     const MSG_EMPTY_ROLE     = "wp_cli_run refuses --role with no role: WordPress would strip every role from the user. Remove roles with `user remove-role <user>`.";
-    const MSG_RICH_EDITING   = "wp_cli_run takes --%s=true or --%s=false (or 1 / 0), got '%s'.";
+    const MSG_FLAG           = "wp_cli_run takes --%s=true or --%s=false (or 1 / 0), got '%s'.";
+    const MSG_PREFERENCE     = "Invalid value for --%s. Accepts 'true' or 'false', or their numeric forms 1 and 0.";
+    const MSG_CREATE_SYNTAX  = 'wp_cli_run cannot create a user with syntax highlighting off: wp_create_user has no argument for it. Create the user, then run `user update <user> --syntax_highlighting=false`.';
     const MSG_REASSIGN_GONE  = "--reassign=%s names no user, and WP-CLI would hand the deleted users' posts and links to that missing user. Pass the ID of an existing user, or leave --reassign out (with --yes) to delete them.";
     const MSG_NO_DEFAULT     = "wp_cli_run cannot set an empty role: no <role> was given and the default role (default_role) is empty. Name the role.";
     const MSG_LIST_CAP       = "wp_cli_run returns at most %d users in one 'wp user list' command, and this one matches %d. Narrow it with a filter, page it with --number=<n> --paged=<n>, or count it with --format=count.";
@@ -110,7 +112,9 @@ final class User_Adapter extends Db_Object_Command {
         'admin_color'          => 'admin_color',
     );
 
-    const UPDATE_FLAGS = array( 'rich_editing', 'syntax_highlighting', 'comment_shortcuts', 'show_admin_bar_front', 'use_ssl' );
+    const PREFERENCES = array( 'rich_editing', 'syntax_highlighting' );
+
+    const UPDATE_FLAGS = array( 'comment_shortcuts', 'show_admin_bar_front', 'use_ssl' );
 
     const UPDATE_REFUSED = array(
         'ID'                  => 'the user is named by <user>',
@@ -261,9 +265,12 @@ final class User_Adapter extends Db_Object_Command {
         $this->report_redacted( $ctx, $assoc_args, self::LIST_FIELDS, $requested );
         $items = array();
         foreach ( $users as $user ) {
-            $items[] = self::list_item( $user );
+            $id = (int) $user['id'];
+            if ( ! isset( $items[ $id ] ) ) {
+                $items[ $id ] = self::list_item( $user );
+            }
         }
-        $formatter->display_items( $items );
+        $formatter->display_items( array_values( $items ) );
     }
 
     private function network_fields( Context $ctx, array $assoc_args ): array {
@@ -305,16 +312,19 @@ final class User_Adapter extends Db_Object_Command {
 
     public function preflight_create( Invocation $inv, Context $ctx ): void {
         $assoc = $inv->assoc;
+        $email = isset( $inv->args[1] ) ? (string) $inv->args[1] : '';
+        if ( ! \is_email( $email ) ) {
+            $ctx->out->error( "The '{$email}' email address is invalid." );
+        }
+        self::preference( $ctx, $assoc, 'rich_editing' );
+        if ( 'false' === self::preference( $ctx, $assoc, 'syntax_highlighting' ) ) {
+            $ctx->out->error( self::MSG_CREATE_SYNTAX );
+        }
         if ( array_key_exists( 'role', $assoc ) ) {
             if ( false === $assoc['role'] || '' === $assoc['role'] || true === $assoc['role'] ) {
                 $ctx->out->error( self::MSG_NO_ROLE_CREATE );
             }
             self::validate_role( $ctx, (string) $assoc['role'] );
-        }
-        self::flag_value( $ctx, $assoc, 'rich_editing' );
-        $email = isset( $inv->args[1] ) ? (string) $inv->args[1] : '';
-        if ( ! \is_email( $email ) ) {
-            $ctx->out->error( "The '{$email}' email address is invalid." );
         }
     }
 
@@ -561,7 +571,12 @@ final class User_Adapter extends Db_Object_Command {
                 'remove_from_site' => true,
             )
         );
-        $ctx->out->success( "Removed {$user->user_login} ({$user->ID}) from " . \site_url() . '.' );
+        $site_url = \site_url();
+        if ( \is_multisite() ) {
+            $ctx->out->success( "Removed {$user->user_login} ({$user->ID}) from {$site_url}." );
+        } else {
+            $ctx->out->success( "Removed all roles from {$user->user_login} ({$user->ID}) on {$site_url}." );
+        }
     }
 
     public function plan_reset_password( Invocation $inv ): array {
@@ -774,27 +789,38 @@ final class User_Adapter extends Db_Object_Command {
         }
     }
 
+    private static function preference( ?Context $ctx, array $assoc, string $key ): ?string {
+        if ( ! isset( $assoc[ $key ] ) ) {
+            return null;
+        }
+        $normalized = filter_var( $assoc[ $key ], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
+        if ( null === $normalized ) {
+            if ( null !== $ctx ) {
+                $ctx->out->error( sprintf( self::MSG_PREFERENCE, $key ) );
+            }
+            return null;
+        }
+        return $normalized ? 'true' : 'false';
+    }
+
     private static function flag_value( ?Context $ctx, array $assoc, string $key ): ?bool {
         if ( ! array_key_exists( $key, $assoc ) ) {
             return null;
         }
         $value = $assoc[ $key ];
-        $flag  = self::read_flag( $value, $key );
+        $flag  = self::read_flag( $value );
         if ( null === $flag && null !== $ctx ) {
-            $ctx->out->error( sprintf( self::MSG_RICH_EDITING, $key, $key, is_scalar( $value ) ? (string) $value : '' ) );
+            $ctx->out->error( sprintf( self::MSG_FLAG, $key, $key, is_scalar( $value ) ? (string) $value : '' ) );
         }
         return $flag;
     }
 
-    private static function read_flag( $value, string $key ): ?bool {
+    private static function read_flag( $value ): ?bool {
         if ( true === $value || 'true' === $value || '1' === $value ) {
             return true;
         }
         if ( false === $value || 'false' === $value || '0' === $value ) {
             return false;
-        }
-        if ( '' === $value && 'rich_editing' === $key ) {
-            return true;
         }
         return null;
     }
@@ -814,9 +840,9 @@ final class User_Adapter extends Db_Object_Command {
             $arguments['roles'] = array( $assoc['role'] );
         }
         $arguments = array_merge( $arguments, self::profile_arguments( $assoc ) );
-        $rich      = self::flag_value( null, $assoc, 'rich_editing' );
+        $rich = self::preference( null, $assoc, 'rich_editing' );
         if ( null !== $rich ) {
-            $arguments['rich_editing'] = $rich;
+            $arguments['rich_editing'] = 'true' === $rich;
         }
         if ( Read_Value::flag( $assoc, 'send-email' ) ) {
             $arguments['send_email'] = true;
@@ -874,6 +900,10 @@ final class User_Adapter extends Db_Object_Command {
         }
         if ( isset( self::UPDATE_FIELDS[ $key ] ) ) {
             return array( self::UPDATE_FIELDS[ $key ] => self::text_value( $value ) );
+        }
+        if ( in_array( $key, self::PREFERENCES, true ) ) {
+            $preference = self::preference( $ctx, $assoc, $key );
+            return null !== $preference ? array( $key => 'true' === $preference ) : array();
         }
         if ( in_array( $key, self::UPDATE_FLAGS, true ) ) {
             $flag = self::flag_value( $ctx, $assoc, $key );

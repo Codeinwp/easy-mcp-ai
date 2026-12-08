@@ -77,8 +77,8 @@ class Scope_Map {
         'mcp:wordfence:read'     => array( 'wp_wordfence_get_scan_issues', 'wp_wordfence_get_live_traffic' ),
         'mcp:yoast:read'         => array( 'wp_yoast_get_post_seo', 'wp_yoast_get_head', 'wp_yoast_get_term_seo', 'wp_yoast_get_settings' ),
         'mcp:yoast:write'        => array( 'wp_yoast_update_post_seo', 'wp_yoast_update_term_seo', 'wp_yoast_update_settings' ),
-        'mcp:aioseo:read'        => array( 'wp_aioseo_get_post_seo', 'wp_aioseo_get_breadcrumb' ),
-        'mcp:aioseo:write'       => array( 'wp_aioseo_update_post_seo' ),
+        'mcp:aioseo:read'        => array( 'wp_aioseo_get_post_seo', 'wp_aioseo_get_breadcrumb', 'wp_aioseo_get_search_appearance' ),
+        'mcp:aioseo:write'       => array( 'wp_aioseo_update_post_seo', 'wp_aioseo_update_search_appearance' ),
         'mcp:rankmath:read'      => array( 'wp_rm_get_post_seo', 'wp_rm_get_head', 'wp_rm_list_redirects', 'wp_rm_get_redirect', 'wp_rm_get_settings' ),
         'mcp:rankmath:write'     => array( 'wp_rm_update_post_seo', 'wp_rm_create_redirect', 'wp_rm_update_redirect', 'wp_rm_delete_redirects', 'wp_rm_update_settings' ),
         'mcp:seopress:read'      => array( 'wp_seopress_get_post_seo', 'wp_seopress_get_content_analysis', 'wp_seopress_get_term_seo' ),
@@ -87,6 +87,8 @@ class Scope_Map {
         'mcp:slimseo:write'      => array( 'wp_slimseo_update_post_seo' ),
         'mcp:tsf:read'           => array( 'wp_tsf_get_post_seo' ),
         'mcp:tsf:write'          => array( 'wp_tsf_update_post_seo' ),
+        'mcp:squirrly:read'      => array( 'wp_squirrly_get_site_settings' ),
+        'mcp:squirrly:write'     => array( 'wp_squirrly_update_site_settings' ),
         'mcp:gsc:read'           => array( 'wp_gsc_list_sites', 'wp_gsc_get_site', 'wp_gsc_query_performance', 'wp_gsc_list_sitemaps', 'wp_gsc_get_sitemap', 'wp_gsc_inspect_url' ),
         'mcp:gsc:write'          => array( 'wp_gsc_submit_sitemap', 'wp_gsc_delete_sitemap' ),
         'mcp:ga:read'            => array( 'wp_ga_list_account_summaries', 'wp_ga_get_property', 'wp_ga_list_data_streams', 'wp_ga_list_custom_dimensions', 'wp_ga_list_custom_metrics', 'wp_ga_list_conversion_events', 'wp_ga_get_metadata', 'wp_ga_run_report', 'wp_ga_run_pivot_report', 'wp_ga_run_realtime_report', 'wp_ga_check_compatibility' ),
@@ -189,6 +191,7 @@ class Scope_Map {
         'seopress'    => 'SEOPress',
         'slimseo'     => 'Slim SEO',
         'tsf'         => 'The SEO Framework',
+        'squirrly'    => 'Squirrly SEO',
     );
 
     const PLUGIN_DETECTION_CLASSES = array(
@@ -220,6 +223,7 @@ class Scope_Map {
         'seopress'    => array(),
         'slimseo'     => array( 'SlimSEO\\Container' ),
         'tsf'         => array(),
+        'squirrly'    => array( 'SQ_Classes_Helpers_Tools' ),
     );
 
     public static function is_plugin_category_active( string $slug ): bool {
@@ -663,6 +667,7 @@ class Scope_Map {
             'seopress'     => __( 'SEOPress', 'easy-mcp-ai' ),
             'slimseo'      => __( 'Slim SEO', 'easy-mcp-ai' ),
             'tsf'          => __( 'The SEO Framework', 'easy-mcp-ai' ),
+            'squirrly'     => __( 'Squirrly SEO', 'easy-mcp-ai' ),
             'term_meta'    => __( 'Extra fields on categories, tags & other terms', 'easy-mcp-ai' ),
             'user_meta'    => __( 'Extra profile fields', 'easy-mcp-ai' ),
             'appearance'   => __( 'Site appearance', 'easy-mcp-ai' ),
@@ -711,6 +716,7 @@ class Scope_Map {
             'mailsmtp'     => __( 'Write can change where the site\'s email is sent from and stop it', 'easy-mcp-ai' ),
             'wordfence'    => __( 'Visitors\' IP addresses, login names and the URLs they asked for', 'easy-mcp-ai' ),
             'yoast'        => __( 'Write also changes site-wide SEO settings', 'easy-mcp-ai' ),
+            'squirrly'     => __( 'Write changes the site-wide JSON-LD identity', 'easy-mcp-ai' ),
             'dfs'          => __( 'Paid lookups, billed to your DataForSEO account', 'easy-mcp-ai' ),
             'semrush'      => __( 'Paid lookups, billed to your Semrush account', 'easy-mcp-ai' ),
             'seranking'    => __( 'Paid lookups, billed to your SE Ranking account', 'easy-mcp-ai' ),

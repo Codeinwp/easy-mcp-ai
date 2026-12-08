@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Media;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Streamed_Download;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -16,7 +17,7 @@ class Upload_Media_From_Url extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Downloads a file from a URL and imports it into the WordPress media library. Supply exactly one source: `url` (a public HTTPS URL — HTTPS only by default, local/private IPs blocked via DNS-resolved SSRF check; site owners can allow http via the easy_mcp_ai_allow_http_media_url filter) or `file` (a client file handoff — a generated or user-attached file the client references as an object with download_url and file_id, which the client fills in). Local paths and bare file IDs cannot be fetched: for a file on your side, use wp_upload_media (base64, or its one-time upload link). Optional: `filename` (override; for a file handoff the resolved name must carry an allowed extension such as image.png), `title`, `alt_text`, `caption`, `description` (the attachment\'s Description field, stored as post_content), `slug` (the attachment\'s URL slug; WordPress adds a suffix when it is taken), `post_id` (attach to a parent post), `featured_image` (true, with `post_id`: also make the imported image that post\'s featured image; needs edit rights on the post, a post type with featured images, and an image file — otherwise nothing is imported). Size limit: site `wp_max_upload_size()`. Returns { id, source_url, mime_type, title, alt_text, caption, file_size }, the text fields as stored, plus `slug` (as stored) when `slug` was sent and `featured_image` (true when it was set) when that was sent; use id as featured_media or source_url in post content. Avoids the ~33% base64 overhead of wp_upload_media.';
+        return 'Downloads a file from a URL and imports it into the WordPress media library. Supply exactly one source: `url` (a public HTTPS URL — HTTPS only by default, local/private IPs blocked via DNS-resolved SSRF check; site owners can allow http via the easy_mcp_ai_allow_http_media_url filter) or `file` (a client file handoff — a generated or user-attached file the client references as an object with download_url and file_id, which the client fills in). Local paths and bare file IDs cannot be fetched: for a file on your side, use wp_upload_media (base64, or its one-time upload link). Optional: `filename` (override; for a file handoff the resolved name must carry an allowed extension such as image.png), `title`, `alt_text`, `caption`, `description` (the attachment\'s Description field, stored as post_content), `slug` (the attachment\'s URL slug; WordPress adds a suffix when it is taken), `post_id` (attach to a parent post), `featured_image` (true, with `post_id`: also make the imported image that post\'s featured image; needs edit rights on the post, a post type with featured images, and an image file — otherwise nothing is imported). Size limit: site `wp_max_upload_size()`. Returns { id, source_url, mime_type, title, alt_text, caption, file_size }, the text fields as stored, plus `slug` (as stored) when `slug` was sent and `featured_image` (true when it was set) when that was sent; use id as featured_media or source_url in post content. An `alt_text` WordPress did not store is an error naming the attachment the file was imported as. Avoids the ~33% base64 overhead of wp_upload_media.';
     }
 
     public function get_category() {
@@ -135,16 +136,13 @@ class Upload_Media_From_Url extends Base_Tool {
             'size'     => $body_len,
         );
 
-        $attachment_id = media_handle_sideload( $file_array, $parent_post_id, null, self::creation_post_data( $slug ) );
+        $attachment_id = Upload_Type_Check::sideload( $file_array, (int) $parent_post_id, self::creation_post_data( $slug ), $checked['sha256'] );
         if ( \is_wp_error( $attachment_id ) ) {
             \wp_delete_file( $tmp_file );
             throw new \RuntimeException( $attachment_id->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
-        self::apply_attachment_fields( $attachment_id, $arguments );
-        if ( $featured > 0 ) {
-            self::set_featured_image( $featured, (int) $attachment_id );
-        }
+        self::apply_attachment_fields( $attachment_id, $arguments, $featured );
 
         $attachment = get_post( $attachment_id );
 
@@ -218,7 +216,8 @@ class Upload_Media_From_Url extends Base_Tool {
                 $filename = null !== $hinted ? $hinted : $filename;
                 $type     = wp_check_filetype( $filename );
             }
-            if ( '' === $filename || empty( $type['type'] ) ) {
+            $prefilter_may_allow = '' !== pathinfo( $filename, PATHINFO_EXTENSION ) && has_filter( Upload_Type_Check::PREFILTER );
+            if ( '' === $filename || ( empty( $type['type'] ) && ! $prefilter_may_allow ) ) {
                 throw new \InvalidArgumentException( 'Supply filename with an allowed file extension (for example image.png): the file handoff carries no usable filename.' );
             }
         }
@@ -232,8 +231,9 @@ class Upload_Media_From_Url extends Base_Tool {
         $head = wp_safe_remote_head(
             $url,
             array(
-                'timeout'     => self::HTTP_TIMEOUT_SECONDS,
-                'redirection' => 5,
+                'timeout'             => self::HTTP_TIMEOUT_SECONDS,
+                'redirection'         => 5,
+                'limit_response_size' => 1,
             )
         );
         if ( is_wp_error( $head ) ) {
@@ -263,7 +263,11 @@ class Upload_Media_From_Url extends Base_Tool {
             )
         );
         if ( is_wp_error( $response ) ) {
+            $storage_failed = Streamed_Download::target_unwritable( $tmp_file, true );
             \wp_delete_file( $tmp_file );
+            if ( $storage_failed ) {
+                throw Streamed_Download::refusal( 'nothing was imported' );
+            }
             throw new \RuntimeException(
                 sprintf( 'Could not fetch remote URL (%s). Request a fresh URL or file handoff and retry.', sanitize_key( (string) $response->get_error_code() ) ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
@@ -276,17 +280,28 @@ class Upload_Media_From_Url extends Base_Tool {
             );
         }
 
+        clearstatcache( true, $tmp_file );
         // phpcs:ignore WordPress.WP.AlternativeFunctions.filesize_filesize
         $body_len = (int) @filesize( $tmp_file );
-        if ( $body_len <= 0 ) {
-            \wp_delete_file( $tmp_file );
-            throw new \RuntimeException( 'Remote URL returned an empty body.' );
-        }
         if ( $body_len > $max_bytes ) {
             \wp_delete_file( $tmp_file );
             throw new \InvalidArgumentException(
                 sprintf( 'Remote file too large at %s. Maximum upload size is %s.', size_format( $body_len ), size_format( $max_bytes ) ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
+        }
+        $storage_failed = true;
+        try {
+            $storage_failed = ! Streamed_Download::can_grow( $tmp_file );
+        } finally {
+            if ( $storage_failed || $body_len <= 0 ) {
+                \wp_delete_file( $tmp_file );
+            }
+        }
+        if ( $storage_failed ) {
+            throw Streamed_Download::refusal( 'nothing was imported' );
+        }
+        if ( $body_len <= 0 ) {
+            throw new \RuntimeException( 'Remote URL returned an empty body.' );
         }
         return $body_len;
     }
@@ -297,23 +312,18 @@ class Upload_Media_From_Url extends Base_Tool {
             $renamed  = self::image_filename_from_bytes( $filename, $tmp_file );
             $filename = null !== $renamed ? $renamed : $filename;
         }
-        $check = wp_check_filetype_and_ext( $tmp_file, $filename );
-        if ( empty( $check['type'] ) ) {
+        try {
+            $check = Upload_Type_Check::check( $tmp_file, $filename );
+        } catch ( \Throwable $e ) {
             \wp_delete_file( $tmp_file );
-            throw new \InvalidArgumentException( 'File type is not allowed for upload.' );
+            throw $e;
         }
-        if ( ! empty( $check['proper_filename'] ) ) {
-            $filename = $check['proper_filename'];
-        }
-        $not_image = self::featured_image_type_refusal( $featured, (string) $check['type'] );
+        $not_image = self::featured_image_type_refusal( $featured, $check['type'] );
         if ( null !== $not_image ) {
             \wp_delete_file( $tmp_file );
             throw new \InvalidArgumentException( $not_image ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        return array(
-            'type' => $check['type'],
-            'name' => $filename,
-        );
+        return $check;
     }
 
     private static function attachable_parent( array $arguments ): int {
@@ -338,7 +348,7 @@ class Upload_Media_From_Url extends Base_Tool {
         return null === $slug ? array() : array( 'post_name' => wp_slash( $slug ) );
     }
 
-    private static function apply_attachment_fields( int $attachment_id, array $arguments ): void {
+    private static function apply_attachment_fields( int $attachment_id, array $arguments, int $featured ): void {
         $post_update = array( 'ID' => $attachment_id );
         if ( array_key_exists( 'title', $arguments ) ) {
             $post_update['post_title'] = wp_slash( sanitize_text_field( (string) $arguments['title'] ) );
@@ -350,8 +360,35 @@ class Upload_Media_From_Url extends Base_Tool {
         if ( count( $post_update ) > 1 ) {
             wp_update_post( $post_update );
         }
+        $alt_refusal = null;
         if ( array_key_exists( 'alt_text', $arguments ) ) {
-            update_post_meta( $attachment_id, '_wp_attachment_image_alt', wp_slash( sanitize_text_field( (string) $arguments['alt_text'] ) ) );
+            $alt = wp_slash( sanitize_text_field( (string) $arguments['alt_text'] ) );
+            try {
+                Alt_Text_Write::check(
+                    $attachment_id,
+                    $alt,
+                    '',
+                    static function () use ( $attachment_id, $alt ) {
+                        update_post_meta( $attachment_id, '_wp_attachment_image_alt', $alt );
+                    }
+                );
+            } catch ( \RuntimeException $e ) {
+                $alt_refusal = $e->getMessage();
+            }
+        }
+        if ( $featured > 0 ) {
+            try {
+                self::set_featured_image( $featured, $attachment_id );
+            } catch ( \RuntimeException $e ) {
+                if ( null === $alt_refusal ) {
+                    throw $e;
+                }
+                throw new \RuntimeException( sprintf( '%s Imported as attachment %d, but not as the featured image of post %d; set both again.', $alt_refusal, $attachment_id, $featured ), 0, $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+        }
+        if ( null !== $alt_refusal ) {
+            $done = sprintf( 'Imported as attachment %d', $attachment_id ) . ( $featured > 0 ? sprintf( ', the featured image of post %d', $featured ) : '' );
+            throw new \RuntimeException( $alt_refusal . ' ' . $done . '; set its alt text again.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
     }
 

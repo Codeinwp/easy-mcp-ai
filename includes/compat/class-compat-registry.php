@@ -21,6 +21,7 @@ final class Compat_Registry {
         'navigation-hooked-blocks-meta' => 'Easy_MCP_AI\\Compat\\Shims\\Navigation_Hooked_Blocks_Meta',
         'avada-megamenu-fields'         => 'Easy_MCP_AI\\Compat\\Shims\\Avada_Megamenu_Fields',
         'image-editor-stale-answer'     => 'Easy_MCP_AI\\Compat\\Shims\\Image_Editor_Stale_Answer',
+        'tenweb-save-purge'             => 'Easy_MCP_AI\\Compat\\Shims\\Tenweb_Save_Purge',
     );
 
     private static $shims = null;

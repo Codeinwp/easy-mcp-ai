@@ -168,7 +168,15 @@ class Update_Event extends Base_Tool {
 
         $this->require_compat_shim( 'tec-event-update-fill', $arguments );
 
-        $data = $this->rest_request( 'PUT', '/tribe/events/v1/events/' . $id, $params );
+        $judged                = Event_Meta_Writes::sent( $arguments, Event_Meta_Writes::EVENT_FIELDS );
+        list( $data, $writes ) = Event_Meta_Writes::during(
+            $judged,
+            function () use ( $id, $params ) {
+                return $this->rest_request( 'PUT', '/tribe/events/v1/events/' . $id, $params );
+            }
+        );
+        $writes->refuse_prevented( $id );
+        $writes->refuse_unstored( 'Event', $id, $judged, $arguments, false, array() );
 
         return array(
             'id'         => $data['id'],

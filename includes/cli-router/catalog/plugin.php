@@ -22,6 +22,9 @@ return array(
 [--network]
 : If set, the plugin will be activated for the entire multisite network.
 
+[--force]
+: If set, deactivates and reactivates the plugin to re-run activation hooks, even if already active.
+
 ## EXAMPLES
 
     # Activate plugin
@@ -44,7 +47,12 @@ return array(
     $ wp plugin activate $(wp plugin list --recently-active --field=name) --network
     Plugin \'bbpress\' network activated.
     Plugin \'buddypress\' network activated.
-    Success: Activated 2 of 2 plugins.',
+    Success: Activated 2 of 2 plugins.
+
+    # Force re-running activation hooks for an already active plugin.
+    $ wp plugin activate hello --force
+    Plugin \'hello\' activated.
+    Success: Activated 1 of 1 plugins.',
         'name' => 'activate',
         'params' => array(
             array(
@@ -73,9 +81,15 @@ return array(
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'force',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Activates one or more plugins.',
-        'synopsis' => '[<plugin>...] [--all] [--exclude=<name>] [--network]',
+        'synopsis' => '[<plugin>...] [--all] [--exclude=<name>] [--network] [--force]',
     ),
     'plugin auto-updates disable' => array(
         'command' => 'plugin auto-updates disable',
@@ -275,6 +289,106 @@ options:
         'shortdesc' => 'Shows the status of auto-updates for a plugin.',
         'synopsis' => '[<plugin>...] [--all] [--enabled-only] [--disabled-only] [--field=<field>] [--format=<format>]',
     ),
+    'plugin check-update' => array(
+        'command' => 'plugin check-update',
+        'fields' => array(
+            'default' => array(
+                'name',
+                'status',
+                'version',
+                'update_version',
+            ),
+            'optional' => array(),
+        ),
+        'longdesc' => 'Lists the available plugin updates. Similar to `wp core check-update`.
+
+## OPTIONS
+
+[<plugin>...]
+: One or more plugins to check for updates.
+
+[--all]
+: If set, all plugins will be checked for updates.
+
+[--field=<field>]
+: Prints the value of a single field for each update.
+
+[--fields=<fields>]
+: Limit the output to specific object fields. Defaults to name,status,version,update_version.
+
+[--format=<format>]
+: Render output in a particular format.
+---
+default: table
+options:
+  - table
+  - csv
+  - json
+  - yaml
+---
+
+## EXAMPLES
+
+    # Check for plugin updates
+    $ wp plugin check-update
+    +-----------+--------+---------+----------------+
+    | name      | status | version | update_version |
+    +-----------+--------+---------+----------------+
+    | akismet   | active | 4.1.0   | 4.1.1          |
+    +-----------+--------+---------+----------------+
+
+    # List plugins with available updates in JSON format
+    $ wp plugin check-update --format=json
+    [{"name":"akismet","status":"active","version":"4.1.0","update_version":"4.1.1"}]',
+        'name' => 'check-update',
+        'params' => array(
+            array(
+                'name' => 'plugin',
+                'optional' => true,
+                'repeating' => true,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'all',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'desc' => 'Prints the value of a single field for each update.',
+                'name' => 'field',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Limit the output to specific object fields. Defaults to name,status,version,update_version.',
+                'name' => 'fields',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'default' => 'table',
+                'desc' => 'Render output in a particular format.',
+                'name' => 'format',
+                'optional' => true,
+                'options' => array(
+                    'table',
+                    'csv',
+                    'json',
+                    'yaml',
+                ),
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+        ),
+        'shortdesc' => 'Checks for plugin updates without performing them.',
+        'synopsis' => '[<plugin>...] [--all] [--field=<field>] [--fields=<fields>] [--format=<format>]',
+    ),
     'plugin deactivate' => array(
         'command' => 'plugin deactivate',
         'fields' => null,
@@ -402,6 +516,72 @@ options:
         'shortdesc' => 'Deletes plugin files without deactivating or uninstalling.',
         'synopsis' => '[<plugin>...] [--all] [--exclude=<name>]',
     ),
+    'plugin download' => array(
+        'command' => 'plugin download',
+        'fields' => null,
+        'hook' => 'before_wp_load',
+        'longdesc' => '## OPTIONS
+
+<slug>
+: Slug of the plugin to download.
+
+[--target-path=<path>]
+: Directory to store the downloaded zip file. Defaults to the current directory.
+
+[--version=<version>]
+: Version to download. Accepts a version number or `dev`.
+
+[--force]
+: Overwrite destination file if it already exists.
+
+[--insecure]
+: Retry download without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
+
+## EXAMPLES
+
+    $ wp plugin download bbpress
+    Downloading bbpress (2.5.9)...
+    Success: Downloaded plugin package to /path/to/bbpress.2.5.9.zip',
+        'name' => 'download',
+        'params' => array(
+            array(
+                'name' => 'slug',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'desc' => 'Directory to store the downloaded zip file. Defaults to the current directory.',
+                'name' => 'target-path',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'desc' => 'Version to download. Accepts a version number or `dev`.',
+                'name' => 'version',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
+            array(
+                'name' => 'force',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'insecure',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Downloads a plugin zip package without loading WordPress.',
+        'synopsis' => '<slug> [--target-path=<path>] [--version=<version>] [--force] [--insecure]',
+    ),
     'plugin get' => array(
         'command' => 'plugin get',
         'fields' => array(
@@ -512,7 +692,7 @@ These fields are optionally available:
         'longdesc' => '## OPTIONS
 
 <plugin|zip|url>...
-: One or more plugins to install. Accepts a plugin slug, the path to a local zip file, or a URL to a remote zip file.
+: One or more plugins to install. Accepts a plugin slug, the path to a local zip file, a URL to a remote zip file or PHP file, or a URL to a WordPress.org plugin directory.
 
 [--version=<version>]
 : If set, get that particular version from wordpress.org, instead of the
@@ -523,7 +703,7 @@ stable version.
 for confirmation.
 
 [--ignore-requirements]
-:If set, the command will install the plugin while ignoring any WordPress or PHP version requirements
+: If set, the command will install the plugin while ignoring any WordPress or PHP version requirements
 specified by the plugin authors.
 
 [--activate]
@@ -534,6 +714,12 @@ specified by the plugin authors.
 
 [--insecure]
 : Retry downloads without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
+
+[--with-dependencies]
+: If set, the command will also install all required dependencies of the plugin as specified in the \'Requires Plugins\' header.
+
+[--slug=<slug>]
+: Use this as the target directory name when installing from a zip file. Cannot be used when installing multiple plugins.
 
 ## EXAMPLES
 
@@ -590,6 +776,31 @@ specified by the plugin authors.
     Installing the plugin...
     Removing the old version of the plugin...
     Plugin updated successfully
+    Success: Installed 1 of 1 plugins.
+
+    # Install from a remote PHP file
+    $ wp plugin install https://example.com/my-plugin.php
+    Installing My Plugin (1.0.0)
+    Downloading plugin file from https://example.com/my-plugin.php...
+
+    # Install a plugin with all its dependencies
+    $ wp plugin install my-plugin --with-dependencies
+    Installing Required Plugin 1 (1.2.3)
+    Plugin installed successfully.
+    Installing Required Plugin 2 (2.0.0)
+    Plugin installed successfully.
+    Installing My Plugin (3.5.0)
+    Plugin installed successfully.
+    Success: Installed 3 of 3 plugins.
+
+    # Install from a WordPress.org plugin directory URL
+    $ wp plugin install https://wordpress.org/plugins/akismet/
+    Detected WordPress.org plugins directory URL, using slug: akismet
+    Installing Akismet Anti-spam: Spam Protection (3.1.11)
+    Downloading install package from https://downloads.wordpress.org/plugin/akismet.3.1.11.zip...
+    Unpacking the package...
+    Installing the plugin...
+    Plugin installed successfully.
     Success: Installed 1 of 1 plugins.',
         'name' => 'install',
         'params' => array(
@@ -637,14 +848,92 @@ specified by the plugin authors.
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'with-dependencies',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'desc' => 'Use this as the target directory name when installing from a zip file. Cannot be used when installing multiple plugins.',
+                'name' => 'slug',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'assoc',
+                'value_optional' => false,
+            ),
         ),
         'shortdesc' => 'Installs one or more plugins.',
-        'synopsis' => '<plugin|zip|url>... [--version=<version>] [--force] [--ignore-requirements] [--activate] [--activate-network] [--insecure]',
+        'synopsis' => '<plugin|zip|url>... [--version=<version>] [--force] [--ignore-requirements] [--activate] [--activate-network] [--insecure] [--with-dependencies] [--slug=<slug>]',
+    ),
+    'plugin install-dependencies' => array(
+        'command' => 'plugin install-dependencies',
+        'fields' => null,
+        'longdesc' => 'This command is useful when you have a plugin installed that depends on other plugins,
+and you want to install those dependencies without activating the main plugin.
+
+## OPTIONS
+
+<plugin>
+: The installed plugin to get dependencies for.
+
+[--activate]
+: If set, dependencies will be activated immediately after install.
+
+[--activate-network]
+: If set, dependencies will be network activated immediately after install.
+
+[--force]
+: If set, the command will overwrite any installed version of the plugin, without prompting
+for confirmation.
+
+## EXAMPLES
+
+    # Install all dependencies of an installed plugin
+    $ wp plugin install-dependencies my-plugin
+    Installing Required Plugin 1 (1.2.3)
+    Plugin installed successfully.
+    Installing Required Plugin 2 (2.0.0)
+    Plugin installed successfully.
+    Success: Installed 2 of 2 plugins.',
+        'name' => 'install-dependencies',
+        'params' => array(
+            array(
+                'name' => 'plugin',
+                'optional' => false,
+                'repeating' => false,
+                'type' => 'positional',
+            ),
+            array(
+                'name' => 'activate',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'activate-network',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'force',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+        ),
+        'shortdesc' => 'Installs all dependencies of an installed plugin.',
+        'synopsis' => '<plugin> [--activate] [--activate-network] [--force]',
     ),
     'plugin is-active' => array(
         'command' => 'plugin is-active',
         'fields' => null,
         'longdesc' => 'Returns exit code 0 when active, 1 when not active.
+
+If the plugin does not exist but is still in WordPress\'s active plugins storage
+(such as the active plugins option or the sitewide plugins option for network-activated plugins),
+a warning will be emitted.
 
 ## OPTIONS
 
@@ -729,6 +1018,7 @@ specified by the plugin authors.
                 'requires_php',
                 'wporg_status',
                 'wporg_last_updated',
+                'auto_update_indicated',
             ),
         ),
         'longdesc' => 'Displays a list of the plugins installed on the site with activation
@@ -759,7 +1049,7 @@ options:
   - yaml
 ---
 
-[--status=<status>]
+[--status=<status>...]
 : Filter the output by plugin status.
 ---
 options:
@@ -800,6 +1090,7 @@ These fields are optionally available:
 * requires_php
 * wporg_status
 * wporg_last_updated
+* auto_update_indicated
 
 ## EXAMPLES
 
@@ -887,7 +1178,7 @@ These fields are optionally available:
                     'inactive',
                     'must-use',
                 ),
-                'repeating' => false,
+                'repeating' => true,
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
@@ -905,7 +1196,7 @@ These fields are optionally available:
             ),
         ),
         'shortdesc' => 'Gets a list of plugins.',
-        'synopsis' => '[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>] [--status=<status>] [--skip-update-check] [--recently-active]',
+        'synopsis' => '[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>] [--status=<status>...] [--skip-update-check] [--recently-active]',
     ),
     'plugin path' => array(
         'command' => 'plugin path',
@@ -1097,6 +1388,7 @@ options:
     ),
     'plugin status' => array(
         'command' => 'plugin status',
+        'deprecated' => 'Use `wp plugin list` or `wp plugin get <plugin>` instead.',
         'fields' => null,
         'longdesc' => '## OPTIONS
 
@@ -1289,6 +1581,12 @@ options:
 [--insecure]
 : Retry downloads without certificate validation if TLS handshake fails. Note: This makes the request vulnerable to a MITM attack.
 
+[--auto-update-indicated]
+: Only update plugins where the server response indicates an automatic update. Updates to the version indicated by the server, not necessarily the latest version. Cannot be used with `--version`, `--minor`, or `--patch`.
+
+[--include-vcs]
+: Include plugins that are version-controlled with a VCS (e.g. git, svn, hg). Skipped by default.
+
 ## EXAMPLES
 
     $ wp plugin update bbpress --version=dev
@@ -1403,9 +1701,21 @@ options:
                 'repeating' => false,
                 'type' => 'flag',
             ),
+            array(
+                'name' => 'auto-update-indicated',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
+            array(
+                'name' => 'include-vcs',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Updates one or more plugins.',
-        'synopsis' => '[<plugin>...] [--all] [--exclude=<name>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure]',
+        'synopsis' => '[<plugin>...] [--all] [--exclude=<name>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure] [--auto-update-indicated] [--include-vcs]',
     ),
     'plugin verify-checksums' => array(
         'command' => 'plugin verify-checksums',
@@ -1442,6 +1752,9 @@ options:
 
 [--exclude=<name>]
 : Comma separated list of plugin names that should be excluded from verifying.
+
+[--exclude-mu-plugins]
+: Exclude must-use plugins from verification.
 
 ## EXAMPLES
 
@@ -1510,8 +1823,14 @@ options:
                 'type' => 'assoc',
                 'value_optional' => false,
             ),
+            array(
+                'name' => 'exclude-mu-plugins',
+                'optional' => true,
+                'repeating' => false,
+                'type' => 'flag',
+            ),
         ),
         'shortdesc' => 'Verifies plugin files against WordPress.org\'s checksums.',
-        'synopsis' => '[<plugin>...] [--all] [--strict] [--version=<version>] [--format=<format>] [--insecure] [--exclude=<name>]',
+        'synopsis' => '[<plugin>...] [--all] [--strict] [--version=<version>] [--format=<format>] [--insecure] [--exclude=<name>] [--exclude-mu-plugins]',
     ),
 );

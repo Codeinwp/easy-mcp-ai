@@ -84,6 +84,14 @@ return array(
     'theme auto-updates disable' => $emai_theme_auto_updates( 'disable', true, array( 'theme', 'all', 'enabled-only' ) ),
     'theme auto-updates enable'  => $emai_theme_auto_updates( 'enable', true, array( 'theme', 'all', 'disabled-only' ) ),
     'theme auto-updates status'  => $emai_theme_auto_updates( 'status', false, array( 'theme', 'all', 'enabled-only', 'disabled-only', 'field', 'format' ) ),
+    'theme check-update'         => array(
+        'route'   => 'delegate',
+        'adapter' => 'Theme_Adapter',
+        'method'  => 'check_update',
+        'tools'   => array( 'wp_list_themes' ),
+        'write'   => false,
+        'params'  => array( 'theme', 'all', 'field', 'fields', 'format' ),
+    ),
     'theme delete'               => array(
         'route'          => 'delegate',
         'adapter'        => 'Theme_Adapter',
@@ -99,6 +107,7 @@ return array(
         'preflight'      => 'preflight_batch',
     ),
     'theme disable'              => $emai_theme_allowed( 'disable', array( 'theme', 'network' ) ),
+    'theme download' => array( 'route' => 'refuse', 'reason' => 'It writes a ZIP file to a folder on the server without installing it; use `theme install <slug>`.' ),
     'theme enable'               => array_merge(
         $emai_theme_allowed( 'enable', array( 'theme', 'network', 'activate' ) ),
         array(
@@ -116,6 +125,7 @@ return array(
         'params'         => array( 'theme|zip|url', 'version', 'force', 'ignore-requirements', 'activate' ),
         'refused_params' => array(
             'insecure' => 'wp_cli_run never downloads without certificate checks',
+            'slug'     => 'it renames the folder of a ZIP install, and wp_cli_run installs a ZIP under the folder the ZIP names. Install without --slug, or give wp_install_theme the URL with its `folder` argument',
         ),
         'bulk'           => 10,
         'plan'           => 'plan_install',
@@ -184,11 +194,12 @@ return array(
         'method'         => 'update',
         'tools'          => array( 'wp_list_themes', 'wp_update_theme' ),
         'write'          => true,
-        'params'         => array( 'theme', 'all', 'exclude', 'format', 'version', 'dry-run' ),
+        'params'         => array( 'theme', 'all', 'exclude', 'format', 'version', 'dry-run', 'include-vcs' ),
         'refused_params' => array(
-            'minor'    => 'wp_update_theme cannot limit an update to minor releases yet. Pass the version you want with --version, or update without --minor',
-            'patch'    => 'wp_update_theme cannot limit an update to patch releases yet. Pass the version you want with --version, or update without --patch',
-            'insecure' => 'wp_cli_run never downloads without certificate checks',
+            'minor'                 => 'wp_update_theme cannot limit an update to minor releases yet. Pass the version you want with --version, or update without --minor',
+            'patch'                 => 'wp_update_theme cannot limit an update to patch releases yet. Pass the version you want with --version, or update without --patch',
+            'insecure'              => 'wp_cli_run never downloads without certificate checks',
+            'auto-update-indicated' => 'wp_update_theme cannot limit an update to the themes, and the version, the update server marks for automatic updating. `theme list --fields=name,auto_update_indicated` shows which those are; name them, or update without --auto-update-indicated',
         ),
         'bulk'           => 6,
         'plan'           => 'plan_update',
