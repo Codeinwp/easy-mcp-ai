@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Plugin_Integration_Registry {
 
+    const ABILITY_VENDORS = array(
+        'ninjaforms' => 'Ninja Forms',
+    );
+
     public static function get_groups(): array {
         return array(
             array(
@@ -217,6 +221,39 @@ class Plugin_Integration_Registry {
                 ),
             ),
             array(
+                'slug'        => 'fluentform',
+                'name'        => 'Fluent Forms',
+                'description' => 'Read every field of a Fluent Forms form with its settings, change, add, delete or move one field keeping the rest as stored, and change a form\'s title, status and confirmation, through Fluent Forms\' own services and its own permissions. Fluent Forms\' own abilities list, create and style forms, and manage notifications and entries.',
+                'status'      => 'stable',
+                'requires'    => 'Fluent Forms 6.2.5 or later must be active.',
+                'detector'    => 'class:FluentForm\\App\\Modules\\MCP\\MCPInit',
+                'tools'       => array(
+                    array( 'name' => 'wp_fluentform_get_form_fields',      'description' => 'Read every field of a form with its settings.',                         'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_fluentform_update_field',         'description' => 'Change one field, keeping everything not sent.',                        'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_fluentform_add_field',            'description' => 'Add one field at a chosen place.',                                      'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_fluentform_delete_field',         'description' => 'Delete one field; its stored answers stay in the entries.',             'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_fluentform_move_field',           'description' => 'Move a field to another place in its form.',                            'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_fluentform_get_form_settings',    'description' => 'Read a form\'s title, status, confirmation, restrictions and layout.',  'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_fluentform_update_form_settings', 'description' => 'Change a form\'s title, status and confirmation.',                      'type' => 'write', 'api' => 'php' ),
+                ),
+            ),
+            array(
+                'slug'        => 'forminator',
+                'name'        => 'Forminator',
+                'description' => 'List Forminator forms, read a form\'s rows, fields and settings, and add, change, move or delete one field keeping the rest as stored, through Forminator\'s own form model and its own permission to edit forms.',
+                'status'      => 'stable',
+                'requires'    => 'Forminator must be active.',
+                'detector'    => 'class:Forminator_API',
+                'tools'       => array(
+                    array( 'name' => 'wp_forminator_list_forms',   'description' => 'List forms with their shortcodes.',                                 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_forminator_get_form',     'description' => 'Read a form\'s rows, every field\'s settings and the form\'s settings.', 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_forminator_add_field',    'description' => 'Add one field, such as a required consent box, at a chosen place.',    'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_forminator_update_field', 'description' => 'Change one field, keeping everything not sent.',                    'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_forminator_move_field',   'description' => 'Move a field to a row of its own or into another row.',             'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_forminator_delete_field', 'description' => 'Delete one field; its stored answers stay in the submissions.',     'type' => 'write', 'api' => 'php' ),
+                ),
+            ),
+            array(
                 'slug'        => 'loco-translate',
                 'name'        => 'Loco Translate',
                 'description' => 'Read and translate the interface strings of plugins, themes and WordPress core in the PO files Loco Translate manages, recompiling them as Loco\'s editor does. Translations that would break a page (placeholders past the source\'s, HTML the account may not publish) are refused.',
@@ -227,6 +264,37 @@ class Plugin_Integration_Registry {
                     array( 'name' => 'wp_loco_list_files',          'description' => 'List the PO files Loco knows, with how much of each is translated.',      'type' => 'read',  'api' => 'php' ),
                     array( 'name' => 'wp_loco_get_translations',    'description' => 'Read one PO file\'s strings, filtered by untranslated, fuzzy or text.',    'type' => 'read',  'api' => 'php' ),
                     array( 'name' => 'wp_loco_update_translations', 'description' => 'Translate strings in a PO file and recompile its MO, JSON and PHP files.', 'type' => 'write', 'api' => 'php' ),
+                ),
+            ),
+            array(
+                'slug'        => 'translatepress',
+                'name'        => 'TranslatePress',
+                'description' => 'Read and translate the strings TranslatePress shows in each language, page content and theme and plugin interface text alike, saved as TranslatePress\'s own translation editor saves them. Translations TranslatePress would store differently, or whose placeholders would break a page, are refused.',
+                'status'      => 'stable',
+                'requires'    => 'TranslatePress must be active; writing needs a tested TranslatePress version (3.4.2). The tools need the capability TranslatePress requires to translate (manage_options unless a filter changes it).',
+                'detector'    => 'class:TRP_Translate_Press',
+                'tools'       => array(
+                    array( 'name' => 'wp_translatepress_list_strings',        'description' => 'List page content or interface strings with each language\'s translation and status.', 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_translatepress_update_translations', 'description' => 'Save translations of strings in one language, as TranslatePress\'s editor does.',      'type' => 'write', 'api' => 'php' ),
+                ),
+            ),
+            array(
+                'slug'        => 'custom-post-type-ui',
+                'name'        => 'Custom Post Type UI',
+                'description' => 'List, read, create, change and delete the post types and taxonomies Custom Post Type UI defines, through CPT UI\'s own save and delete functions, so its screens show every change. Deleting a definition leaves its items and terms in the database.',
+                'status'      => 'stable',
+                'requires'    => 'Custom Post Type UI must be active. The tools need manage_options. CPT UI Extended and Pro store definitions elsewhere: while they do, the write tools refuse. A slug cannot be changed here.',
+                'detector'    => 'function:cptui_get_post_type_data',
+                'tools'       => array(
+                    array( 'name' => 'wp_cptui_list_definitions',  'description' => 'List the post types and taxonomies CPT UI defines, with their main settings.', 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_get_post_type',     'description' => 'Read one post type definition, every setting.',                               'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_get_taxonomy',      'description' => 'Read one taxonomy definition, every setting.',                                'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_create_post_type',  'description' => 'Add a post type.',                                                            'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_update_post_type',  'description' => 'Change a post type\'s settings, labels, supports or taxonomies.',             'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_delete_post_type',  'description' => 'Remove a post type definition; its items stay in the database.',             'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_create_taxonomy',   'description' => 'Add a taxonomy.',                                                             'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_update_taxonomy',   'description' => 'Change a taxonomy\'s settings, labels or post types.',                       'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_cptui_delete_taxonomy',   'description' => 'Remove a taxonomy definition; its terms stay in the database.',               'type' => 'write', 'api' => 'php' ),
                 ),
             ),
             array(
@@ -251,6 +319,34 @@ class Plugin_Integration_Registry {
                 'tools'       => array(
                     array( 'name' => 'wp_wordfence_get_scan_issues', 'description' => 'Read the issues Wordfence\'s last scan found, and the scan\'s state.',                       'type' => 'read', 'api' => 'php' ),
                     array( 'name' => 'wp_wordfence_get_live_traffic', 'description' => 'Read Live Traffic: visits, logins and failed logins, lockouts and firewall blocks.', 'type' => 'read', 'api' => 'php' ),
+                ),
+            ),
+            array(
+                'slug'        => 'pods',
+                'name'        => 'Pods',
+                'description' => 'Create and change pods (custom post types, taxonomies, Advanced Content Types, settings pages and extended WordPress types), their field groups and fields; read and write Advanced Content Type items, which live in their own tables; and read and write a post\'s Pods field values. Everything goes through Pods\' own API, so values are stored where Pods reads them.',
+                'status'      => 'stable',
+                'requires'    => 'Pods 3.1 or later must be active. Pods, groups and fields need a Pods administrator; items follow Pods\' own content capabilities; field values need permission to edit the post.',
+                'detector'    => 'function:pods_api',
+                'tools'       => array(
+                    array( 'name' => 'wp_pods_list_pods',           'description' => 'List the pods with their groups and fields\' names.',                                 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_pods_get_pod',             'description' => 'Read one pod in full: settings, groups and fields with their options.',                'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_pods_create_pod',          'description' => 'Create a post type, taxonomy, Advanced Content Type or settings page, or extend a WordPress type.', 'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_update_pod',          'description' => 'Change a pod\'s label or settings.',                                                   'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_delete_pod',          'description' => 'Delete a pod; an Advanced Content Type\'s table goes with it.',                        'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_create_group',        'description' => 'Add a field group to a pod.',                                                          'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_update_group',        'description' => 'Change a field group\'s label or description.',                                         'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_delete_group',        'description' => 'Delete an empty field group.',                                                         'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_create_field',        'description' => 'Add a field to a pod\'s group.',                                                        'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_update_field',        'description' => 'Change a field\'s label, description, group or options.',                               'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_delete_field',        'description' => 'Delete a field; a table-stored pod loses its column.',                                 'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_list_items',          'description' => 'List the items of an Advanced Content Type with their field values.',                  'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_pods_get_item',            'description' => 'Read one Advanced Content Type item.',                                                 'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_pods_create_item',         'description' => 'Add an Advanced Content Type item.',                                                   'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_update_item',         'description' => 'Change an Advanced Content Type item\'s field values.',                                  'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_delete_item',         'description' => 'Permanently delete an Advanced Content Type item.',                                    'type' => 'write', 'api' => 'php' ),
+                    array( 'name' => 'wp_pods_get_field_values',    'description' => 'Read a post\'s Pods field values as Pods reads them.',                                   'type' => 'read',  'api' => 'php' ),
+                    array( 'name' => 'wp_pods_update_field_values', 'description' => 'Write a post\'s Pods field values through Pods, where Pods reads them.',                 'type' => 'write', 'api' => 'php' ),
                 ),
             ),
             array(
@@ -416,7 +512,7 @@ class Plugin_Integration_Registry {
     public static function ability_source_label( string $prefix ): ?string {
         $group = self::group_for_ability_prefix( $prefix );
         if ( null === $group ) {
-            return null;
+            return self::ABILITY_VENDORS[ $prefix ] ?? null;
         }
         return $group['slug'] === $prefix ? $group['name'] : $group['name'] . ': ' . $prefix;
     }

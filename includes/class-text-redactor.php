@@ -13,7 +13,7 @@ class Text_Redactor {
     private const SENSITIVE_KEY_PATTERN = '/pass(word|wd)?|pwd|secret|token|api[_\-]?key|apikey|salt|auth[_\-]?key|private[_\-]?key|credential/';
 
     public static function is_sensitive_key( string $key ): bool {
-        return Ascii::matches( self::SENSITIVE_KEY_PATTERN, $key );
+        return Ascii::matches( self::SENSITIVE_KEY_PATTERN, $key ) || Credential_Names::is_server_or_service_key( $key );
     }
 
     public static function sensitive_key_words(): string {

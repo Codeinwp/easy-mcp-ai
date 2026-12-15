@@ -79,11 +79,8 @@ class Device_Authorization {
         $requested_scope = sanitize_text_field( $request->get_param( 'scope' ) );
         $scope_list      = array_values( array_filter( array_map( 'trim', explode( ' ', $requested_scope ) ) ) );
         $scope_list      = Scope_Map::apply_legacy_scope_upgrades( $scope_list );
-        $valid_scopes    = Scope_Map::get_all_scopes();
-        foreach ( $scope_list as $s ) {
-            if ( 'mcp' !== $s && ! in_array( $s, $valid_scopes, true ) ) {
-                return self::device_error( 'invalid_scope', __( 'Unknown scope requested.', 'easy-mcp-ai' ) );
-            }
+        if ( array() !== array_diff( $scope_list, Scope_Map::valid_among( $scope_list ) ) ) {
+            return self::device_error( 'invalid_scope', __( 'Unknown scope requested.', 'easy-mcp-ai' ) );
         }
         $scope = implode( ' ', $scope_list );
 

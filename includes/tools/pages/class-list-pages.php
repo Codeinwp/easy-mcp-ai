@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Pages;
 use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\CPT\List_CPT_Items;
+use Easy_MCP_AI\Tools\CPT\Raw_Post;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -155,7 +156,7 @@ class List_Pages extends Base_Tool {
             $result[] = self::page_row( $page, $raw );
         }
 
-        return List_CPT_Items::with_raw_redacted(
+        return Raw_Post::with_redacted(
             array_merge(
                 array( 'pages' => Translation_Read::label_rows( $result ) ),
                 $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $pages ) )
@@ -247,7 +248,7 @@ class List_Pages extends Base_Tool {
             'link'       => $page['link'],
         );
         if ( $raw ) {
-            $row['raw'] = List_CPT_Items::raw_row( $page['id'] );
+            $row['raw'] = Raw_Post::row( $page['id'] );
         }
         return $row;
     }

@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Builders;
 use Easy_MCP_AI\Builders\Builder_Registry;
 use Easy_MCP_AI\Builders\Elementor_Adapter;
 use Easy_MCP_AI\Builders\Layout_Adapter;
+use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
@@ -27,7 +28,7 @@ class Get_Page_Layout extends Base_Tool {
 
     public function get_description() {
         $edit = Post_Type_Tool_Hint::may_describe( 'wp_update_page_layout' ) ? 'wp_update_page_layout' : 'a layout edit';
-        return 'Reads the layout of a post, page, template, UX Block or Divi Theme Builder layout built with a page builder (Elementor, Breakdance, WPBakery, Flatsome UX Builder, Divi 4 or 5) from the builder\'s own stored data, which post tools do not show. Detects the builder per item. Required: `post_id`. Optional: `element` (an address from a previous read; returns it with its settings), `depth` (levels to expand, default 4, max 12), `include_settings` (each element\'s stored settings). Returns { post_id, builder, builder_version, version, editable, element_count, elements: [{ address, type, label, text (excerpt), image, link, flags, lists, children_count, children | has_children }] }; `lists`: an Elementor widget\'s lists of items (repeaters: accordion tabs, icon-list items): [{ list, label, items: [{ item, label }], flags? }], where `item` is the id ' . $edit . ' takes with `list` (flags: `not_stored`, `no_ids`, `hidden`). `editable` says whether ' . $edit . ' can change the item (`edit_note`: why not), and `version` is what that edit sends. Addresses are Elementor or Breakdance ids, or zero-based paths ("0.1") for the other builders. `references` lists the reply\'s elements that render another post (a Flatsome UX Block, a Divi global module): edit that post instead. Flag `atomic` marks Elementor V4 elements, which Elementor\'s own abilities edit (see `vendor_route`, which for Breakdance names its abilities that insert, move and remove elements); `code` marks elements that run HTML or script. A reply is cut to ' . number_format( self::REPLY_BUDGET ) . ' characters: deeper levels stop expanding first (has_children), then settings below the root, then an element read pages its children and lists, a list read its root elements (`*_omitted`); a cut list gives `next_offset` for `list_offset`; a cut reply has `truncated: true` and a `hint`. For a Gutenberg or classic post `builder` is null, `use` names the tool to read it, and `start` whether ' . $edit . ' can make it an Elementor page, from which `elements`. Requires edit access to the item.';
+        return 'Reads the layout of a post, page, template, UX Block or Divi Theme Builder layout built with a page builder (Elementor, Breakdance, WPBakery, Flatsome UX Builder, Divi 4 or 5) from the builder\'s own stored data, which post tools do not show. Detects the builder per item. Required: `post_id`. Optional: `element` (an address from a previous read; returns it with its settings), `depth` (levels to expand, default 4, max 12), `include_settings` (each element\'s stored settings). Returns { post_id, builder, builder_version, version, editable, element_count, elements: [{ address, type, label, text (excerpt), image, link, flags, lists, children_count, children | has_children }] }; `lists`: an Elementor widget\'s lists of items (repeaters: accordion tabs, icon-list items): [{ list, label, items: [{ item, label }], flags? }], where `item` is the id ' . $edit . ' takes with `list` (flags: `not_stored`, `no_ids`, `hidden`). `editable` says whether ' . $edit . ' can change the item (`edit_note`: why not), and `version` is what that edit sends. Addresses are Elementor or Breakdance ids, or zero-based paths ("0.1") for the other builders. `references` lists the reply\'s elements that render another post (a Flatsome UX Block, a Divi global module): edit that post instead. Flag `atomic` marks Elementor V4 elements, which Elementor\'s own abilities edit (see `vendor_route`, which for Breakdance names its abilities that insert, move and remove elements); `code` marks elements that run HTML or script. A reply is cut to ' . number_format( self::budget() ) . ' characters: deeper levels stop expanding first (has_children), then settings below the root, then an element read pages its children and lists, a list read its root elements (`*_omitted`); a cut list gives `next_offset` for `list_offset`; a cut reply has `truncated: true` and a `hint`. For a Gutenberg or classic post `builder` is null, `use` names the tool to read it, and `start` whether ' . $edit . ' can make it an Elementor page, from which `elements`. Requires edit access to the item.';
     }
 
     public function get_category() {
@@ -57,7 +58,7 @@ class Get_Page_Layout extends Base_Tool {
                 ),
                 'element'          => array(
                     'type'        => 'string',
-                    'description' => 'Address of one element, as a previous read returned it (an Elementor id such as "a1b2c3d", or a path such as "0.1.2"). Returns that element with its settings and its children, within the same ' . number_format( self::REPLY_BUDGET ) . '-character budget.',
+                    'description' => 'Address of one element, as a previous read returned it (an Elementor id such as "a1b2c3d", or a path such as "0.1.2"). Returns that element with its settings and its children, within the same ' . number_format( self::budget() ) . '-character budget.',
                 ),
                 'depth'            => array(
                     'type'        => 'integer',
@@ -100,7 +101,8 @@ class Get_Page_Layout extends Base_Tool {
 
         $adapter = Builder_Registry::for_post( $post );
         if ( null === $adapter ) {
-            return self::fits_or_refuse( $this->not_a_builder_page( $post ), 'Read the post with wp_get_post.' );
+            $reply = $this->not_a_builder_page( $post );
+            return self::fits_or_refuse( $reply, null === $reply['use'] ? 'Read the post with the tool for its post type.' : sprintf( 'Read the post with %s%s.', $reply['use'], isset( $reply['use_with'] ) ? ' (' . $reply['use_with'] . ')' : '' ) );
         }
 
         $nodes = $adapter->nodes( $post );
@@ -322,7 +324,7 @@ class Get_Page_Layout extends Base_Tool {
             if ( 0 < $i ) {
                 $candidate = self::mark_cut( $candidate, $cut + array( 'got_depth' => $pass[0], 'got_settings' => $pass[1] ) );
             }
-            if ( self::reply_size( $candidate ) <= self::REPLY_BUDGET ) {
+            if ( self::reply_size( $candidate ) <= self::budget() ) {
                 return $candidate;
             }
         }
@@ -335,10 +337,10 @@ class Get_Page_Layout extends Base_Tool {
                 $candidate = self::with_leading( $candidate, 'elements', $first, count( $roots ) - 1, $cut, $refs );
             }
         }
-        if ( isset( $candidate['references'] ) && self::reply_size( $candidate ) > self::REPLY_BUDGET ) {
+        if ( isset( $candidate['references'] ) && self::reply_size( $candidate ) > self::budget() ) {
             $candidate = self::leading_items( $candidate, 'references', $cut );
         }
-        if ( 'element' === $key && isset( $candidate['element']['lists'] ) && self::reply_size( $candidate ) > self::REPLY_BUDGET ) {
+        if ( 'element' === $key && isset( $candidate['element']['lists'] ) && self::reply_size( $candidate ) > self::budget() ) {
             $candidate['lists_omitted'] = count( $candidate['element']['lists'] );
             unset( $candidate['element']['lists'] );
             $candidate = self::mark_cut( $candidate, $cut );
@@ -374,7 +376,7 @@ class Get_Page_Layout extends Base_Tool {
             if ( 0 === $settings && $head_too_long ) {
                 foreach ( array_reverse( $starts ) as $count ) {
                     $page = $build( $count, $settings );
-                    if ( self::reply_size( $page ) <= self::REPLY_BUDGET ) {
+                    if ( self::reply_size( $page ) <= self::budget() ) {
                         return $page;
                     }
                 }
@@ -382,13 +384,13 @@ class Get_Page_Layout extends Base_Tool {
             }
             $high = $left;
             foreach ( $starts as $low ) {
-                if ( self::reply_size( $build( $low, $settings ) ) > self::REPLY_BUDGET ) {
+                if ( self::reply_size( $build( $low, $settings ) ) > self::budget() ) {
                     $high = $low - 1;
                     continue;
                 }
                 while ( $low < $high ) {
                     $mid = intdiv( $low + $high + 1, 2 );
-                    if ( self::reply_size( $build( $mid, $settings ) ) <= self::REPLY_BUDGET ) {
+                    if ( self::reply_size( $build( $mid, $settings ) ) <= self::budget() ) {
                         $low = $mid;
                     } else {
                         $high = $mid - 1;
@@ -396,12 +398,12 @@ class Get_Page_Layout extends Base_Tool {
                 }
                 return $build( $low, $settings );
             }
-            $head_too_long = 0 < $settings && self::reply_size( $build( 0, $settings ) ) <= self::REPLY_BUDGET;
+            $head_too_long = 0 < $settings && self::reply_size( $build( 0, $settings ) ) <= self::budget();
         }
         $page = $build( 1, 0 );
         if ( 2 === $depth && $first < count( $node['children'] ) && isset( $page['references'] ) ) {
             $page = self::leading_items( $page, 'references', $cut + array( 'got_depth' => $depth, 'got_settings' => 0 ) );
-            if ( self::reply_size( $page ) <= self::REPLY_BUDGET ) {
+            if ( self::reply_size( $page ) <= self::budget() ) {
                 return $page;
             }
         }
@@ -508,14 +510,14 @@ class Get_Page_Layout extends Base_Tool {
                 $size += self::reply_size( $reference ) + 1;
             }
             $base = self::reply_size( self::with_leading( $reply, $list, array(), $total - $n - 1, $cut, $refs ) );
-            if ( $base + $used + $size > self::REPLY_BUDGET ) {
+            if ( $base + $used + $size > self::budget() ) {
                 break;
             }
             $kept[] = $item;
             $used  += $size;
         }
         $out = self::with_leading( $reply, $list, $kept, $total - count( $kept ), $cut, $refs );
-        while ( array() !== $kept && self::reply_size( $out ) > self::REPLY_BUDGET ) {
+        while ( array() !== $kept && self::reply_size( $out ) > self::budget() ) {
             array_pop( $kept );
             $out = self::with_leading( $reply, $list, $kept, $total - count( $kept ), $cut, $refs );
         }
@@ -600,7 +602,7 @@ class Get_Page_Layout extends Base_Tool {
             $next[] = 'The element\'s own settings do not fit any page, and no read here returns them whole.';
         }
         $reply['truncated'] = true;
-        $reply['hint']      = trim( sprintf( 'This reply was cut to fit %s characters: %s. %s', number_format( self::REPLY_BUDGET ), implode( '; ', $cuts ), implode( ' ', $next ) ) );
+        $reply['hint']      = trim( sprintf( 'This reply was cut to fit %s characters: %s. %s', number_format( self::budget() ), implode( '; ', $cuts ), implode( ' ', $next ) ) );
         return $reply;
     }
 
@@ -666,6 +668,10 @@ class Get_Page_Layout extends Base_Tool {
         );
     }
 
+    private static function budget(): int {
+        return Reply_Limit::budget( self::REPLY_BUDGET );
+    }
+
     private static function reply_size( $value ): int {
         return strlen( (string) wp_json_encode( $value, Server::RESULT_JSON_FLAGS ) );
     }
@@ -686,11 +692,26 @@ class Get_Page_Layout extends Base_Tool {
             'builder'          => null,
             'builders_on_site' => $present,
             'version'          => $elementor instanceof Elementor_Adapter ? $elementor->start_version( $post ) : Layout_Adapter::unbuilt_version( $post ),
-            'use'              => $blocks ? 'wp_get_post_blocks' : 'wp_get_post',
+            'use'              => null,
             'note'             => $blocks
                 ? 'This item is not built with a supported page builder; its content is Gutenberg blocks.'
                 : 'This item is not built with a supported page builder; its content is classic post content.',
         );
+        $type = (string) $post->post_type;
+        if ( $blocks ) {
+            $reply['use'] = 'wp_get_post_blocks';
+            if ( 'post' !== $type ) {
+                $reply['use_with'] = sprintf( 'post_id %1$d, post_type "%2$s"', (int) $post->ID, $type );
+            }
+        } else {
+            $tool = Post_Type_Tool_Hint::tool_for( $post, 'get', false );
+            if ( null !== $tool ) {
+                $reply['use'] = $tool[0];
+                if ( 'post' !== $type ) {
+                    $reply['use_with'] = $tool[1];
+                }
+            }
+        }
         if ( $elementor instanceof Elementor_Adapter ) {
             $reply['start'] = self::start_offer( $elementor, $post );
         }

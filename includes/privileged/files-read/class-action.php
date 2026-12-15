@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Privileged\Files_Read;
 
+use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Server;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -12,6 +13,10 @@ abstract class Action {
     const ARGUMENTS = array();
 
     const RESPONSE_BUDGET = 60000;
+
+    protected static function response_budget(): int {
+        return Reply_Limit::budget( self::RESPONSE_BUDGET );
+    }
 
     protected $resolver;
 
@@ -58,7 +63,8 @@ abstract class Action {
     }
 
     protected static function fit_list( array $response, string $key ): array {
-        if ( strlen( self::json( $response ) ) <= self::RESPONSE_BUDGET ) {
+        $budget = self::response_budget();
+        if ( strlen( self::json( $response ) ) <= $budget ) {
             return $response;
         }
         $items = array_values( (array) $response[ $key ] );
@@ -67,7 +73,7 @@ abstract class Action {
         while ( $low < $high ) {
             $mid              = intdiv( $low + $high + 1, 2 );
             $response[ $key ] = array_slice( $items, 0, $mid );
-            if ( strlen( self::json( $response ) ) <= self::RESPONSE_BUDGET ) {
+            if ( strlen( self::json( $response ) ) <= $budget ) {
                 $low = $mid;
             } else {
                 $high = $mid - 1;

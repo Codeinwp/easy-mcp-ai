@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\CPT;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Content_Hash;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
@@ -61,7 +62,7 @@ class Update_CPT_Item extends Base_Tool {
                 ),
                 'content'   => array(
                     'type'        => 'string',
-                    'description' => 'New content for the item.',
+                    'description' => 'New content for the item.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'    => array(
                     'type'        => 'string',
@@ -209,6 +210,7 @@ class Update_CPT_Item extends Base_Tool {
         $translation    = Translation_Write::plan( $arguments, $post_type, $item_id, true );
         $this->apply_post_type_fields( $arguments, $rest_base, $params );
         $this->refuse_builder_owned_write( $item_id, array_key_exists( 'content', $params ), (array) ( $params['meta'] ?? array() ) );
+        $vendor_blocks = $this->settle_vendor_blocks( $params, $item_id );
 
         list( $data, $unstored ) = $translation->alone( $params, $arguments )
             ? array( self::item_as_read( $item_id, $post_type ), array() )
@@ -232,7 +234,7 @@ class Update_CPT_Item extends Base_Tool {
             $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', $meta_post_type ) );
         }
 
-        return array_merge( $result, $translation->finish( $item_id ) );
+        return array_merge( $result, $translation->finish( $item_id ) ) + $vendor_blocks;
     }
 
     private function precheck_kept_status( array $arguments, string $rest_base ): void {

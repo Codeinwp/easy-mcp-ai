@@ -151,7 +151,19 @@ class Task_Manager {
             $fresh = $this->store->find( $row['task_id'] );
             $row   = is_array( $fresh ) ? $fresh : $row;
         }
-        return JSON_RPC::success_response( $id, $this->present( $row ) );
+        $task = $this->present( $row );
+        if ( isset( $task['result'] ) ) {
+            $task['result'] = $this->server->fit_result( $task['result'], (string) $row['tool_name'], array(), $this->status_tools( (string) $row['tool_name'], (string) $row['phase'] ), $token_id, $allowed_tools );
+        }
+        return JSON_RPC::success_response( $id, $task );
+    }
+
+    private function status_tools( string $tool_name, string $phase ): array {
+        $contract = $this->contract_for( $tool_name );
+        if ( 'poll' !== $phase || null === $contract || null === $contract['status_ability'] ) {
+            return array();
+        }
+        return array( Dynamic_Tool_Registrar::build_tool_name( $contract['status_ability'] ) );
     }
 
     public function update( $id, $params, $token_id ) {
@@ -267,8 +279,9 @@ class Task_Manager {
             $this->finish( $row, 'failed', 'The task lost its arguments.', null, Error_Codes::INTERNAL_ERROR, array(), $lock );
             return false;
         }
+        $sent                = $arguments;
         $arguments['cursor'] = (string) $row['task_cursor'];
-        $response = $this->server->call_tool_for_task( $row['tool_name'], $this->with_budget( $arguments, $contract, $remaining ), $token_id, $allowed_tools );
+        $response = $this->server->call_tool_for_task( $row['tool_name'], $this->with_budget( $arguments, $contract, $remaining ), $token_id, $allowed_tools, $sent );
         $outcome  = self::read_response( $response );
         if ( $outcome['failed'] ) {
             $this->finish( $row, 'failed', $outcome['message'], null, $outcome['code'], array(), $lock );

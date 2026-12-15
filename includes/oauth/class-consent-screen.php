@@ -38,13 +38,17 @@ class Consent_Screen {
         $ceiling_all  = in_array( 'mcp', $ceiling, true );
         $role_limit   = isset( $options['role_limit'] ) && is_array( $options['role_limit'] ) ? $options['role_limit'] : array();
         $role_choices = self::role_choices( $user, $role_limit );
+        $requested_boxes = Ability_Scopes::expand( $ceiling );
+        $can_grant       = static function ( string $box_scope ) use ( $ceiling, $ceiling_all ): bool {
+            return $ceiling_all || Scope_Map::holds( $ceiling, $box_scope );
+        };
         $level_scopes = array(
-            'read' => $ceiling_all ? Scope_Map::get_read_scopes() : array_values( array_intersect( Scope_Map::get_read_scopes(), $ceiling ) ),
+            'read' => array_values( array_filter( Scope_Map::read_level_scopes(), $can_grant ) ),
             'full' => $ceiling_all ? array( 'mcp' ) : array(),
-            'role' => array() === $role_choices ? array() : ( $ceiling_all ? array( 'mcp' ) : $ceiling ),
+            'role' => array() === $role_choices ? array() : ( $ceiling_all ? array( 'mcp' ) : $requested_boxes ),
         );
         $default_level  = $ceiling_all && ! $open_request ? 'full' : 'custom';
-        $checked_scopes = $open_request ? array_values( array_filter( explode( ' ', $default_scope ) ) ) : $ceiling;
+        $checked_scopes = $open_request ? array_values( array_filter( explode( ' ', $default_scope ) ) ) : $requested_boxes;
         $tick_all       = $ceiling_all && ! $open_request;
 
         $privileged_rows = array();
@@ -60,15 +64,18 @@ class Consent_Screen {
         if ( isset( $options['step_up']['new'] ) && is_array( $options['step_up']['new'] ) ) {
             $new_scopes = array_values( array_intersect( array_map( 'strval', $options['step_up']['new'] ), $ceiling_all ? Scope_Map::get_all_scopes() : $ceiling ) );
         }
+        $registry      = Scope_Availability::registry();
+        $ability_lists = Ability_Scopes::listed( $registry );
+
         $carried_scopes = array();
         if ( array() !== $new_scopes ) {
             $held           = isset( $options['step_up']['held'] ) && is_array( $options['step_up']['held'] ) ? array_map( 'strval', $options['step_up']['held'] ) : array();
             $default_level  = 'custom';
             $tick_all       = false;
             $checked_scopes = array_values( array_unique( array_merge( $held, $new_scopes ) ) );
-            $carried_scopes = self::carried_scopes( $held, $categories, $privileged_rows, $ceiling, $ceiling_all );
+            $carried_scopes = self::carried_scopes( $held, $categories, $privileged_rows, $ceiling, $ceiling_all, $ability_lists );
         } elseif ( isset( $options['held'] ) && is_array( $options['held'] ) ) {
-            $carried_scopes = self::carried_scopes( array_map( 'strval', $options['held'] ), $categories, $privileged_rows, $ceiling, $ceiling_all );
+            $carried_scopes = self::carried_scopes( array_map( 'strval', $options['held'] ), $categories, $privileged_rows, $ceiling, $ceiling_all, $ability_lists );
         }
         $carried_rows = self::carried_rows( $carried_scopes, $categories );
 
@@ -79,11 +86,9 @@ class Consent_Screen {
                 $default_level  = 'role';
                 $role_selected  = (string) reset( $role_limit );
                 $tick_all       = $ceiling_all;
-                $checked_scopes = $ceiling_all ? $checked_scopes : $ceiling;
+                $checked_scopes = $ceiling_all ? $checked_scopes : $requested_boxes;
             }
         }
-
-        $registry = Scope_Availability::registry();
 
         $step_up_notice = array() === $new_scopes ? '' : self::step_up_notice( $client_name, $new_scopes, $categories, $privileged_rows, 'role' === $default_level );
 
@@ -109,6 +114,8 @@ class Consent_Screen {
             'notice'            => $notice,
             'ceiling'           => $ceiling,
             'ceiling_all'       => $ceiling_all,
+            'can_grant'         => $can_grant,
+            'ability_lists'     => $ability_lists,
             'level_scopes'      => $level_scopes,
             'default_level'     => $default_level,
             'checked_scopes'    => $checked_scopes,
@@ -237,11 +244,12 @@ class Consent_Screen {
         return $titles;
     }
 
-    private static function carried_scopes( array $held, array $categories, array $privileged_rows, array $ceiling, $ceiling_all ) {
+    private static function carried_scopes( array $held, array $categories, array $privileged_rows, array $ceiling, $ceiling_all, array $ability_lists ) {
         return array_values(
             array_diff(
-                array_intersect( $held, array_diff( Scope_Map::get_all_scopes(), array( 'mcp' ) ) ),
-                self::box_scopes( $categories, $privileged_rows, $ceiling, $ceiling_all )
+                Scope_Map::valid_among( $held ),
+                array( 'mcp' ),
+                self::box_scopes( $categories, $privileged_rows, $ceiling, $ceiling_all, $ability_lists )
             )
         );
     }
@@ -268,20 +276,24 @@ class Consent_Screen {
             }
         }
         foreach ( $carried as $scope ) {
-            $ability = 0 === strpos( $scope, 'mcp:abilities' );
-            $rows[]  = array(
-                'label'         => 'mcp:abilities' === $scope ? __( 'All abilities', 'easy-mcp-ai' ) : $scope,
+            $parsed = Ability_Scopes::parse( $scope );
+            $writes = null !== $parsed && ! Ability_Scopes::only_reads( array( $scope ) );
+            $rows[] = array(
+                'label'         => Ability_Scopes::label( $scope ),
                 'flag'          => '',
-                'read'          => $ability ? '' : $scope,
-                'write'         => $ability ? $scope : '',
-                'read_included' => $ability,
+                'read'          => $writes ? '' : $scope,
+                'write'         => $writes ? $scope : '',
+                'read_included' => null !== $parsed && in_array( $parsed['kind'], array( 'all', 'plugin' ), true ),
             );
         }
         return $rows;
     }
 
-    private static function box_scopes( array $categories, array $privileged_rows, array $ceiling, $ceiling_all ) {
+    private static function box_scopes( array $categories, array $privileged_rows, array $ceiling, $ceiling_all, array $ability_lists ) {
         $boxes = array();
+        foreach ( $ability_lists as $abilities ) {
+            $boxes = array_merge( $boxes, array_column( $abilities, 'scope' ) );
+        }
         foreach ( $categories as $category ) {
             if ( ! empty( $category['plugin_required'] ) && ! Scope_Map::is_plugin_category_active( (string) $category['slug'] ) ) {
                 continue;
@@ -304,10 +316,6 @@ class Consent_Screen {
         $labels = array();
         foreach ( $categories as $category ) {
             $label = isset( $category['label'] ) ? (string) $category['label'] : '';
-            if ( ! empty( $category['is_ability'] ) ) {
-                $labels[ (string) $category['read_scope'] ] = $label;
-                continue;
-            }
             if ( ! empty( $category['read_scope'] ) ) {
                 /* translators: %s: permission category, e.g. "Posts & pages" */
                 $labels[ (string) $category['read_scope'] ] = sprintf( __( '%s (read)', 'easy-mcp-ai' ), $label );
@@ -322,7 +330,7 @@ class Consent_Screen {
         }
         $names = array();
         foreach ( $new_scopes as $scope ) {
-            $names[] = isset( $labels[ $scope ] ) ? $labels[ $scope ] : $scope;
+            $names[] = isset( $labels[ $scope ] ) ? $labels[ $scope ] : Ability_Scopes::label( $scope );
         }
         if ( $role_limited ) {
             /* translators: 1: application name, 2: comma-separated permission names */

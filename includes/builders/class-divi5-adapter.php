@@ -68,7 +68,7 @@ final class Divi5_Adapter extends Layout_Adapter {
     }
 
     public static function divi5_active(): bool {
-        return function_exists( 'et_builder_d5_enabled' ) && (bool) et_builder_d5_enabled();
+        return Builder_Presence::of( 'divi5' );
     }
 
     public function version(): string {

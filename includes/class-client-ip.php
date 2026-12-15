@@ -153,7 +153,7 @@ class Client_IP {
         if ( self::HEADER_DEFAULT === $header ) {
             $parts = array_reverse( array_map( 'trim', explode( ',', $value ) ) );
             foreach ( $parts as $candidate ) {
-                $candidate = trim( $candidate, '[]' );
+                $candidate = self::without_port( $candidate );
                 if ( '' === $candidate || false === filter_var( $candidate, FILTER_VALIDATE_IP ) ) {
                     return $remote;
                 }
@@ -164,8 +164,16 @@ class Client_IP {
             return $remote;
         }
 
-        $candidate = trim( $value, '[]' );
+        $candidate = self::without_port( $value );
         return ( false !== filter_var( $candidate, FILTER_VALIDATE_IP ) ) ? $candidate : $remote;
+    }
+
+    private static function without_port( string $entry ): string {
+        if ( 1 === preg_match( '/\A\[([^\]]+)\]:(\d{1,5})\z/', $entry, $m )
+            || 1 === preg_match( '/\A(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})\z/', $entry, $m ) ) {
+            return (int) $m[2] <= 65535 ? $m[1] : '';
+        }
+        return trim( $entry, '[]' );
     }
 
     public static function matches_any( string $ip, array $entries ): bool {

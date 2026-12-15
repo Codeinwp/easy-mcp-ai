@@ -133,9 +133,19 @@ trait Block_Tree {
         }
     }
 
-    protected function is_block_type_registered( $name ) {
-        return class_exists( 'WP_Block_Type_Registry' )
-            && \WP_Block_Type_Registry::get_instance()->is_registered( (string) $name );
+    protected function is_block_type_registered( $name, $post_type ) {
+        if ( Spectra_Legacy_Catalogue::is_of_another_post_type( (string) $name, (string) $post_type ) ) {
+            return false;
+        }
+        return ( class_exists( 'WP_Block_Type_Registry' ) && \WP_Block_Type_Registry::get_instance()->is_registered( (string) $name ) )
+            || Spectra_Legacy_Catalogue::knows( (string) $name, (string) $post_type );
+    }
+
+    protected function other_post_type_refusal( $label, $name, $post_type ) {
+        if ( ! Spectra_Legacy_Catalogue::is_of_another_post_type( (string) $name, (string) $post_type ) ) {
+            return '';
+        }
+        return sprintf( '%1$s uses the block type %2$s, which Spectra offers only in a post of the type %3$s. This post\'s type is %4$s.', $label, $name, Spectra_Legacy_Catalogue::ONE_POST_TYPE[ $name ], $post_type );
     }
 
     protected function block_has_saved_markup( array $block ) {
@@ -152,19 +162,19 @@ trait Block_Tree {
         return false;
     }
 
-    protected function unregistered_block_names( array $blocks ) {
+    protected function unregistered_block_names( array $blocks, $post_type ) {
         $names = array();
         $this->collect_block_names( $blocks, $names );
         $missing = array();
         foreach ( array_keys( $names ) as $name ) {
-            if ( ! $this->is_block_type_registered( $name ) ) {
+            if ( ! $this->is_block_type_registered( $name, $post_type ) ) {
                 $missing[] = $name;
             }
         }
         return $missing;
     }
 
-    protected function parse_markup_for_insert( $markup, $label ) {
+    protected function parse_markup_for_insert( $markup, $label, $post_type ) {
         $blocks = parse_blocks( (string) $markup );
         $out    = array();
         foreach ( $blocks as $block ) {
@@ -181,15 +191,36 @@ trait Block_Tree {
         if ( empty( $out ) ) {
             throw new \InvalidArgumentException( sprintf( '%s contains no blocks.', $label ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        $missing = $this->unregistered_block_names( $out );
-        if ( ! empty( $missing ) ) {
-            throw new \InvalidArgumentException(
+        $unknown   = array();
+        $elsewhere = array();
+        foreach ( $this->unregistered_block_names( $out, $post_type ) as $name ) {
+            $reason = $this->other_post_type_refusal( $label, $name, $post_type );
+            if ( '' === $reason ) {
+                $unknown[] = $name;
+            } else {
+                $elsewhere[ $name ] = $reason;
+            }
+        }
+        $reasons = array_values( $elsewhere );
+        if ( ! empty( $unknown ) ) {
+            array_unshift(
+                $reasons,
                 sprintf(
-                    '%s uses block types that are not registered on this server: %s. A block registered only in the editor JavaScript cannot be validated here; wp_list_block_types shows the server-registered types.',
-                    $label, // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-                    implode( ', ', $missing ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                    '%s uses block types that are not registered on this server: %s. A block registered only in the editor JavaScript cannot be validated here; wp_list_block_types shows the types these tools accept.',
+                    $label,
+                    implode( ', ', $unknown )
                 )
             );
+        }
+        if ( ! empty( $unknown ) && ! empty( $elsewhere ) ) {
+            $line = sprintf( '%1$s uses block types that are not registered on this server (%2$s) and types Spectra offers only in a post of another type (%3$s).', $label, implode( ', ', $unknown ), implode( ', ', array_keys( $elsewhere ) ) );
+            if ( ! \Easy_MCP_AI\MCP\Refusal_Text::fits( $line ) ) {
+                $line = \Easy_MCP_AI\MCP\Refusal_Text::fit( '%s uses block types this post cannot take: some are not registered on this server, some Spectra offers only in a post of another type.', array( (string) $label ) );
+            }
+            throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error( $line, implode( ' ', $reasons ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        if ( ! empty( $reasons ) ) {
+            throw new \InvalidArgumentException( implode( ' ', $reasons ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return $out;
     }
@@ -357,6 +388,7 @@ trait Block_Tree {
         if ( ! is_array( $attributes ) ) {
             $attributes = array();
         }
+        $attributes += Vendor_Block_Attributes::of( (string) $name );
 
         $filtered = apply_filters( 'easy_mcp_ai_block_attribute_schema', $attributes, (string) $name );
         return is_array( $filtered ) ? $filtered : $attributes;

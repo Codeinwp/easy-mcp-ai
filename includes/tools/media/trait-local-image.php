@@ -79,6 +79,10 @@ trait Local_Image {
         return 'the image\'s folder';
     }
 
+    protected function in_own_uploads( string $path ): bool {
+        return Own_Uploads::holds( $path );
+    }
+
     protected function uploads_basedir(): string {
         $uploads = \wp_get_upload_dir();
         return isset( $uploads['basedir'] ) ? (string) $uploads['basedir'] : '';

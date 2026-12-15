@@ -29,7 +29,7 @@ final class Page_Cache_Opt_Out {
 
     public static function is_own_route( string $route ): bool {
         $route = '/' . \Easy_MCP_AI\Ascii::lower( ltrim( $route, '/' ) );
-        foreach ( \Easy_MCP_AI\Rest_Routes\Route_Gate::OWN_NAMESPACES as $namespace ) {
+        foreach ( \Easy_MCP_AI\Rest_Routes\Own_Namespaces::ALL as $namespace ) {
             $namespace = '/' . $namespace;
             if ( $namespace === $route || 0 === strpos( $route, $namespace . '/' ) ) {
                 return true;

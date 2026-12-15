@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Posts;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Stored_Post_Fields;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 
@@ -51,7 +52,7 @@ class Create_Post extends Base_Tool {
                 ),
                 'content'        => array(
                     'type'        => 'string',
-                    'description' => 'The content for the post. HTML is allowed and will be sanitized.',
+                    'description' => 'The content for the post. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'         => array(
                     'type'        => 'string',
@@ -168,6 +169,7 @@ class Create_Post extends Base_Tool {
         \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', 'post' );
 
         self::refuse_future_without_date( $params );
+        $vendor_blocks = $this->settle_vendor_blocks( $params );
 
         $tag_names = self::prepare_term_arguments( $arguments, $params );
 
@@ -206,7 +208,7 @@ class Create_Post extends Base_Tool {
             $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', 'post' ) );
         }
 
-        $result += $translation->finish( (int) $data['id'] );
+        $result += $vendor_blocks + $translation->finish( (int) $data['id'] );
         Stored_Post_Fields::refuse_unstored( (int) $data['id'], 'post', Stored_Post_Fields::expected( $params, false ), 'created', $result );
         return $result;
     }

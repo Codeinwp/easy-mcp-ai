@@ -12,6 +12,12 @@ class Check_Environment {
 
     const MIN_MEMORY_BYTES = 134217728;
 
+    const MIN_MEMORY_BYTES_WITHOUT_OPCACHE = 201326592;
+
+    const ADVISED_MEMORY_BYTES = 268435456;
+
+    const FAILURE_WINDOW = 604800;
+
     const MIN_POST_MAX_SIZE = 8388608;
     const MIN_INPUT_VARS    = 1000;
 
@@ -20,7 +26,7 @@ class Check_Environment {
     public static function run() {
         return array(
             self::evaluate_max_execution_time( (int) ini_get( 'max_execution_time' ) ),
-            self::evaluate_memory_limit( self::rest_memory_limit_bytes() ),
+            self::evaluate_memory_limit( self::rest_memory_limit_bytes(), \Easy_MCP_AI\Memory_Failures::opcache_enabled(), \Easy_MCP_AI\Memory_Failures::read()['recent'] ),
             self::evaluate_input_limits(
                 self::bytes_from_ini( ini_get( 'post_max_size' ) ),
                 (int) ini_get( 'max_input_vars' )
@@ -75,29 +81,97 @@ class Check_Environment {
         return self::parse_ini_bytes( $value );
     }
 
-    public static function evaluate_memory_limit( $bytes ) {
-        $label = __( 'PHP memory limit', 'easy-mcp-ai' );
+    public static function unanswered_memory_failures( $bytes, $opcache, array $failures, $now ) {
+        return array_values(
+            array_filter(
+                $failures,
+                static function ( array $failure ) use ( $bytes, $opcache, $now ) {
+                    return $failure['at'] > $now - self::FAILURE_WINDOW && $failure['at'] <= $now && $failure['limit'] >= (int) $bytes && ( $failure['opcache'] || ! $opcache );
+                }
+            )
+        );
+    }
 
-        if ( (int) $bytes < 0 ) {
-            return Diagnostic_Result::pass( 'g2', Diagnostic_Result::TIER_WARNING, $label, __( 'No limit set.', 'easy-mcp-ai' ), array( 'memory_limit' => -1 ) );
+    public static function evaluate_memory_limit( $bytes, $opcache = true, array $failures = array(), $now = null ) {
+        $label    = __( 'PHP memory limit', 'easy-mcp-ai' );
+        $bytes    = (int) $bytes;
+        $evidence = array(
+            'memory_limit' => $bytes < 0 ? -1 : $bytes,
+            'opcache'      => (bool) $opcache,
+        );
+
+        if ( $bytes < 0 ) {
+            return Diagnostic_Result::pass( 'g2', Diagnostic_Result::TIER_WARNING, $label, __( 'No limit set.', 'easy-mcp-ai' ), $evidence );
         }
 
-        if ( (int) $bytes < self::MIN_MEMORY_BYTES ) {
-            return Diagnostic_Result::warn(
-                'g2',
-                Diagnostic_Result::TIER_WARNING,
-                $label,
-                sprintf(
-                    /* translators: %s: configured memory limit, e.g. "64M". */
-                    __( 'Set to %s. Listing the full tool set can exhaust this on sites with many plugin abilities.', 'easy-mcp-ai' ),
-                    \size_format( (int) $bytes )
-                ),
-                __( 'Raise memory_limit to 128M or more, or set WP_MEMORY_LIMIT in wp-config.php.', 'easy-mcp-ai' ),
-                array( 'memory_limit' => (int) $bytes )
+        $failed = self::unanswered_memory_failures( $bytes, (bool) $opcache, $failures, null === $now ? time() : (int) $now );
+        $detail = array();
+        if ( $bytes < self::MIN_MEMORY_BYTES ) {
+            $detail[] = sprintf(
+                /* translators: %s: configured memory limit, e.g. "64M". */
+                __( 'Set to %s. Listing the full tool set can exhaust this on sites with many plugin abilities.', 'easy-mcp-ai' ),
+                \size_format( $bytes )
+            );
+        } elseif ( ! $opcache && $bytes < self::MIN_MEMORY_BYTES_WITHOUT_OPCACHE ) {
+            $detail[] = sprintf(
+                /* translators: %s: configured memory limit, e.g. "128 MB". */
+                __( 'Set to %s with OPcache off. Without OPcache PHP compiles every file on each request, and requests from AI clients can run out of memory on a site with large plugins.', 'easy-mcp-ai' ),
+                \size_format( $bytes )
             );
         }
+        if ( array() !== $failed ) {
+            $latest                    = end( $failed );
+            $evidence['failures']      = count( $failed );
+            $evidence['last_failure']  = $latest['at'];
+            $evidence['failure_limit'] = $latest['limit'];
+            $date                      = \wp_date( \get_option( 'date_format', 'Y-m-d' ), $latest['at'] );
+            $sentence = count( $failures ) >= \Easy_MCP_AI\Memory_Failures::RECENT
+                /* translators: 1: number of requests, 2: a date, 3: a memory limit, e.g. "128 MB". */
+                ? _n(
+                    'At least %1$d request to this plugin ran out of memory in the last 7 days, on %2$s at a limit of %3$s.',
+                    'At least %1$d requests to this plugin ran out of memory in the last 7 days, the latest on %2$s at a limit of %3$s.',
+                    count( $failed ),
+                    'easy-mcp-ai'
+                )
+                /* translators: 1: number of requests, 2: a date, 3: a memory limit, e.g. "128 MB". */
+                : _n(
+                    '%1$d request to this plugin ran out of memory in the last 7 days, on %2$s at a limit of %3$s.',
+                    '%1$d requests to this plugin ran out of memory in the last 7 days, the latest on %2$s at a limit of %3$s.',
+                    count( $failed ),
+                    'easy-mcp-ai'
+                );
+            $detail[] = sprintf( $sentence, count( $failed ), $date, \size_format( $latest['limit'] ) );
+        }
 
-        return Diagnostic_Result::pass( 'g2', Diagnostic_Result::TIER_WARNING, $label, \size_format( (int) $bytes ), array( 'memory_limit' => (int) $bytes ) );
+        if ( array() === $detail ) {
+            return Diagnostic_Result::pass( 'g2', Diagnostic_Result::TIER_WARNING, $label, \size_format( $bytes ), $evidence );
+        }
+
+        $raise = $bytes < self::ADVISED_MEMORY_BYTES
+            ? __( 'Raise memory_limit to 256M, or set WP_MEMORY_LIMIT to 256M in wp-config.php.', 'easy-mcp-ai' )
+            : sprintf(
+                /* translators: %s: the current memory limit as PHP writes it, e.g. "512M". */
+                __( 'Raise memory_limit above %s, in php.ini or with WP_MEMORY_LIMIT in wp-config.php.', 'easy-mcp-ai' ),
+                self::ini_size( $bytes )
+            );
+
+        return Diagnostic_Result::warn(
+            'g2',
+            Diagnostic_Result::TIER_WARNING,
+            $label,
+            implode( ' ', $detail ),
+            $opcache ? $raise : $raise . ' ' . __( 'Or ask your host to turn on OPcache.', 'easy-mcp-ai' ),
+            $evidence
+        );
+    }
+
+    private static function ini_size( int $bytes ): string {
+        foreach ( array( 'M' => MB_IN_BYTES, 'K' => KB_IN_BYTES ) as $unit => $size ) {
+            if ( 0 === $bytes % $size ) {
+                return ( $bytes / $size ) . $unit;
+            }
+        }
+        return (string) $bytes;
     }
 
     public static function evaluate_input_limits( $post_max_bytes, $max_input_vars ) {

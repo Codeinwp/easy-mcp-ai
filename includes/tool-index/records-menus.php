@@ -1,0 +1,148 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+return array(
+    'Easy_MCP_AI\\Tools\\Menus\\List_Menus' => array(
+        'name' => 'wp_list_menus',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'List Menus',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Get_Menu' => array(
+        'name' => 'wp_get_menu',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Get Menu',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\List_Menu_Items' => array(
+        'name' => 'wp_list_menu_items',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'List Menu Items',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Create_Menu_Item' => array(
+        'name' => 'wp_create_menu_item',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Create Menu Item',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Create_Menu' => array(
+        'name' => 'wp_create_menu',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Create Menu',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Update_Menu' => array(
+        'name' => 'wp_update_menu',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Update Menu',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Delete_Menu' => array(
+        'name' => 'wp_delete_menu',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Delete Menu',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Update_Menu_Item' => array(
+        'name' => 'wp_update_menu_item',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Update Menu Item',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Delete_Menu_Item' => array(
+        'name' => 'wp_delete_menu_item',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Delete Menu Item',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Menus\\Reorder_Menu_Items' => array(
+        'name' => 'wp_reorder_menu_items',
+        'category' => 'menus',
+        'annotations' => array(
+            'title' => 'Reorder Menu Items',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+);

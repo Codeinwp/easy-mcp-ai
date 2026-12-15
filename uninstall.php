@@ -24,6 +24,7 @@ wp_clear_scheduled_hook( 'easy_mcp_ai_cleanup_change_log' );
 wp_clear_scheduled_hook( 'easy_mcp_ai_cleanup_tasks' );
 wp_clear_scheduled_hook( 'easy_mcp_ai_cleanup_approvals' );
 wp_clear_scheduled_hook( 'easy_mcp_ai_skills_sync' );
+wp_clear_scheduled_hook( 'easy_mcp_ai_provider_ips_fetch' );
 wp_clear_scheduled_hook( 'easy_mcp_ai_oauth_cimd_probe' );
 wp_unschedule_hook( 'easy_mcp_ai_task_tick' );
 wp_unschedule_hook( 'easy_mcp_ai_search_replace_tick' );
@@ -48,11 +49,16 @@ $options = array( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.N
     'easy_mcp_ai_api_key_header_only',
     'easy_mcp_ai_setup_complete',
     'easy_mcp_ai_rate_limit_per_minute',
+    'easy_mcp_ai_reply_max_bytes',
     'easy_mcp_ai_session_ttl_minutes',
     'easy_mcp_ai_cors_origins',
     'easy_mcp_ai_audit_log_retention',
     'easy_mcp_ai_enabled_categories',
     'easy_mcp_ai_ip_whitelist',
+    'easy_mcp_ai_ip_whitelist_allow_providers',
+    'easy_mcp_ai_provider_ips_sync',
+    'easy_mcp_ai_provider_ips_list',
+    'easy_mcp_ai_provider_ips_state',
     'easy_mcp_ai_disabled_tools',
     'easy_mcp_ai_tool_policy',
     'easy_mcp_ai_enabled_tools',
@@ -108,15 +114,28 @@ $options = array( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.N
     'easy_mcp_ai_yoast_settings_lock',
     'easy_mcp_ai_rank_math_settings_lock',
     'easy_mcp_ai_squirrly_settings_lock',
+    'easy_mcp_ai_essential_addons_lock',
+    'easy_mcp_ai_premium_addons_lock',
+    'easy_mcp_ai_happy_addons_lock',
+    'easy_mcp_ai_xpro_addons_lock',
+    'easy_mcp_ai_piotnet_addons_lock',
+    'easy_mcp_ai_element_pack_lock',
+    'easy_mcp_ai_powerpack_lock',
+    'easy_mcp_ai_ht_mega_lock',
+    'easy_mcp_ai_qi_addons_lock',
+    'easy_mcp_ai_unlimited_elements_lock',
     'easy_mcp_ai_aioseo_settings_lock',
     'easy_mcp_ai_translation_lock',
     'easy_mcp_ai_theme_mods_lock',
+    'easy_mcp_ai_cptui_lock_post_type',
+    'easy_mcp_ai_cptui_lock_taxonomy',
     'easy_mcp_ai_cloud_site_id',
     'easy_mcp_ai_cloud_key',
     'easy_mcp_ai_cloud_register',
     'easy_mcp_ai_last_tool_call',
     'easy_mcp_ai_call_observations',
     'easy_mcp_ai_connect',
+    'easy_mcp_ai_memory_failures',
     'easy_mcp_ai_change_log_db_version',
     'easy_mcp_ai_tasks_db_version',
     'easy_mcp_ai_tasks_tick_budget_seconds',
@@ -185,6 +204,7 @@ if ( is_multisite() ) {
         wp_unschedule_hook( 'easy_mcp_ai_task_tick' );
         wp_unschedule_hook( 'easy_mcp_ai_search_replace_tick' );
         wp_clear_scheduled_hook( 'easy_mcp_ai_skills_sync' );
+        wp_clear_scheduled_hook( 'easy_mcp_ai_provider_ips_fetch' );
         wp_clear_scheduled_hook( 'easy_mcp_ai_oauth_cimd_probe' );
         $easy_mcp_ai_admin_role = get_role( 'administrator' );
         if ( $easy_mcp_ai_admin_role ) {
@@ -209,8 +229,11 @@ if ( is_multisite() ) {
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_session_%', '_transient_timeout_easy_mcp_ai_session_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_rate_%', '_transient_timeout_easy_mcp_ai_rate_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_priv_rate_%', '_transient_timeout_easy_mcp_ai_priv_rate_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
+        $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_easy_mcp_ai_reply_' ) . '%', $wpdb->esc_like( '_transient_timeout_easy_mcp_ai_reply_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
+        $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_easy_mcp_ai_replies_' ) . '%', $wpdb->esc_like( '_transient_timeout_easy_mcp_ai_replies_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'easy_mcp_ai_approval_void_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for option cleanup on uninstall.
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'easy_mcp_ai_self_create_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for claim cleanup on uninstall.
+        $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'easy_mcp_ai_translatepress_lock_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for lock cleanup on uninstall.
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_thr_%', '_transient_timeout_easy_mcp_ai_thr_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_reflog_%', '_transient_timeout_easy_mcp_ai_reflog_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_ipreflog_%', '_transient_timeout_easy_mcp_ai_ipreflog_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
@@ -265,6 +288,9 @@ if ( is_multisite() ) {
     $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'easy_mcp_ai_approval_void_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for option cleanup on uninstall.
     $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_rate_%', '_transient_timeout_easy_mcp_ai_rate_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
     $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_priv_rate_%', '_transient_timeout_easy_mcp_ai_priv_rate_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
+    $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_easy_mcp_ai_reply_' ) . '%', $wpdb->esc_like( '_transient_timeout_easy_mcp_ai_reply_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
+    $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_easy_mcp_ai_replies_' ) . '%', $wpdb->esc_like( '_transient_timeout_easy_mcp_ai_replies_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
+    $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'easy_mcp_ai_translatepress_lock_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for lock cleanup on uninstall.
     $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_thr_%', '_transient_timeout_easy_mcp_ai_thr_%', '_site_transient_easy_mcp_ai_thr_%', '_site_transient_timeout_easy_mcp_ai_thr_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
     $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_reflog_%', '_transient_timeout_easy_mcp_ai_reflog_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
     $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_ipreflog_%', '_transient_timeout_easy_mcp_ai_ipreflog_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.

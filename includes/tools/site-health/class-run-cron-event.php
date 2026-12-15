@@ -93,8 +93,20 @@ class Run_Cron_Event extends Base_Tool {
 
         $event = $this->select_event( $hook, $arguments );
         self::refuse_if_a_callback_exits( $hook );
+        self::refuse_a_theme_post_publish( $event );
 
         return $this->consume_and_run( $event );
+    }
+
+    private static function refuse_a_theme_post_publish( array $event ): void {
+        if ( 'publish_future_post' !== $event['hook'] ) {
+            return;
+        }
+        $args    = array_values( (array) $event['args'] );
+        $refusal = \Easy_MCP_AI\Tools\Theme_Posts::publish_refusal( $args[0] ?? 0 );
+        if ( null !== $refusal ) {
+            throw $refusal;
+        }
     }
 
     private static function refuse_if_a_callback_exits( $hook ) {

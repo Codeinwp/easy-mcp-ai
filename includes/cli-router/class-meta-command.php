@@ -78,6 +78,32 @@ abstract class Meta_Command extends Command_Handler {
         unset( $object_id, $meta_key, $meta_value );
     }
 
+    protected function pods_object( $object_id ): ?array {
+        unset( $object_id );
+        return null;
+    }
+
+    private function pods_refusal( $object_id, string $meta_key, bool $delete ): ?array {
+        $target = $this->pods_object( $object_id );
+        if ( null === $target ) {
+            return null;
+        }
+        $refused = \Easy_MCP_AI\Meta\Pods_Fields::exception( $target[0], $target[1], (string) \wp_unslash( $meta_key ), $delete );
+        if ( null === $refused ) {
+            return null;
+        }
+        return array( $refused->getMessage(), (string) self::whole_refusal( $refused ) );
+    }
+
+    private function refuse_pods_field( $object_id, string $meta_key, bool $delete ): void {
+        $refusal = $this->pods_refusal( $object_id, $meta_key, $delete );
+        if ( null === $refusal ) {
+            return;
+        }
+        $this->ctx->out->warning( $refusal[1] );
+        $this->ctx->out->error( $refusal[0] );
+    }
+
     abstract protected function delete_metadata( $object_id, string $meta_key, string $meta_value = '' ): bool;
 
     protected function resolve_args( array $args, string $subcommand ): array {
@@ -355,6 +381,7 @@ abstract class Meta_Command extends Command_Handler {
             $this->delete_all( $inv, $ctx, $object_id );
             return;
         }
+        $this->refuse_pods_field( $object_id, $meta_key, true );
 
         $before = $this->stored_values( $this->write_object_id( $object_id ), $meta_key );
         if ( null === $before ) {
@@ -408,6 +435,7 @@ abstract class Meta_Command extends Command_Handler {
         $meta_value = Read_Value::read( $ctx->out, $meta_value, $inv->assoc );
 
         $object_id = $this->check_object_id( $object_id, 'add' );
+        $this->refuse_pods_field( $object_id, $meta_key, false );
         $this->check_value( $object_id, $meta_key, $meta_value );
 
         $meta_value = self::slash( $meta_value );
@@ -437,6 +465,7 @@ abstract class Meta_Command extends Command_Handler {
         $meta_value = Read_Value::read( $ctx->out, $meta_value, $inv->assoc );
 
         $object_id = $this->check_object_id( $object_id, 'update' );
+        $this->refuse_pods_field( $object_id, $meta_key, false );
         $this->check_value( $object_id, $meta_key, $meta_value );
 
         $meta_value = $this->sanitize_meta( $meta_key, $meta_value );
@@ -502,6 +531,7 @@ abstract class Meta_Command extends Command_Handler {
         $this->guard_key( $meta_key, true );
 
         $object_id = $this->check_object_id( $object_id, 'patch' );
+        $this->refuse_pods_field( $object_id, $meta_key, false );
         $key_path  = self::key_path( array_slice( $args, 3 ) );
 
         if ( 'delete' === $action ) {
@@ -826,6 +856,12 @@ abstract class Meta_Command extends Command_Handler {
             $this->batch->run(
                 $keys,
                 function ( $meta_key ) use ( $ctx, $object_id, &$errors ): string {
+                    $pods = $this->pods_refusal( $object_id, (string) $meta_key, true );
+                    if ( null !== $pods ) {
+                        $ctx->out->warning( $pods[1] );
+                        $errors = true;
+                        return Batch::FAILURE;
+                    }
                     $success = $this->delete_metadata( $object_id, (string) $meta_key );
                     $kept    = $success ? $this->meta_kept( $object_id, (string) $meta_key ) : false;
                     if ( $success && false === $kept ) {

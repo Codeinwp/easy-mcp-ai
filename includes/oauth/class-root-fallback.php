@@ -144,15 +144,11 @@ class Root_Fallback {
     }
 
     public static function dispatch( \WP $wp ): void {
-        $uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) \wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never output.
-        $path = (string) \wp_parse_url( $uri, PHP_URL_PATH );
-        $home_path = \Easy_MCP_AI\Plugin::home_path();
-        if ( null === self::endpoint_path( self::request_method(), $path, $home_path ) ) {
+        $read = self::read_endpoint();
+        if ( null === $read ) {
             return;
         }
-
-        $request   = self::read_request();
-        $endpoint  = self::endpoint_for( $request['method'], $path, $request['query'], $request['body'], $request['content_type'], $home_path );
+        list( $endpoint, $request ) = $read;
         if ( 'authorize' === $endpoint ) {
             \Easy_MCP_AI\Cache\Page_Cache_Opt_Out::apply_to_direct_response();
         }
@@ -167,7 +163,24 @@ class Root_Fallback {
             \Easy_MCP_AI\Plugin::instance()->serve_oauth_authorize( 'none' );
             return;
         }
+        \Easy_MCP_AI\Memory_Failures::watch();
         $wp->query_vars['rest_route'] = '/easy-mcp-ai/v1/oauth/' . $endpoint;
+    }
+
+    public static function may_take(): bool {
+        $read = self::read_endpoint();
+        return null !== $read && null !== $read[0];
+    }
+
+    private static function read_endpoint(): ?array {
+        $uri       = isset( $_SERVER['REQUEST_URI'] ) ? (string) \wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never output.
+        $path      = (string) \wp_parse_url( $uri, PHP_URL_PATH );
+        $home_path = \Easy_MCP_AI\Plugin::home_path();
+        if ( null === self::endpoint_path( self::request_method(), $path, $home_path ) ) {
+            return null;
+        }
+        $request = self::read_request();
+        return array( self::endpoint_for( $request['method'], $path, $request['query'], $request['body'], $request['content_type'], $home_path ), $request );
     }
 
     private static function may_answer( \WP $wp ): bool {

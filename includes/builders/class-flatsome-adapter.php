@@ -114,7 +114,7 @@ final class Flatsome_Adapter extends Shortcode_Adapter {
     }
 
     public function is_present(): bool {
-        return function_exists( 'get_template' ) && 'flatsome' === get_template();
+        return Builder_Presence::of( $this->id() );
     }
 
     public function version(): string {

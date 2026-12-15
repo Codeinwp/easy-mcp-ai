@@ -8,6 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Config {
     const RATE_LIMIT_PER_MINUTE = 120;
 
+    const REPLY_MAX_BYTES = 38000;
+
     const VALIDATE_STORED = array(
         'oauth_enabled',
         'change_log_db_rows_per_call',
@@ -32,9 +34,12 @@ class Config {
         'oauth_discovery_pointer',
         'connect_roles',
         'skills_sync',
+        'ip_whitelist_allow_providers',
+        'provider_ips_sync',
         'api_key_header_only',
         'oauth_cimd',
         'draft_mode',
+        'reply_max_bytes',
     );
 
     const SUCCEEDS = array( 'draft_mode' => 'force_draft_on_create' );
@@ -52,6 +57,8 @@ class Config {
             'disabled_tools' => array( array(), 'array' ),
             'allowed_tool_patterns' => array( array(), 'array' ),
             'ip_whitelist' => array( '', 'ip_list' ),
+            'ip_whitelist_allow_providers' => array( false, 'boolean' ),
+            'provider_ips_sync' => array( true, 'opt_out' ),
             'self_service_keys' => array( false, 'boolean' ),
             'self_service_max_keys' => array( 10, 'integer', 1, 1000 ),
             'api_key_site_host' => array( '', 'host' ),
@@ -93,6 +100,7 @@ class Config {
             'brand_name' => array( 'Easy MCP AI', 'brand' ),
             'paused' => array( false, 'paused' ),
             'skills_sync' => array( true, 'opt_out' ),
+            'reply_max_bytes' => array( self::REPLY_MAX_BYTES, 'reply_bytes', 8192, 500000 ),
             'ga_default_property_id' => array( '', 'ga_property' ),
             'gsc_default_site_url' => array( '', 'gsc_site' ),
         );
@@ -254,6 +262,12 @@ class Config {
                             break;
                         }
                     }
+                    return (int) $raw;
+                }
+                break;
+            case 'reply_bytes':
+                if ( ( is_int( $raw ) || ( is_string( $raw ) && preg_match( '/^\d+$/D', $raw ) ) )
+                    && ( 0 === (int) $raw || ( $raw >= $spec[2] && $raw <= $spec[3] ) ) ) {
                     return (int) $raw;
                 }
                 break;

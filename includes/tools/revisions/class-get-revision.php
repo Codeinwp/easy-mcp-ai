@@ -1,7 +1,9 @@
 <?php
 namespace Easy_MCP_AI\Tools\Revisions;
 
+use Easy_MCP_AI\MCP\Reply_Fit;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -55,22 +57,26 @@ class Get_Revision extends Base_Tool {
         $this->validate_required( $arguments, array( 'post_id', 'revision_id' ) );
 
         $post_id     = $this->parse_required_id( $arguments['post_id'], 'post_id' );
-        $rest_base   = $this->resolve_post_rest_base( $post_id );
         $revision_id = $this->parse_required_id( $arguments['revision_id'], 'revision_id' );
 
-        $data = $this->rest_request(
-            'GET',
-            '/wp/v2/' . $rest_base . '/' . $post_id . '/revisions/' . $revision_id,
-            array( 'context' => 'edit' )
+        $data = Hidden_Post_Types::run_for_post(
+            $post_id,
+            function () use ( $post_id, $revision_id ) {
+                Hidden_Post_Types::refuse_unreadable_post( $post_id );
+                return $this->rest_request( 'GET', $this->post_rest_route( $post_id ) . '/revisions/' . $revision_id, array( 'context' => 'edit' ) );
+            }
         );
 
-        return array(
-            'id'      => $data['id'],
-            'author'  => $data['author'],
-            'date'    => $data['date'],
-            'title'   => $data['title']['raw'] ?? wp_strip_all_tags( $data['title']['rendered'] ?? '' ),
-            'content' => $data['content']['raw'] ?? wp_strip_all_tags( $data['content']['rendered'] ?? '' ),
-            'excerpt' => $data['excerpt']['raw'] ?? wp_strip_all_tags( $data['excerpt']['rendered'] ?? '' ),
+        return Reply_Fit::long_last(
+            array(
+                'id'      => $data['id'],
+                'author'  => $data['author'],
+                'date'    => $data['date'],
+                'title'   => $data['title']['raw'] ?? wp_strip_all_tags( $data['title']['rendered'] ?? '' ),
+                'content' => $data['content']['raw'] ?? wp_strip_all_tags( $data['content']['rendered'] ?? '' ),
+                'excerpt' => $data['excerpt']['raw'] ?? wp_strip_all_tags( $data['excerpt']['rendered'] ?? '' ),
+            ),
+            array( 'content' )
         );
     }
 }

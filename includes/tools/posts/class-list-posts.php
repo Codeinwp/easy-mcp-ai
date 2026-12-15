@@ -3,7 +3,8 @@ namespace Easy_MCP_AI\Tools\Posts;
 
 use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
-use Easy_MCP_AI\Tools\CPT\List_CPT_Items;
+use Easy_MCP_AI\Tools\CPT\Id_Tiebreak;
+use Easy_MCP_AI\Tools\CPT\Raw_Post;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -265,7 +266,7 @@ class List_Posts extends Base_Tool {
 
         $posts = $response->get_data();
 
-        return \Easy_MCP_AI\Tools\CPT\List_CPT_Items::with_raw_redacted(
+        return Raw_Post::with_redacted(
             array_merge(
                 array( 'posts' => Translation_Read::label_rows( self::post_rows( $posts, $context, $raw_columns ) ) ),
                 $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $posts ) )
@@ -519,7 +520,7 @@ class List_Posts extends Base_Tool {
                 'link'           => $post['link'],
             );
             if ( $raw_columns ) {
-                $item['raw'] = is_object( $object ) ? \Easy_MCP_AI\Tools\CPT\List_CPT_Items::raw_post( $object ) : null;
+                $item['raw'] = is_object( $object ) ? Raw_Post::columns( $object ) : null;
             }
             $result[] = $item;
         }
@@ -563,14 +564,14 @@ class List_Posts extends Base_Tool {
                     $args[ $key ] = $value;
                 }
             }
-            return List_CPT_Items::with_tiebreak_marker( $args );
+            return Id_Tiebreak::mark( $args );
         };
         add_filter( 'rest_post_query', $filter, 10, 2 );
-        add_filter( 'posts_clauses_request', array( List_CPT_Items::class, 'id_tiebreak_clauses' ), PHP_INT_MAX, 2 );
+        add_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX, 2 );
         try {
             return rest_do_request( $request );
         } finally {
-            remove_filter( 'posts_clauses_request', array( List_CPT_Items::class, 'id_tiebreak_clauses' ), PHP_INT_MAX );
+            remove_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX );
             remove_filter( 'rest_post_query', $filter, 10 );
         }
     }
@@ -620,7 +621,7 @@ class List_Posts extends Base_Tool {
 
     private static function refuse_protected_meta_filter( array $keys, array $caps ): void {
         foreach ( $keys as $key ) {
-            if ( is_protected_meta( $key, 'post' ) && ! self::can_edit_every_post( $caps ) ) {
+            if ( \Easy_MCP_AI\Meta\Meta_Key::is_protected( $key, 'post' ) && ! self::can_edit_every_post( $caps ) ) {
                 throw new \RuntimeException( sprintf( 'Meta filter on protected key "%s" refused: protected meta is shown only to users who can edit the post, and this query can match posts you cannot edit (needs %s, %s and %s).', $key, $caps['edit_others'], $caps['edit_publish'], $caps['edit_private'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
         }

@@ -17,7 +17,7 @@ class Delete_Term_Meta extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Deletes a term meta key. Required: `term_id`, `key`. Optional: `value` — if provided, deletes only rows matching that value; omit to remove ALL rows for the key. Returns { deleted: bool, term_id, taxonomy, key, value_provided: bool }. If a plugin stops the delete (a `delete_term_metadata` filter returning true, which makes WordPress answer true and keep the rows), the call is an error. Authorization is WordPress\'s own: the per-term `edit_term` capability, and core\'s `delete_term_meta` check for that term and key — the key\'s registered auth callback plus any auth_term_meta filters, for every key (a key a plugin registered with a rule that denies is refused, administrators included); a protected key nothing has registered needs administrator privileges. A key containing a backslash is refused (WordPress removes it before it stores or matches the key).';
+        return 'Deletes a term meta key. Required: `term_id`, `key`. Optional: `value` — if provided, deletes only rows matching that value; omit to remove ALL rows for the key. Returns { deleted: bool, term_id, taxonomy, key, value_provided: bool }. If a plugin stops the delete (a `delete_term_metadata` filter returning true, which makes WordPress answer true and keep the rows), the call is an error. Authorization is WordPress\'s own: the per-term `edit_term` capability, and core\'s `delete_term_meta` check for that term and key — the key\'s registered auth callback plus any auth_term_meta filters, for every key (a key a plugin registered with a rule that denies is refused, administrators included); a protected key nothing has registered needs administrator privileges. A key containing a backslash is refused (WordPress removes it before it stores or matches the key). A Pods field Pods keeps outside the meta rows (a relationship or file field other than a simple list\'s, or any other field of a pod with table storage) is refused: deleting the rows would leave Pods reading the old value.';
     }
 
     public function get_category() {
@@ -85,6 +85,7 @@ class Delete_Term_Meta extends Base_Tool {
         }
 
         $this->assert_term_meta_key_allowed( $key, $term, 'delete_term_meta' );
+        \Easy_MCP_AI\Meta\Pods_Fields::refuse( 'term', (string) $term->taxonomy, $key, true );
 
         $this->refuse_delete_value_read_as_empty( $arguments );
         $value_provided = array_key_exists( 'value', $arguments );

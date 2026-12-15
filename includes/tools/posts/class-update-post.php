@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Posts;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Content_Hash;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
@@ -60,7 +61,7 @@ class Update_Post extends Base_Tool {
                 ),
                 'content'        => array(
                     'type'        => 'string',
-                    'description' => 'The new content for the post. HTML is allowed and will be sanitized.',
+                    'description' => 'The new content for the post. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'         => array(
                     'type'        => 'string',
@@ -197,6 +198,7 @@ class Update_Post extends Base_Tool {
         }
 
         $this->refuse_builder_owned_write( $post_id, array_key_exists( 'content', $params ), (array) ( $params['meta'] ?? array() ) );
+        $vendor_blocks = $this->settle_vendor_blocks( $params, $post_id );
 
         $tag_names       = Create_Post::prepare_term_arguments( $arguments, $params );
         $created_tag_ids = null === $tag_names ? null : Create_Post::resolve_tag_names( $tag_names, $params );
@@ -217,7 +219,7 @@ class Update_Post extends Base_Tool {
 
         $result     = $this->result( $data, $params, $created_tag_ids, $meta_sent, $unstored );
         $translated = $translation->finish( $post_id );
-        return array_merge( self::with_updated( $result, $data, $echoed, $params, $post_id ), $translated ) + Content_Hash::of_post( $post_id, true );
+        return array_merge( self::with_updated( $result, $data, $echoed, $params, $post_id ), $translated ) + $vendor_blocks + Content_Hash::of_post( $post_id, true );
     }
 
     private static function text_params( array $arguments ): array {

@@ -73,12 +73,15 @@ final class Unseen_Abilities {
         }
         $vendors = array();
         foreach ( preg_split( '/\s+/', trim( $scope ) ) as $part ) {
-            if ( 0 !== strpos( (string) $part, 'mcp:abilities:' ) ) {
+            $parsed = \Easy_MCP_AI\OAuth\Ability_Scopes::parse( (string) $part );
+            if ( null === $parsed || 'all' === $parsed['kind'] ) {
                 continue;
             }
-            $prefix = Dynamic_Tool_Registrar::normalize_identifier( substr( (string) $part, strlen( 'mcp:abilities:' ) ) );
+            $prefix = 'single' === $parsed['kind']
+                ? Dynamic_Tool_Registrar::normalize_identifier( (string) strstr( $parsed['name'], '/', true ) )
+                : $parsed['plugin'];
             foreach ( Vendor_Abilities::CLASSES as $class ) {
-                if ( $class::PREFIX === $prefix . '/' && $class::plugin_loaded() && ! $class::own_abilities_registered() ) {
+                if ( Dynamic_Tool_Registrar::normalize_identifier( rtrim( $class::PREFIX, '/' ) ) === $prefix && $class::plugin_loaded() && ! $class::own_abilities_registered() ) {
                     $vendors[ $class::VENDOR ] = true;
                 }
             }

@@ -23,7 +23,7 @@ class Blocks_Get extends Local_Block_Tool {
     }
 
     public function get_description() {
-        return "Read the block tree of a page, post or product on this site: each block's path, name, attributes and a preview of its HTML, and the post's modified value. Use the paths and modified with blocks_edit (a path is a position and moves when the post changes). If modified is null it could not be read, and edits that use paths are refused.";
+        return "Read the block tree of a page, post or product on this site: each block's path, name, attributes and a preview of its HTML, and the post's modified value. A tree too long for one reply comes with fewer levels than asked and says so first in `partial`: read the children with path. Use the paths and modified with blocks_edit (a path is a position and moves when the post changes). If modified is null it could not be read, and edits that use paths are refused.";
     }
 
     public function get_input_schema() {
@@ -63,6 +63,9 @@ class Blocks_Get extends Local_Block_Tool {
         }
         $got    = $this->ask( 'wp_get_post_blocks', $args, false, self::target( 'blocks_get', $post_id, $type ) );
         $output = array_merge( array( 'content_notice' => Block_Checks::SITE_CONTENT_NOTICE ), $got, array( 'modified' => $modified ) );
+        if ( isset( $output['partial'] ) ) {
+            $output = array( 'partial' => $output['partial'] ) + $output;
+        }
         if ( null === $modified ) {
             $output['message'] = 'modified could not be read, so blocks_edit ops with a path will be refused until it can.';
             $predicate         = self::unavailable_predicate( self::read_tool( $type ) );

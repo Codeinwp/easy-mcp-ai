@@ -14,11 +14,34 @@ abstract class Vendor_Abilities {
 
     const CAPABILITY = '';
 
-    const CLASSES = array( Learnpress_Abilities::class, Elementor_Abilities::class, Breakdance_Abilities::class, Latepoint_Abilities::class );
+    const CLASSES = array( Learnpress_Abilities::class, Elementor_Abilities::class, Breakdance_Abilities::class, Latepoint_Abilities::class, Fluentform_Abilities::class, Formidable_Abilities::class, Sureforms_Abilities::class, Spectra_Blocks_Abilities::class );
+
+    const PREFIXES = array(
+        'learnpress/'       => Learnpress_Abilities::class,
+        'elementor/'        => Elementor_Abilities::class,
+        'breakdance/'       => Breakdance_Abilities::class,
+        'latepoint/'        => Latepoint_Abilities::class,
+        'fluentform/'       => Fluentform_Abilities::class,
+        'formidable-forms/' => Formidable_Abilities::class,
+        'sureforms/'        => Sureforms_Abilities::class,
+        'spectra-blocks/'   => Spectra_Blocks_Abilities::class,
+    );
+
+    const NEEDS = array(
+        'learnpress'     => array( 'class', 'LearnPress\\MCP\\Abilities' ),
+        'elementor'      => array( 'class', 'Elementor\\Modules\\Mcp\\Module' ),
+        'breakdance'     => array( 'breakdance', 'BREAKDANCE_MODE' ),
+        'latepoint_file' => array( 'constant', 'LATEPOINT_ABSPATH' ),
+        'latepoint'      => array( 'class', 'LatePointAbilities' ),
+        'fluentform'     => array( 'class', 'FluentForm\\App\\Modules\\MCP\\MCPInit' ),
+        'formidable'     => array( 'class', 'FrmAbilitiesFormsController' ),
+        'sureforms'      => array( 'class', 'SRFM\\Inc\\Abilities\\Abilities_Registrar' ),
+        'spectra_blocks' => array( 'class', 'SpectraBlocks\\AbilitiesManager' ),
+    );
 
     const TICKS_SETTLED_OPTION = 'easy_mcp_ai_vendor_ability_ticks_settled';
 
-    const TICKS_SETTLED_VERSION = 2;
+    const TICKS_SETTLED_VERSION = 6;
 
     const SETTLED_IN = 1;
 
@@ -28,6 +51,22 @@ abstract class Vendor_Abilities {
 
     public static function serve( bool $ours = true ): void {
         self::$ours = $ours;
+    }
+
+    public static function may_register( string $registration ): bool {
+        if ( ! self::$ours ) {
+            return false;
+        }
+        list( $kind, $symbol ) = self::NEEDS[ $registration ] ?? array( '', '' );
+        switch ( $kind ) {
+            case 'class':
+                return class_exists( $symbol );
+            case 'constant':
+                return defined( $symbol );
+            case 'breakdance':
+                return defined( $symbol ) && 'breakdance' === constant( $symbol );
+        }
+        return true;
     }
 
     public static function serve_background_tick(): bool {
@@ -53,13 +92,18 @@ abstract class Vendor_Abilities {
         return 1 === preg_match( '#^/?easy-mcp-ai(-admin|-profile)?/v1(/|$)#i', $route );
     }
 
-    public static function vendor_of( string $prefix ): ?string {
-        foreach ( self::CLASSES as $class ) {
-            if ( $class::PREFIX === $prefix . '/' ) {
+    public static function vendors(): array {
+        return array_map(
+            static function ( string $class ): string {
                 return $class::VENDOR;
-            }
-        }
-        return null;
+            },
+            self::CLASSES
+        );
+    }
+
+    public static function vendor_of( string $prefix ): ?string {
+        $class = self::PREFIXES[ $prefix . '/' ] ?? null;
+        return null === $class ? null : $class::VENDOR;
     }
 
     public static function capability_of( string $slug ): ?string {
@@ -95,6 +139,10 @@ abstract class Vendor_Abilities {
         \update_option( self::TICKS_SETTLED_OPTION, self::TICKS_SETTLED_VERSION );
     }
 
+    public static function settled(): bool {
+        return self::settled_pass() >= static::SETTLED_IN;
+    }
+
     public static function settled_pass(): int {
         $stored = \get_option( self::TICKS_SETTLED_OPTION );
         if ( is_int( $stored ) ) {
@@ -117,12 +165,8 @@ abstract class Vendor_Abilities {
     abstract protected static function ran_before_switches_dropped( string $slug ): bool;
 
     private static function class_of( string $slug ): ?string {
-        foreach ( self::CLASSES as $class ) {
-            if ( 0 === strpos( $slug, $class::PREFIX ) ) {
-                return $class;
-            }
-        }
-        return null;
+        $slash = strpos( $slug, '/' );
+        return false === $slash ? null : self::PREFIXES[ substr( $slug, 0, $slash + 1 ) ] ?? null;
     }
 
     public static function reset(): void {

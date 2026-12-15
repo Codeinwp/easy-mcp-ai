@@ -14,6 +14,8 @@ class List_Themes extends Base_Tool {
 
     const UPDATE_FIELDS = 'update, update_version, update_unavailable_reason, auto_update';
 
+    const FIELDS = 'stylesheet,template,name,version,status,author,requires_wp,requires_php';
+
     const VERSION_HIGHER = 'version higher than expected';
 
     public function get_name() {
@@ -63,7 +65,7 @@ class List_Themes extends Base_Tool {
         $warnings    = array();
         $see_updates = $this->prepare_update_data( $skip_check, $warnings );
 
-        $data    = $this->rest_request( 'GET', '/wp/v2/themes' );
+        $data    = $this->rest_request( 'GET', '/wp/v2/themes', array(), self::FIELDS );
         $context = $this->list_context( $see_updates, (array) $data );
 
         $themes = array();

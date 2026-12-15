@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Get_Global_Styles extends Base_Tool {
 
+    const NONE_STORED = 'No global styles are saved for this theme yet, so id is null and the site shows the theme\'s own styles (merged: true lists them).';
+
     private const MERGED_PRESET_PATHS = array(
         array( 'color', 'palette', 'defaultPalette' ),
         array( 'color', 'gradients', 'defaultGradients' ),
@@ -22,7 +24,7 @@ class Get_Global_Styles extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Gets the current global styles (theme.json) settings and styles. Requires an active block theme. Returns { id, settings, styles, title }. Optional `include_variations` (default false) adds `available_variations: [{ slug, title, scope }]` — the style variations the active theme ships (its /styles/*.json files, shown as "Browse styles" in the Site Editor). `scope` is `full`, `color` (a colour-only partial) or `typography` (a typography-only partial); when a theme ships a full variation and a partial under the same title, the full one keeps the bare slug and the partials are `<slug>-color` / `<slug>-typography`; every slug in the list is unique — a later variation whose slug is already taken gets `-2`, `-3`, … appended (so a full "Noon Color" next to a colour-only "Noon" is `noon-color-2`). Pass a slug exactly as listed to wp_update_global_styles `variation_slug` to apply one. Optional `merged` (default false) adds `merged_settings: { color: { palette, gradients }, typography: { fontFamilies, fontSizes }, spacing: { spacingSizes }, layout: { contentSize, wideSize } }`, the presets the block editor offers (core defaults unless the theme switches them off, the theme\'s presets and the saved user styles, each list keyed by origin `default` / `theme` / `custom`, entries as WordPress stores them; `contentSize` and `wideSize` are null where WordPress does not apply them to a block that inherits the default layout, as on most themes without theme.json), and also works on a classic theme, where the result is just `{ merged_settings }`.';
+        return 'Gets the current global styles (theme.json) settings and styles. Requires an active block theme. Returns { id, settings, styles, title }: the styles saved over the theme\'s. While none are saved, id is null, settings and styles are empty and a `notice` says so; nothing is created. Optional `include_variations` (default false) adds `available_variations: [{ slug, title, scope }]` — the style variations the active theme ships (its /styles/*.json files, shown as "Browse styles" in the Site Editor). `scope` is `full`, `color` (a colour-only partial) or `typography` (a typography-only partial); when a theme ships a full variation and a partial under the same title, the full one keeps the bare slug and the partials are `<slug>-color` / `<slug>-typography`; every slug in the list is unique — a later variation whose slug is already taken gets `-2`, `-3`, … appended (so a full "Noon Color" next to a colour-only "Noon" is `noon-color-2`). Pass a slug exactly as listed to wp_update_global_styles `variation_slug` to apply one. Optional `merged` (default false) adds `merged_settings: { color: { palette, gradients }, typography: { fontFamilies, fontSizes }, spacing: { spacingSizes }, layout: { contentSize, wideSize } }`, the presets the block editor offers (core defaults unless the theme switches them off, the theme\'s presets and the saved user styles, each list keyed by origin `default` / `theme` / `custom`, entries as WordPress stores them; `contentSize` and `wideSize` are null where WordPress does not apply them to a block that inherits the default layout, as on most themes without theme.json), and also works on a classic theme, where the result is just `{ merged_settings }`.';
     }
 
     public function get_category() {
@@ -53,7 +55,7 @@ class Get_Global_Styles extends Base_Tool {
                 ),
                 'merged_only'        => array(
                     'type'        => 'boolean',
-                    'description' => 'When true, return only merged_settings, on any theme, and create nothing: without it, the first read on a block theme creates the site\'s empty global styles post.',
+                    'description' => 'When true, return only merged_settings, on any theme.',
                     'default'     => false,
                 ),
                 'merged'             => array(
@@ -73,7 +75,10 @@ class Get_Global_Styles extends Base_Tool {
             return array( 'merged_settings' => $this->merged_settings() );
         }
 
-        $global_styles_id = $this->discover_global_styles_id();
+        $global_styles_id = self::stored_global_styles_id();
+        if ( ! $global_styles_id ) {
+            return $this->with_extras( $this->none_stored(), $arguments, $merged );
+        }
 
         $request  = new \WP_REST_Request( 'GET', '/wp/v2/global-styles/' . $global_styles_id );
         $request->set_param( 'context', 'edit' );
@@ -98,6 +103,20 @@ class Get_Global_Styles extends Base_Tool {
             'title'    => $data['title']['raw'] ?? wp_strip_all_tags( $data['title']['rendered'] ?? '' ),
         );
 
+        return $this->with_extras( $result, $arguments, $merged );
+    }
+
+    private function none_stored(): array {
+        return array(
+            'id'       => null,
+            'settings' => new \stdClass(),
+            'styles'   => new \stdClass(),
+            'title'    => '',
+            'notice'   => self::NONE_STORED,
+        );
+    }
+
+    private function with_extras( array $result, array $arguments, bool $merged ): array {
         if ( ! empty( $arguments['include_variations'] ) && rest_sanitize_boolean( $arguments['include_variations'] ) ) {
             $result['available_variations'] = array_map(
                 function ( $variation ) {

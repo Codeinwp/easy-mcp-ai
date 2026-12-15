@@ -23,7 +23,11 @@ final class Meta_Exposure {
 
     private static $report = array();
 
-    private static $providers = null;
+    const WITHOUT_GROUP = array( 'wpbakery' );
+
+    private static $providers = array();
+
+    private static $replaced = null;
 
     private static $exposed = array();
 
@@ -38,10 +42,27 @@ final class Meta_Exposure {
     private static $hooked_meta_writes = false;
 
     public static function all_providers() {
-        if ( null === self::$providers ) {
-            self::$providers = \Easy_MCP_AI\Class_Map_Loader::load( self::PROVIDERS, Meta_Field_Provider::class );
+        if ( null !== self::$replaced ) {
+            return self::$replaced;
         }
-        return self::$providers;
+        $out = array();
+        foreach ( array_keys( self::PROVIDERS ) as $slug ) {
+            $provider = self::provider( $slug );
+            if ( null !== $provider ) {
+                $out[ $slug ] = $provider;
+            }
+        }
+        return $out;
+    }
+
+    private static function provider( string $slug ): ?Meta_Field_Provider {
+        if ( null !== self::$replaced ) {
+            return self::$replaced[ $slug ] ?? null;
+        }
+        if ( ! array_key_exists( $slug, self::$providers ) ) {
+            self::$providers[ $slug ] = \Easy_MCP_AI\Class_Map_Loader::load( array( $slug => self::PROVIDERS[ $slug ] ), Meta_Field_Provider::class )[ $slug ] ?? null;
+        }
+        return self::$providers[ $slug ];
     }
 
     public static function is_group_enabled( $slug ) {
@@ -55,8 +76,12 @@ final class Meta_Exposure {
 
     public static function enabled_providers() {
         $out = array();
-        foreach ( self::all_providers() as $slug => $provider ) {
-            if ( self::is_switched_on( $slug, $provider ) && $provider->is_active() ) {
+        foreach ( array_keys( null === self::$replaced ? self::PROVIDERS : self::$replaced ) as $slug ) {
+            if ( null === self::$replaced && ! in_array( $slug, self::WITHOUT_GROUP, true ) && ! self::is_group_enabled( $slug ) ) {
+                continue;
+            }
+            $provider = self::provider( $slug );
+            if ( null !== $provider && self::is_switched_on( $slug, $provider ) && $provider->is_active() ) {
                 $out[ $slug ] = $provider;
             }
         }
@@ -264,10 +289,10 @@ final class Meta_Exposure {
     }
 
     public static function set_providers( array $providers ) {
-        self::$providers = array();
+        self::$replaced = array();
         foreach ( $providers as $slug => $provider ) {
             if ( $provider instanceof Meta_Field_Provider ) {
-                self::$providers[ (string) $slug ] = $provider;
+                self::$replaced[ (string) $slug ] = $provider;
             }
         }
     }
@@ -275,7 +300,8 @@ final class Meta_Exposure {
     public static function reset() {
         self::$registered   = false;
         self::$report       = array();
-        self::$providers    = null;
+        self::$providers    = array();
+        self::$replaced     = null;
         self::$exposed      = array();
         self::$yielded      = array();
         self::$hooked_types = array();
@@ -471,11 +497,14 @@ final class Meta_Exposure {
     }
 
     private static function holds_capability_of( string $class ): bool {
-        if ( '' === $class || ! class_exists( $class ) || ! is_subclass_of( $class, 'Easy_MCP_AI\\Tools\\Base_Tool' ) ) {
+        $indexed = '' !== $class && null !== \Easy_MCP_AI\Tools\Tool_Index::record( $class );
+        if ( ! $indexed && ( '' === $class || ! class_exists( $class ) || ! is_subclass_of( $class, 'Easy_MCP_AI\\Tools\\Base_Tool' ) ) ) {
             return false;
         }
-        $tool = new $class();
-        $cap  = \Easy_MCP_AI\MCP\Server::effective_required_capability( $tool->get_category(), $tool->get_required_capability() );
+        $cap = \Easy_MCP_AI\MCP\Server::effective_required_capability(
+            \Easy_MCP_AI\Tools\Tool_Registry::record_of_class( $class )['category'],
+            \Easy_MCP_AI\Tools\Tool_Registry::access_of_class( $class )['capability']
+        );
         return '' === (string) $cap || \current_user_can( $cap );
     }
 }

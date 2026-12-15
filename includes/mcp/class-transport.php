@@ -19,6 +19,7 @@ class Transport {
     private $server;
     private $token_manager;
     private $oauth_scope = null;
+    private $oauth_chain_id = null;
     private $last_scope_challenge = null;
     private $in_batch = false;
 
@@ -48,13 +49,20 @@ class Transport {
         );
     }
 
-    public function register_routes() {
-        $handlers = array(
-            array( 'methods' => 'POST',    'callback' => array( $this, 'handle_post' ),    'permission_callback' => '__return_true' ),
-            array( 'methods' => 'GET',     'callback' => array( $this, 'handle_get' ),     'permission_callback' => '__return_true' ),
-            array( 'methods' => 'DELETE',  'callback' => array( $this, 'handle_delete' ),  'permission_callback' => '__return_true' ),
-            array( 'methods' => 'OPTIONS', 'callback' => array( $this, 'handle_options' ), 'permission_callback' => '__return_true' ),
+    private function route_handlers(): array {
+        return array(
+            'POST'    => array( $this, 'handle_post' ),
+            'GET'     => array( $this, 'handle_get' ),
+            'DELETE'  => array( $this, 'handle_delete' ),
+            'OPTIONS' => array( $this, 'handle_options' ),
         );
+    }
+
+    public function register_routes() {
+        $handlers = array();
+        foreach ( $this->route_handlers() as $method => $callback ) {
+            $handlers[] = array( 'methods' => $method, 'callback' => $callback, 'permission_callback' => '__return_true' );
+        }
         \register_rest_route( self::NAMESPACE_V1, self::ROUTE, $handlers );
 
         \register_rest_route(
@@ -72,6 +80,8 @@ class Transport {
 
         \add_filter( 'rest_pre_serve_request', array( $this, 'serve_listen_stream' ), 10, 4 );
         \add_filter( 'rest_pre_serve_request', array( $this, 'send_rest_content_type' ), 10, 4 );
+        \add_filter( 'rest_pre_serve_request', array( $this, 'send_empty_reply_length' ), PHP_INT_MAX, 4 );
+        \add_filter( 'rest_pre_serve_request', array( $this, 'serve_tool_list' ), PHP_INT_MAX, 3 );
         \add_filter( 'rest_request_after_callbacks', array( $this, 'answer_invalid_json' ), PHP_INT_MAX, 3 );
     }
 
@@ -236,6 +246,7 @@ class Transport {
         self::mark_mcp_request();
         $this->server->set_request_client_caps( null );
         $this->oauth_scope          = null;
+        $this->oauth_chain_id       = null;
         $this->last_scope_challenge = null;
         $ip_refusal = $this->refuse_if_ip_forbidden();
         if ( $ip_refusal ) {
@@ -297,6 +308,7 @@ class Transport {
                 $allowed_tools = isset( $result['allowed_tools'] ) ? $result['allowed_tools'] : null;
                 $oauth_client_id = isset( $result['client_id'] ) ? $result['client_id'] : null;
                 $this->oauth_scope = isset( $result['scope'] ) ? (string) $result['scope'] : null;
+                $this->oauth_chain_id = isset( $result['chain_id'] ) ? (int) $result['chain_id'] : null;
                 $auth_source_for_request = 'oauth';
                 if ( isset( $result['role_limit'] ) && is_array( $result['role_limit'] ) ) {
                     \Easy_MCP_AI\Auth\Role_Ceiling::apply( (int) $wp_user_id, $result['role_limit'] );
@@ -388,10 +400,48 @@ class Transport {
         return $this->process_single_message( $parsed, $token_id, $wp_user_id, $request, null, $allowed_tools, $auth_source_for_request, $oauth_client_id );
     }
 
-    private function call_handle_message_with_identity( $message, $token_id, $allowed_tools, $auth_source, $wp_user_id, $oauth_client_id, $omit_allowed_tools = false ) {
-        $this->server->set_request_identity( $auth_source, $wp_user_id, $oauth_client_id, 'oauth' === $auth_source ? $this->oauth_scope : null );
+    private function stream_listing( $request, $message ): bool {
+        if ( 'tools/list' !== ( $message['method'] ?? '' ) || ! $request || $this->in_batch
+            || ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || ! ( $this->server instanceof Server ) ) {
+            return false;
+        }
+        foreach ( array( '_fields', '_embed', '_envelope', '_jsonp', '_pretty' ) as $key ) {
+            if ( $request->has_param( $key ) ) {
+                return false;
+            }
+        }
+        return ! \has_filter( 'rest_pre_echo_response' ) && ! \has_filter( 'rest_json_encode_options' );
+    }
+
+    public function serve_tool_list( $served, $result, $request = null ) {
+        if ( $served || ! $result instanceof \WP_REST_Response || ! $request instanceof \WP_REST_Request
+            || 200 !== $result->get_status() || array( $this, 'handle_post' ) !== ( $request->get_attributes()['callback'] ?? null ) ) {
+            return $served;
+        }
+        $body  = $result->get_data();
+        $tools = is_array( $body ) && is_array( $body['result'] ?? null ) ? ( $body['result']['tools'] ?? null ) : null;
+        if ( ! $tools instanceof Tool_List_Stream || $result->get_links() || \has_filter( 'rest_json_encode_options' ) ) {
+            return false;
+        }
+
+        $guard = array( Output_Guard::class, 'before_echo' );
+        $armed = \remove_filter( 'rest_pre_echo_response', $guard, PHP_INT_MAX );
+        if ( ! \has_filter( 'rest_pre_echo_response' ) && $tools->serve( $body ) ) {
+            return true;
+        }
+        if ( $armed ) {
+            \add_filter( 'rest_pre_echo_response', $guard, PHP_INT_MAX );
+        }
+        return false;
+    }
+
+    private function call_handle_message_with_identity( $message, $token_id, $allowed_tools, $auth_source, $wp_user_id, $oauth_client_id, $omit_allowed_tools = false, $request = null ) {
+        $this->server->set_request_identity( $auth_source, $wp_user_id, $oauth_client_id, 'oauth' === $auth_source ? $this->oauth_scope : null, 'oauth' === $auth_source ? $this->oauth_chain_id : null );
         \Easy_MCP_AI\Usage\Connect_Counters::request_accepted( $auth_source, $oauth_client_id, (int) $wp_user_id );
         try {
+            if ( $this->stream_listing( $request, $message ) ) {
+                return $this->server->handle_http_list( $message, $token_id, $allowed_tools, false );
+            }
             return $omit_allowed_tools
                 ? $this->server->handle_message( $message, $token_id )
                 : $this->server->handle_message( $message, $token_id, $allowed_tools );
@@ -500,11 +550,13 @@ class Transport {
         }
         $this->token_manager->update_last_used( $token_id );
         $message = json_decode( $request->get_body(), true );
-        $this->server->set_request_identity( $auth_source, $wp_user_id, $client_id, 'oauth' === $auth_source ? $this->oauth_scope : null );
+        $this->server->set_request_identity( $auth_source, $wp_user_id, $client_id, 'oauth' === $auth_source ? $this->oauth_scope : null, 'oauth' === $auth_source ? $this->oauth_chain_id : null );
         \Easy_MCP_AI\Usage\Connect_Counters::request_accepted( $auth_source, $client_id, (int) $wp_user_id );
         \Easy_MCP_AI\Usage\Connect_Counters::note_app( $auth_source, $token_id, $client_id, isset( $meta->{'io.modelcontextprotocol/clientInfo'}->name ) ? $meta->{'io.modelcontextprotocol/clientInfo'}->name : null, $request->get_header( 'user_agent' ) );
         try {
-            $body = $this->server->handle_modern_message( $message, $token_id, $allowed_tools );
+            $body = $this->stream_listing( $request, $message )
+                ? $this->server->handle_http_list( $message, $token_id, $allowed_tools, true )
+                : $this->server->handle_modern_message( $message, $token_id, $allowed_tools );
         } finally {
             $this->last_scope_challenge = $this->server->take_scope_challenge();
             $this->server->clear_request_identity();
@@ -565,6 +617,9 @@ class Transport {
             return $served;
         }
         unset( $this->listen_streams[ spl_object_id( $result ) ] );
+        if ( class_exists( Output_Guard::class, false ) ) {
+            Output_Guard::before_own_reply( self::NAMESPACE_V1 );
+        }
         echo $stream['body']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SSE frames of wp_json_encode() output.
         return true;
     }
@@ -582,6 +637,46 @@ class Transport {
             $server->send_header( 'Content-Type', self::rest_content_type() );
         }
         return $served;
+    }
+
+    public function send_empty_reply_length( $served, $result, $request = null, $server = null ) {
+        if ( $served || ! $result instanceof \WP_REST_Response || null !== $result->get_data() || $result->get_links() ) {
+            return $served;
+        }
+        if ( ! $request instanceof \WP_REST_Request || ! $server instanceof \WP_REST_Server || 'HEAD' === $request->get_method() ) {
+            return $served;
+        }
+        $handler = $request->get_attributes();
+        if ( ! in_array( $handler['callback'] ?? null, $this->route_handlers(), true ) || \has_filter( 'rest_pre_echo_response' ) || \has_filter( 'all' ) ) {
+            return $served;
+        }
+        $status = (int) $result->get_status();
+        $sent   = http_response_code();
+        if ( ( is_int( $sent ) && $sent !== $status ) || $status < 200 || 204 === $status || 304 === $status ) {
+            return $served;
+        }
+        if ( self::is_framed( $result ) || ! self::buffers_add_nothing() ) {
+            return $served;
+        }
+        $server->send_header( 'Content-Length', '0' );
+        return $served;
+    }
+
+    private static function is_framed( \WP_REST_Response $result ): bool {
+        $names = array_keys( array_change_key_case( (array) $result->get_headers() ) );
+        foreach ( headers_list() as $line ) {
+            $names[] = strtolower( trim( strstr( $line, ':', true ) ) );
+        }
+        return (bool) array_intersect( array( 'content-length', 'transfer-encoding' ), $names );
+    }
+
+    private static function buffers_add_nothing(): bool {
+        foreach ( ob_get_status( true ) as $buffer ) {
+            if ( ! empty( $buffer['buffer_used'] ) || 'default output handler' !== ( $buffer['name'] ?? '' ) ) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static function rest_content_type(): string {
@@ -689,7 +784,7 @@ class Transport {
         }
 
         $this->token_manager->update_last_used( $token_id );
-        $response_data = $this->call_handle_message_with_identity( $message, $token_id, $allowed_tools, $auth_source, $wp_user_id, $oauth_client_id );
+        $response_data = $this->call_handle_message_with_identity( $message, $token_id, $allowed_tools, $auth_source, $wp_user_id, $oauth_client_id, false, $request );
         $challenged    = $this->scope_challenge_response( $response_data, $wp_user_id, $oauth_client_id );
         if ( $challenged ) {
             return $challenged;

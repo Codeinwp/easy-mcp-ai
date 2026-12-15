@@ -8,6 +8,7 @@ use Easy_MCP_AI\Cache\Purge_Request;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
+use Easy_MCP_AI\Tools\Posts\Replace_In_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -22,7 +23,7 @@ class Restore_Revision extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance page it also puts back the Breakdance layout kept in the revision, through Breakdance\'s own save, and reports it as `layout`; `restored` is false when that layout could not be put back (`layout.note` says why).';
+        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance page it also puts back the Breakdance layout kept in the revision, through Breakdance\'s own save, and reports it as `layout`; `restored` is false when that layout could not be put back (`layout.note` says why). A post a plugin stores its own settings in (a WPForms form or template, a Meta Box or ACF definition) is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in it on save, which can leave those settings unreadable.';
     }
 
     public function get_category() {
@@ -55,6 +56,21 @@ class Restore_Revision extends Base_Tool {
         );
     }
 
+    public function precheck( array $arguments ): void {
+        try {
+            $revision_id = $this->parse_required_id( $arguments['revision_id'] ?? null, 'revision_id' );
+        } catch ( \InvalidArgumentException $e ) {
+            return;
+        }
+        $revision  = wp_get_post_revision( $revision_id );
+        $parent_id = is_object( $revision ) ? (int) $revision->post_parent : 0;
+        $post      = $parent_id > 0 && current_user_can( 'edit_post', $parent_id ) ? get_post( $parent_id ) : null;
+        $refusal   = is_object( $post ) ? self::stored_settings_refusal( $post, $revision_id ) : null;
+        if ( null !== $refusal ) {
+            throw $refusal;
+        }
+    }
+
     public function execute( array $arguments ) {
         $this->validate_required( $arguments, array( 'revision_id' ) );
         $revision_id = $this->parse_required_id( $arguments['revision_id'], 'revision_id' );
@@ -68,6 +84,10 @@ class Restore_Revision extends Base_Tool {
         }
         $post = get_post( $parent_id );
         $this->refuse_switched_off_post_update( $post );
+        $refusal = is_object( $post ) ? self::stored_settings_refusal( $post, $revision_id ) : null;
+        if ( null !== $refusal ) {
+            throw $refusal;
+        }
         $adapter = is_object( $post ) ? Builder_Registry::for_post( $post ) : null;
         $lock    = null === $adapter ? '' : Layout_Lock::acquire( $parent_id );
         if ( null !== $adapter && '' === $lock ) {
@@ -107,6 +127,17 @@ class Restore_Revision extends Base_Tool {
                 Layout_Lock::release( $parent_id, $lock );
             }
         }
+    }
+
+    private static function stored_settings_refusal( object $post, int $revision_id ): ?Detailed_Tool_Error {
+        $owner = Replace_In_Post::STORED_SETTINGS_TYPES[ (string) $post->post_type ][0] ?? '';
+        return Replace_In_Post::unfiltered_save_refusal(
+            $post,
+            'Restoring it',
+            'A restore saves the revision through WordPress',
+            'WPForms' === $owner ? 'WPForms\' own Revisions panel does the same for this account.' : '',
+            sprintf( 'restore revision %d', $revision_id )
+        );
     }
 
     private function clear_elementor_caches( int $post_id ): ?array {

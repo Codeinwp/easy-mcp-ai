@@ -110,7 +110,7 @@ class OAuth_Token_Manager {
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; token lookup must be fresh.
         $row = $wpdb->get_row(
             $wpdb->prepare(
-                "SELECT id, wp_user_id, client_id, scope, resource, is_active, expires_at FROM {$table} WHERE token_hash = %s LIMIT 1",
+                "SELECT id, wp_user_id, client_id, scope, resource, is_active, expires_at, refresh_parent_id FROM {$table} WHERE token_hash = %s LIMIT 1",
                 $token_hash
             ),
             ARRAY_A

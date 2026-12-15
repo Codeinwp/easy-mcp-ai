@@ -55,12 +55,54 @@ class Activate_Plugin extends Base_Tool {
         );
     }
 
+    public function describe( array $arguments ) {
+        try {
+            $plugin       = $this->parse_plugin_argument( $arguments );
+            $network_wide = $this->parse_network_wide( $arguments );
+            $this->load_plugin_admin_functions();
+            $this->refuse_unless_activatable( $plugin, $network_wide );
+            $installed = get_plugins();
+        } catch ( \Throwable $e ) {
+            return parent::describe( $arguments );
+        }
+        if ( ! isset( $installed[ $plugin ] ) || ! is_array( $installed[ $plugin ] ) ) {
+            return parent::describe( $arguments );
+        }
+        $label   = '"' . $installed[ $plugin ]['Name'] . '"';
+        $version = (string) ( $installed[ $plugin ]['Version'] ?? '' );
+        if ( '' !== $version ) {
+            $label .= ' ' . $version;
+        }
+        $format = $network_wide
+            /* translators: 1: quoted plugin name and version, 2: plugin file */
+            ? __( 'Activate plugin %1$s (%2$s) for every site on the network.', 'easy-mcp-ai' )
+            /* translators: 1: quoted plugin name and version, 2: plugin file */
+            : __( 'Activate plugin %1$s (%2$s) on this site.', 'easy-mcp-ai' );
+        return sprintf( $format, $label, $plugin );
+    }
+
     public function execute( array $arguments ) {
         $plugin       = $this->parse_plugin_argument( $arguments );
         $network_wide = $this->parse_network_wide( $arguments );
 
         $this->load_plugin_admin_functions();
+        $this->refuse_unless_activatable( $plugin, $network_wide );
 
+        if ( $this->is_active_in_scope( $plugin, $network_wide ) ) {
+            return $this->result( $plugin, $network_wide, false );
+        }
+
+        $warning = $this->activate( $plugin, $network_wide );
+        $this->forget_recently_activated( $plugin, $network_wide );
+
+        $result = $this->result( $plugin, $network_wide, true );
+        if ( null !== $warning ) {
+            $result['warning'] = $warning;
+        }
+        return $result;
+    }
+
+    private function refuse_unless_activatable( string $plugin, bool $network_wide ): void {
         if ( ! current_user_can( 'activate_plugin', $plugin ) ) {
             throw new \RuntimeException( 'Sorry, you are not allowed to activate this plugin.' );
         }
@@ -77,19 +119,6 @@ class Activate_Plugin extends Base_Tool {
         if ( ! $network_wide ) {
             $this->refuse_site_level_conflicts( $plugin );
         }
-
-        if ( $this->is_active_in_scope( $plugin, $network_wide ) ) {
-            return $this->result( $plugin, $network_wide, false );
-        }
-
-        $warning = $this->activate( $plugin, $network_wide );
-        $this->forget_recently_activated( $plugin, $network_wide );
-
-        $result = $this->result( $plugin, $network_wide, true );
-        if ( null !== $warning ) {
-            $result['warning'] = $warning;
-        }
-        return $result;
     }
 
     private function refuse_site_level_conflicts( string $plugin ) {

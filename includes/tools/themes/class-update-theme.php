@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Themes;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Lifecycle_Guard;
+use Easy_MCP_AI\Tools\Upgrader_Download_Storage;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -75,10 +76,14 @@ class Update_Theme extends Base_Tool {
 
         $skin     = new \WP_Ajax_Upgrader_Skin();
         $upgrader = new \Theme_Upgrader( $skin );
-        $result   = $this->run_bulk_upgrade( $upgrader, $stylesheet, $offer );
-        self::refuse_ignored_offer( $offer, $result, $stylesheet, (string) $version );
-
-        $this->interpret_upgrade_result( $result, $skin, $upgrader, $stylesheet, 'Theme update failed.' );
+        Upgrader_Download_Storage::run(
+            function () use ( $upgrader, $stylesheet, $offer, $version, $skin ) {
+                $result = $this->run_bulk_upgrade( $upgrader, $stylesheet, $offer );
+                self::refuse_ignored_offer( $offer, $result, $stylesheet, (string) $version );
+                return $this->interpret_upgrade_result( $result, $skin, $upgrader, $stylesheet, 'Theme update failed.' );
+            },
+            'the theme was not updated'
+        );
 
         $updated     = wp_get_theme( $stylesheet );
         $new_version = $updated->exists() ? (string) $updated->get( 'Version' ) : '';

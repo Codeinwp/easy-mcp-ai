@@ -19,7 +19,7 @@ class Status_Taxonomy {
     }
 
     public static function all( string $post_type ): array {
-        return array_map( 'strval', array_keys( Create_CPT_Item::rest_taxonomies( $post_type ), self::FIELD, true ) );
+        return array_map( 'strval', array_keys( Rest_Taxonomies::bases( $post_type ), self::FIELD, true ) );
     }
 
     public static function status_of( array $item ) {

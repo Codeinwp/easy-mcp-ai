@@ -150,18 +150,27 @@ final class Tool_State {
         return self::resolve_tool( $tool )[0];
     }
 
+    public static function record_enabled( array $record ): bool {
+        Tool_Policy::observe_tools( array( $record['name'] => Tool_Policy::category( $record['annotations'], $record['category'] ) ) );
+        return self::resolve( $record['name'], $record['default_off'] )[0];
+    }
+
     public static function off_names( $registry ) {
         $off = array();
         if ( ! is_object( $registry ) || ! method_exists( $registry, 'get_all_tool_names' ) || ! method_exists( $registry, 'get_tool' ) ) {
             return self::disabled_list();
         }
         foreach ( (array) $registry->get_all_tool_names() as $name ) {
-            $tool = $registry->get_tool( $name );
-            if ( $tool instanceof Base_Tool ? ! self::is_enabled( $tool ) : ! self::resolve( (string) $name, false )[0] ) {
+            if ( ! self::registered_on( $registry, (string) $name ) ) {
                 $off[] = (string) $name;
             }
         }
         return $off;
+    }
+
+    private static function registered_on( $registry, string $name ): bool {
+        $record = Tool_Registry::record_from( $registry, $name );
+        return null === $record ? self::resolve( $name, false )[0] : self::record_enabled( $record );
     }
 
     public static function stored_off( $name, $default_off ) {

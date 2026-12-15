@@ -29,6 +29,10 @@ final class Hidden_Post_Types {
     private static array $left_out = array();
 
     public static function reaches( string $post_type, object $object ): bool {
+        return ! Events_Manager_Posts::owns( $post_type ) && self::opens_for_posts( $post_type, $object );
+    }
+
+    private static function opens_for_posts( string $post_type, object $object ): bool {
         if ( ! self::may_open( $post_type, $object ) ) {
             return false;
         }
@@ -45,6 +49,11 @@ final class Hidden_Post_Types {
         }
         if ( ! self::may_open( $post_type, $object ) ) {
             return 'it names a REST controller class of its own';
+        }
+        if ( Events_Manager_Posts::owns( $post_type ) ) {
+            return Events_Manager_Posts::has_abilities()
+                ? 'Events Manager keeps them in its own tables; use ' . Events_Manager_Posts::TOOLS
+                : 'Events Manager keeps them in its own tables too';
         }
         if ( self::opens_by_default( $post_type, $object ) ) {
             return sprintf( 'the %s filter keeps it closed', self::FILTER );
@@ -93,6 +102,10 @@ final class Hidden_Post_Types {
         if ( ! is_object( $object ) || ! self::reaches( $value, $object ) ) {
             return $call();
         }
+        return self::open_type_for( $value, $object, $call );
+    }
+
+    private static function open_type_for( string $value, object $object, callable $call ) {
         $taxonomies = self::hidden_taxonomies_of( $value );
         return self::run(
             array( array( 'post_type', $value, $object, false ) ),
@@ -127,6 +140,43 @@ final class Hidden_Post_Types {
                 }
             }
         );
+    }
+
+    public static function run_for_post( int $post_id, callable $call ) {
+        return self::run_for_posts( array( $post_id ), $call );
+    }
+
+    public static function run_for_posts( array $post_ids, callable $call ) {
+        $types = array();
+        foreach ( $post_ids as $post_id ) {
+            $post = $post_id > 0 ? \get_post( $post_id ) : null;
+            if ( is_object( $post ) ) {
+                $types[ (string) $post->post_type ] = true;
+            }
+        }
+        foreach ( array_keys( $types ) as $post_type ) {
+            $post_type = (string) $post_type;
+            $object = \get_post_type_object( $post_type );
+            if ( ! is_object( $object ) || ! self::opens_for_posts( $post_type, $object ) ) {
+                continue;
+            }
+            $call = static function () use ( $post_type, $object, $call ) {
+                return self::open_type_for( $post_type, $object, $call );
+            };
+        }
+        return $call();
+    }
+
+    public static function run_for_comment( int $comment_id, callable $call ) {
+        $comment = $comment_id > 0 ? \get_comment( $comment_id ) : null;
+        return self::run_for_post( is_object( $comment ) ? (int) $comment->comment_post_ID : 0, $call );
+    }
+
+    public static function refuse_unreadable_post( int $post_id ): void {
+        $post_type = $post_id > 0 ? \get_post_type( $post_id ) : false;
+        if ( is_string( $post_type ) ) {
+            self::refuse_unreadable( $post_type );
+        }
     }
 
     public static function left_out( string $taxonomy ): ?array {
@@ -211,8 +261,8 @@ final class Hidden_Post_Types {
         return ! empty( $object->show_ui ) && \is_post_type_viewable( $post_type );
     }
 
-    private static function uses_own_controller( object $object, string $class ): bool {
-        $named = isset( $object->rest_controller_class ) && is_string( $object->rest_controller_class ) ? ltrim( $object->rest_controller_class, '\\' ) : '';
+    private static function uses_own_controller( object $object, string $class, string $property = 'rest_controller_class' ): bool {
+        $named = isset( $object->$property ) && is_string( $object->$property ) ? ltrim( $object->$property, '\\' ) : '';
         return '' === $named || $class === $named;
     }
 
@@ -272,7 +322,18 @@ final class Hidden_Post_Types {
             throw new \RuntimeException( sprintf( 'WordPress built no REST controller for %1$s "%2$s", so the tools cannot reach it.', 'taxonomy' === $kind ? 'taxonomy' : 'post type', $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         $controller->register_routes();
+        if ( 'post_type' === $kind && self::serves_revisions( $name, $object ) ) {
+            ( new \WP_REST_Revisions_Controller( $name ) )->register_routes();
+        }
         self::$routed[ $key ] = $server;
+    }
+
+    public static function reaches_revisions( string $post_type, object $object ): bool {
+        return self::opens_for_posts( $post_type, $object ) && self::serves_revisions( $post_type, $object );
+    }
+
+    private static function serves_revisions( string $post_type, object $object ): bool {
+        return \post_type_supports( $post_type, 'revisions' ) && self::uses_own_controller( $object, 'WP_REST_Revisions_Controller', 'revisions_rest_controller_class' );
     }
 
     private static function route_key( string $route ): ?string {

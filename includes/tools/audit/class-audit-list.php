@@ -1,6 +1,9 @@
 <?php
 namespace Easy_MCP_AI\Tools\Audit;
 
+use Easy_MCP_AI\MCP\Reply_Fit;
+use Easy_MCP_AI\MCP\Reply_Limit;
+use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Audit_Log_Repository;
 
@@ -9,9 +12,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Audit_List extends Base_Tool {
+
+    const REPLY_SPARE = 1024;
+
     public function get_name() { return 'wp_audit_list'; }
     public function get_description() {
-        return 'List entries from the MCP audit log: every tool call (reads included), refusals, authentication failures and OAuth authorize/device/refresh events, newest first. Each entry carries the acting user, the credential source (legacy API key or oauth), the OAuth client, the redacted arguments, the result status, the tool duration in milliseconds and the client IP. Filter by free text over tool name and arguments, tool, user, client, source, status, token id or date range. Admin only. For before/after snapshots of what a call changed, use wp_history_list with the entry id as audit_id.';
+        return 'List entries from the MCP audit log: every tool call (reads included), refusals, authentication failures and OAuth authorize/device/refresh events, newest first. Each entry carries the acting user, the credential source (legacy API key or oauth), the OAuth client, the redacted arguments, the result status, the tool duration in milliseconds and the client IP. Filter by free text over tool name and arguments, tool, user, client, source, status, token id or date range. Entries too long together for one reply come as fewer than `limit`, and the reply then begins with `partial`, which names the offset to continue from. Admin only. For before/after snapshots of what a call changed, use wp_history_list with the entry id as audit_id.';
     }
     public function get_category() { return 'audit'; }
     public function get_required_capability() { return 'manage_options'; }
@@ -111,6 +117,35 @@ class Audit_List extends Base_Tool {
                 'error'           => isset( $r['error_message'] ) && '' !== $r['error_message'] ? (string) $r['error_message'] : null,
             );
         }
-        return array( 'items' => $items, 'total' => $total, 'limit' => $limit, 'offset' => $offset, 'count' => count( $items ), 'before_id' => $before_id );
+        return self::fit_rows( array( 'items' => $items, 'total' => $total, 'limit' => $limit, 'offset' => $offset, 'count' => count( $items ), 'before_id' => $before_id ) );
+    }
+
+    private static function fit_rows( array $result ): array {
+        if ( Reply_Fit::result_fits( $result ) ) {
+            return $result;
+        }
+        $room = Reply_Limit::bytes() - self::REPLY_SPARE;
+        $kept = 0;
+        foreach ( $result['items'] as $item ) {
+            $room -= strlen( (string) \wp_json_encode( $item, Server::RESULT_JSON_FLAGS ) ) + 1;
+            if ( $room < 0 && $kept > 0 ) {
+                break;
+            }
+            ++$kept;
+        }
+        if ( $kept === $result['count'] ) {
+            return $result;
+        }
+        $partial = sprintf(
+            'Returned the first %1$d of this page\'s %2$d entries, to keep the reply under the reply limit of %3$s bytes. For the next ones, call again with offset %4$d and before_id %5$d.',
+            $kept,
+            $result['count'],
+            number_format( Reply_Limit::bytes() ),
+            $result['offset'] + $kept,
+            $result['before_id']
+        );
+        $result['items'] = array_slice( $result['items'], 0, $kept );
+        $result['count'] = $kept;
+        return array( 'partial' => $partial ) + $result;
     }
 }

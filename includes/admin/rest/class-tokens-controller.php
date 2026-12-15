@@ -78,8 +78,8 @@ class Tokens_Controller extends Admin_Rest_Controller {
             return $on;
         }
         foreach ( (array) $this->tool_registry->get_all_tool_names() as $name ) {
-            $tool = $this->tool_registry->get_tool( $name );
-            if ( $tool instanceof \Easy_MCP_AI\Tools\Privileged_Tool && \Easy_MCP_AI\Tools\Tool_State::is_enabled( $tool ) ) {
+            $record = \Easy_MCP_AI\Tools\Tool_Registry::record_from( $this->tool_registry, (string) $name );
+            if ( null !== $record && $record['privileged'] && \Easy_MCP_AI\Tools\Tool_State::record_enabled( $record ) ) {
                 $on[] = (string) $name;
             }
         }
@@ -147,6 +147,9 @@ class Tokens_Controller extends Admin_Rest_Controller {
         if ( ! self::is_assignable_user( $user_id ) ) {
             return $this->invalid_user();
         }
+        if ( ! self::may_assign_to( $user_id ) ) {
+            return $this->user_not_editable();
+        }
 
         $allowed = $this->resolve_allowed_tools( $request );
         if ( \is_wp_error( $allowed ) ) {
@@ -197,6 +200,9 @@ class Tokens_Controller extends Admin_Rest_Controller {
             $user_id = \absint( $request->get_param( 'userId' ) );
             if ( ! self::is_assignable_user( $user_id ) ) {
                 return $this->invalid_user();
+            }
+            if ( (int) $row['wp_user_id'] !== $user_id && ! self::may_assign_to( $user_id ) ) {
+                return $this->user_not_editable();
             }
             $data['wp_user_id'] = $user_id;
         }
@@ -389,7 +395,7 @@ class Tokens_Controller extends Admin_Rest_Controller {
     }
 
     private function approval_state() {
-        if ( \Easy_MCP_AI\Approvals\Approval_Gate::enabled() ) {
+        if ( \Easy_MCP_AI\Approvals\Approval_Switch::enabled() ) {
             return array( 'state' => 'ok' );
         }
         if ( \Easy_MCP_AI\Config::is_locked( 'approval_required' ) ) {
@@ -406,8 +412,8 @@ class Tokens_Controller extends Admin_Rest_Controller {
             if ( true !== ( $choice['requireApproval'] ?? null ) ) {
                 continue;
             }
-            $tool = $this->tool_registry && method_exists( $this->tool_registry, 'get_tool' ) ? $this->tool_registry->get_tool( $name ) : null;
-            if ( ! $tool || ! \Easy_MCP_AI\Tools\Tool_State::is_enabled( $tool ) ) {
+            $tool = $this->tool_registry && method_exists( $this->tool_registry, 'get_tool' ) ? \Easy_MCP_AI\Tools\Tool_Registry::record_from( $this->tool_registry, (string) $name ) : null;
+            if ( ! $tool || ! \Easy_MCP_AI\Tools\Tool_State::record_enabled( $tool ) ) {
                 continue;
             }
             $ticked = true;
@@ -456,6 +462,19 @@ class Tokens_Controller extends Admin_Rest_Controller {
 
     public static function min_capability() {
         return Connect_Policy::admin_key_capability();
+    }
+
+    private function user_not_editable() {
+        return $this->fail(
+            'easy_mcp_ai_user_not_editable',
+            \__( 'You can assign a token only to yourself or to a user whose account you can edit.', 'easy-mcp-ai' ),
+            403,
+            array( 'field' => 'userId' )
+        );
+    }
+
+    private static function may_assign_to( int $user_id ): bool {
+        return \get_current_user_id() === $user_id || \current_user_can( 'edit_user', $user_id );
     }
 
     public static function is_assignable_user( $user_id ) {

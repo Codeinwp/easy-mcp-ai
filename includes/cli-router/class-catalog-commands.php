@@ -206,18 +206,19 @@ final class Catalog_Commands extends Command_Handler {
                 'next_offset' => null,
             );
         }
-        if ( $total - $offset <= self::PAGE_BYTES ) {
+        $page_bytes = Envelope::output_cap();
+        if ( $total - $offset <= $page_bytes ) {
             return array(
                 'chunk'       => substr( $full, $offset ),
                 'next_offset' => null,
             );
         }
-        $length = self::PAGE_BYTES;
+        $length = $page_bytes;
         while ( $length > 0 && self::is_continuation_byte( $full[ $offset + $length ] ) ) {
             --$length;
         }
         if ( 0 === $length ) {
-            $length = self::PAGE_BYTES;
+            $length = $page_bytes;
         }
         return array(
             'chunk'       => substr( $full, $offset, $length ),

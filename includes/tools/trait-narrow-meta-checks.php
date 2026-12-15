@@ -46,18 +46,33 @@ trait Narrow_Meta_Checks {
     }
 
     private function may_write( int $object_id, string $meta_key, array $args, $value ): bool {
-        $meta_type = $this->get_meta_type();
-        $version   = get_bloginfo( 'version' );
-        if ( $args['single'] && version_compare( $version, '6.3-alpha', '>=' ) ) {
-            $stored = version_compare( $version, '6.7-alpha', '>=' )
-                ? get_metadata_raw( $meta_type, $object_id, $meta_key )
-                : get_metadata( $meta_type, $object_id, $meta_key );
-            if ( is_array( $stored ) && 1 === count( $stored )
-                && $this->is_meta_value_same_as_stored_value( $meta_key, get_object_subtype( $meta_type, $object_id ), $stored[0], $value ) ) {
-                return true;
+        if ( $args['single'] && version_compare( get_bloginfo( 'version' ), '6.3-alpha', '>=' ) && $this->same_as_stored( $object_id, $meta_key, $value ) ) {
+            return true;
+        }
+        return current_user_can( "edit_{$this->get_meta_type()}_meta", $object_id, $meta_key );
+    }
+
+    public function kept( array $meta, int $object_id ): array {
+        $kept = array();
+        foreach ( $this->get_registered_fields() as $meta_key => $args ) {
+            $name = $args['name'];
+            if ( ! $args['single'] || ! array_key_exists( $name, $meta ) || is_null( $meta[ $name ] ) || is_wp_error( rest_validate_value_from_schema( $meta[ $name ], $args['schema'] ) ) ) {
+                continue;
+            }
+            if ( $this->same_as_stored( $object_id, $meta_key, rest_sanitize_value_from_schema( $meta[ $name ], $args['schema'] ) ) ) {
+                $kept[] = $name;
             }
         }
-        return current_user_can( "edit_{$meta_type}_meta", $object_id, $meta_key );
+        return $kept;
+    }
+
+    private function same_as_stored( int $object_id, string $meta_key, $value ): bool {
+        $meta_type = $this->get_meta_type();
+        $stored    = version_compare( get_bloginfo( 'version' ), '6.7-alpha', '>=' )
+            ? get_metadata_raw( $meta_type, $object_id, $meta_key )
+            : get_metadata( $meta_type, $object_id, $meta_key );
+        return is_array( $stored ) && 1 === count( $stored )
+            && $this->is_meta_value_same_as_stored_value( $meta_key, get_object_subtype( $meta_type, $object_id ), $stored[0], $value );
     }
 
     private static function not_allowed( string $name ): string {

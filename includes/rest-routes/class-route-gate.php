@@ -8,11 +8,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Route_Gate {
 
-    const OWN_NAMESPACES = array( 'easy-mcp-ai/v1', 'easy-mcp-ai-admin/v1', 'easy-mcp-ai-profile/v1' );
+    const OWN_NAMESPACES = Own_Namespaces::ALL;
 
     const ENDS_REQUEST_ROUTES = array(
         '/wp-rocket/v1/options/export' => array( 'GET', 'HEAD' ),
         '/wp-block-editor/v1/export'   => array( 'GET', 'HEAD' ),
+    );
+
+    const RUNS_CODE_NAMESPACES = array(
+        '#^code-snippets/v\d+$#' => 'Code Snippets',
+        '#^fluent-snippets$#'    => 'FluentSnippets',
+        '#^code-engine/v\d+$#'   => 'Code Engine',
+    );
+
+    const LEAVES_CODE_ROUTES = array(
+        '#^/code-snippets/v\d+/snippets/\{id\}/deactivate$#',
+        '#^/fluent-snippets/snippets/delete_snippet$#',
+        '#^/code-engine/v\d+/snippets/(delete|delete_duplicates)$#',
+        '#^/code-engine/v\d+/run/lint$#',
     );
 
     const MAX_ROUTE_LENGTH = 2048;
@@ -159,6 +172,9 @@ final class Route_Gate {
         if ( in_array( $namespace, self::OWN_NAMESPACES, true ) ) {
             return 'Easy MCP AI\'s own REST routes cannot be called through these tools.';
         }
+        if ( in_array( $method, array( 'GET', 'HEAD' ), true ) && 1 === preg_match( '#^/code-engine/v\d+/snippets/import/?$#', $route ) ) {
+            return 'Code Engine\'s snippet import saves code although it is a GET: it copies every Code Snippets snippet into Code Engine and keeps them active, so it cannot be called through these tools.';
+        }
         if ( 'wp-abilities/v1' === $namespace && preg_match( '#/run$#', $route ) ) {
             return 'Abilities run through their own wp_ability_* tools, which apply the site\'s ability switches; the abilities run route cannot be called here.';
         }
@@ -179,6 +195,29 @@ final class Route_Gate {
             return \Easy_MCP_AI\Credential_Options::refusal( \Easy_MCP_AI\Credential_Options::AKISMET_OPTION );
         }
         return \Easy_MCP_AI\Compat\Elementor_Abilities::proxy_refusal( $method, $route, $params );
+    }
+
+    public static function runs_code( string $method, string $namespace, string $route ): ?string {
+        if ( ! in_array( $method, array( 'POST', 'PUT', 'PATCH' ), true ) ) {
+            return null;
+        }
+        $plugin = null;
+        foreach ( self::RUNS_CODE_NAMESPACES as $pattern => $name ) {
+            if ( 1 === preg_match( $pattern, Namespace_State::normalize( $namespace ) ) ) {
+                $plugin = $name;
+                break;
+            }
+        }
+        if ( null === $plugin ) {
+            return null;
+        }
+        $displayed = strtolower( rtrim( Route_Catalogue::display( $route ), '/' ) );
+        foreach ( self::LEAVES_CODE_ROUTES as $pattern ) {
+            if ( 1 === preg_match( $pattern, $displayed ) ) {
+                return null;
+            }
+        }
+        return $plugin;
     }
 
     private static function credential_setting_refusal( array $params ): ?string {

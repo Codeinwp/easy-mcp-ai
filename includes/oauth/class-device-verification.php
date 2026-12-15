@@ -147,6 +147,11 @@ class Device_Verification {
             return $this->refuse_approval( $row, $normalized, 'approved_without_scopes', __( 'No permissions were selected, so nothing was granted. Choose at least one permission and approve again.', 'easy-mcp-ai' ) );
         }
 
+        $scope_string = Grant_Scope_Filter::apply( $scope_string, (string) $row->client_id, (int) $user->ID, Grant_Scope_Filter::APPROVAL );
+        if ( '' === $scope_string ) {
+            return $this->refuse_approval( $row, $normalized, 'grant_filter_refused', __( 'This site does not allow this app any of the permissions selected, so nothing was granted.', 'easy-mcp-ai' ) );
+        }
+
         $role_limit = Role_Limit::for_level( $user, $request->get_param( 'access_level' ), $request->get_param( 'role_limit' ) );
         if ( \is_wp_error( $role_limit ) ) {
             return $this->refuse_approval( $row, $normalized, $role_limit->get_error_code(), $role_limit->get_error_message() );

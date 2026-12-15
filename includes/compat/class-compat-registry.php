@@ -18,21 +18,79 @@ final class Compat_Registry {
         'sitekit-user-binding'         => 'Easy_MCP_AI\\Compat\\Shims\\Sitekit_User_Binding',
         'elementor-frontend-controls'  => 'Easy_MCP_AI\\Compat\\Shims\\Elementor_Frontend_Controls',
         'latepoint-abilities-switch'   => 'Easy_MCP_AI\\Compat\\Shims\\Latepoint_Abilities_Switch',
+        'sureforms-abilities-switch'   => 'Easy_MCP_AI\\Compat\\Shims\\Sureforms_Abilities_Switch',
         'navigation-hooked-blocks-meta' => 'Easy_MCP_AI\\Compat\\Shims\\Navigation_Hooked_Blocks_Meta',
         'avada-megamenu-fields'         => 'Easy_MCP_AI\\Compat\\Shims\\Avada_Megamenu_Fields',
         'image-editor-stale-answer'     => 'Easy_MCP_AI\\Compat\\Shims\\Image_Editor_Stale_Answer',
         'tenweb-save-purge'             => 'Easy_MCP_AI\\Compat\\Shims\\Tenweb_Save_Purge',
+        'astra-starter-settings'        => 'Easy_MCP_AI\\Compat\\Shims\\Astra_Starter_Settings',
+        'elementor-global-classes-setup' => 'Easy_MCP_AI\\Compat\\Shims\\Elementor_Global_Classes_Setup',
+        'ninja-forms-field-cache'       => 'Easy_MCP_AI\\Compat\\Shims\\Ninja_Forms_Field_Cache',
     );
 
-    private static $shims = null;
+    const ONLY_FOR = array(
+        'buddypress-loggedin-user'       => array( 'categories' => array( 'buddypress' ) ),
+        'tec-event-update-fill'          => array( 'names' => array( 'wp_tec_update_event' ) ),
+        'tec-no-duplicate-reuse'         => array( 'names' => array( 'wp_tec_create_venue', 'wp_tec_create_organizer' ) ),
+        'learnpress-mcp-auth'            => array( 'categories' => array( 'abilities' ) ),
+        'astra-customizer-loader'        => array( 'names' => array( 'wp_get_theme_mods', 'wp_update_theme_mod', 'wp_delete_theme_mod', 'wp_update_custom_css' ) ),
+        'blocksy-customizer-loader'      => array( 'names' => array( 'wp_get_theme_mods', 'wp_update_theme_mod', 'wp_delete_theme_mod', 'wp_update_custom_css', 'wp_cli_run' ) ),
+        'sitekit-user-binding'           => array( 'categories' => array( 'sitekit', 'rest' ) ),
+        'elementor-frontend-controls'    => array( 'categories' => array( 'builders' ) ),
+        'latepoint-abilities-switch'     => array( 'abilities' => true ),
+        'sureforms-abilities-switch'     => array( 'abilities' => true ),
+        'avada-megamenu-fields'          => array( 'names' => array( 'wp_create_menu_item', 'wp_delete_menu_item', 'wp_reorder_menu_items', 'wp_update_menu_item', 'wp_rest_write', 'wp_update_cpt_item' ) ),
+        'astra-starter-settings'         => array( 'names' => array( 'wp_update_custom_css', 'wp_update_theme_mod' ) ),
+        'elementor-global-classes-setup' => array( 'abilities' => true ),
+        'ninja-forms-field-cache'        => array( 'abilities' => true ),
+    );
+
+    private static $shims = array();
 
     private static $armed = array();
 
+    private static $permission_check = false;
+
     public static function all_shims() {
-        if ( null === self::$shims ) {
-            self::$shims = \Easy_MCP_AI\Class_Map_Loader::load( self::SHIMS, Compat_Shim::class );
+        $shims = array();
+        foreach ( array_keys( self::SHIMS ) as $id ) {
+            $shim = self::shim( $id );
+            if ( null !== $shim ) {
+                $shims[ $id ] = $shim;
+            }
         }
-        return self::$shims;
+        return $shims;
+    }
+
+    private static function shim( string $id ): ?Compat_Shim {
+        if ( ! array_key_exists( $id, self::$shims ) ) {
+            self::$shims[ $id ] = \Easy_MCP_AI\Class_Map_Loader::load( array( $id => self::SHIMS[ $id ] ), Compat_Shim::class )[ $id ] ?? null;
+        }
+        return self::$shims[ $id ];
+    }
+
+    private static function shims_for( $tool ): array {
+        $shims = array();
+        foreach ( array_keys( self::SHIMS ) as $id ) {
+            $shim = self::may_apply( $id, $tool ) ? self::shim( $id ) : null;
+            if ( null !== $shim ) {
+                $shims[ $id ] = $shim;
+            }
+        }
+        return $shims;
+    }
+
+    private static function may_apply( string $id, $tool ): bool {
+        if ( ! isset( self::ONLY_FOR[ $id ] ) ) {
+            return true;
+        }
+        if ( ! is_object( $tool ) ) {
+            return false;
+        }
+        $only = self::ONLY_FOR[ $id ];
+        return ( isset( $only['names'] ) && method_exists( $tool, 'get_name' ) && in_array( $tool->get_name(), $only['names'], true ) )
+            || ( isset( $only['categories'] ) && method_exists( $tool, 'get_category' ) && in_array( $tool->get_category(), $only['categories'], true ) )
+            || ( isset( $only['abilities'] ) && method_exists( $tool, 'get_ability' ) );
     }
 
     public static function mark() {
@@ -41,7 +99,7 @@ final class Compat_Registry {
 
     public static function arm_for( $tool, array $arguments = array() ) {
         $armed = array();
-        foreach ( self::all_shims() as $id => $shim ) {
+        foreach ( self::shims_for( $tool ) as $id => $shim ) {
             if ( ! $shim->applies_to( $tool ) ) {
                 continue;
             }
@@ -61,6 +119,20 @@ final class Compat_Registry {
             $armed[]       = $id;
         }
         return $armed;
+    }
+
+    public static function arm_for_permission_check( $tool, array $arguments = array() ) {
+        $outer                  = self::$permission_check;
+        self::$permission_check = true;
+        try {
+            return self::arm_for( $tool, $arguments );
+        } finally {
+            self::$permission_check = $outer;
+        }
+    }
+
+    public static function is_permission_check(): bool {
+        return self::$permission_check;
     }
 
     public static function is_armed( string $id, ?object $tool = null, ?array $arguments = null ): bool {
@@ -88,6 +160,7 @@ final class Compat_Registry {
 
     public static function reset(): void {
         self::release( 0 );
-        self::$shims = null;
+        self::$shims            = array();
+        self::$permission_check = false;
     }
 }

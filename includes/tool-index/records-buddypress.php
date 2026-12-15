@@ -1,0 +1,148 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+return array(
+    'Easy_MCP_AI\\Tools\\BuddyPress\\List_Members' => array(
+        'name' => 'wp_bp_list_members',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: List Members',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\Get_Member' => array(
+        'name' => 'wp_bp_get_member',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: Get Member',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\List_Activity' => array(
+        'name' => 'wp_bp_list_activity',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: List Activity',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\Create_Activity' => array(
+        'name' => 'wp_bp_create_activity',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: Create Activity',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\Delete_Activity' => array(
+        'name' => 'wp_bp_delete_activity',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: Delete Activity',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\List_Groups' => array(
+        'name' => 'wp_bp_list_groups',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: List Groups',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\Get_Group' => array(
+        'name' => 'wp_bp_get_group',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: Get Group',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\List_Group_Members' => array(
+        'name' => 'wp_bp_list_group_members',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: List Group Members',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\List_Message_Threads' => array(
+        'name' => 'wp_bp_list_message_threads',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: List Message Threads',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\BuddyPress\\Get_Message_Thread' => array(
+        'name' => 'wp_bp_get_message_thread',
+        'category' => 'buddypress',
+        'annotations' => array(
+            'title' => 'BuddyPress: Get Message Thread',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
+);

@@ -80,6 +80,30 @@ class Wpdb_Approval_Store implements Approval_Store {
         return 1 === (int) $affected;
     }
 
+    public function take_replay( $approval_id ) {
+        global $wpdb;
+        $affected = $wpdb->query( $wpdb->prepare(
+            "UPDATE `{$this->table()}` SET decision_via = 'card_replayed' WHERE approval_id = %s AND status = 'consumed' AND decision_via = 'card'",
+            (string) $approval_id
+        ) );
+        return false === $affected ? null : 1 === (int) $affected;
+    }
+
+    public function supersede_replays( $since ) {
+        global $wpdb;
+        $suppressed = method_exists( $wpdb, 'suppress_errors' ) ? $wpdb->suppress_errors( true ) : null;
+        try {
+            $wpdb->query( $wpdb->prepare(
+                "UPDATE `{$this->table()}` SET decision_via = 'card_superseded' WHERE status = 'consumed' AND decision_via = 'card' AND consumed_at >= %s AND result IS NOT NULL AND result <> ''",
+                (string) $since
+            ) );
+        } finally {
+            if ( null !== $suppressed ) {
+                $wpdb->suppress_errors( $suppressed );
+            }
+        }
+    }
+
     public function withdraw( $approval_id, $decided_by, $decision_via, $now ) {
         global $wpdb;
         $affected = $wpdb->query( $wpdb->prepare(
@@ -96,6 +120,16 @@ class Wpdb_Approval_Store implements Approval_Store {
         $name = self::DECLINE_OPTION_PREFIX . $approval_id;
         \update_option( $name, (int) $until, false );
         return (int) $until === $this->held_decline_until( $approval_id );
+    }
+
+    public function hold_replay( $approval_id, $until ) {
+        global $wpdb;
+        $affected = $wpdb->query( $wpdb->prepare(
+            "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
+            self::DECLINE_OPTION_PREFIX . $approval_id,
+            (string) (int) $until
+        ) );
+        return false === $affected ? null : 1 === (int) $affected;
     }
 
     public function held_decline_until( $approval_id ) {

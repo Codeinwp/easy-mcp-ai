@@ -1,0 +1,125 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+return array(
+    'Easy_MCP_AI\\Tools\\Cloud\\Blocks_Execute' => array(
+        'name' => 'blocks_execute',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'Build blocks',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => true,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Cloud\\Blocks_Schema_Get' => array(
+        'name' => 'blocks_schema_get',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'Block schema',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => true,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Cloud\\Atomic_Wind_Context' => array(
+        'name' => 'atomic_wind_context',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'Atomic Wind context',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => true,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Cloud\\Blocks_Publish' => array(
+        'name' => 'blocks_publish',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'Publish blocks',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Cloud\\Blocks_Edit' => array(
+        'name' => 'blocks_edit',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'Edit blocks',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Cloud\\Blocks_Get' => array(
+        'name' => 'blocks_get',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'Get blocks',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Cloud\\Blocks_List_Posts' => array(
+        'name' => 'blocks_list_posts',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'List posts',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Cloud\\Blocks_Site_Styles' => array(
+        'name' => 'blocks_site_styles',
+        'category' => 'cloud',
+        'annotations' => array(
+            'title' => 'Site styles',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => true,
+        'capability' => 'edit_theme_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+);

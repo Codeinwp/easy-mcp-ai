@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Tools\Comments;
 
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -153,7 +155,12 @@ trait Comment_Moderation {
         $comment = $this->load_moderatable_comment( $comment_id );
         $changed = $this->apply_comment_action( $comment, $action );
 
-        $data = $this->rest_request( 'GET', '/wp/v2/comments/' . $comment_id, array( 'context' => 'edit' ) );
+        $data = Hidden_Post_Types::run_for_comment(
+            $comment_id,
+            function () use ( $comment_id ) {
+                return $this->rest_request( 'GET', '/wp/v2/comments/' . $comment_id, array( 'context' => 'edit' ) );
+            }
+        );
 
         $out            = Get_Comment::format( $data );
         $out['changed'] = $changed;

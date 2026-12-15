@@ -32,6 +32,34 @@ class Rank_Math_Meta_Provider extends Meta_Field_Provider {
         return function_exists( 'rank_math' );
     }
 
+    const TOOL_KEYS = array(
+        'rank_math_title',
+        'rank_math_description',
+        'rank_math_focus_keyword',
+        'rank_math_canonical_url',
+        'rank_math_facebook_title',
+        'rank_math_facebook_description',
+        'rank_math_facebook_image',
+        'rank_math_facebook_image_id',
+        'rank_math_facebook_enable_image_overlay',
+        'rank_math_facebook_image_overlay',
+        'rank_math_twitter_title',
+        'rank_math_twitter_description',
+        'rank_math_twitter_image',
+        'rank_math_twitter_image_id',
+        'rank_math_twitter_use_facebook',
+        'rank_math_twitter_enable_image_overlay',
+        'rank_math_twitter_image_overlay',
+        'rank_math_robots',
+        'rank_math_advanced_robots',
+        'rank_math_breadcrumb_title',
+        'rank_math_pillar_content',
+    );
+
+    public function write_tool_for( string $key ): string {
+        return in_array( $key, self::TOOL_KEYS, true ) || 0 === strpos( $key, 'rank_math_primary_' ) ? (string) $this->get_dedicated_tool() : '';
+    }
+
     public function get_dedicated_tool() {
         return 'wp_rm_update_post_seo';
     }

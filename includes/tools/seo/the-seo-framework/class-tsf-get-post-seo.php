@@ -73,6 +73,9 @@ class Tsf_Get_Post_Seo extends Base_Tool {
 		if ( ! get_post( $post_id ) ) {
 			throw new \RuntimeException( 'Invalid post ID.' );
 		}
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			throw new \RuntimeException( sprintf( 'Sorry, you are not allowed to edit post %d, so its stored SEO Framework values cannot be read.', $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
 
 		$seo = array();
 		foreach ( self::META_KEYS as $key ) {

@@ -151,6 +151,13 @@ class Search_Replace_Run extends Privileged_Tool {
         return array( 'job_id' ) === array_keys( $arguments ) && is_string( $arguments['job_id'] );
     }
 
+    public function precheck( array $arguments ): void {
+        $theme = self::theme_refusal( $arguments );
+        if ( null !== $theme ) {
+            throw $theme;
+        }
+    }
+
     public function approval_refusal( array $arguments ): ?string {
         $strict = self::strict_refusal( $arguments );
         if ( null !== $strict ) {
@@ -224,6 +231,10 @@ class Search_Replace_Run extends Privileged_Tool {
             if ( null !== $strict ) {
                 throw new \InvalidArgumentException( $strict ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
+            $theme = self::theme_refusal( $args );
+            if ( null !== $theme ) {
+                throw $theme;
+            }
             self::refuse_held_live_run( $store );
         }
         return $runner->summary( $this->start_job( $args, $store, $runner ), true );
@@ -234,6 +245,13 @@ class Search_Replace_Run extends Privileged_Tool {
             return null;
         }
         return 'Draft mode is Strict on this site, so a live search-replace is refused: it rewrites content in the database directly. Run it with dry_run true; a person runs the live replace.';
+    }
+
+    private static function theme_refusal( array $arguments ): ?\Easy_MCP_AI\MCP\Detailed_Tool_Error {
+        if ( isset( $arguments['job_id'] ) || ! array_key_exists( 'dry_run', $arguments ) || self::flag( $arguments['dry_run'] ) ) {
+            return null;
+        }
+        return \Easy_MCP_AI\Tools\Theme_Posts::raw_write_refusal( 'A live search-replace' );
     }
 
     private static function refuse_held_live_run( Job_Store $store ): void {

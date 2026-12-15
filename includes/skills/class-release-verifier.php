@@ -9,16 +9,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Release_Verifier {
 
     public static function verify( $release_bytes, $signature_file, array $roots, int $now, ?int $min_serial = null, ?int $min_revocations_issued = null ): array {
-        $file = $signature_file;
-        if ( ! is_array( $file ) || ! isset( $file['format'] ) || Skill_Trust::FORMAT !== $file['format']
-            || ! isset( $file['signatures'] ) || ! is_array( $file['signatures'] )
-            || ! isset( $file['sha256'] ) || ! is_string( $file['sha256'] ) || ! is_string( $release_bytes ) ) {
-            return self::refuse( 'malformed' );
+        $digest = self::signed_digest( $release_bytes, $signature_file );
+        if ( ! $digest['ok'] ) {
+            return $digest;
         }
-        $sha256 = hash( 'sha256', $release_bytes );
-        if ( ! hash_equals( $sha256, $file['sha256'] ) ) {
-            return self::refuse( 'digest_mismatch' );
-        }
+        $file   = $signature_file;
+        $sha256 = $digest['sha256'];
 
         $release = json_decode( $release_bytes, true );
         if ( ! is_array( $release ) || ! isset( $release['format'] ) || Skill_Trust::FORMAT !== $release['format']
@@ -45,6 +41,38 @@ final class Release_Verifier {
             }
         }
 
+        $signed = self::signer( $file, Skill_Trust::release_envelope( $release['serial'], $sha256 ), $roots, $now, $min_revocations_issued );
+        if ( ! $signed['ok'] ) {
+            return $signed;
+        }
+        return array(
+            'ok'                 => true,
+            'keyid'              => $signed['keyid'],
+            'public_key'         => $signed['public_key'],
+            'release'            => $release,
+            'revocations_issued' => $signed['revocations_issued'],
+            'revoked'            => $signed['revoked'],
+        );
+    }
+
+    public static function signed_digest( $bytes, $signature_file ): array {
+        $file = $signature_file;
+        if ( ! is_array( $file ) || ! isset( $file['format'] ) || Skill_Trust::FORMAT !== $file['format']
+            || ! isset( $file['signatures'] ) || ! is_array( $file['signatures'] )
+            || ! isset( $file['sha256'] ) || ! is_string( $file['sha256'] ) || ! is_string( $bytes ) ) {
+            return self::refuse( 'malformed' );
+        }
+        $sha256 = hash( 'sha256', $bytes );
+        if ( ! hash_equals( $sha256, $file['sha256'] ) ) {
+            return self::refuse( 'digest_mismatch' );
+        }
+        return array(
+            'ok'     => true,
+            'sha256' => $sha256,
+        );
+    }
+
+    public static function signer( array $file, string $envelope, array $roots, int $now, ?int $min_revocations_issued ): array {
         $rev      = isset( $file['revocations'] ) ? $file['revocations'] : null;
         $rev_root = ( is_array( $rev ) && isset( $rev['revoked'] ) && is_array( $rev['revoked'] ) && isset( $rev['root'] ) ) ? self::root( $roots, $rev['root'] ) : null;
         if ( null === $rev_root || ! isset( $rev['issued'], $rev['sig'] ) || ! is_int( $rev['issued'] ) || ! is_string( $rev['sig'] )
@@ -61,8 +89,7 @@ final class Release_Verifier {
             }
         }
 
-        $envelope = Skill_Trust::release_envelope( $release['serial'], $sha256 );
-        $reasons  = array();
+        $reasons = array();
         foreach ( $file['signatures'] as $entry ) {
             $d = ( is_array( $entry ) && isset( $entry['delegation'] ) && is_array( $entry['delegation'] ) ) ? $entry['delegation'] : null;
             if ( null !== $d && isset( $d['public_key'] ) && is_string( $d['public_key'] ) && isset( $revoked[ $d['public_key'] ] ) ) {
@@ -96,7 +123,6 @@ final class Release_Verifier {
                 'ok'                 => true,
                 'keyid'              => (string) $entry['keyid'],
                 'public_key'         => $d['public_key'],
-                'release'            => $release,
                 'revocations_issued' => $rev['issued'],
                 'revoked'            => array_keys( $revoked ),
             );

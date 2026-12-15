@@ -39,6 +39,7 @@ class List_Disabled_Tools extends Base_Tool {
             . 'Call it before telling the user that something cannot be done. '
             . 'With no arguments it returns the groups and how many items each holds. With `query` (a few words of the task, e.g. "woocommerce orders") or `group` it returns the items, each with where an administrator switches it on. '
             . 'A `query` also returns the tools it names that are switched on but that this connection or the user\'s role cannot use, with why. '
+            . 'An item with state `plugin_setting_off` is switched off in another plugin\'s own settings, named in `where`. '
             . 'Read-only: it switches nothing on.';
     }
 

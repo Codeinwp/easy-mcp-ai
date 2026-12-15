@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Get_Active_Theme extends Base_Tool {
 
+    const FIELDS = 'stylesheet,name,version,author,description';
+
     public function get_name() {
         return 'wp_get_active_theme';
     }
@@ -43,7 +45,7 @@ class Get_Active_Theme extends Base_Tool {
 
     public function execute( array $arguments ) {
         $this->refuse_switched_off_route( 'GET', '/wp/v2/themes' );
-        $data = $this->rest_request( 'GET', '/wp/v2/themes', array( 'status' => 'active' ) );
+        $data = $this->rest_request( 'GET', '/wp/v2/themes', array( 'status' => 'active' ), self::FIELDS );
 
         if ( empty( $data ) ) {
             throw new \RuntimeException( 'Could not determine active theme.' );

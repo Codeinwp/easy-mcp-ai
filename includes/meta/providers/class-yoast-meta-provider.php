@@ -29,6 +29,32 @@ class Yoast_Meta_Provider extends Meta_Field_Provider {
         return class_exists( 'WPSEO_Options' );
     }
 
+    const TOOL_KEYS = array(
+        '_yoast_wpseo_title',
+        '_yoast_wpseo_metadesc',
+        '_yoast_wpseo_focuskw',
+        '_yoast_wpseo_canonical',
+        '_yoast_wpseo_bctitle',
+        '_yoast_wpseo_is_cornerstone',
+        '_yoast_wpseo_meta-robots-noindex',
+        '_yoast_wpseo_meta-robots-nofollow',
+        '_yoast_wpseo_meta-robots-adv',
+        '_yoast_wpseo_opengraph-title',
+        '_yoast_wpseo_opengraph-description',
+        '_yoast_wpseo_opengraph-image',
+        '_yoast_wpseo_opengraph-image-id',
+        '_yoast_wpseo_twitter-title',
+        '_yoast_wpseo_twitter-description',
+        '_yoast_wpseo_twitter-image',
+        '_yoast_wpseo_twitter-image-id',
+        '_yoast_wpseo_schema_page_type',
+        '_yoast_wpseo_schema_article_type',
+    );
+
+    public function write_tool_for( string $key ): string {
+        return in_array( $key, self::TOOL_KEYS, true ) || 0 === strpos( $key, '_yoast_wpseo_primary_' ) ? (string) $this->get_dedicated_tool() : '';
+    }
+
     public function get_dedicated_tool() {
         return 'wp_yoast_update_post_seo';
     }

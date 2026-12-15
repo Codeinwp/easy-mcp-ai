@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Comments;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -145,7 +146,13 @@ class Create_Comment extends Base_Tool {
             '',
             0,
             function () use ( $params ) {
-                return $this->rest_request( 'POST', '/wp/v2/comments', $params );
+                return Hidden_Post_Types::run_for_post(
+                    (int) $params['post'],
+                    function () use ( $params ) {
+                        Hidden_Post_Types::refuse_unreadable_post( (int) $params['post'] );
+                        return $this->rest_request( 'POST', '/wp/v2/comments', $params );
+                    }
+                );
             }
         );
 

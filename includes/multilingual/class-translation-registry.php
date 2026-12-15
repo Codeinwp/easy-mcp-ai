@@ -18,6 +18,9 @@ final class Translation_Registry {
     }
 
     public static function active(): ?Translation_Adapter {
+        if ( ! self::may_be_active() ) {
+            return null;
+        }
         $present = array_values(
             array_filter(
                 self::all(),
@@ -27,6 +30,10 @@ final class Translation_Registry {
             )
         );
         return 1 === count( $present ) ? $present[0] : null;
+    }
+
+    public static function may_be_active(): bool {
+        return null !== self::$adapters || defined( 'ICL_SITEPRESS_VERSION' ) || function_exists( 'pll_languages_list' );
     }
 
     public static function require_active(): Translation_Adapter {

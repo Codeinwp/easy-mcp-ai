@@ -325,10 +325,11 @@ final class Privileged_Groups {
 
     public static function cap_output( $result ) {
         $text = is_string( $result ) ? $result : \wp_json_encode( $result, Server::RESULT_JSON_FLAGS );
-        if ( ! is_string( $text ) || strlen( $text ) <= self::OUTPUT_MAX_BYTES ) {
+        $cap  = \Easy_MCP_AI\MCP\Reply_Limit::collect( self::OUTPUT_MAX_BYTES );
+        if ( ! is_string( $text ) || strlen( $text ) <= $cap ) {
             return $result;
         }
-        $cut = function_exists( 'mb_strcut' ) ? mb_strcut( $text, 0, self::OUTPUT_MAX_BYTES, 'UTF-8' ) : substr( $text, 0, self::OUTPUT_MAX_BYTES );
+        $cut = function_exists( 'mb_strcut' ) ? mb_strcut( $text, 0, $cap, 'UTF-8' ) : substr( $text, 0, $cap );
         return $cut . "\n\n" . sprintf( '[Output truncated: %1$d of %2$d bytes shown.]', strlen( $cut ), strlen( $text ) );
     }
 

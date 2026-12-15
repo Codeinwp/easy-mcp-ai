@@ -25,7 +25,7 @@ class Update_Page_Layout extends Base_Tool {
 
     public function get_description() {
         $read = Post_Type_Tool_Hint::may_describe( 'wp_get_page_layout' ) ? 'wp_get_page_layout' : 'the layout read';
-        return 'Changes elements of a page built with Elementor, Breakdance, WPBakery, Flatsome\'s UX Builder or Divi (4 or 5), saved the way the builder saves, keeping a revision. Read the layout with ' . $read . ' first: required `post_id`, `version` (from that read; stale is refused) and `ops`, applied in order, all or none. Ops: `set_text` { element, value, field? } (default: the main text); `set_link` { element, url, new_tab?, nofollow?, field? }; `set_image` { element, attachment_id, field? }; `set_fields` { element, fields: { name: value } } for other fields wp_list_layout_elements lists. Elementor and Breakdance: `replace_text` { element, search, replace, field?, expected_count? } replaces exact stored text in one field, if found `expected_count` times (default 1). Elementor only: `list` and `item` (from the read\'s `lists`) aim a field op at one list row, and `add_item`, `remove_item` and `move_item` { element, list, item?, index? or after?, copy_of?, fields? } change the list. Elementor, Flatsome and Divi also take `insert` { element_type, fields?, value?, ref? }, `remove` { element }, `move` { element } and `duplicate` { element, ref? }, placed by `parent`/`index`, `after` or `before` as each property says; the builder\'s own rules decide what may go where (Elementor: also sections, columns). Addresses (`element`, from ' . $read . ') mean the layout as read, before any op; `ref` names a new one for later ops. Any op may carry `expect`. `dry_run: true` saves nothing. `start: "elementor"` makes a draft no builder owns an Elementor page from its read\'s `start` layout, as Elementor\'s first open does (blocks kept as markup in a Text Editor). Returns { changed, saved, version (for the next edit), results, started?, parents?, revision_id?, warnings? }. Elementor V4 (`atomic`) elements: Elementor\'s own abilities. Breakdance: no code, dynamic data or `nofollow`; its own abilities change structure. Breakdance, WPBakery, Flatsome and Divi: supported versions only (the read\'s `editable`). Requires edit access to the item.';
+        return 'Changes elements of a page built with Elementor, Breakdance, WPBakery, Flatsome\'s UX Builder or Divi (4 or 5), saved the way the builder saves, keeping a revision. Read the layout with ' . $read . ' first: required `post_id`, `version` (from that read) and `ops`, applied in order, all or none. Ops: `set_text` { element, value, field? } (default: the main text); `set_link` { element, url, new_tab?, nofollow?, field? }; `set_image` { element, attachment_id, field? }; `set_fields` { element, fields: { name: value } } for other fields wp_list_layout_elements lists. Elementor and Breakdance: `replace_text` { element, search, replace, field?, expected_count? } replaces exact stored text in one field, if found `expected_count` times (default 1). Elementor only: `replace_in_layout` { search, replace, expected_count } does it in every field that holds `search`. `list` and `item` (from the read\'s `lists`) aim a field op at one list row, and `add_item`, `remove_item` and `move_item` { element, list, item?, index? or after?, copy_of?, fields? } change the list. Elementor, Flatsome and Divi also take `insert` { element_type, fields?, value?, ref? }, `remove` { element }, `move` { element } and `duplicate` { element, ref? }, placed by `parent`/`index`, `after` or `before` as each property says; the builder\'s own rules decide what may go where (Elementor: also sections, columns). Addresses (`element`, from ' . $read . ') mean the layout as read, before any op; `ref` names a new one for later ops. `dry_run: true` saves nothing. `start: "elementor"` makes a draft no builder owns an Elementor page from its read\'s `start` layout. Returns { changed, saved, version (for the next edit), results, started?, parents?, revision_id?, warnings? }. Elementor V4 (`atomic`) elements: Elementor\'s own abilities. Breakdance: no code, dynamic data or `nofollow`; its own abilities change structure. Breakdance, WPBakery, Flatsome and Divi: supported versions only (the read\'s `editable`). Requires edit access to the item.';
     }
 
     public function get_category() {
@@ -74,7 +74,7 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'list'          => array(
                                 'type'        => 'string',
-                                'description' => 'Elementor: the name of a list of items (a repeater, from the read\'s `lists`). With `item` on a set op, writes that item\'s fields; the item ops change the list.',
+                                'description' => 'Elementor: the name of a list of items (a repeater, from the read\'s `lists`). With `item` on a set op, writes that item\'s fields; the item ops change the list. add_item on a list the page does not store (a widget never saved in Elementor) first stores the default items it shows, named in the result\'s `defaults`.',
                             ),
                             'item'          => array(
                                 'type'        => 'string',
@@ -132,16 +132,20 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'search'        => array(
                                 'type'        => 'string',
-                                'description' => 'replace_text (Elementor, Breakdance): the exact text to replace, as stored (HTML included' . ( $read ? ', as wp_get_page_layout with `include_settings` shows it' : '' ) . '); case, spaces and entities must match.',
+                                'description' => 'replace_text (Elementor, Breakdance), replace_in_layout: the exact text to replace, as stored (HTML included' . ( $read ? ', as wp_get_page_layout with `include_settings` shows it' : '' ) . '); case, spaces and entities must match.',
                             ),
                             'replace'       => array(
                                 'type'        => 'string',
-                                'description' => 'replace_text: the text written in place of each match; "" removes it.',
+                                'description' => 'replace_text, replace_in_layout: the text written in place of each match; "" removes it.',
                             ),
                             'expected_count' => array(
                                 'type'        => 'integer',
-                                'description' => 'replace_text: how many times `search` occurs in the field; every one is replaced. Default 1. Any other number found is refused, with that number and where it occurs.',
+                                'description' => 'replace_text: how many times `search` occurs in the field; every one is replaced. Default 1. replace_in_layout: required, how many times it occurs in the fields it writes, across the layout. Any other number found is refused, with that number and where it occurs.',
                                 'minimum'     => 1,
+                            ),
+                            'include_links' => array(
+                                'type'        => 'boolean',
+                                'description' => 'replace_in_layout: also replace in the URL of every link field (a button\'s link). Default false. replace_in_layout searches every text, HTML and code field of every element (every tab) and list item, writes each as replace_text would, and leaves a match where it cannot write (a dynamic tag, a hidden or code field it may not write, a V4 element), named in `warnings` and not counted. At most ' . Elementor_Editor::MAX_LAYOUT_FIELDS . ' fields per op.',
                             ),
                             'url'           => array(
                                 'type'        => 'string',
@@ -161,11 +165,11 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'fields'        => array(
                                 'type'        => 'object',
-                                'description' => 'set_fields, add_item, insert: field name to new value, for fields wp_list_layout_elements lists for the element type, or in `item_fields` for a list item (a select takes one of its options, or a list of them where wp_list_layout_elements marks it `multiple`, a true/false field a boolean, a colour a value such as "#1a2b3c", a code field (an Elementor HTML widget\'s `html`) its HTML or script, saved as sent and only for an account that may post unfiltered HTML; for WPBakery and Flatsome "" removes the field so the builder\'s default applies). On a Flatsome or Divi insert, an image field takes an attachment ID and a link field a URL. Elementor: fields of every panel tab (Content, Layout, Style, Advanced; wp_list_layout_elements `tab`), on widgets and on containers, sections and columns: `hide_mobile`, `_css_classes` (`css_classes` on a container, section or column), `_element_id` (without "#"), `flex_direction`, `background_image` (`set_image` on a container, section or column writes it by default; set_text, set_link and set_image without `field` pick from the first tab only); a field with `devices` takes `<name>_<device>`; a field with a `condition` needs those other fields set first, in the same call. A size takes a number or { size, unit }; spacing { top?, right?, bottom?, left?, unit? } and a gap { column?, row?, unit? } keep the sides not sent. A gallery (a slideshow background, a carousel) takes a list of image attachment IDs, set whole.',
+                                'description' => 'set_fields, add_item, insert: field name to new value, for fields wp_list_layout_elements lists for the element type, or in `item_fields` for a list item (a select takes one of its options, or a list of them where wp_list_layout_elements marks it `multiple`, a true/false field a boolean, a colour a value such as "#1a2b3c", a code field (an Elementor HTML widget\'s `html`) its HTML or script, saved as sent and only for an account that may post unfiltered HTML; for WPBakery and Flatsome "" removes the field so the builder\'s default applies). On a Flatsome or Divi insert, an image field takes an attachment ID and a link field a URL. Elementor: fields of every panel tab (Content, Layout, Style, Advanced; wp_list_layout_elements `tab`), on widgets and on containers, sections and columns: `hide_mobile`, `_css_classes` (`css_classes` on a container, section or column), `_element_id` (without "#"), `flex_direction`, `background_image` (`set_image` on a container, section or column writes it by default; set_text, set_link and set_image without `field` pick from the first tab only); a field with `devices` takes `<name>_<device>`; a field with a `condition` needs those other fields set first, in the same call. A size takes a number or { size, unit }; spacing { top?, right?, bottom?, left?, unit? } and a gap { column?, row?, unit? } keep the sides not sent. A gallery (a slideshow background, a carousel) takes a list of image attachment IDs, set whole. An icon field takes { "library": "fa-solid", "value": "fas fa-star" } (a library and icon Elementor\'s picker offers), { "library": "svg", "attachment_id": 123 } (an SVG file of the media library) or { "library": "", "value": "" } (none); an older `icon` field takes the classes as text. A list (`item_fields`) is set whole, as a list of objects of its item fields, only on an insert or while the page does not store it; otherwise use the item ops.',
                             ),
                             'expect'        => array(
                                 'type'        => 'string',
-                                'description' => 'The element type the element must be (e.g. "heading"); the op is refused otherwise.',
+                                'description' => 'Any op on one element: the type the element must be (e.g. "heading"); the op is refused otherwise.',
                             ),
                         ),
                         'required'   => array( 'op' ),
@@ -213,6 +217,9 @@ class Update_Page_Layout extends Base_Tool {
     private static function describe_op( array $op ): string {
         $name    = isset( $op['op'] ) && is_scalar( $op['op'] ) ? (string) $op['op'] : '?';
         $element = isset( $op['element'] ) && is_scalar( $op['element'] ) ? (string) $op['element'] : '?';
+        if ( Elementor_Editor::LAYOUT_OP === $name ) {
+            return sprintf( '%s across the layout', $name );
+        }
         if ( ! in_array( $name, array( 'insert', 'move' ), true ) ) {
             return sprintf( '%s on %s', $name, $element );
         }
@@ -247,9 +254,7 @@ class Update_Page_Layout extends Base_Tool {
         }
         $adapter = $starting ? self::starter( $post ) : Builder_Registry::for_post( $post );
         if ( null === $adapter ) {
-            $blocks = function_exists( 'has_blocks' ) && has_blocks( $post->post_content );
-            $tool = $blocks ? 'wp_update_post_blocks' : 'wp_update_post';
-            $ways = array_filter( array( Post_Type_Tool_Hint::may_reach( $tool ) ? 'edit it with ' . $tool : '', self::start_hint( $post ) ) );
+            $ways = array_filter( array( self::edit_hint( $post ), self::start_hint( $post ) ) );
             throw new \InvalidArgumentException( sprintf( 'Post %1$d is not built with a supported page builder%2$s.', $post_id, array() === $ways ? '' : '; ' . implode( ', or ', $ways ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         $refusal = $starting ? null : $adapter->edit_refusal( $post );
@@ -339,6 +344,21 @@ class Update_Page_Layout extends Base_Tool {
     private static function start_version( Elementor_Adapter $elementor, object $post ): string {
         $owner = Builder_Registry::for_post( $post );
         return null === $owner ? $elementor->start_version( $post ) : $owner->version_token( $post );
+    }
+
+    private static function edit_hint( object $post ): string {
+        $type = (string) $post->post_type;
+        if ( function_exists( 'has_blocks' ) && has_blocks( $post->post_content ) ) {
+            if ( ! Post_Type_Tool_Hint::may_reach( 'wp_update_post_blocks' ) ) {
+                return '';
+            }
+            return 'post' === $type ? 'edit it with wp_update_post_blocks' : sprintf( 'edit it with wp_update_post_blocks (post_id %1$d, post_type "%2$s")', (int) $post->ID, $type );
+        }
+        $tool = Post_Type_Tool_Hint::tool_for( $post, 'update' );
+        if ( null === $tool ) {
+            return '';
+        }
+        return 'post' === $type ? 'edit it with ' . $tool[0] : sprintf( 'edit it with %1$s (%2$s)', $tool[0], $tool[1] );
     }
 
     private static function start_hint( object $post ): string {

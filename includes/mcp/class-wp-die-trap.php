@@ -35,9 +35,13 @@ final class Wp_Die_Trap {
             \add_action( 'doing_it_wrong_run', array( self::class, 'refuse_send_json' ), PHP_INT_MIN, 1 );
         }
         self::$running[] = $what;
+        $mark            = Created_Objects::start();
         try {
             return $fn();
+        } catch ( Wp_Die_Refusal $e ) {
+            throw $e->with_created( Created_Objects::since( $mark ) );
         } finally {
+            Created_Objects::stop();
             array_pop( self::$running );
             if ( array() === self::$running ) {
                 \remove_action( 'doing_it_wrong_run', array( self::class, 'refuse_send_json' ), PHP_INT_MIN );
@@ -74,9 +78,13 @@ final class Wp_Die_Trap {
         if ( 'wp_send_json' !== $function || array() === self::$running ) {
             return;
         }
-        throw new Detailed_Tool_Error(
+        $said = 'It was stopped before it printed anything.';
+        throw new Wp_Die_Refusal(
             sprintf( '%s answered with wp_send_json(), which ends the request, so its answer could not be read.', (string) end( self::$running ) ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-            'It was stopped before it printed anything. Changes made before that may already be saved.'
+            $said . ' Changes made before that may already be saved.',
+            'wp_send_json()',
+            $said,
+            (string) end( self::$running )
         );
     }
 
@@ -91,9 +99,13 @@ final class Wp_Die_Trap {
         if ( function_exists( 'mb_strlen' ) ? mb_strlen( $text, 'UTF-8' ) > self::MESSAGE_LIMIT : strlen( $text ) > self::MESSAGE_LIMIT ) {
             $text = rtrim( function_exists( 'mb_substr' ) ? mb_substr( $text, 0, self::MESSAGE_LIMIT, 'UTF-8' ) : substr( $text, 0, self::MESSAGE_LIMIT ) ) . '…';
         }
-        throw new Detailed_Tool_Error(
+        $said = '' === $text ? 'It gave no message.' : 'Its message: "' . $text . '".';
+        throw new Wp_Die_Refusal(
             sprintf( '%s was stopped by wp_die() before it finished.', $what ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-            ( '' === $text ? 'It gave no message.' : 'Its message: "' . $text . '".' ) . ' Changes made before that may already be saved.' // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            $said . ' Changes made before that may already be saved.', // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            'wp_die()',
+            $said, // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            $what
         );
     }
 

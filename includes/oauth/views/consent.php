@@ -265,6 +265,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                 $has_ability_row  = false;
                 $visible_rows     = array();
                 $unavailable_rows = array();
+                $single_groups    = array();
 
                 $included_mark = static function () {
                     ?>
@@ -272,7 +273,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                     <?php
                 };
 
-                $render_category_row = static function ( array $category, string $availability_note ) use ( $tick_all, $checked_scopes, $ceiling_all, $ceiling, $new_scopes, $included_mark ) {
+                $render_category_row = static function ( array $category, string $availability_note ) use ( $tick_all, $checked_scopes, $can_grant, $new_scopes ) {
                     $label   = isset( $category['label'] ) ? $category['label'] : '';
                     $note    = isset( $category['note'] ) ? (string) $category['note'] : '';
                     $row_new = in_array( isset( $category['read_scope'] ) ? (string) $category['read_scope'] : '', $new_scopes, true )
@@ -289,10 +290,9 @@ if ( ! defined( 'ABSPATH' ) ) {
                             <?php endif; ?>
                         </td>
                         <?php
-                        $ability = ! empty( $category['is_ability'] );
-                        $cells   = array(
-                            'read'  => ! $ability && isset( $category['read_scope'] ) ? (string) $category['read_scope'] : '',
-                            'write' => (string) ( $ability ? $category['read_scope'] : ( isset( $category['write_scope'] ) ? $category['write_scope'] : '' ) ),
+                        $cells = array(
+                            'read'  => isset( $category['read_scope'] ) ? (string) $category['read_scope'] : '',
+                            'write' => isset( $category['write_scope'] ) ? (string) $category['write_scope'] : '',
                         );
                         foreach ( $cells as $kind => $box_scope ) :
                             ?>
@@ -300,12 +300,10 @@ if ( ! defined( 'ABSPATH' ) ) {
                             <?php if ( '' !== $box_scope ) : ?>
                                 <input type="checkbox" name="scopes[]" value="<?php echo esc_attr( $box_scope ); ?>" class="scope-checkbox emcp-checkbox" data-kind="<?php echo esc_attr( $kind ); ?>"
                                     <?php checked( $tick_all || in_array( $box_scope, $checked_scopes, true ) ); ?>
-                                    <?php disabled( ! $ceiling_all && ! in_array( $box_scope, $ceiling, true ) ); ?>>
+                                    <?php disabled( ! $can_grant( $box_scope ) ); ?>>
                                 <?php if ( in_array( $box_scope, $new_scopes, true ) ) : ?>
                                 <span class="emcp-flag emcp-flag--new" data-new-scope="<?php echo esc_attr( $box_scope ); ?>"><?php echo esc_html__( 'New', 'easy-mcp-ai' ); ?></span>
                                 <?php endif; ?>
-                            <?php elseif ( $ability ) : ?>
-                                <?php $included_mark(); ?>
                             <?php else : ?>
                                 <span class="emcp-none">&mdash;</span>
                             <?php endif; ?>
@@ -345,7 +343,52 @@ if ( ! defined( 'ABSPATH' ) ) {
                     <?php
                 };
 
-                $render_sections = static function ( array $sections, array $privileged, callable $availability_note ) use ( $render_category_row, $render_privileged_row ) {
+                $render_single_row = static function ( array $groups ) use ( $tick_all, $checked_scopes, $can_grant ) {
+                    $picked = array();
+                    foreach ( array_merge( ...array_column( $groups, 'abilities' ) ) as $ability ) {
+                        $covered = $tick_all || in_array( $ability['leaf'], $checked_scopes, true );
+                        if ( ! $covered && in_array( $ability['scope'], $checked_scopes, true ) ) {
+                            $picked[] = $ability['label'];
+                        }
+                    }
+                    ?>
+                    <tr data-single-abilities>
+                        <td colspan="3">
+                            <?php echo esc_html__( 'Single abilities', 'easy-mcp-ai' ); ?>
+                            <span class="emcp-text emcp-text--small emcp-text--muted emcp-row-note"><?php echo esc_html__( 'Give this app one ability at a time, without the rest of its plugin', 'easy-mcp-ai' ); ?></span>
+                            <div class="emcp-picker__chips" data-picker-chips<?php echo array() === $picked ? ' hidden' : ''; ?>>
+                                <?php foreach ( $picked as $label ) : ?>
+                                <span class="emcp-picker__chip"><?php echo esc_html( $label ); ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                            <details class="emcp-picker" data-ability-picker>
+                                <summary class="emcp-picker__field"><?php echo esc_html__( 'Choose abilities', 'easy-mcp-ai' ); ?></summary>
+                                <div class="emcp-picker__panel">
+                                    <input type="search" class="emcp-input emcp-picker__search" data-picker-search placeholder="<?php echo esc_attr__( 'Search abilities', 'easy-mcp-ai' ); ?>" aria-label="<?php echo esc_attr__( 'Search abilities', 'easy-mcp-ai' ); ?>" autocomplete="off" hidden>
+                                    <?php foreach ( $groups as $group ) : ?>
+                                    <fieldset class="emcp-picker__group" data-picker-group>
+                                        <legend><?php echo esc_html( $group['label'] ); ?></legend>
+                                        <?php foreach ( $group['abilities'] as $ability ) : ?>
+                                        <label class="emcp-picker__option" data-picker-option>
+                                            <input type="checkbox" name="scopes[]" value="<?php echo esc_attr( $ability['scope'] ); ?>" class="scope-checkbox emcp-checkbox" data-single="<?php echo $ability['read'] ? 'read' : 'write'; ?>" data-leaf="<?php echo esc_attr( $ability['leaf'] ); ?>"
+                                                <?php checked( in_array( $ability['scope'], $checked_scopes, true ) ); ?>
+                                                <?php disabled( ! $can_grant( $ability['scope'] ) ); ?>>
+                                            <span data-picker-label><?php echo esc_html( $ability['label'] ); ?></span>
+                                            <span class="emcp-flag emcp-flag--kind"><?php echo $ability['read'] ? esc_html__( 'Read', 'easy-mcp-ai' ) : esc_html__( 'Write', 'easy-mcp-ai' ); ?></span>
+                                            <span class="emcp-picker__covered"><?php echo $ability['read'] ? esc_html__( 'Included with its plugin’s Read box', 'easy-mcp-ai' ) : esc_html__( 'Included with its plugin’s Write box', 'easy-mcp-ai' ); ?></span>
+                                        </label>
+                                        <?php endforeach; ?>
+                                    </fieldset>
+                                    <?php endforeach; ?>
+                                    <p class="emcp-text emcp-text--small emcp-text--muted" data-picker-empty hidden><?php echo esc_html__( 'No ability matches.', 'easy-mcp-ai' ); ?></p>
+                                </div>
+                            </details>
+                        </td>
+                    </tr>
+                    <?php
+                };
+
+                $render_sections = static function ( array $sections, array $privileged, callable $availability_note, array $single_groups = array() ) use ( $render_category_row, $render_privileged_row, $render_single_row ): void {
                     foreach ( $sections as $section ) :
                         ?>
                 <tbody data-section="<?php echo esc_attr( $section['key'] ); ?>">
@@ -363,6 +406,9 @@ if ( ! defined( 'ABSPATH' ) ) {
                                 $render_privileged_row( $privileged_row );
                             }
                         }
+                        if ( array() !== $single_groups && \Easy_MCP_AI\OAuth\Consent_Sections::ABILITY_SECTION === $section['key'] ) {
+                            $render_single_row( $single_groups );
+                        }
                         ?>
                 </tbody>
                         <?php
@@ -375,6 +421,12 @@ if ( ! defined( 'ABSPATH' ) ) {
                     }
                     if ( ! empty( $category['is_ability'] ) ) {
                         $has_ability_row = true;
+                        if ( isset( $ability_lists[ $category['plugin'] ] ) ) {
+                            $single_groups[] = array(
+                                'label'     => $category['plugin_label'],
+                                'abilities' => $ability_lists[ $category['plugin'] ],
+                            );
+                        }
                     }
                     if ( isset( $availability[ $category['slug'] ] ) && \Easy_MCP_AI\OAuth\Scope_Availability::NONE === $availability[ $category['slug'] ]['state'] ) {
                         $unavailable_rows[] = $category;
@@ -407,7 +459,8 @@ if ( ! defined( 'ABSPATH' ) ) {
                             __( 'Partly available to your account. The rest needs: %s.', 'easy-mcp-ai' ),
                             implode( ', ', $availability[ $category['slug'] ]['roles'] )
                         );
-                    }
+                    },
+                    $single_groups
                 );
                 ?>
                 <?php if ( ! empty( $carried_rows ) ) : ?>
@@ -561,10 +614,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
     // The boxes this request lets the user change: one column ('read' or
     // 'write'), the category boxes of both ('category'), or those plus the
-    // privileged rows ('every'). Select all and the column boxes never tick
-    // a privileged row (GitHub #94); Clear unticks it. An ability row's box
-    // is a Write box: its scope writes too, so the Read column never ticks
-    // it (GitHub #710).
+    // privileged rows and the single abilities ('every'). Select all and the
+    // column boxes never tick a privileged row (GitHub #94) or one ability
+    // (GitHub #1284), which have no kind; Clear unticks them.
     function usable(which) {
         var out = [];
         for (var i = 0; i < boxes.length; i++) {
@@ -575,8 +627,79 @@ if ( ! defined( 'ABSPATH' ) ) {
         return out;
     }
 
+    // One ability is shown ticked, and cannot be changed, while the row box
+    // that grants it is ticked: the server drops it under that box anyway.
+    var rowBoxes = {};
+    for (var r = 0; r < boxes.length; r++) if (boxes[r].hasAttribute('data-kind')) rowBoxes[boxes[r].value] = boxes[r];
+    var locked = false;
+    function syncSingles() {
+        for (var i = 0; i < boxes.length; i++) {
+            var leaf = boxes[i].getAttribute('data-leaf');
+            if (leaf === null || outside[i]) continue;
+            if (rowBoxes[leaf] && rowBoxes[leaf].checked) {
+                boxes[i].checked = true;
+                boxes[i].disabled = true;
+                boxes[i].setAttribute('data-covered', '');
+            } else if (boxes[i].hasAttribute('data-covered')) {
+                boxes[i].checked = false;
+                boxes[i].disabled = locked;
+                boxes[i].removeAttribute('data-covered');
+            }
+        }
+        syncChips();
+    }
+
+    // The Single abilities row: the picked abilities above its list, each
+    // with a button that unticks it, and a search over the list.
+    var picker = form.querySelector('[data-ability-picker]');
+    var chips = form.querySelector('[data-picker-chips]');
+    <?php /* translators: %s: an ability's name, such as "Get a link". */ ?>
+    var removeLabel = <?php echo wp_json_encode( __( 'Remove %s', 'easy-mcp-ai' ) ); ?>;
+    function syncChips() {
+        if (!chips) return;
+        chips.textContent = '';
+        for (var i = 0; i < boxes.length; i++) {
+            if (!boxes[i].hasAttribute('data-single') || !boxes[i].checked || boxes[i].hasAttribute('data-covered')) continue;
+            var name = boxes[i].parentNode.querySelector('[data-picker-label]').textContent;
+            var chip = document.createElement('span');
+            var remove = document.createElement('button');
+            chip.className = 'emcp-picker__chip';
+            chip.appendChild(document.createTextNode(name));
+            remove.type = 'button';
+            remove.className = 'emcp-picker__remove';
+            remove.setAttribute('data-remove-single', boxes[i].value);
+            remove.setAttribute('aria-label', removeLabel.replace('%s', name));
+            remove.disabled = boxes[i].disabled;
+            remove.textContent = '\u00d7';
+            chip.appendChild(remove);
+            chips.appendChild(chip);
+        }
+        chips.hidden = chips.childNodes.length === 0;
+    }
+
+    // An ability stays in the list while its name or its plugin's holds the text.
+    function filterPicker(text) {
+        var words = text.toLowerCase().trim();
+        var groups = picker.querySelectorAll('[data-picker-group]');
+        var any = false;
+        for (var g = 0; g < groups.length; g++) {
+            var plugin = groups[g].querySelector('legend').textContent.toLowerCase();
+            var options = groups[g].querySelectorAll('[data-picker-option]');
+            var shown = 0;
+            for (var k = 0; k < options.length; k++) {
+                var hit = plugin.indexOf(words) !== -1 || options[k].querySelector('[data-picker-label]').textContent.toLowerCase().indexOf(words) !== -1;
+                options[k].hidden = !hit;
+                if (hit) shown++;
+            }
+            groups[g].hidden = shown === 0;
+            any = any || shown > 0;
+        }
+        picker.querySelector('[data-picker-empty]').hidden = any;
+    }
+
     // A column box is ticked when every box under it is, mixed when some are.
     function syncColumns() {
+        syncSingles();
         for (var i = 0; i < columns.length; i++) {
             var list = usable(columns[i].getAttribute('data-column'));
             var on = 0;
@@ -604,14 +727,17 @@ if ( ! defined( 'ABSPATH' ) ) {
     // controls, which could change nothing, are hidden; the server reads no
     // box at that level.
     function lockBoxes(on) {
+        locked = on;
         for (var i = 0; i < boxes.length; i++) if (!outside[i]) boxes[i].disabled = on;
         if (bulkRow) bulkRow.hidden = on;
         for (var c = 0; c < columns.length; c++) columns[c].hidden = on;
         if (roleHint) { roleHint.hidden = !on; customHint.hidden = on; }
     }
 
-    // A level ticks the boxes it grants: every box for 'mcp'. Match a role
-    // leaves unticked what the chosen role could not use.
+    // A level ticks the boxes it grants: every box for 'mcp', and one
+    // ability only when the level names it, since a row box covers it
+    // otherwise. Match a role leaves unticked what the chosen role could
+    // not use.
     function applyLevel(level) {
         lockBoxes(level === 'role');
         if (level === 'custom') {
@@ -622,7 +748,8 @@ if ( ! defined( 'ABSPATH' ) ) {
             var role = level === 'role' ? selectedRole() : '';
             var refused = Object.prototype.hasOwnProperty.call(roleRefused, role) ? roleRefused[role] : [];
             for (var i = 0; i < boxes.length; i++) {
-                if (!outside[i]) boxes[i].checked = (all || grants.indexOf(boxes[i].value) !== -1) && refused.indexOf(boxes[i].value) === -1;
+                var named = grants.indexOf(boxes[i].value) !== -1;
+                if (!outside[i]) boxes[i].checked = (named || (all && !boxes[i].hasAttribute('data-single'))) && refused.indexOf(boxes[i].value) === -1;
             }
         }
         syncColumns();
@@ -646,7 +773,17 @@ if ( ! defined( 'ABSPATH' ) ) {
     form.addEventListener('click', function(e) {
         var action = e.target.getAttribute && e.target.getAttribute('data-bulk');
         if (action) setBoxes(usable(action === 'all' ? 'category' : 'every'), action === 'all');
+        var picked = e.target.getAttribute && e.target.getAttribute('data-remove-single');
+        if (picked) setBoxes([form.querySelector('.scope-checkbox[value="' + picked + '"]')], false);
     });
+
+    if (picker) {
+        var search = picker.querySelector('[data-picker-search]');
+        search.hidden = false;
+        search.addEventListener('input', function() { filterPicker(search.value); });
+        // Enter in the search would otherwise press Approve.
+        search.addEventListener('keydown', function(e) { if (e.key === 'Enter') e.preventDefault(); });
+    }
 
     // GitHub #594: the line beside the buttons names the choice made, and
     // the date input shows only for a date of one's choosing.

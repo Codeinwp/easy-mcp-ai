@@ -53,6 +53,11 @@ class Token_Auth {
         if ( null === $ip ) {
             $ip = (string) \Easy_MCP_AI\Client_IP::get();
         }
-        return \Easy_MCP_AI\Client_IP::matches_any( (string) $ip, $entries );
+        if ( \Easy_MCP_AI\Client_IP::matches_any( (string) $ip, $entries ) ) {
+            return true;
+        }
+        return true === \Easy_MCP_AI\Config::get( 'ip_whitelist_allow_providers' )
+            && array() !== array_filter( $entries, array( \Easy_MCP_AI\Client_IP::class, 'is_ip_or_cidr' ) )
+            && \Easy_MCP_AI\Provider_IPs\Ranges::matches( (string) $ip );
     }
 }

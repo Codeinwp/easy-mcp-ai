@@ -151,16 +151,23 @@ class Update_Menu_Item extends Base_Tool {
         }
         $sent     = $request->get_params();
         $writes   = new Menu_Item_Meta_Writes();
-        $response = $writes->during(
-            static function () use ( $request, $lent ) {
-                return Menu_Item_Stored_Fields::around(
-                    static function () use ( $request ) {
-                        return rest_do_request( $request );
-                    },
-                    $request,
-                    array_keys( $lent )
+        $response = Menu_Write_Stop::existing(
+            static function () use ( $writes, $request, $lent ) {
+                return $writes->during(
+                    static function () use ( $request, $lent ) {
+                        return Menu_Item_Stored_Fields::around(
+                            static function () use ( $request ) {
+                                return rest_do_request( $request );
+                            },
+                            $request,
+                            array_keys( $lent )
+                        );
+                    }
                 );
-            }
+            },
+            $this->get_name(),
+            $item_id,
+            'saving'
         );
 
         if ( $response->is_error() ) {

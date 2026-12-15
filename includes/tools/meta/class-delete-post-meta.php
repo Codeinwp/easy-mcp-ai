@@ -15,7 +15,7 @@ class Delete_Post_Meta extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Deletes post meta for a given post. Required: `post_id`, `key`. Optional: `value` — if provided, deletes only matching rows; omit to remove ALL rows for the key. Optional `exact_key` (boolean, default false): when true the key is matched exactly as stored, byte for byte; by default it is cleaned first (surrounding whitespace, tags and %xx sequences removed). Returns { deleted: bool, post_id, key, value_provided: bool } — deleted is false when no row matched. If a plugin stops the delete (a `delete_post_metadata` filter returning true, which makes WordPress answer true and keep the rows), the call is an error. Authorization is WordPress\'s own: `edit_post` on the post, then core\'s meta capability for deleting that key on that post — for a protected key (leading underscore) the key\'s registered auth callback plus any auth_post_meta filters decide; a protected key nothing has registered needs administrator privileges (manage_options). A key that an enabled SEO plugin integration exposes (Rank Math, Yoast, SEOPress, The SEO Framework) is refused when that plugin restricts the field for your role, as writing it through wp_update_post_meta would be.';
+        return 'Deletes post meta for a given post. Required: `post_id`, `key`. Optional: `value` — if provided, deletes only matching rows; omit to remove ALL rows for the key. Optional `exact_key` (boolean, default false): when true the key is matched exactly as stored, byte for byte; by default it is cleaned first (surrounding whitespace, tags and %xx sequences removed). Returns { deleted: bool, post_id, key, value_provided: bool } — deleted is false when no row matched. If a plugin stops the delete (a `delete_post_metadata` filter returning true, which makes WordPress answer true and keep the rows), the call is an error. Authorization is WordPress\'s own: `edit_post` on the post, then core\'s meta capability for deleting that key on that post — for a protected key (leading underscore) the key\'s registered auth callback plus any auth_post_meta filters decide; a protected key nothing has registered needs administrator privileges (manage_options). A key that an enabled SEO plugin integration exposes (Rank Math, Yoast, SEOPress, The SEO Framework) is refused when that plugin restricts the field for your role, as writing it through wp_update_post_meta would be. A Pods field Pods keeps outside the meta rows (a relationship or file field other than a simple list\'s, or any other field of a pod with table storage) is refused: deleting the rows would leave Pods reading the old value.';
     }
 
     public function get_category() {
@@ -78,6 +78,7 @@ class Delete_Post_Meta extends Base_Tool {
         $deleted_key = $exact_key ? $key : wp_unslash( $key );
         $this->authorize_key( $deleted_key, $target_id );
         $this->refuse_restricted_integration_field( $deleted_key, $target_id );
+        \Easy_MCP_AI\Meta\Pods_Fields::refuse( 'post', (string) get_post_type( $target_id ), $deleted_key, true );
         $this->refuse_builder_owned_write( $target_id, false, array( $deleted_key => null ) );
         $this->refuse_delete_value_read_as_empty( $arguments );
         $target         = $exact_key ? wp_slash( $key ) : $key;

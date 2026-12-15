@@ -12,6 +12,7 @@ use Easy_MCP_AI\Rest_Routes\Route_Catalogue;
 use Easy_MCP_AI\Rest_Routes\Route_Gate;
 use Easy_MCP_AI\Rest_Routes\Wordfence_Routes;
 use Easy_MCP_AI\Tools\Menus\Menu_Item_Meta_Writes;
+use Easy_MCP_AI\Tools\Widgets\Widget_Key_Keeper;
 use Easy_MCP_AI\Tools\Menus\Menu_Item_Stored_Fields;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -162,6 +163,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
 
     protected function call_route( array $arguments ): array {
         list( $method, $path, $query, $body, $resolved ) = $this->checked_call( $arguments );
+        $this->refuse_unapproved_code( $method, $path, $resolved, $arguments );
         $server = \rest_get_server();
 
         $request = new \WP_REST_Request( $method, $path );
@@ -181,11 +183,15 @@ abstract class Rest_Route_Tool extends Base_Tool {
         $before   = self::changes_so_far();
         $writes   = new Menu_Item_Meta_Writes();
         $sent     = array_merge( (array) $query, (array) $body );
+        $widget   = Widget_Key_Keeper::save_of_request( $method, $path, (array) $query, (array) $body );
         $response = $this->around_dispatch(
-            function () use ( $request, $resolved, $writes ) {
+            function () use ( $request, $resolved, $writes, $widget ) {
                 return $writes->during(
-                    static function () use ( $request, $resolved ) {
-                        return self::dispatch( $request, $resolved );
+                    static function () use ( $request, $resolved, $widget ) {
+                        $send = static function () use ( $request, $resolved ) {
+                            return self::dispatch( $request, $resolved );
+                        };
+                        return null === $widget ? $send() : Widget_Key_Keeper::during( $widget['widget'], null, $widget['handed'], $send );
                     }
                 );
             },
@@ -201,7 +207,15 @@ abstract class Rest_Route_Tool extends Base_Tool {
             $response->set_data( \Easy_MCP_AI\Credential_Options::mask_values( $response->get_data(), \Easy_MCP_AI\Credential_Options::value_masks() )[0] );
             throw self::error_for( $method, $path, $response );
         }
-        return $this->result( $method, $path, $resolved, $query, $response, $before, $notes );
+        return $this->result( $method, $path, $resolved, self::readings( $query, self::body_as_sent( $body ), $fields ), $query, $response, $before, $notes );
+    }
+
+    private function refuse_unapproved_code( string $method, string $path, array $resolved, array $arguments ): void {
+        $plugin = Route_Gate::runs_code( $method, $resolved['namespace'], $resolved['route'] );
+        if ( null === $plugin || 'redeem' === \Easy_MCP_AI\MCP\Server::current_call_approval_kind() ) {
+            return;
+        }
+        throw Detailed_Runtime_Error::for_validation( sprintf( '%1$s %2$s is refused and nothing was changed: %3$s runs the code it saves, and this call was not approved by a person. %4$s', $method, $path, $plugin, \Easy_MCP_AI\Approvals\Unapproved_Call::remedy( $this, $arguments ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }
 
     private function refuse_unstored_menu_item( string $method, string $path, array $resolved, array $sent, \WP_REST_Response $response, Menu_Item_Meta_Writes $writes ): void {
@@ -269,6 +283,16 @@ abstract class Rest_Route_Tool extends Base_Tool {
         return true;
     }
 
+    public function records_database_writes( array $arguments = array() ): bool {
+        try {
+            $method   = $this->method_for( $arguments );
+            $resolved = Route_Gate::resolve_loading( \rest_get_server(), $method, Route_Gate::normalize_path( $arguments['route'] ?? null ) );
+        } catch ( \Throwable $e ) {
+            return false;
+        }
+        return null !== Route_Gate::runs_code( $method, $resolved['namespace'], $resolved['route'] );
+    }
+
     public function precheck( array $arguments ): void {
         $this->checked_call( $arguments );
     }
@@ -288,7 +312,8 @@ abstract class Rest_Route_Tool extends Base_Tool {
         }
         $params = self::params_as_read( $query, $body );
         if ( null === $refusal ) {
-            $switched_off = self::switched_off_tool_refusal( $method, $resolved, $params );
+            $sent_body    = self::body_as_sent( $body );
+            $switched_off = self::switched_off_tool_refusal( $method, $resolved, self::readings( $query, $sent_body, self::fields_argument( $arguments ) ), $sent_body );
             if ( null !== $switched_off ) {
                 throw Detailed_Runtime_Error::for_validation( $switched_off ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
@@ -297,7 +322,8 @@ abstract class Rest_Route_Tool extends Base_Tool {
             throw new \RuntimeException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         $this->refuse_builder_owned_route_write( $path, $query, $body );
-        self::refuse_events_calendar_save( $method, $resolved );
+        $this->refuse_broken_vendor_blocks_on_route( $method, $path, $params );
+        self::refuse_vendor_save( $method, $resolved );
         self::refuse_duplicate_acf_fields( $method, $params );
         self::refuse_meta_written_twice( $method, $resolved, $params );
         $secret = \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::write_refusal( $method, $path, $params );
@@ -322,45 +348,106 @@ abstract class Rest_Route_Tool extends Base_Tool {
         }
         $post = get_post( (int) $match[3] );
         $type = is_object( $post ) ? get_post_type_object( $post->post_type ) : null;
-        if ( ! is_object( $type ) ) {
-            return;
-        }
-        $base      = ! empty( $type->rest_base ) ? (string) $type->rest_base : (string) $type->name;
-        $namespace = ! empty( $type->rest_namespace ) ? (string) $type->rest_namespace : 'wp/v2';
-        if ( 0 !== strcasecmp( $namespace, $match[1] ) || 0 !== strcasecmp( $base, $match[2] ) ) {
+        if ( ! is_object( $type ) || ! self::is_type_route( $type, $match[1], $match[2] ) ) {
             return;
         }
         $this->refuse_builder_owned_write( (int) $post->ID, array_key_exists( 'content', $sent ), isset( $sent['meta'] ) && is_array( $sent['meta'] ) ? $sent['meta'] : array() );
     }
 
-    private static function refuse_events_calendar_save( string $method, array $resolved ): void {
-        $route = strtolower( Route_Catalogue::display( (string) ( $resolved['route'] ?? '' ) ) );
-        $saves = array(
-            'POST /tribe/events/v1/events'                 => 'wp_tec_create_event',
-            'POST /tribe/events/v1/events/{id}'            => 'wp_tec_update_event',
-            'PUT /tribe/events/v1/events/{id}'             => 'wp_tec_update_event',
-            'PATCH /tribe/events/v1/events/{id}'           => 'wp_tec_update_event',
-            'POST /tribe/events/v1/events/by-slug/{slug}'  => 'wp_tec_update_event',
-            'PUT /tribe/events/v1/events/by-slug/{slug}'   => 'wp_tec_update_event',
-            'PATCH /tribe/events/v1/events/by-slug/{slug}' => 'wp_tec_update_event',
-            'POST /tribe/events/v1/venues'                 => 'wp_tec_create_venue',
-            'POST /tribe/events/v1/organizers'             => 'wp_tec_create_organizer',
-        );
-        if ( ! isset( $saves[ $method . ' ' . $route ] ) ) {
-            return;
-        }
-        $tool = $saves[ $method . ' ' . $route ];
-        throw new \RuntimeException( self::events_calendar_refusal( $method, $route, $tool, Post_Type_Tool_Hint::may_reach( $tool ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+    private static function is_type_route( $type, string $namespace, string $base ): bool {
+        list( $own_namespace, $own_base ) = self::type_route( $type );
+        return 0 === strcasecmp( $own_namespace, $namespace ) && 0 === strcasecmp( $own_base, $base );
     }
 
-    private static function events_calendar_refusal( string $method, string $route, string $tool, bool $named ): string {
-        $reasons = array(
-            'wp_tec_create_event'     => 'this route reports fields it did not store as saved.',
-            'wp_tec_update_event'     => 'this route reports fields it did not store as saved, and drops every field it is not sent.',
-            'wp_tec_create_venue'     => 'this route reports fields it did not store as saved, and saves over a venue of the same name.',
-            'wp_tec_create_organizer' => 'this route reports fields it did not store as saved, and saves over an organizer of the same name.',
+    private static function type_route( $type ): array {
+        return array(
+            Post_Type_Rest_Base::namespace_of( $type ),
+            ! empty( $type->rest_base ) ? (string) $type->rest_base : (string) $type->name,
         );
-        return sprintf( '%1$s %2$s is refused and nothing was changed%3$s: %4$s', $method, $route, $named ? '. Use ' . $tool : '', $reasons[ $tool ] );
+    }
+
+    private function refuse_broken_vendor_blocks_on_route( string $method, string $path, array $params ): void {
+        if ( ! in_array( $method, array( 'POST', 'PUT', 'PATCH' ), true ) ) {
+            return;
+        }
+        $content = $params['content'] ?? null;
+        if ( is_array( $content ) ) {
+            $content = $content['raw'] ?? null;
+        }
+        $post_id = is_string( $content ) ? self::post_of_route( $path ) : null;
+        if ( null !== $post_id ) {
+            $this->refuse_broken_vendor_blocks( $content, $post_id );
+        }
+    }
+
+    private static function post_of_route( string $path ): ?int {
+        $path = '/' . trim( $path, '/' );
+        foreach ( get_post_types( array( 'show_in_rest' => true ), 'objects' ) as $type ) {
+            $route = '/' . implode( '/', self::type_route( $type ) );
+            if ( 0 === strcasecmp( $path, $route ) ) {
+                return 0;
+            }
+            if ( 0 !== strncasecmp( $path, $route . '/', strlen( $route ) + 1 ) || 1 !== preg_match( '#^(\d+)(?:/autosaves)?\z#i', substr( $path, strlen( $route ) + 1 ), $match ) ) {
+                continue;
+            }
+            $post = get_post( (int) $match[1] );
+            return is_object( $post ) && $post->post_type === $type->name ? (int) $post->ID : null;
+        }
+        return null;
+    }
+
+    const VENDOR_SAVES = array(
+        'POST /tribe/events/v1/events'                 => 'wp_tec_create_event',
+        'POST /tribe/events/v1/events/{id}'            => 'wp_tec_update_event',
+        'PUT /tribe/events/v1/events/{id}'             => 'wp_tec_update_event',
+        'PATCH /tribe/events/v1/events/{id}'           => 'wp_tec_update_event',
+        'POST /tribe/events/v1/events/by-slug/{slug}'  => 'wp_tec_update_event',
+        'PUT /tribe/events/v1/events/by-slug/{slug}'   => 'wp_tec_update_event',
+        'PATCH /tribe/events/v1/events/by-slug/{slug}' => 'wp_tec_update_event',
+        'POST /tribe/events/v1/venues'                 => 'wp_tec_create_venue',
+        'POST /tribe/events/v1/organizers'             => 'wp_tec_create_organizer',
+        'POST /contact-form-7/v1/contact-forms'        => 'wp_cf7_create_form',
+        'POST /contact-form-7/v1/contact-forms/{id}'   => 'wp_cf7_update_form',
+        'PUT /contact-form-7/v1/contact-forms/{id}'    => 'wp_cf7_update_form',
+        'PATCH /contact-form-7/v1/contact-forms/{id}'  => 'wp_cf7_update_form',
+    );
+
+    const VENDOR_SAVE_REASONS = array(
+        'wp_tec_create_event'     => 'this route reports fields it did not store as saved.',
+        'wp_tec_update_event'     => 'this route reports fields it did not store as saved, and drops every field it is not sent.',
+        'wp_tec_create_venue'     => 'this route reports fields it did not store as saved, and saves over a venue of the same name.',
+        'wp_tec_create_organizer' => 'this route reports fields it did not store as saved, and saves over an organizer of the same name.',
+        'wp_cf7_create_form'      => 'this route saves only with context "save", and answers success either way.',
+        'wp_cf7_update_form'      => 'this route saves only with context "save", and then erases the mail settings it is not sent.',
+    );
+
+    const NAMED_SWITCHES = array( 'off', 'off_locked', 'integration_off', 'integration_off_locked' );
+
+    private static function refuse_vendor_save( string $method, array $resolved ): void {
+        $route = self::vendor_save_route( $method, (string) ( $resolved['route'] ?? '' ) );
+        if ( null === $route ) {
+            return;
+        }
+        $tool = self::VENDOR_SAVES[ $method . ' ' . $route ];
+        if ( Post_Type_Tool_Hint::may_reach( $tool ) ) {
+            $message = self::vendor_save_refusal( $method, $route, $tool, true );
+        } else {
+            $status  = class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) ? \Easy_MCP_AI\MCP\Server::current_call_tool_status( $tool ) : null;
+            $message = self::vendor_save_refusal( $method, $route, $tool, false );
+            if ( null !== $status && in_array( $status['status'], self::NAMED_SWITCHES, true ) ) {
+                $message .= sprintf( ' %1$s saves it safely, and %1$s %2$s', $tool, \Easy_MCP_AI\MCP\Tool_Status::predicate( $status ) );
+            }
+        }
+        throw Detailed_Runtime_Error::for_validation( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+    }
+
+    private static function vendor_save_route( string $method, string $pattern ): ?string {
+        $route = strtolower( Route_Catalogue::display( $pattern ) );
+        return isset( self::VENDOR_SAVES[ $method . ' ' . $route ] ) ? $route : null;
+    }
+
+    private static function vendor_save_refusal( string $method, string $route, string $tool, bool $named ): string {
+        return sprintf( '%1$s %2$s is refused and nothing was changed%3$s: %4$s', $method, $route, $named ? '. Use ' . $tool : '', self::VENDOR_SAVE_REASONS[ $tool ] );
     }
 
     private static function refuse_duplicate_acf_fields( string $method, array $params ): void {
@@ -521,8 +608,44 @@ abstract class Rest_Route_Tool extends Base_Tool {
         return $params;
     }
 
-    private static function switched_off_tool_refusal( string $method, array $resolved, array $params ): ?string {
-        return Dedicated_Tools::refusal( Dedicated_Tools::tools_for_action( $method, $resolved['route'], $params, $resolved['url_params'] ) );
+    private static function switched_off_tool_refusal( string $method, array $resolved, array $readings, array $body ): ?string {
+        $tools = array();
+        foreach ( $readings as $params ) {
+            $tools = array_merge( $tools, Dedicated_Tools::tools_for_action( $method, $resolved['route'], $params, $resolved['url_params'], $body ) );
+        }
+        return Dedicated_Tools::refusal( array_values( array_unique( $tools ) ) );
+    }
+
+    private static function readings( array $query, array $body, ?string $fields ): array {
+        $lists    = array_intersect_key( array_merge( $query, $body ), Dedicated_Tools::BATCH_ACTIONS );
+        $readings = array();
+        $seen     = array();
+        foreach ( array( self::params_as_read( $query, $body ), array_merge( self::params_as_read( $body, $query ), $lists ), self::params_as_read( $body, $query ) ) as $reading ) {
+            if ( null !== $fields ) {
+                $reading['_fields'] = $fields;
+            }
+            $sorted = $reading;
+            ksort( $sorted );
+            if ( ! in_array( $sorted, $seen, true ) ) {
+                $seen[]     = $sorted;
+                $readings[] = $reading;
+            }
+        }
+        return $readings;
+    }
+
+    private static function body_as_sent( array $body ): array {
+        return (array) json_decode( (string) \wp_json_encode( $body ), true );
+    }
+
+    private static function hint( string $method, array $resolved, array $readings ): ?string {
+        $hint = Dedicated_Tools::for_call( $method, $resolved['route'], $readings[0], $resolved['url_params'] );
+        foreach ( array_slice( $readings, 1 ) as $params ) {
+            if ( null === $hint || Dedicated_Tools::for_call( $method, $resolved['route'], $params, $resolved['url_params'] ) !== $hint ) {
+                return null;
+            }
+        }
+        return $hint;
     }
 
     private static function params_as_read( array $query, array $body ): array {
@@ -559,20 +682,42 @@ abstract class Rest_Route_Tool extends Base_Tool {
                 }
                 return new \WP_Error( 'easy_mcp_ai_route_changed', 'WordPress matched a different route than the one this call was checked against, so it was not run.', array( 'status' => 409 ) );
             }
+            $plugin = Route_Gate::runs_code( $dispatched->get_method(), $namespace, (string) $route );
+            if ( null !== $plugin ) {
+                return new \WP_Error( 'easy_mcp_ai_nested_code_route', sprintf( 'The route called a %s route that saves code the site runs; these tools never send one from inside another route.', $plugin ), array( 'status' => 403 ) );
+            }
+            if ( null !== self::vendor_save_route( $dispatched->get_method(), (string) $route ) ) {
+                return new \WP_Error( 'easy_mcp_ai_nested_vendor_save', 'The route called a plugin route that answers success for what it does not store; these tools never send one from inside another route.', array( 'status' => 403 ) );
+            }
             $refusal = Route_Gate::refusal( $dispatched->get_method(), array( 'route' => (string) $route, 'namespace' => $namespace ), self::request_params( $dispatched ) );
             return null === $refusal ? null : new \WP_Error( 'easy_mcp_ai_nested_route_refused', 'The route called another route that these tools never reach. ' . str_replace( \Easy_MCP_AI\Credential_Options::NOTHING_CHANGED, '', $refusal ), array( 'status' => 403 ) );
         };
+        $storage = new Upgrader_Download_Storage();
         \add_filter( 'rest_dispatch_request', $confirm, PHP_INT_MIN, 3 );
         try {
-            return Wp_Die_Trap::run(
-                static function () use ( $request ) {
-                    return \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::filter_response( $request->get_route(), \rest_do_request( $request ) );
+            $response = Wp_Die_Trap::run(
+                static function () use ( $request, $storage ) {
+                    return $storage->watch(
+                        static function () use ( $request ) {
+                            return \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::filter_response( $request->get_route(), \rest_do_request( $request ) );
+                        }
+                    );
                 },
                 $request->get_method() . ' ' . $request->get_route()
             );
         } finally {
             \remove_filter( 'rest_dispatch_request', $confirm, PHP_INT_MIN );
         }
+        if ( $response->is_error() && $storage->caused( $response->as_error() ) ) {
+            throw Streamed_Download::refusal( self::storage_outcome( $request ) );
+        }
+        return $response;
+    }
+
+    private static function storage_outcome( \WP_REST_Request $request ): string {
+        return 'POST' === $request->get_method() && '/wp/v2/plugins' === untrailingslashit( strtolower( $request->get_route() ) )
+            ? 'nothing was installed'
+            : 'the route did not finish';
     }
 
     private static function request_params( \WP_REST_Request $request ): array {
@@ -580,7 +725,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
         return array_merge( (array) $request->get_query_params(), (array) $request->get_body_params(), is_array( $json ) ? $json : array() );
     }
 
-    private function result( string $method, string $path, array $resolved, array $query, \WP_REST_Response $response, ?int $before, array $notes ): array {
+    private function result( string $method, string $path, array $resolved, array $readings, array $query, \WP_REST_Response $response, ?int $before, array $notes ): array {
         list( $data, $redacted ) = self::without_credentials( $response->get_data(), $resolved['route'] );
         $result                  = array(
             'status'    => (int) $response->get_status(),
@@ -605,13 +750,13 @@ abstract class Rest_Route_Tool extends Base_Tool {
             }
         }
         $result  = array_merge( $result, $notes );
-        $hint    = Dedicated_Tools::for_call( $method, $resolved['route'] );
+        $hint    = self::hint( $method, $resolved, $readings );
         if ( null !== $hint ) {
             $result['dedicated_tool'] = $hint;
         }
         $encoded = \wp_json_encode( $data );
         $bytes   = is_string( $encoded ) ? strlen( $encoded ) : 0;
-        $limit   = (int) \apply_filters( self::MAX_RESPONSE_FILTER, self::MAX_RESPONSE_BYTES );
+        $limit   = (int) \apply_filters( self::MAX_RESPONSE_FILTER, \Easy_MCP_AI\MCP\Reply_Limit::collect( self::MAX_RESPONSE_BYTES ) );
         if ( $limit > 0 && $bytes > $limit ) {
             if ( ! $this->reports_changes() ) {
                 throw new Detailed_Tool_Error(

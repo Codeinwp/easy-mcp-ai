@@ -1,0 +1,148 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+return array(
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\List_Events' => array(
+        'name' => 'wp_tec_list_events',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: List Events',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\Get_Event' => array(
+        'name' => 'wp_tec_get_event',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: Get Event',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\Create_Event' => array(
+        'name' => 'wp_tec_create_event',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: Create Event',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'publish_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\Update_Event' => array(
+        'name' => 'wp_tec_update_event',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: Update Event',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\Delete_Event' => array(
+        'name' => 'wp_tec_delete_event',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: Delete Event',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'delete_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\List_Venues' => array(
+        'name' => 'wp_tec_list_venues',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: List Venues',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\Get_Venue' => array(
+        'name' => 'wp_tec_get_venue',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: Get Venue',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\List_Organizers' => array(
+        'name' => 'wp_tec_list_organizers',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: List Organizers',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_events',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\Create_Venue' => array(
+        'name' => 'wp_tec_create_venue',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: Create Venue',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_venues',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Events_Calendar\\Create_Organizer' => array(
+        'name' => 'wp_tec_create_organizer',
+        'category' => 'events-calendar',
+        'annotations' => array(
+            'title' => 'Events Calendar: Create Organizer',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_tribe_organizers',
+        'requires' => array(),
+        'static' => true,
+    ),
+);

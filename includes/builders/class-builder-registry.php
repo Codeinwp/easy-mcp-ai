@@ -10,17 +10,27 @@ final class Builder_Registry {
 
     private static ?array $adapters = null;
 
+    private static array $built = array();
+
     public static function all(): array {
-        if ( null === self::$adapters ) {
-            self::$adapters = array( new Elementor_Adapter(), new Breakdance_Adapter(), new Divi5_Adapter(), new Divi4_Adapter(), new WPBakery_Adapter(), new Flatsome_Adapter() );
+        return self::$adapters ?? array_map( array( self::class, 'adapter' ), array_keys( Builder_Presence::ADAPTERS ) );
+    }
+
+    private static function adapter( string $id ): Layout_Adapter {
+        if ( ! isset( self::$built[ $id ] ) ) {
+            $class              = Builder_Presence::ADAPTERS[ $id ];
+            self::$built[ $id ] = new $class();
         }
-        return self::$adapters;
+        return self::$built[ $id ];
     }
 
     public static function present(): array {
+        if ( null === self::$adapters ) {
+            return array_map( array( self::class, 'adapter' ), Builder_Presence::ids() );
+        }
         return array_values(
             array_filter(
-                self::all(),
+                self::$adapters,
                 static function ( Layout_Adapter $adapter ): bool {
                     return $adapter->is_present();
                 }
@@ -29,7 +39,7 @@ final class Builder_Registry {
     }
 
     public static function any_present(): bool {
-        return array() !== self::present();
+        return null === self::$adapters ? array() !== Builder_Presence::ids() : array() !== self::present();
     }
 
     public static function any_writes_here(): bool {

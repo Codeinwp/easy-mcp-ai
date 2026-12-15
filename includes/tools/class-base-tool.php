@@ -51,12 +51,19 @@ abstract class Base_Tool {
             'wp_redirection_' => 'Redirection',
             'wp_sitekit_'  => 'Site Kit',
             'wp_divi_'     => 'Divi',
+            'wp_oceanwp_'  => 'OceanWP',
+            'wp_gp_'       => 'GP Premium',
             'wp_cf7_'      => 'Contact Form 7',
             'wp_smartslider_' => 'Smart Slider',
             'wp_wpforms_'  => 'WPForms',
+            'wp_fluentform_' => 'Fluent Forms',
+            'wp_forminator_' => 'Forminator',
             'wp_loco_'     => 'Loco Translate',
+            'wp_translatepress_' => 'TranslatePress',
             'wp_mailsmtp_' => 'WP Mail SMTP',
+            'wp_cptui_'    => 'Custom Post Type UI',
             'wp_wordfence_' => 'Wordfence',
+            'wp_pods_'     => 'Pods',
             'wp_yoast_'    => 'Yoast',
             'wp_rm_'       => 'Rank Math',
             'wp_seranking_' => 'SE Ranking',
@@ -70,12 +77,23 @@ abstract class Base_Tool {
         foreach ( $prefixes as $prefix => $label ) {
             if ( strpos( $name, $prefix ) === 0 ) {
                 $rest = substr( $name, strlen( $prefix ) );
-                return $label . ': ' . ucwords( str_replace( '_', ' ', $rest ) );
+                return $label . ': ' . self::title_case( $rest );
             }
         }
 
-        $rest = substr( $name, 3 );
-        return ucwords( str_replace( '_', ' ', $rest ) );
+        return self::title_case( substr( $name, 3 ) );
+    }
+
+    private static function title_case( string $snake ): string {
+        return implode(
+            ' ',
+            array_map(
+                static function ( string $word ): string {
+                    return strtr( substr( $word, 0, 1 ), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' ) . substr( $word, 1 );
+                },
+                explode( '_', $snake )
+            )
+        );
     }
 
     public function get_redacted_arguments() {
@@ -218,20 +236,28 @@ abstract class Base_Tool {
     }
 
     public function get_definition() {
-        $definition = array(
-            'name'        => $this->get_name(),
-            'description' => $this->get_description(),
-            'inputSchema' => $this->get_input_schema(),
+        return self::definition_of(
+            $this->get_name(),
+            $this->get_description(),
+            $this->get_input_schema(),
+            $this->get_output_schema(),
+            $this->get_annotations(),
+            $this->get_ui_meta()
         );
-        $output_schema = $this->get_output_schema();
+    }
+
+    public static function definition_of( $name, $description, $input_schema, $output_schema, $annotations, $ui ) {
+        $definition = array(
+            'name'        => $name,
+            'description' => $description,
+            'inputSchema' => $input_schema,
+        );
         if ( null !== $output_schema ) {
             $definition['outputSchema'] = $output_schema;
         }
-        $annotations = $this->get_annotations();
         if ( ! empty( $annotations ) ) {
             $definition['annotations'] = $annotations;
         }
-        $ui = $this->get_ui_meta();
         if ( ! empty( $ui ) ) {
             $definition['_meta'] = array( 'ui' => $ui );
             if ( isset( $ui['resourceUri'] ) ) {
@@ -242,7 +268,11 @@ abstract class Base_Tool {
     }
 
     public function get_ui_meta() {
-        if ( ! \Easy_MCP_AI\Config::get( 'approval_required' ) || ! \Easy_MCP_AI\Approvals\Approval_Gate::is_destructive_by_annotation( $this ) ) {
+        return self::approval_card_meta( $this->get_annotations() );
+    }
+
+    public static function approval_card_meta( $annotations ): array {
+        if ( ! \Easy_MCP_AI\Config::get( 'approval_required' ) || ! \Easy_MCP_AI\Approvals\Approval_Switch::annotations_destructive( $annotations ) ) {
             return array();
         }
         return array( 'resourceUri' => 'ui://easy-mcp-ai/approval' );
@@ -485,15 +515,22 @@ abstract class Base_Tool {
             && 'redeem' === \Easy_MCP_AI\MCP\Server::current_call_approval_kind() ) {
             return;
         }
-        $type = is_object( $post ) && isset( $post->post_type ) ? \get_post_type_object( (string) $post->post_type ) : null;
-        $tool = is_object( $type ) ? \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::post_update_tool( (string) $post->post_type, $type ) : null;
-        $this->throw_switched_off( null === $tool ? null : \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::refusal( array( $tool ) ) );
+        $name = is_object( $post ) && isset( $post->post_type ) ? (string) $post->post_type : '';
+        $type = '' !== $name ? \get_post_type_object( $name ) : null;
+        if ( ! is_object( $type ) ) {
+            return;
+        }
+        $tools = array( \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::post_update_tool( $name, $type ), \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::INTEGRATION_POST_TYPES[ $name ]['WRITE {base}/{id}'] ?? null );
+        $this->throw_switched_off( \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::refusal( array_values( array_filter( $tools ) ) ) );
     }
 
     protected function refuse_switched_off_term_action( string $action, $taxonomy ): void {
         $tax_obj = is_string( $taxonomy ) && '' !== $taxonomy && function_exists( 'get_taxonomy' ) ? \get_taxonomy( $taxonomy ) : null;
-        $tool    = is_object( $tax_obj ) ? \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::term_tool( $taxonomy, $tax_obj, $action ) : null;
-        $this->throw_switched_off( null === $tool ? null : \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::refusal( array( $tool ) ) );
+        if ( ! is_object( $tax_obj ) ) {
+            return;
+        }
+        $tools = array( \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::term_tool( $taxonomy, $tax_obj, $action ), \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::INTEGRATION_TAXONOMIES[ $taxonomy ][ 'get' === $action ? 'GET {base}/{id}' : 'POST {base}' ] ?? null );
+        $this->throw_switched_off( \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::refusal( array_values( array_filter( $tools ) ) ) );
     }
 
     protected function refuse_switched_off_term_route( string $method, $taxonomy, bool $item ): void {
@@ -645,6 +682,42 @@ abstract class Base_Tool {
         throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }
 
+    protected function settle_vendor_blocks( array &$params, int $post_id = 0 ): array {
+        $stored = isset( $params['content'] ) && is_string( $params['content'] ) ? self::stored_content( $post_id ) : null;
+        if ( null === $stored ) {
+            return array();
+        }
+        $settled           = ( new Blocks\Vendor_Block_Rules() )->settle( $stored, $params['content'], true );
+        $params['content'] = $settled['content'];
+        return self::vendor_block_reply( $settled['completed'], $settled['warnings'] );
+    }
+
+    protected function refuse_broken_vendor_blocks( string $content, int $post_id = 0 ): array {
+        $stored = self::stored_content( $post_id );
+        if ( null === $stored ) {
+            return array();
+        }
+        $settled = ( new Blocks\Vendor_Block_Rules() )->settle( $stored, $content, false );
+        return self::vendor_block_reply( array(), $settled['warnings'] );
+    }
+
+    private static function stored_content( int $post_id ): ?string {
+        if ( $post_id <= 0 ) {
+            return '';
+        }
+        $post = get_post( $post_id );
+        return is_object( $post ) && current_user_can( 'edit_post', $post_id ) ? (string) $post->post_content : null;
+    }
+
+    private static function vendor_block_reply( array $completed, array $warnings ): array {
+        return array_filter(
+            array(
+                'blocks_completed' => $completed,
+                'block_warnings'   => $warnings,
+            )
+        );
+    }
+
     protected static function split_layout_meta( array $meta, array $layout_keys ): array {
         $found = array_values( array_intersect( array_map( 'strval', array_keys( $meta ) ), $layout_keys ) );
         return array( array_diff_key( $meta, array_flip( $found ) ), $found );
@@ -786,6 +859,10 @@ abstract class Base_Tool {
     }
 
     protected function resolve_post_rest_base( $post_id ) {
+        return $this->post_rest_type( $post_id )[0];
+    }
+
+    private function post_rest_type( $post_id ): array {
         $post = get_post( $post_id );
         if ( ! $post ) {
             throw new \RuntimeException( 'Post not found.' );
@@ -798,9 +875,15 @@ abstract class Base_Tool {
             );
         }
 
-        return ! empty( $post_type_object->rest_base )
+        $base = ! empty( $post_type_object->rest_base )
             ? $post_type_object->rest_base
             : $post->post_type;
+        return array( $base, $post_type_object );
+    }
+
+    protected function post_rest_route( int $post_id ): string {
+        list( $base, $object ) = $this->post_rest_type( $post_id );
+        return '/' . Post_Type_Rest_Base::namespace_of( $object ) . '/' . $base . '/' . $post_id;
     }
 
     protected function discover_global_styles_id() {
@@ -826,6 +909,14 @@ abstract class Base_Tool {
         throw new \RuntimeException(
             'Could not discover global styles. This requires WordPress 6.1 or later with an active block theme.'
         );
+    }
+
+    protected static function stored_global_styles_id(): ?int {
+        if ( ! class_exists( 'WP_Theme_JSON_Resolver' ) || ! method_exists( 'WP_Theme_JSON_Resolver', 'get_user_data_from_wp_global_styles' ) ) {
+            return null;
+        }
+        $post = \WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme(), false );
+        return is_array( $post ) && ! empty( $post['ID'] ) ? (int) $post['ID'] : 0;
     }
 
     protected function fetch_style_variations() {

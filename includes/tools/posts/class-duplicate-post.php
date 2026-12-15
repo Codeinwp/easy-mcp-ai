@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Posts;
 use Easy_MCP_AI\Database_Read;
 use Easy_MCP_AI\Meta\Meta_Exposure;
 use Easy_MCP_AI\Meta\Meta_Write_Watch;
+use Easy_MCP_AI\Meta\Pods_Fields;
 use Easy_MCP_AI\Drafts\Strict_Ceiling;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Tools\Base_Tool;
@@ -37,6 +38,15 @@ class Duplicate_Post extends Base_Tool {
         'product_variation'   => 'a WooCommerce product variation',
     );
 
+    public static function copies_type( string $type ): bool {
+        $object = get_post_type_object( $type );
+        if ( isset( self::REFUSED_TYPES[ $type ] ) || ! is_object( $object ) || empty( $object->cap->create_posts ) || ! current_user_can( (string) $object->cap->create_posts ) ) {
+            return false;
+        }
+        $served = Post_Type_Rest_Base::served_type( ! empty( $object->rest_base ) ? (string) $object->rest_base : $type );
+        return null !== $served && $served[0] === $type;
+    }
+
     const SKIPPED_META = array(
         '_edit_lock',
         '_edit_last',
@@ -65,7 +75,7 @@ class Duplicate_Post extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Duplicates a post, page or custom post type item into a new one of the same type. Required: `post_id`. Optional: `title` (default: the original\'s title), `status` (draft/pending/private/publish, default draft; under Draft mode New content the copy is a draft, under Strict publish and private are refused). Copies the content, excerpt, terms of every taxonomy shown in the REST API, featured image, page template, post format, parent, menu order, comment and ping settings, password and post meta, page-builder layouts such as Elementor\'s included. Not copied: the date, slug (WordPress makes a new one), author (you become the author), sticky flag, comments, child pages and the original\'s editing history. Requires permission to edit the original and, for a custom post type item, the access wp_create_cpt_item needs. Refuses media, revisions, menu items, site editor entities and WooCommerce products. Returns { id, source_id, post_type, title, status, link, copied_meta_keys }, plus `skipped_meta_keys`, `skipped_taxonomies`, `skipped_template`, `skipped_featured_media` (a featured image ID naming no post or no image), `skipped_format` (a stored post format WordPress does not know) or `skipped_fields` (menu_order, parent) when something was left out, `content_filtered: true` when WordPress filtered HTML from the content because you cannot post unfiltered HTML, and `status_error` when the copy was created but stayed a draft. An error after the copy was created (a meta key WordPress refused) names the draft. To put a reviewed copy live in place of a published original, keeping its URL, use wp_republish_post, never a publish of the copy (`next` says so when it applies).';
+        return 'Duplicates a post, page or custom post type item into a new one of the same type. Required: `post_id`. Optional: `title` (default: the original\'s title), `status` (draft/pending/private/publish, default draft; under Draft mode New content the copy is a draft, under Strict publish and private are refused). Copies the content, excerpt, terms of every taxonomy shown in the REST API, featured image, page template, post format, parent, menu order, comment and ping settings, password and post meta, page-builder layouts such as Elementor\'s included. Not copied: the date, slug (WordPress makes a new one), author (you become the author), sticky flag, comments, child pages and the original\'s editing history. Requires permission to edit the original and, for a custom post type item, the access wp_create_cpt_item needs. Refuses media, revisions, menu items, site editor entities and WooCommerce products. Returns { id, source_id, post_type, title, status, link, copied_meta_keys }, plus `skipped_meta_keys` (a Pods field Pods keeps outside the meta rows among them: set it in Pods on the copy), `skipped_taxonomies`, `skipped_template`, `skipped_featured_media` (a featured image ID naming no post or no image), `skipped_format` (a stored post format WordPress does not know) or `skipped_fields` (menu_order, parent) when something was left out, `content_filtered: true` when WordPress filtered HTML from the content because you cannot post unfiltered HTML, and `status_error` when the copy was created but stayed a draft. An error after the copy was created (a meta key WordPress refused) names the draft. To put a reviewed copy live in place of a published original, keeping its URL, use wp_republish_post, never a publish of the copy (`next` says so when it applies).';
     }
 
     public function get_category() {
@@ -403,15 +413,16 @@ class Duplicate_Post extends Base_Tool {
 
     private static function source_meta( int $source_id, array $leave ): array {
         $all     = get_post_meta( $source_id );
+        $keys    = array_map( 'strval', array_keys( is_array( $all ) ? $all : array() ) );
         $copied  = array();
         $skipped = array();
-        foreach ( array_keys( is_array( $all ) ? $all : array() ) as $key ) {
-            $key = (string) $key;
+        $pods = Pods_Fields::kept_keys( 'post', (string) get_post_type( $source_id ), $keys );
+        foreach ( $keys as $key ) {
             if ( in_array( $key, $leave, true ) ) {
                 continue;
             }
             $values = (array) get_post_meta( $source_id, $key );
-            if ( self::is_skipped_meta( $key ) || self::holds_unloadable_object( $values ) ) {
+            if ( self::is_skipped_meta( $key ) || in_array( $key, $pods, true ) || self::holds_unloadable_object( $values ) ) {
                 $skipped[] = $key;
             } else {
                 $copied[ $key ] = $values;

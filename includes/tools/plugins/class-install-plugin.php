@@ -5,6 +5,7 @@ use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Lifecycle_Guard;
 use Easy_MCP_AI\Tools\Package_Guard;
 use Easy_MCP_AI\Tools\Package_Source;
+use Easy_MCP_AI\Tools\Upgrader_Download_Storage;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -159,13 +160,18 @@ class Install_Plugin extends Base_Tool {
         $skin     = $this->new_upgrader_skin();
         $upgrader = $this->new_plugin_upgrader( $skin );
         $package  = $offer['package'];
-        list( $result, $printed ) = $this->without_output(
-            function () use ( $upgrader, $package, $replacing ) {
-                return $upgrader->install( $package, array( 'overwrite_package' => $replacing ) );
-            }
+        $printed  = Upgrader_Download_Storage::run(
+            function () use ( $upgrader, $package, $replacing, $skin ): string {
+                list( $result, $printed ) = $this->without_output(
+                    function () use ( $upgrader, $package, $replacing ) {
+                        return $upgrader->install( $package, array( 'overwrite_package' => $replacing ) );
+                    }
+                );
+                $this->interpret_install_result( $result, $skin, 'Plugin installation failed.' );
+                return $printed;
+            },
+            'nothing was installed'
         );
-
-        $this->interpret_install_result( $result, $skin, 'Plugin installation failed.' );
 
         return $this->result( $slug, $offer, $upgrader, $skin, $replacing, '' !== $printed );
     }

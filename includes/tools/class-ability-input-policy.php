@@ -20,9 +20,8 @@ class Ability_Input_Policy {
         'meta-box/update-taxonomy'  => array( 'settings.meta_box_cb', 'settings.meta_box_sanitize_cb', 'settings.update_count_callback', 'settings.rest_controller_class' ),
     );
 
-    const MAX_SLUG_LENGTH = array(
-        'post_type' => 20,
-        'taxonomy'  => 32,
+    const ITEM_IDS = array(
+        'cartflows/update-checkout-products' => array( 'products', 'product', 'product_id' ),
     );
 
     const SLUG_GUARDED = array(
@@ -30,30 +29,6 @@ class Ability_Input_Policy {
         'meta-box/update-post-type' => 'post_type',
         'meta-box/create-taxonomy'  => 'taxonomy',
         'meta-box/update-taxonomy'  => 'taxonomy',
-    );
-
-    const RESERVED_POST_TYPES = array(
-        'post', 'page', 'attachment', 'revision', 'nav_menu_item', 'custom_css',
-        'customize_changeset', 'oembed_cache', 'user_request', 'wp_block',
-        'wp_global_styles', 'wp_navigation', 'wp_template', 'wp_template_part',
-        'action', 'author', 'order', 'theme',
-    );
-
-    const RESERVED_TAXONOMIES = array(
-        'attachment', 'attachment_id', 'author', 'author_name', 'calendar', 'cat',
-        'category', 'category__and', 'category__in', 'category__not_in',
-        'category_name', 'comments_per_page', 'comments_popup', 'custom',
-        'customize_messenger_channel', 'customized', 'cpage', 'day', 'debug',
-        'embed', 'error', 'exact', 'feed', 'fields', 'hour', 'link_category', 'm',
-        'minute', 'monthnum', 'more', 'name', 'nav_menu', 'nonce', 'nopaging',
-        'offset', 'order', 'orderby', 'p', 'page', 'page_id', 'paged', 'pagename',
-        'pb', 'perm', 'post', 'post__in', 'post__not_in', 'post_format',
-        'post_mime_type', 'post_status', 'post_tag', 'post_type', 'posts',
-        'posts_per_archive_page', 'posts_per_page', 'preview', 'robots', 's',
-        'search', 'second', 'sentence', 'showposts', 'static', 'status', 'subpost',
-        'subpost_id', 'tag', 'tag__and', 'tag__in', 'tag__not_in', 'tag_id',
-        'tag_slug__and', 'tag_slug__in', 'taxonomy', 'tb', 'term', 'terms', 'theme',
-        'title', 'type', 'types', 'w', 'withcomments', 'withoutcomments', 'year',
     );
 
     public static function applies_to( $slug ) {
@@ -86,11 +61,15 @@ class Ability_Input_Policy {
             }
             $parts[] = 'Easy MCP AI refuses PHP callback and REST controller settings (' . implode( ', ', array_unique( $keys ) ) . ').';
         }
+        if ( isset( self::ITEM_IDS[ $slug ] ) ) {
+            list( $list, $key ) = self::ITEM_IDS[ $slug ];
+            $parts[]            = sprintf( 'Every %s item needs %s, a positive ID; an item without one is refused.', $list, $key );
+        }
         if ( isset( self::SLUG_GUARDED[ $slug ] ) ) {
             $kind    = self::SLUG_GUARDED[ $slug ];
             $parts[] = sprintf(
                 'settings.slug must be a lowercase key (a-z, 0-9, _ -, at most %d characters) that is not an existing or reserved %s name.',
-                self::MAX_SLUG_LENGTH[ $kind ],
+                Registration_Slug::MAX_LENGTH[ $kind ],
                 'taxonomy' === $kind ? 'taxonomy' : 'post type'
             );
         }
@@ -111,6 +90,30 @@ class Ability_Input_Policy {
             return self::slug_violation( $slug, self::SLUG_GUARDED[ $slug ], $arguments );
         }
 
+        if ( isset( self::ITEM_IDS[ $slug ] ) ) {
+            return self::item_id_violation( self::ITEM_IDS[ $slug ], $arguments );
+        }
+
+        return null;
+    }
+
+    private static function item_id_violation( array $rule, array $arguments ): ?string {
+        list( $list, $key, $read_key ) = $rule;
+        if ( ! isset( $arguments[ $list ] ) || ! is_array( $arguments[ $list ] ) ) {
+            return null;
+        }
+        foreach ( $arguments[ $list ] as $index => $item ) {
+            $id = is_array( $item ) && isset( $item[ $key ] ) && is_scalar( $item[ $key ] ) ? (int) $item[ $key ] : 0;
+            if ( $id <= 0 ) {
+                return sprintf(
+                    'Refused: %1$s[%2$s] has no %3$s ID. The plugin would skip it and save the other items over the stored list. Send the ID as %3$s, not %4$s. Nothing was changed.',
+                    $list,
+                    $index,
+                    $key,
+                    $read_key
+                );
+            }
+        }
         return null;
     }
 
@@ -127,7 +130,7 @@ class Ability_Input_Policy {
     }
 
     private static function slug_violation( $slug, $kind, array $arguments ) {
-        $label     = 'taxonomy' === $kind ? 'taxonomy' : 'post type';
+        $label     = Registration_Slug::label( $kind );
         $is_create = 0 === strpos( $slug, 'meta-box/create-' );
         $settings  = isset( $arguments['settings'] ) && is_array( $arguments['settings'] ) ? $arguments['settings'] : array();
 
@@ -138,51 +141,20 @@ class Ability_Input_Policy {
         }
 
         $candidate = $settings['slug'];
-
-        if ( ! is_string( $candidate ) || '' === $candidate ) {
-            return sprintf( "Refused: 'settings.slug' must be a non-empty string; a %s slug of any other type breaks registration on every request.", $label );
-        }
-
-        if ( ! preg_match( '/^[a-z0-9_\-]+\z/', $candidate ) || strlen( $candidate ) > self::MAX_SLUG_LENGTH[ $kind ] ) {
-            return sprintf(
-                "Refused: '%s' is not a valid %s slug — use lowercase letters, digits, underscores or hyphens, at most %d characters.",
-                $candidate,
-                $label,
-                self::MAX_SLUG_LENGTH[ $kind ]
-            );
-        }
-
-        if ( self::is_reserved( $kind, $candidate ) ) {
-            return sprintf( "Refused: '%s' is a name WordPress reserves; it cannot be used as a %s slug.", $candidate, $label );
+        $refusal   = Registration_Slug::shape_violation( $kind, $candidate, 'settings.slug' );
+        if ( null !== $refusal ) {
+            return $refusal;
         }
 
         if ( 0 === strpos( $slug, 'meta-box/update-' ) && self::is_current_slug_of_definition( $arguments, $candidate ) ) {
             return null;
         }
 
-        $exists = 'taxonomy' === $kind
-            ? ( \function_exists( 'taxonomy_exists' ) && \taxonomy_exists( $candidate ) )
-            : ( \function_exists( 'post_type_exists' ) && \post_type_exists( $candidate ) );
-        if ( $exists ) {
+        if ( Registration_Slug::is_registered( $kind, $candidate ) ) {
             return sprintf( "Refused: a %s named '%s' is already registered on this site.", $label, $candidate );
         }
 
         return null;
-    }
-
-    private static function is_reserved( $kind, $candidate ) {
-        $reserved = 'taxonomy' === $kind ? self::RESERVED_TAXONOMIES : self::RESERVED_POST_TYPES;
-        if ( in_array( $candidate, $reserved, true ) ) {
-            return true;
-        }
-        if ( isset( $GLOBALS['wp'] ) && is_object( $GLOBALS['wp'] ) ) {
-            foreach ( array( 'public_query_vars', 'private_query_vars' ) as $prop ) {
-                if ( isset( $GLOBALS['wp']->{$prop} ) && is_array( $GLOBALS['wp']->{$prop} ) && in_array( $candidate, $GLOBALS['wp']->{$prop}, true ) ) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private static function is_current_slug_of_definition( array $arguments, $candidate ) {

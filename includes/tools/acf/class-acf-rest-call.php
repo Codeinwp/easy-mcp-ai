@@ -162,9 +162,19 @@ final class Acf_Rest_Call {
         return $arg;
     }
 
+    private static function unpad_namespace( string $route, $object ): string {
+        $registered = is_object( $object ) && ! empty( $object->rest_namespace ) && is_string( $object->rest_namespace ) ? $object->rest_namespace : '';
+        $trimmed    = trim( $registered, '/' );
+        $prefix     = '/' . $registered . '/';
+        if ( $registered === $trimmed || '' === $trimmed || 0 !== strpos( $route, $prefix ) ) {
+            return $route;
+        }
+        return '/' . $trimmed . '/' . substr( $route, strlen( $prefix ) );
+    }
+
     private static function object_route( $type, $id ) {
         if ( 'post' === $type && function_exists( 'rest_get_route_for_post' ) ) {
-            return (string) rest_get_route_for_post( $id );
+            return self::unpad_namespace( (string) rest_get_route_for_post( $id ), \get_post_type_object( (string) \get_post_type( $id ) ) );
         }
         if ( 'term' === $type && function_exists( 'rest_get_route_for_term' ) ) {
             return (string) rest_get_route_for_term( $id );

@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Site_Health;
 
+use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Text_Redactor;
@@ -199,6 +200,7 @@ class Get_Error_Log extends Base_Tool {
             'out'       => array(),
             'pending'   => array(),
             'bytes'     => 0,
+            'budget'    => Reply_Limit::budget( self::RESPONSE_LIMIT ),
             'cut'       => false,
             'done'      => false,
             'carry'     => '',
@@ -274,7 +276,7 @@ class Get_Error_Log extends Base_Tool {
             return;
         }
         $cost = self::encoded_line_cost( $line );
-        if ( $s['bytes'] + $cost > self::RESPONSE_LIMIT ) {
+        if ( $s['bytes'] + $cost > $s['budget'] ) {
             $s['cut']  = true;
             $s['done'] = true;
             return;
@@ -291,9 +293,10 @@ class Get_Error_Log extends Base_Tool {
     }
 
     public static function fit_response( array $result ): array {
-        $json = \wp_json_encode( $result, Server::RESULT_JSON_FLAGS );
-        while ( false !== $json && strlen( $json ) > self::RESPONSE_LIMIT && ! empty( $result['lines'] ) ) {
-            $over = strlen( $json ) - self::RESPONSE_LIMIT;
+        $limit = Reply_Limit::budget( self::RESPONSE_LIMIT );
+        $json  = \wp_json_encode( $result, Server::RESULT_JSON_FLAGS );
+        while ( false !== $json && strlen( $json ) > $limit && ! empty( $result['lines'] ) ) {
+            $over = strlen( $json ) - $limit;
             while ( $over > 0 && ! empty( $result['lines'] ) ) {
                 $over -= self::encoded_line_cost( (string) array_shift( $result['lines'] ) );
             }

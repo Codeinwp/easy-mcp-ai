@@ -29,6 +29,8 @@ final class Credential_Names {
         'merchantkey',
         'consumerkey',
         'transactionkey',
+        'serverkey',
+        'servicekey',
         'totpkey',
         'otpkey',
         'clientsecret',
@@ -70,6 +72,8 @@ final class Credential_Names {
 
     const PUBLIC_WORDS = array( 'site', 'public', 'publishable', 'pub' );
 
+    const WEB_PUSH_PUBLIC_KEY = 'applicationserverkey';
+
     const CAPTCHA_WORDS = array( 'captcha', 'recaptcha', 'hcaptcha', 'nocaptcha', 'turnstile' );
 
     const KEY_PARENTS = array( 'license', 'licence', 'licenses', 'licences', 'purchase' );
@@ -97,6 +101,17 @@ final class Credential_Names {
         return self::decide( $words );
     }
 
+    public static function is_server_or_service_key( string $key ): bool {
+        if ( false === stripos( $key, 'key' ) ) {
+            return false;
+        }
+        $flat = str_replace( array( '_', '-', '.', ' ' ), '', Ascii::lower( $key ) );
+        if ( false === strpos( $flat, 'serverkey' ) && false === strpos( $flat, 'servicekey' ) ) {
+            return false;
+        }
+        return self::is_secret( $key );
+    }
+
     public static function is_parent_key( string $key, string $parent ): bool {
         $lc = Ascii::lower( $key );
         if ( ( 'key' !== $lc && 'code' !== $lc ) || '' === $parent ) {
@@ -107,6 +122,9 @@ final class Credential_Names {
     }
 
     public static function decide( array $words ): bool {
+        if ( self::WEB_PUSH_PUBLIC_KEY === implode( '', $words ) ) {
+            return false;
+        }
         $words = self::strip( $words );
         $last  = (string) end( $words );
         foreach ( $words as $word ) {

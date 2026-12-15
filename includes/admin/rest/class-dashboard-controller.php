@@ -420,6 +420,20 @@ class Dashboard_Controller extends Admin_Rest_Controller {
         return array( 'count' => $count, 'since' => self::iso8601( $since ) );
     }
 
+    public static function registered_names( $registry ): array {
+        if ( ! method_exists( $registry, 'get_all_tool_names' ) ) {
+            return (array) $registry->get_tools_by_category();
+        }
+        return array(
+            array_map(
+                static function ( $name ) {
+                    return array( 'name' => (string) $name );
+                },
+                (array) $registry->get_all_tool_names()
+            ),
+        );
+    }
+
     public static function count_active_tools( array $tools_by_category, array $disabled, array $patterns ) {
         $total = 0;
         foreach ( $tools_by_category as $tools ) {
@@ -458,7 +472,7 @@ class Dashboard_Controller extends Admin_Rest_Controller {
             return 0;
         }
         return self::count_active_tools(
-            (array) $this->tool_registry->get_tools_by_category(),
+            self::registered_names( $this->tool_registry ),
             \Easy_MCP_AI\Tools\Tool_State::off_names( $this->tool_registry ),
             (array) \Easy_MCP_AI\Config::get( 'easy_mcp_ai_allowed_tool_patterns', array() )
         );

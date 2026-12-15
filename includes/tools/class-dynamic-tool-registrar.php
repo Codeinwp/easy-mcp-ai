@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Dynamic_Tool_Registrar {
 
+    const NAMESPACE_CAPABILITIES = array(
+        'cartflows' => 'cartflows_manage_flows_steps',
+    );
+
     public function register_to( Tool_Registry $registry ) {
         $this->register_ability_tools( $registry );
     }
@@ -73,25 +77,44 @@ class Dynamic_Tool_Registrar {
                 'ability'            => $slug,
                 'executor' => function ( array $arguments ) use ( $captured_ability, $captured_slug, $input_needs_wrap, $output_needs_wrap ) {
                     $ability   = self::current_ability( $captured_slug, $captured_ability );
-                    $exec_args = self::ability_input( $ability, $arguments, $input_needs_wrap );
-                    $refusal   = self::call_refusal( $ability, $captured_slug, $exec_args );
+                    $sent      = self::sent_input( $ability, $arguments, $input_needs_wrap );
+                    $exec_args = self::ability_input( $ability, $sent, $input_needs_wrap );
+                    $refusal   = self::call_refusal( $ability, $captured_slug, $sent, $exec_args );
                     if ( null !== $refusal ) {
                         throw $refusal;
                     }
 
-                    $result = $ability->execute( $exec_args );
+                    $nf_before = \Easy_MCP_AI\Compat\Ninja_Forms_Abilities::before( $captured_slug, $exec_args );
+                    $sf_before = \Easy_MCP_AI\Compat\Sureforms_Replies::before( $captured_slug, $exec_args );
+                    $result    = $ability->execute( $exec_args );
                     if ( \is_wp_error( $result ) ) {
-                        if ( 'ability_invalid_input' === $result->get_error_code() ) {
-                            throw \Easy_MCP_AI\MCP\Detailed_Runtime_Error::for_validation( $result->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-                        }
-                        throw new \RuntimeException( $result->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                        throw self::error_of( $result );
                     }
+                    $result = \Easy_MCP_AI\Compat\Ninja_Forms_Abilities::reply( $captured_slug, $exec_args, $result, $nf_before );
+                    $result = \Easy_MCP_AI\Compat\Sureforms_Replies::reply( $captured_slug, $exec_args, $result, $sf_before );
+                    $result = Ability_Output_Policy::apply( $captured_slug, $result );
 
                     return $output_needs_wrap ? array( 'value' => $result ) : $result;
                 },
                 'refusal'  => function ( array $arguments ) use ( $captured_ability, $captured_slug, $input_needs_wrap ): ?\RuntimeException {
                     $ability = self::current_ability( $captured_slug, $captured_ability );
-                    return self::call_refusal( $ability, $captured_slug, self::ability_input( $ability, $arguments, $input_needs_wrap ) );
+                    $sent    = self::sent_input( $ability, $arguments, $input_needs_wrap );
+                    return self::call_refusal( $ability, $captured_slug, $sent, self::ability_input( $ability, $sent, $input_needs_wrap ) );
+                },
+                'input_refusal' => function ( array $arguments, &$prepared = null ) use ( $captured_ability, $captured_slug, $input_needs_wrap ): ?\Exception {
+                    $ability   = self::current_ability( $captured_slug, $captured_ability );
+                    $sent      = self::sent_input( $ability, $arguments, $input_needs_wrap );
+                    $input     = self::ability_input( $ability, $sent, $input_needs_wrap );
+                    $violation = Ability_Input_Policy::violation( $captured_slug, $sent );
+                    if ( null === $violation ) {
+                        return self::input_refusal( $ability, $input, $prepared );
+                    }
+                    try {
+                        $accepted = null === self::input_refusal( $ability, $input );
+                    } catch ( \Throwable $e ) {
+                        $accepted = false;
+                    }
+                    return $accepted ? new \Easy_MCP_AI\MCP\Plan_Refusal( $violation ) : new \RuntimeException( $violation );
                 },
             );
             if ( null !== $output_schema ) {
@@ -110,7 +133,9 @@ class Dynamic_Tool_Registrar {
     }
 
     public static function required_capability( string $slug ): string {
-        return \Easy_MCP_AI\Compat\Vendor_Abilities::capability_of( $slug ) ?? 'read';
+        $slash     = strpos( $slug, '/' );
+        $namespace = false === $slash ? '' : substr( $slug, 0, $slash );
+        return \Easy_MCP_AI\Compat\Vendor_Abilities::capability_of( $slug ) ?? self::NAMESPACE_CAPABILITIES[ $namespace ] ?? 'read';
     }
 
     private static function current_ability( string $slug, object $captured ): object {
@@ -121,19 +146,44 @@ class Dynamic_Tool_Registrar {
         return $ability;
     }
 
-    private static function ability_input( object $ability, array $arguments, bool $needs_wrap ) {
+    private static function sent_input( object $ability, array $arguments, bool $needs_wrap ) {
         if ( $needs_wrap ) {
             return array_key_exists( 'value', $arguments ) ? $arguments['value'] : null;
         }
         return method_exists( $ability, 'get_input_schema' ) && ! empty( $ability->get_input_schema() ) ? $arguments : null;
     }
 
-    private static function call_refusal( object $ability, string $slug, $input ): ?\RuntimeException {
-        $violation = Ability_Input_Policy::violation( $slug, $input );
+    private static function ability_input( object $ability, $sent, bool $needs_wrap ) {
+        if ( $needs_wrap || ! is_array( $sent ) || ! \Easy_MCP_AI\MCP\Server::current_call_sent_nothing() ) {
+            return $sent;
+        }
+        $schema = (array) $ability->get_input_schema();
+        if ( ! array_key_exists( 'default', $schema ) || ! ( self::offers( $ability, 'prepare_input' ) || self::normalizes_then_validates( $ability ) ) ) {
+            return $sent;
+        }
+        if ( array() === $sent ) {
+            return null;
+        }
+        $default = $schema['default'];
+        if ( $default instanceof \stdClass ) {
+            return (object) ( $sent + (array) $default );
+        }
+        if ( rest_is_object( $default ) ) {
+            return $sent + rest_sanitize_object( $default );
+        }
+        return array_key_exists( 'cursor', $sent ) ? $sent : null;
+    }
+
+    private static function call_refusal( object $ability, string $slug, $sent, $input ): ?\RuntimeException {
+        $violation = Ability_Input_Policy::violation( $slug, $sent );
         if ( null !== $violation ) {
             return new \RuntimeException( $violation );
         }
-        $permission = $ability->check_permissions( $input );
+        $refusal = self::input_refusal( $ability, $input, $prepared );
+        if ( null !== $refusal ) {
+            return $refusal;
+        }
+        $permission = $ability->check_permissions( $prepared );
         if ( \is_wp_error( $permission ) && self::is_request_error( $permission ) ) {
             return Ability_Request_Error::for_reason( $slug, $permission->get_error_message() );
         }
@@ -143,7 +193,44 @@ class Dynamic_Tool_Registrar {
         if ( false === $permission ) {
             return new \RuntimeException( "Permission denied for ability: {$slug}" );
         }
-        return \Easy_MCP_AI\Compat\Elementor_Abilities::unavailable( $slug, $input );
+        return \Easy_MCP_AI\Compat\Elementor_Abilities::unavailable( $slug, $prepared );
+    }
+
+    private static function input_refusal( object $ability, $input, &$prepared = null ): ?\RuntimeException {
+        if ( self::offers( $ability, 'prepare_input' ) ) {
+            $read = $ability->prepare_input( $input );
+        } elseif ( self::normalizes_then_validates( $ability ) ) {
+            $read  = $ability->normalize_input( $input );
+            $valid = \is_wp_error( $read ) ? $read : $ability->validate_input( $read );
+            $read  = \is_wp_error( $valid ) ? $valid : $read;
+        } elseif ( method_exists( $ability, 'validate_input' ) ) {
+            $valid = ( function ( $value ) {
+                return $this->validate_input( $value );
+            } )->call( $ability, $input );
+            $read  = \is_wp_error( $valid ) ? $valid : $input;
+        } else {
+            $read = $input;
+        }
+        if ( \is_wp_error( $read ) ) {
+            return self::error_of( $read );
+        }
+        $prepared = $read;
+        return null;
+    }
+
+    private static function offers( object $ability, string $method ): bool {
+        return method_exists( $ability, $method ) && ( new \ReflectionMethod( $ability, $method ) )->isPublic();
+    }
+
+    private static function normalizes_then_validates( object $ability ): bool {
+        return self::offers( $ability, 'normalize_input' ) && self::offers( $ability, 'validate_input' );
+    }
+
+    private static function error_of( \WP_Error $error ): \RuntimeException {
+        if ( 'ability_invalid_input' === $error->get_error_code() ) {
+            return \Easy_MCP_AI\MCP\Detailed_Runtime_Error::for_validation( $error->get_error_message() );
+        }
+        return new \RuntimeException( $error->get_error_message() );
     }
 
     private static function permission_refusal( string $reason ): \RuntimeException {
@@ -195,6 +282,7 @@ class Dynamic_Tool_Registrar {
         'readonly'    => 'readOnlyHint',
         'destructive' => 'destructiveHint',
         'idempotent'  => 'idempotentHint',
+        'open_world'  => 'openWorldHint',
     );
 
     public static function annotations_meta( $ability ): array {
@@ -210,6 +298,11 @@ class Dynamic_Tool_Registrar {
             }
         }
         return $meta;
+    }
+
+    public static function is_declared_read( object $ability ): bool {
+        $meta = self::annotations_meta( $ability );
+        return true === ( $meta['readonly'] ?? null ) && empty( $meta['destructive'] );
     }
 
     private static function build_annotations( $label, array $annotations_meta ) {

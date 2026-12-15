@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Rest;
 
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Rest_Route_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -18,7 +19,7 @@ class Rest_Write extends Rest_Route_Tool {
     }
 
     public function get_description() {
-        return 'Sends a POST, PUT or PATCH request to any WordPress REST route a plugin or WordPress core registers (e.g. create a Redirection redirect, save a WooCommerce shipping zone), in-process, as this key\'s user: the route\'s own permission check decides. Find routes and their arguments with wp_rest_routes. Required: `route`. Optional: `method` (POST default, PUT, PATCH), `body` (JSON object), `query` (object), `fields`. Returns { status, route, namespace, data, changes_recorded?, force_draft?, dedicated_tool? }; `changes_recorded` 0 with a note means change history saw no change. A POST can delete or uninstall on some routes, so treat every call as a real change. While Draft mode saves new content as drafts (New content or Strict), a new post this call would publish is saved as a draft; under Strict, a call that would publish or change published content is refused. The site address (url) and admin email (email) settings cannot be changed here. A route a dedicated tool covers is refused while the site has that tool switched off, naming the tool. The route\'s own answer is returned: a field it reports saved is not read back (the post, page and CPT tools read back a post\'s featured image, template, sticky flag and format).';
+        return 'Sends a POST, PUT or PATCH request to any WordPress REST route a plugin or WordPress core registers (e.g. create a Redirection redirect, save a WooCommerce shipping zone), in-process, as this key\'s user: the route\'s own permission check decides. Find routes and their arguments with wp_rest_routes. Required: `route`. Optional: `method` (POST default, PUT, PATCH), `body` (JSON object), `query` (object), `fields`. Returns { status, route, namespace, data, changes_recorded?, force_draft?, dedicated_tool? }; `changes_recorded` 0 with a note means change history saw no change. A POST can delete or uninstall on some routes, so treat every call as a real change. While Draft mode saves new content as drafts (New content or Strict), a new post this call would publish is saved as a draft; under Strict, a call that would publish or change published content is refused. The site address (url) and admin email (email) settings cannot be changed here. A route a dedicated tool covers is refused while the site has that tool switched off, naming the tool. A Contact Form 7 form save and an Events Calendar event save, venue create or organizer create are always refused, naming the tool that saves them safely. A write to a code snippet plugin\'s routes (Code Snippets, FluentSnippets, Code Engine) runs only once a person approves the call. The route\'s own answer is returned: a field it reports saved is not read back (the post, page and CPT tools read back a post\'s featured image, template, sticky flag and format).';
     }
 
     public function get_annotations() {
@@ -40,7 +41,7 @@ class Rest_Write extends Rest_Route_Tool {
         );
         $properties['body']   = array(
             'type'        => 'object',
-            'description' => 'JSON body: the parameters the route accepts, e.g. {"url": "/old", "action_data": {"url": "/new"}}.',
+            'description' => 'JSON body: the parameters the route accepts, e.g. {"url": "/old", "action_data": {"url": "/new"}}.' . Vendor_Block_Rules::description( false, '' ),
         );
         return array(
             'type'       => 'object',

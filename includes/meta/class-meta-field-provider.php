@@ -56,6 +56,10 @@ abstract class Meta_Field_Provider {
         return '';
     }
 
+    public function write_tool_for( string $key ): string {
+        return array_key_exists( $key, $this->get_fields() ) ? (string) $this->get_dedicated_tool() : '';
+    }
+
     public function after_write( $post_id, array $keys ) {
     }
 

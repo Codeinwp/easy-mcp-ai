@@ -230,7 +230,7 @@ class Token_Endpoint {
         if ( self::consent_ended( $consent ) ) {
             return $this->consent_refusal( $grant_type, 'ended' );
         }
-        $scope = self::cap_by_consent( (string) $grant->scope, (string) $consent->scope );
+        $scope = self::grantable_scope( $grant, $consent );
         if ( '' === $scope ) {
             return $this->consent_refusal( $grant_type, 'empty' );
         }
@@ -253,7 +253,7 @@ class Token_Endpoint {
             $token_manager->revoke_chain( $token_id );
             return $this->consent_refusal( $grant_type, 'ended' );
         }
-        $settled_scope = self::cap_by_consent( (string) $grant->scope, (string) $post_consent->scope );
+        $settled_scope = self::grantable_scope( $grant, $post_consent );
         if ( '' === $settled_scope ) {
             $token_manager->revoke_chain( $token_id );
             return $this->consent_refusal( $grant_type, 'empty' );
@@ -298,6 +298,15 @@ class Token_Endpoint {
         }
         $tokens['scope'] = $final_scope;
         return $tokens;
+    }
+
+    private static function grantable_scope( $grant, $consent ): string {
+        return Grant_Scope_Filter::apply(
+            self::cap_by_consent( (string) $grant->scope, (string) $consent->scope ),
+            (string) $grant->client_id,
+            (int) $grant->wp_user_id,
+            Grant_Scope_Filter::TOKEN
+        );
     }
 
     private static function bound_consent_id( string $grant_type, $grant ): ?int {
@@ -659,14 +668,14 @@ class Token_Endpoint {
         if ( in_array( 'mcp', $held, true ) || in_array( 'mcp', $want, true ) ) {
             return implode( ' ', array_values( array_unique( explode( ' ', self::cap_scope( $granted, $consent ) ) ) ) );
         }
-        $held = array_values( array_unique( array_merge( $held, self::leaves_of( $held ) ) ) );
+        $held = array_values( array_unique( array_merge( $held, Scope_Map::missing( self::leaves_of( $held ), $held ) ) ) );
         $kept = array();
         foreach ( $want as $scope ) {
             $grants = array_merge( array( $scope ), self::leaves_of( array( $scope ) ) );
-            $parts  = self::holds( $held, $scope ) ? array( $scope ) : array_filter(
+            $parts  = Scope_Map::holds( $held, $scope ) ? array( $scope ) : array_filter(
                 $held,
                 static function ( $part ) use ( $grants ) {
-                    return self::holds( $grants, $part );
+                    return Scope_Map::holds( $grants, $part );
                 }
             );
             foreach ( $parts as $part ) {
@@ -676,11 +685,6 @@ class Token_Endpoint {
             }
         }
         return implode( ' ', $kept );
-    }
-
-    private static function holds( array $scopes, string $scope ): bool {
-        return in_array( $scope, $scopes, true )
-            || ( 0 === strpos( $scope, 'mcp:abilities:' ) && in_array( 'mcp:abilities', $scopes, true ) );
     }
 
     private static function leaves_of( array $scopes ): array {

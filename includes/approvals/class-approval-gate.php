@@ -17,8 +17,11 @@ class Approval_Gate {
     const REQUEST_KEY = 'approve';
     const FORM_PROTOCOL = '2026-07-28';
     const VIA_URL = 'url';
-    const META_KEY = 'easy-mcp-ai/approval';
-    const INNER_TOOLS_META = 'easy-mcp-ai/inner_tools';
+    const VIA_CARD = 'card';
+    const VIA_CARD_REPLAYED = 'card_replayed';
+    const VIA_CARD_SUPERSEDED = 'card_superseded';
+    const META_KEY = Approval_Switch::META_KEY;
+    const INNER_TOOLS_META = Approval_Switch::INNER_TOOLS_META;
     const PREVIEW_MAX = 2000;
     const DETAILS_MAX = 200000;
 
@@ -47,7 +50,7 @@ class Approval_Gate {
     }
 
     public static function enabled() {
-        return (bool) \Easy_MCP_AI\Config::get( 'approval_required' );
+        return Approval_Switch::enabled();
     }
 
     public static function url_mode_enabled(): bool {
@@ -160,69 +163,61 @@ class Approval_Gate {
     }
 
     public static function annotations_destructive( $annotations ): bool {
-        if ( ! is_array( $annotations ) ) {
-            $annotations = array();
-        }
-        $destructive = isset( $annotations['destructiveHint'] ) ? $annotations['destructiveHint'] : null;
-        if ( null !== $destructive ) {
-            return false !== $destructive;
-        }
-        return ! ( isset( $annotations['readOnlyHint'] ) && true === $annotations['readOnlyHint'] );
+        return Approval_Switch::annotations_destructive( $annotations );
     }
 
     public static function settings_deployed(): bool {
-        return \Easy_MCP_AI\Config::is_locked( 'approval_required' )
-            || \Easy_MCP_AI\Config::is_locked( 'approval_always' )
-            || \Easy_MCP_AI\Config::is_locked( 'approval_never' );
+        return Approval_Switch::settings_deployed();
     }
 
     public static function requires_approval( $tool, array $arguments ) {
+        $decision = self::decision( $tool, $arguments );
+        return null !== $decision && self::filtered( $tool, $arguments, $decision );
+    }
+
+    public static function skip_reason( $tool, array $arguments ): ?string {
+        $decision = self::decision( $tool, $arguments );
+        if ( null === $decision ) {
+            return 'disabled';
+        }
+        if ( self::filtered( $tool, $arguments, $decision ) ) {
+            return null;
+        }
+        return $decision[0] ? 'filter' : $decision[1];
+    }
+
+    private static function decision( $tool, array $arguments ): ?array {
         $tool_name = $tool->get_name();
-        $reason    = '';
+        if ( Approval_Switch::never_asks( $tool_name ) ) {
+            return null;
+        }
         $choice = \Easy_MCP_AI\Tools\Tool_Policy::approval_choice( $tool_name );
         if ( null !== $choice && ! self::settings_deployed() ) {
-            $required = $choice;
-            $reason   = 'explicit';
             if ( $choice && method_exists( $tool, 'get_approval_policy' ) && 'never' === $tool->get_approval_policy( $arguments ) ) {
-                $required = false;
-                $reason   = 'policy';
+                return array( false, 'policy' );
             }
-            return (bool) \apply_filters( 'easy_mcp_ai_requires_approval', $required, $tool_name, $arguments, $reason );
+            return array( $choice, 'explicit' );
         }
-        if ( ! self::enabled() ) {
-            return false;
-        }
-        $route = method_exists( $tool, 'approval_route' ) ? $tool->approval_route( $arguments ) : null;
+        $route     = method_exists( $tool, 'approval_route' ) ? $tool->approval_route( $arguments ) : null;
         if ( self::matches_any( $tool_name, (array) \Easy_MCP_AI\Config::get( 'approval_always' ), $route ) ) {
-            $required = true;
-            $reason   = 'always';
-        } elseif ( self::matches_any( $tool_name, (array) \Easy_MCP_AI\Config::get( 'approval_never' ), $route ) ) {
-            $required = false;
-            $reason   = 'never';
-        } else {
-            $policy = method_exists( $tool, 'get_approval_policy' ) ? $tool->get_approval_policy( $arguments ) : 'inherit';
-            if ( 'always' === $policy || 'never' === $policy ) {
-                $required = ( 'always' === $policy );
-                $reason   = 'policy';
-            } else {
-                $required = self::is_destructive_by_annotation( $tool );
-                $reason   = 'annotation';
-            }
+            return array( true, 'always' );
         }
-        return (bool) \apply_filters( 'easy_mcp_ai_requires_approval', $required, $tool_name, $arguments, $reason );
+        if ( self::matches_any( $tool_name, (array) \Easy_MCP_AI\Config::get( 'approval_never' ), $route ) ) {
+            return array( false, 'never' );
+        }
+        $policy = method_exists( $tool, 'get_approval_policy' ) ? $tool->get_approval_policy( $arguments ) : 'inherit';
+        if ( 'always' === $policy || 'never' === $policy ) {
+            return array( 'always' === $policy, 'policy' );
+        }
+        return array( self::is_destructive_by_annotation( $tool ), 'annotation' );
+    }
+
+    private static function filtered( $tool, array $arguments, array $decision ): bool {
+        return (bool) \apply_filters( 'easy_mcp_ai_requires_approval', $decision[0], $tool->get_name(), $arguments, $decision[1] );
     }
 
     public static function default_pause_names( Tool_Registry $registry, $definitions = null ) {
-        $names = array();
-        $defs  = null === $definitions ? $registry->get_all_definitions() : $definitions;
-        foreach ( $defs as $definition ) {
-            $tool = $registry->get_tool( $definition['name'] );
-            if ( $tool && self::is_destructive_by_annotation( $tool ) ) {
-                $names[] = $definition['name'];
-            }
-        }
-        sort( $names );
-        return $names;
+        return Approval_Switch::default_pause_names( $registry, $definitions );
     }
 
     public function evaluate( $tool, array $arguments, array $identity, array $params, $client_caps = null, $client_protocol = null, bool $client_call = false ) {
@@ -235,7 +230,7 @@ class Approval_Gate {
         if ( method_exists( $tool, 'approval_refusal' ) ) {
             $refusal = $tool->approval_refusal( $arguments );
             if ( is_string( $refusal ) && '' !== $refusal ) {
-                $replay = $this->consumed_replay( $identity, $tool->get_name(), self::args_hash( $tool->get_name(), $arguments ) );
+                $replay = $this->stored_replay( $tool, $arguments, $identity, $params );
                 return $replay ? $replay : array( 'kind' => 'refused', 'reason' => 'preview', 'message' => $refusal );
             }
         }
@@ -244,7 +239,7 @@ class Approval_Gate {
         $shown   = $this->present( $tool, $arguments );
         $refusal = self::size_refusal( $shown );
         if ( null !== $refusal ) {
-            $replay = $this->consumed_replay( $identity, $tool_name, $hash );
+            $replay = $this->stored_replay( $tool, $arguments, $identity, $params );
             return $replay ? $replay : array( 'kind' => 'refused', 'reason' => 'preview', 'message' => $refusal );
         }
 
@@ -299,7 +294,51 @@ class Approval_Gate {
 
     private function consumed_replay( array $identity, string $tool_name, string $hash ): ?array {
         $consumed = $this->store->find_latest( $identity, $tool_name, $hash, self::STATUS_CONSUMED );
-        return $consumed && $this->row_is_valid( $consumed, $identity ) ? $this->replay_of( $consumed ) : null;
+        if ( ! $consumed || ! $this->row_is_valid( $consumed, $identity ) || self::VIA_CARD !== (string) $consumed['decision_via'] ) {
+            return null;
+        }
+        if ( false !== $this->withdrawal_held( (string) $consumed['approval_id'] ) ) {
+            return null;
+        }
+        $replay = $this->replay_of( $consumed );
+        return $replay ? $replay + array( 'take' => true ) : null;
+    }
+
+    public function take_replay( array $row ): ?bool {
+        $id    = (string) $row['approval_id'];
+        $taken = $this->store->take_replay( $id );
+        if ( false === $taken ) {
+            return false;
+        }
+        if ( true === $taken ) {
+            try {
+                $held = $this->store->held_decline_until( $id );
+            } catch ( \Throwable $e ) {
+                unset( $e );
+                return null;
+            }
+            return 0 === $held ? true : null;
+        }
+        try {
+            $held = $this->store->hold_replay( $id, $this->timestamp( $row['consumed_at'] ) + self::REPLAY_SECONDS + 60 );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+            return null;
+        }
+        if ( true !== $held ) {
+            return null === $held ? null : false;
+        }
+        try {
+            $now = $this->store->find( $id );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+            return null;
+        }
+        return is_array( $now ) && $id === (string) ( $now['approval_id'] ?? '' ) && self::STATUS_CONSUMED === (string) ( $now['status'] ?? '' ) && self::VIA_CARD === (string) $now['decision_via'] ? true : null;
+    }
+
+    public function supersede_replays(): void {
+        $this->store->supersede_replays( gmdate( 'Y-m-d H:i:s', $this->time() - self::REPLAY_SECONDS ) );
     }
 
     private function replay_of( array $row ): ?array {
@@ -633,10 +672,11 @@ class Approval_Gate {
             $this->store->update( $row['approval_id'], array( 'card_secret_hash' => hash( 'sha256', $card_secret ) ) );
         }
         $text = sprintf(
-            'APPROVAL REQUIRED (id %s). %s Ask the user to open %s and approve, then call this tool again with exactly the same arguments to run it. Do not report the operation as done. The request expires at %s UTC.',
+            'APPROVAL REQUIRED (id %s). %s Ask the user to open %s and approve, then call this tool again with exactly the same arguments to run it.%s Do not report the operation as done. The request expires at %s UTC.',
             $row['approval_id'],
             $page_only ? $row['preview'] . ' Only the approval page shows this call in full.' : $row['preview'],
             $url,
+            null === $card_secret ? '' : sprintf( ' If the user approves on the approval card shown with this result instead, the card runs the call itself: then call this tool again with exactly the same arguments within %d minutes, before any other tool call that may write. If the call succeeded and no tool call that may write ran since, that returns its result without running it again; otherwise it asks for approval again.', (int) ( self::REPLAY_SECONDS / 60 ) ),
             $row['expires_at']
         );
         return array(
@@ -668,7 +708,7 @@ class Approval_Gate {
         if ( '' === (string) $row['card_secret_hash'] || ! hash_equals( (string) $row['card_secret_hash'], hash( 'sha256', (string) $secret ) ) ) {
             return array( 'ok' => false, 'message' => 'The card secret does not match this approval.' );
         }
-        if ( ! $this->store->decide( $row['approval_id'], $approve ? self::STATUS_APPROVED : self::STATUS_DENIED, (int) $identity['wp_user_id'], 'card', $this->now_mysql() ) ) {
+        if ( ! $this->store->decide( $row['approval_id'], $approve ? self::STATUS_APPROVED : self::STATUS_DENIED, (int) $identity['wp_user_id'], self::VIA_CARD, $this->now_mysql() ) ) {
             return array( 'ok' => false, 'message' => 'This approval was decided elsewhere first.' );
         }
         return array( 'ok' => true, 'message' => $approve ? 'Approved; call the original tool again to run it.' : 'Denied.' );
@@ -984,7 +1024,7 @@ class Approval_Gate {
         return $payload;
     }
 
-    private function is_unattended( array $identity ) {
+    public function is_unattended( array $identity ): bool {
         if ( 'legacy' !== $identity['auth_source'] || null === $this->token_unattended ) {
             return false;
         }

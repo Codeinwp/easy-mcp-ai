@@ -45,6 +45,27 @@ class Cron_Handler extends Command_Handler {
 
     const NOT_RECORDED = 'Cron: change history does not record the cron option (scheduled events), by design.';
 
+    public function preflight_schedule( Invocation $inv, Context $ctx ): void {
+        $this->preflight_hook( $inv, $ctx );
+        $this->refuse_theme_post_publish( (string) ( array_key_exists( 0, $inv->args ) ? $inv->args[0] : '' ), $inv->assoc, $ctx );
+    }
+
+    private function refuse_theme_post_publish( string $hook, array $assoc_args, Context $ctx ): void {
+        if ( 'publish_future_post' !== $hook ) {
+            return;
+        }
+        $args    = array_values( $assoc_args );
+        $refusal = $this->theme_post_publish_refusal( $args[0] ?? 0 );
+        if ( null !== $refusal ) {
+            $ctx->out->error( $refusal );
+        }
+    }
+
+    protected function theme_post_publish_refusal( $post ): ?string {
+        $refusal = \Easy_MCP_AI\Tools\Theme_Posts::publish_refusal( $post );
+        return null === $refusal ? null : $refusal->getMessage();
+    }
+
     public function preflight_hook( Invocation $inv, Context $ctx ): void {
         $this->guard( (string) ( array_key_exists( 0, $inv->args ) ? $inv->args[0] : '' ), $ctx );
     }
@@ -155,6 +176,7 @@ class Cron_Handler extends Command_Handler {
         $next_run   = isset( $args[1] ) ? $args[1] : 'now';
         $recurrence = isset( $args[2] ) ? $args[2] : false;
         $this->guard( (string) $hook, $ctx );
+        $this->refuse_theme_post_publish( (string) $hook, $assoc_args, $ctx );
 
         $timestamp = $this->timestamp( $next_run );
 

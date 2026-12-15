@@ -23,8 +23,6 @@ class List_CPT_Items extends Base_Tool {
 
     const QUERY_FILTER_PRIORITY = 999;
 
-    const TIEBREAK_VAR = 'easy_mcp_ai_id_tiebreak';
-
     const DATE_UNIT_KEYS = array( 'year', 'month', 'monthnum', 'week', 'w', 'dayofyear', 'day', 'dayofweek', 'dayofweek_iso', 'hour', 'minute', 'second' );
 
     const DATE_COLUMNS = array( 'post_date', 'post_date_gmt', 'post_modified', 'post_modified_gmt' );
@@ -219,7 +217,7 @@ class List_CPT_Items extends Base_Tool {
             $result[] = self::item_row( $item, $raw, $post_type );
         }
 
-        return self::with_raw_redacted(
+        return Raw_Post::with_redacted(
             array_merge(
                 array( 'items' => Translation_Read::label_rows( $result ) ),
                 $this->pagination_meta( $response, $page, $per_page, count( $items ) ),
@@ -305,7 +303,7 @@ class List_CPT_Items extends Base_Tool {
             $row['template_type'] = Elementor_Templates::template_type( (int) $item['id'] );
         }
         if ( $raw ) {
-            $row['raw'] = self::raw_row( $item['id'] );
+            $row['raw'] = Raw_Post::row( $item['id'] );
         }
         return $row;
     }
@@ -522,45 +520,20 @@ class List_CPT_Items extends Base_Tool {
                 return $args;
             }
             $applied = true;
-            return List_CPT_Items::with_tiebreak_marker( List_CPT_Items::merge_query_vars( is_array( $args ) ? $args : array(), $vars ) );
+            return Id_Tiebreak::mark( List_CPT_Items::merge_query_vars( is_array( $args ) ? $args : array(), $vars ) );
         };
         add_filter( $hook, $callback, self::QUERY_FILTER_PRIORITY, 2 );
-        add_filter( 'posts_clauses_request', array( self::class, 'id_tiebreak_clauses' ), PHP_INT_MAX, 2 );
+        add_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX, 2 );
         try {
             $response = rest_do_request( $request );
         } finally {
-            remove_filter( 'posts_clauses_request', array( self::class, 'id_tiebreak_clauses' ), PHP_INT_MAX );
+            remove_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX );
             remove_filter( $hook, $callback, self::QUERY_FILTER_PRIORITY );
         }
         if ( $vars && ! $applied && ! $response->is_error() ) {
             throw new \RuntimeException( sprintf( 'The filters %s could not be applied: the REST request never reached the post query. Nothing was listed.', implode( ', ', array_keys( $vars ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return $response;
-    }
-
-    public static function with_tiebreak_marker( array $args ): array {
-        $args[ self::TIEBREAK_VAR ] = true;
-        return $args;
-    }
-
-    public static function id_tiebreak_clauses( $clauses, $query = null ) {
-        if ( ! is_array( $clauses ) || ! isset( $clauses['orderby'] ) || ! is_string( $clauses['orderby'] ) || ! is_object( $query ) || ! method_exists( $query, 'get' ) || ! $query->get( self::TIEBREAK_VAR ) ) {
-            return $clauses;
-        }
-        $clauses['orderby'] = self::order_by_with_id( $clauses['orderby'] );
-        return $clauses;
-    }
-
-    public static function order_by_with_id( string $orderby ): string {
-        $clause = trim( $orderby );
-        $posts  = isset( $GLOBALS['wpdb']->posts ) && is_string( $GLOBALS['wpdb']->posts ) ? $GLOBALS['wpdb']->posts : 'wp_posts';
-        $id     = $posts . '.ID';
-        $bare   = (string) preg_replace( "/'(?:[^'\\\\]|\\\\.)*'/s", "''", $clause );
-        if ( '' === $clause || false !== stripos( $bare, 'RAND(' ) || preg_match( '/(^|[^A-Za-z0-9_])' . preg_quote( $id, '/' ) . '(?![A-Za-z0-9_])/i', $bare ) ) {
-            return $orderby;
-        }
-        $direction = preg_match( '/\s(ASC|DESC)\s*\z/i', $clause, $m ) ? strtoupper( $m[1] ) : 'ASC';
-        return $clause . ', ' . $id . ' ' . $direction;
     }
 
     public static function merge_query_vars( array $args, array $vars ): array {
@@ -601,32 +574,6 @@ class List_CPT_Items extends Base_Tool {
             return true;
         }
         return current_user_can( 'edit_post', (int) $id );
-    }
-
-    public static function raw_row( $id ): ?array {
-        $post = get_post( (int) $id );
-        return is_object( $post ) ? self::raw_post( $post ) : null;
-    }
-
-    public static function raw_post( object $post ): array {
-        $row = get_object_vars( $post );
-        if ( isset( $row['post_password'] ) && '' !== (string) $row['post_password'] ) {
-            $row['post_password'] = \Easy_MCP_AI\Nested_Secrets::MASK;
-        }
-        return $row;
-    }
-
-    public static function with_raw_redacted( array $reply, string $list ): array {
-        $paths = array();
-        foreach ( isset( $reply[ $list ] ) && is_array( $reply[ $list ] ) ? $reply[ $list ] : array() as $i => $row ) {
-            if ( is_array( $row ) && isset( $row['raw']['post_password'] ) && \Easy_MCP_AI\Nested_Secrets::MASK === $row['raw']['post_password'] ) {
-                $paths[] = $list . '.' . $i . '.raw.post_password';
-            }
-        }
-        if ( array() !== $paths ) {
-            $reply['redacted'] = array_values( array_merge( isset( $reply['redacted'] ) && is_array( $reply['redacted'] ) ? $reply['redacted'] : array(), $paths ) );
-        }
-        return $reply;
     }
 
     public static function filterable_meta_keys( string $post_type ): array {

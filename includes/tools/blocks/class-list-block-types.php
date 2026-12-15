@@ -16,7 +16,7 @@ class List_Block_Types extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists the block types registered on the server (core, theme and plugin blocks) so an agent knows which block names and attributes `wp_update_post_blocks` will accept. Optional: `search` (case-insensitive match on name or title), `name` (exact block name such as `core/paragraph` — returns that type with its full `attributes` schema and `supports`), `category`, `per_page` (default 50, max 200), `page`. Without `name` the list omits `attributes` and `supports` to stay small. Returns { block_types: [{ name, title, description, category, parent, ancestor, attributes?, supports? }], total, total_pages, page, per_page }. Blocks registered only in the editor JavaScript are not listed; the `easy_mcp_ai_block_attribute_schema` filter lets a plugin add their attributes. Synced patterns (wp_block posts) are content, not block types — see `wp_list_blocks`.';
+        return 'Lists the block types registered on the server (core, theme and plugin blocks) so an agent knows which block names and attributes `wp_update_post_blocks` will accept. Optional: `search` (case-insensitive match on name or title), `name` (exact block name such as `core/paragraph` — returns that type with its full `attributes` schema and `supports`), `category`, `per_page` (default 50, max 200), `page`. Without `name` the list omits `attributes` and `supports` to stay small. Returns { block_types: [{ name, title, description, category, parent, ancestor, editor_only?, post_type?, attributes?, supports? }], total, total_pages, page, per_page, notes? }. Blocks registered only in the editor JavaScript are not listed, except Spectra\'s (`uagb/`), read from Spectra\'s own block list and marked `editor_only: true` (with `post_type`, such a type is accepted only in a post of that type); their attributes, and those of GenerateBlocks\' older blocks, are names with their defaults, and the `easy_mcp_ai_block_attribute_schema` filter lets a plugin add another block\'s. `notes` says how to write the GenerateBlocks and Spectra blocks listed. Synced patterns (wp_block posts) are content, not block types — see `wp_list_blocks`.';
     }
 
     public function get_category() {
@@ -83,6 +83,11 @@ class List_Block_Types extends Base_Tool {
         if ( ! is_array( $registered ) ) {
             $registered = array();
         }
+        foreach ( Spectra_Legacy_Catalogue::types() as $type_name => $type ) {
+            if ( ! isset( $registered[ $type_name ] ) ) {
+                $registered[ $type_name ] = (object) ( $type + array( 'editor_only' => true ) );
+            }
+        }
         ksort( $registered, SORT_STRING );
 
         $items = array();
@@ -109,6 +114,12 @@ class List_Block_Types extends Base_Tool {
                 'parent'      => ( isset( $type->parent ) && is_array( $type->parent ) ) ? array_values( $type->parent ) : null,
                 'ancestor'    => ( isset( $type->ancestor ) && is_array( $type->ancestor ) ) ? array_values( $type->ancestor ) : null,
             );
+            if ( ! empty( $type->editor_only ) ) {
+                $item['editor_only'] = true;
+                if ( isset( $type->post_type ) ) {
+                    $item['post_type'] = (string) $type->post_type;
+                }
+            }
 
             if ( '' !== $name ) {
                 $attributes         = $this->block_attribute_schema( $type_name );
@@ -124,12 +135,14 @@ class List_Block_Types extends Base_Tool {
         $total_pages = (int) ceil( $total / $per_page );
         $paged       = array_slice( $items, ( $page - 1 ) * $per_page, $per_page );
 
+        $notes = ( new Vendor_Block_Rules() )->notes( array_column( $paged, 'name' ) );
+
         return array(
             'block_types' => array_values( $paged ),
             'total'       => $total,
             'total_pages' => $total_pages,
             'page'        => $page,
             'per_page'    => $per_page,
-        );
+        ) + ( array() === $notes ? array() : array( 'notes' => $notes ) );
     }
 }

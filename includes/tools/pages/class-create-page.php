@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Pages;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Stored_Post_Fields;
 use Easy_MCP_AI\Tools\CPT\Create_CPT_Item;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
@@ -53,7 +54,7 @@ class Create_Page extends Base_Tool {
                 ),
                 'content'    => array(
                     'type'        => 'string',
-                    'description' => 'The content for the page. HTML is allowed and will be sanitized.',
+                    'description' => 'The content for the page. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'     => array(
                     'type'        => 'string',
@@ -163,6 +164,7 @@ class Create_Page extends Base_Tool {
         }
 
         self::refuse_future_without_date( $params );
+        $vendor_blocks = $this->settle_vendor_blocks( $params );
 
         if ( '' === $taxonomy ) {
             $this->maybe_force_draft( $params );
@@ -193,7 +195,7 @@ class Create_Page extends Base_Tool {
             $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', 'page' ) );
         }
 
-        $result += $translation->finish( (int) $data['id'] );
+        $result += $vendor_blocks + $translation->finish( (int) $data['id'] );
         Stored_Post_Fields::refuse_unstored( (int) $data['id'], 'page', Stored_Post_Fields::expected( $params, false ), 'created', $result );
         return $result;
     }

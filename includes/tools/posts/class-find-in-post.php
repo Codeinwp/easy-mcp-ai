@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Posts;
 
 use Easy_MCP_AI\Builders\Builder_Registry;
+use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Privacy_Requests;
@@ -25,6 +26,10 @@ class Find_In_Post extends Base_Tool {
     const TIME_BUDGET = 5.0;
 
     const MAX_REPLY_BYTES = 65536;
+
+    private static function budget(): int {
+        return Reply_Limit::budget( self::MAX_REPLY_BYTES );
+    }
 
     const FIELDS = array( 'post_content', 'post_excerpt', 'post_title' );
 
@@ -141,7 +146,8 @@ class Find_In_Post extends Base_Tool {
             'posts'     => $posts,
             'truncated' => true,
         );
-        $room  = self::MAX_REPLY_BYTES - strlen( (string) wp_json_encode( $reply, Server::RESULT_JSON_FLAGS ) );
+        $budget = self::budget();
+        $room   = $budget - strlen( (string) wp_json_encode( $reply, Server::RESULT_JSON_FLAGS ) );
         $key = strlen( ',"matches":[]' );
         foreach ( $reply['posts'] as $post ) {
             if ( array_key_exists( 'matches', $post ) ) {
@@ -164,7 +170,7 @@ class Find_In_Post extends Base_Tool {
                 unset( $reply['posts'][ $i ]['matches'] );
             }
         }
-        for ( $i = count( $located ) - 1; $i >= 0 && strlen( (string) wp_json_encode( $reply, Server::RESULT_JSON_FLAGS ) ) > self::MAX_REPLY_BYTES; ) {
+        for ( $i = count( $located ) - 1; $i >= 0 && strlen( (string) wp_json_encode( $reply, Server::RESULT_JSON_FLAGS ) ) > $budget; ) {
             if ( empty( $reply['posts'][ $i ]['matches'] ) ) {
                 --$i;
                 continue;
@@ -398,8 +404,9 @@ class Find_In_Post extends Base_Tool {
         }
 
         $locations = array();
+        $budget    = self::budget();
         foreach ( $found as $match ) {
-            if ( $spent > self::MAX_REPLY_BYTES ) {
+            if ( $spent > $budget ) {
                 $truncated = true;
                 break;
             }

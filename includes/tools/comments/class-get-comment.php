@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Comments;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -51,9 +52,16 @@ class Get_Comment extends Base_Tool {
         $this->validate_required( $arguments, array( 'comment_id' ) );
 
         $comment_id = $this->parse_required_id( $arguments['comment_id'], 'comment_id' );
-        $data       = $this->rest_request( 'GET', '/wp/v2/comments/' . $comment_id, array( 'context' => 'edit' ) );
+        $comment    = get_comment( $comment_id );
+        $post_id    = $comment ? (int) $comment->comment_post_ID : 0;
 
-        return self::format( $data );
+        return Hidden_Post_Types::run_for_post(
+            $post_id,
+            function () use ( $comment_id, $post_id ): array {
+                Hidden_Post_Types::refuse_unreadable_post( $post_id );
+                return self::format( $this->rest_request( 'GET', '/wp/v2/comments/' . $comment_id, array( 'context' => 'edit' ) ) );
+            }
+        );
     }
 
     public static function format( array $data ): array {

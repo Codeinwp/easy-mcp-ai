@@ -12,16 +12,23 @@ trait Menu_Item_Update {
         $lent    = Menu_Item_Stored_Fields::lend( $item, $params );
         $request = self::build_rest_request( 'POST', '/wp/v2/menu-items/' . $id, $params + $lent, array( 'id' ) );
         $writes  = new Menu_Item_Meta_Writes();
-        $data    = $writes->during(
-            function () use ( $request, $lent ) {
-                return Menu_Item_Stored_Fields::around(
-                    function () use ( $request ) {
-                        return $this->dispatch_rest_request( $request );
-                    },
-                    $request,
-                    array_keys( $lent )
+        $data    = Menu_Write_Stop::existing(
+            function () use ( $writes, $request, $lent ) {
+                return $writes->during(
+                    function () use ( $request, $lent ) {
+                        return Menu_Item_Stored_Fields::around(
+                            function () use ( $request ) {
+                                return $this->dispatch_rest_request( $request );
+                            },
+                            $request,
+                            array_keys( $lent )
+                        );
+                    }
                 );
-            }
+            },
+            $this->get_name(),
+            $id,
+            'saving'
         );
         $mismatch = Menu_Item_Stored_Fields::save_mismatch( $id, $params, $writes );
         if ( null !== $mismatch ) {

@@ -103,10 +103,6 @@ final class Latepoint_Abilities extends Vendor_Abilities {
         );
     }
 
-    public static function settled(): bool {
-        return self::settled_pass() >= self::SETTLED_IN;
-    }
-
     public static function switches_for( ?string $kind ): array {
         if ( 'write' === $kind ) {
             return array( self::SWITCHES[0], self::SWITCHES[1] );

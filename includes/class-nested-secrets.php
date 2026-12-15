@@ -83,6 +83,15 @@ final class Nested_Secrets {
         'wp_update_post_meta',
         'wp_get_user',
         'wp_list_users',
+        'wp_pods_get_item',
+        'wp_pods_list_items',
+        'wp_pods_create_item',
+        'wp_pods_update_item',
+        'wp_pods_get_field_values',
+        'wp_pods_update_field_values',
+        'wp_gp_get_element',
+        'wp_gp_create_element',
+        'wp_gp_update_element',
     );
 
     const REPLY_MEMBERS = array(
@@ -127,6 +136,15 @@ final class Nested_Secrets {
         'wp_acf_update_term_fields'     => array( 'acf_fields' ),
         'wp_acf_update_user_fields'     => array( 'acf_fields' ),
         'wp_update_post_meta'           => array( 'updated_meta' ),
+        'wp_pods_get_item'              => array( 'item.fields' ),
+        'wp_pods_list_items'            => array( 'items.*.fields' ),
+        'wp_pods_create_item'           => array( 'item.fields', 'stored_differently' ),
+        'wp_pods_update_item'           => array( 'item.fields', 'stored_differently' ),
+        'wp_pods_get_field_values'      => array( 'fields' ),
+        'wp_pods_update_field_values'   => array( 'fields', 'stored_differently' ),
+        'wp_gp_get_element'             => array( 'other_fields' ),
+        'wp_gp_create_element'          => array( 'element.other_fields' ),
+        'wp_gp_update_element'          => array( 'element.other_fields' ),
     );
 
     const PLACEHOLDER_REFUSAL = '%s holds [REDACTED], the placeholder a read shows for a secret: writing it would replace the secret. Nothing was changed.';

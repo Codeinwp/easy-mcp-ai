@@ -5,6 +5,7 @@ namespace Easy_MCP_AI\Admin\Rest;
 use Easy_MCP_AI\Admin\Access_Presets;
 use Easy_MCP_AI\Admin\OAuth_Admin;
 use Easy_MCP_AI\Config;
+use Easy_MCP_AI\OAuth\Ability_Scopes;
 use Easy_MCP_AI\OAuth\Client_Metadata_Support;
 use Easy_MCP_AI\OAuth\Client_Registry;
 use Easy_MCP_AI\OAuth\OAuth_Site_Move;
@@ -334,7 +335,7 @@ class OAuth_Controller extends Admin_Rest_Controller {
             'total'      => $total,
             'truncated'  => $total > self::ROWS_LIMIT,
             'limit'      => self::ROWS_LIMIT,
-            'categories' => self::categories(),
+            'categories' => self::categories( $this->tool_registry ),
             'siteMove'   => $this->site_move_payload(),
         ) );
     }
@@ -361,23 +362,14 @@ class OAuth_Controller extends Admin_Rest_Controller {
         if ( ! is_array( $raw ) ) {
             return $this->fail( 'easy_mcp_ai_invalid_param', \__( 'scopes must be a list of scope names.', 'easy-mcp-ai' ), 400, array( 'field' => 'scopes' ) );
         }
-        $valid  = Scope_Map::get_all_scopes();
-        $scopes = array();
-        foreach ( $raw as $scope ) {
-            if ( ! is_string( $scope ) ) {
-                continue;
-            }
-            $scope = \sanitize_text_field( $scope );
-            if ( in_array( $scope, $valid, true ) && ! in_array( $scope, $scopes, true ) ) {
-                $scopes[] = $scope;
-            }
-        }
+        $scopes = Scope_Map::valid_among( array_unique( array_map( 'sanitize_text_field', array_filter( $raw, 'is_string' ) ) ) );
         if ( empty( $scopes ) ) {
             return $this->fail( 'easy_mcp_ai_empty_scope', \__( 'Pick at least one category, or revoke the grant instead.', 'easy-mcp-ai' ), 400, array( 'field' => 'scopes' ) );
         }
 
         $current = self::scope_parts( (string) $row['scope'] );
-        $scopes  = self::with_privileged_scopes( $scopes, $current, $request->get_param( 'privilegedScopes' ), $valid );
+        $scopes  = self::kept_ability_scopes( $scopes, $current );
+        $scopes  = self::with_privileged_scopes( $scopes, $current, $request->get_param( 'privilegedScopes' ), Scope_Map::get_all_scopes() );
         if ( ! self::is_narrower_or_equal( $current, $scopes ) ) {
             return $this->fail(
                 'easy_mcp_ai_scope_widening',
@@ -397,6 +389,16 @@ class OAuth_Controller extends Admin_Rest_Controller {
 
         $fresh = $this->find_grant( $request );
         return $this->ok( array( 'grant' => $this->shape_grant( \is_wp_error( $fresh ) ? array_merge( $row, array( 'scope' => implode( ' ', $scopes ) ) ) : $fresh ) ) );
+    }
+
+    public static function kept_ability_scopes( array $scopes, array $current ): array {
+        foreach ( $current as $held ) {
+            $leaves = Ability_Scopes::expand( array( $held ) );
+            if ( array( $held ) !== $leaves && array() === array_diff( $leaves, $scopes ) ) {
+                $scopes = array_merge( array_diff( $scopes, $leaves ), array( $held ) );
+            }
+        }
+        return Ability_Scopes::without_covered( array_values( $scopes ) );
     }
 
     public static function with_privileged_scopes( array $scopes, array $current, $keep, array $valid ) {
@@ -421,12 +423,7 @@ class OAuth_Controller extends Admin_Rest_Controller {
         if ( in_array( self::FULL_SCOPE, $requested, true ) ) {
             return false;
         }
-        foreach ( $requested as $scope ) {
-            if ( ! in_array( $scope, $current, true ) ) {
-                return false;
-            }
-        }
-        return true;
+        return array() === Scope_Map::missing( $requested, $current );
     }
 
     public static function scope_parts( $scope ) {
@@ -457,9 +454,9 @@ class OAuth_Controller extends Admin_Rest_Controller {
                 'name'     => (string) ( $row['client_name'] ?? '' ),
             ),
             'scope'        => $scope,
-            'scopes'       => $parts,
+            'scopes'       => Ability_Scopes::expand( $parts ),
             'privilegedScopes' => $privileged,
-            'preset'       => empty( $ordinary ) || $uncounted ? Access_Presets::CUSTOM : $this->presets->from_allowed_tools( $tools ),
+            'preset'       => empty( $ordinary ) || $uncounted ? Access_Presets::CUSTOM : $this->preset_of( $ordinary ),
             'fullAccess'   => $full,
             'toolCount'    => $full ? null : count( $tools ),
             'uncounted'    => $uncounted,
@@ -646,8 +643,25 @@ class OAuth_Controller extends Admin_Rest_Controller {
         return $this->fail( 'easy_mcp_ai_grant_not_found', \__( 'Grant not found.', 'easy-mcp-ai' ), 404 );
     }
 
-    public static function categories() {
-        $out = array();
+    private function preset_of( array $ordinary ): string {
+        $preset  = $this->presets->from_allowed_tools( Scope_Map::resolve_allowed_tools( implode( ' ', $ordinary ) ) );
+        $ability = array_values( array_filter( $ordinary, array( Ability_Scopes::class, 'is_ability_scope' ) ) );
+        if ( array() === $ability ) {
+            return $preset;
+        }
+        if ( ! Ability_Scopes::only_reads( $ability ) ) {
+            return Access_Presets::READ === $preset ? Access_Presets::CUSTOM : $preset;
+        }
+        if ( Access_Presets::CUSTOM !== $preset ) {
+            return $preset;
+        }
+        $built_in = $this->presets->from_allowed_tools( Scope_Map::resolve_allowed_tools( implode( ' ', array_diff( $ordinary, $ability ) ) ) );
+        return Access_Presets::READ === $built_in ? Access_Presets::READ : Access_Presets::CUSTOM;
+    }
+
+    public static function categories( ?\Easy_MCP_AI\Tools\Tool_Registry $registry = null ) {
+        $out    = array();
+        $listed = Ability_Scopes::listed( $registry );
         foreach ( (array) Scope_Map::get_categories() as $cat ) {
             $out[] = array(
                 'key'            => (string) ( $cat['slug'] ?? '' ),
@@ -659,6 +673,8 @@ class OAuth_Controller extends Admin_Rest_Controller {
                 'defaultRead'    => ! empty( $cat['default_read'] ),
                 'defaultWrite'   => ! empty( $cat['default_write'] ),
                 'isAbility'      => ! empty( $cat['is_ability'] ),
+                'abilities'      => $listed[ (string) ( $cat['plugin'] ?? '' ) ] ?? array(),
+                'pluginLabel'    => (string) ( $cat['plugin_label'] ?? '' ),
             );
         }
         return $out;

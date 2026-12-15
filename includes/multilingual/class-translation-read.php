@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Multilingual;
 
+use Easy_MCP_AI\Tools\Site_Conditions;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -11,6 +13,9 @@ final class Translation_Read {
     const ALL = 'all';
 
     public static function properties(): array {
+        if ( ! Site_Conditions::holds( Site_Conditions::TRANSLATIONS ) ) {
+            return array();
+        }
         $adapter = Translation_Registry::active();
         if ( null === $adapter ) {
             return array();

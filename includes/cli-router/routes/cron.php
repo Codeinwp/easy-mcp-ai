@@ -39,7 +39,7 @@ return array(
         'plan'           => 'plan_run',
         'bulk'           => 50,
     ),
-    'cron event schedule'   => $emai_cron( 'schedule', true, array( 'hook', 'next-run', 'recurrence' ), 'preflight_hook', 'describe_schedule', 'manage_network_options', array( 'generic' => true ) ),
+    'cron event schedule'   => $emai_cron( 'schedule', true, array( 'hook', 'next-run', 'recurrence' ), 'preflight_schedule', 'describe_schedule', 'manage_network_options', array( 'generic' => true ) ),
     'cron event unschedule' => $emai_cron( 'unschedule', true, array( 'hook' ), 'preflight_hook', 'describe_unschedule', 'manage_network_options' ),
     'cron schedule list'    => $emai_cron( 'schedule_list', false, array( 'fields', 'field', 'format' ), null, null, null ),
     'cron test'             => array(

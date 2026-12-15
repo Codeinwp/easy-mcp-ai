@@ -125,7 +125,10 @@ class OAuth_Routes {
         $url = self::build_authorize_redirect_url( (array) $request->get_query_params() );
         \Easy_MCP_AI\Cache\Page_Cache_Opt_Out::apply_to_direct_response();
         \nocache_headers();
-        \wp_safe_redirect( $url, 302 );
+        $redirected = \wp_safe_redirect( $url, 302 );
+        if ( $redirected && class_exists( \Easy_MCP_AI\MCP\Output_Guard::class, false ) ) {
+            \Easy_MCP_AI\MCP\Output_Guard::before_own_reply( self::NAMESPACE_V1 );
+        }
         exit;
     }
 

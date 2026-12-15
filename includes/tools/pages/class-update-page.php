@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Pages;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Content_Hash;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\Tools\CPT\Create_CPT_Item;
@@ -59,7 +60,7 @@ class Update_Page extends Base_Tool {
                 ),
                 'content'    => array(
                     'type'        => 'string',
-                    'description' => 'The new content for the page. HTML is allowed and will be sanitized.',
+                    'description' => 'The new content for the page. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'     => array(
                     'type'        => 'string',
@@ -172,6 +173,7 @@ class Update_Page extends Base_Tool {
         }
 
         $this->refuse_builder_owned_write( $page_id, array_key_exists( 'content', $params ), (array) ( $params['meta'] ?? array() ) );
+        $vendor_blocks = $this->settle_vendor_blocks( $params, $page_id );
 
         $echoed = Update_Post::echoed_fields( $params, self::ECHOED_FIELDS );
         $fields = implode( ',', array_merge( array( 'id', 'title', 'status', 'modified', 'link' ), $echoed, $meta_sent ? array( 'meta' ) : array() ) );
@@ -199,7 +201,7 @@ class Update_Page extends Base_Tool {
         }
 
         $translated = $translation->finish( $page_id );
-        return array_merge( Update_Post::with_updated( $result, $data, $echoed, $params, $page_id ), $translated ) + Content_Hash::of_post( $page_id, true );
+        return array_merge( Update_Post::with_updated( $result, $data, $echoed, $params, $page_id ), $translated ) + $vendor_blocks + Content_Hash::of_post( $page_id, true );
     }
 
     private static function content_params( array $arguments ): array {

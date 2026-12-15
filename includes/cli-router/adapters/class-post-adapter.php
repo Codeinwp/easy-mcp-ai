@@ -660,7 +660,7 @@ final class Post_Adapter extends Db_Object_Command {
         if ( is_string( $terms ) ) {
             return $terms;
         }
-        $meta = self::meta_arguments( $type, $kind, $tool, $assoc );
+        $meta = self::meta_arguments( $type, $kind, $tool, $assoc, $post_id );
         if ( is_string( $meta ) ) {
             return $meta;
         }
@@ -800,7 +800,7 @@ final class Post_Adapter extends Db_Object_Command {
         return 'update' === $mode ? array( 'tags' => array() ) : array();
     }
 
-    private static function meta_arguments( string $type, string $kind, string $tool, array $assoc ) {
+    private static function meta_arguments( string $type, string $kind, string $tool, array $assoc, ?int $post_id ) {
         if ( ! array_key_exists( 'meta_input', $assoc ) ) {
             return array();
         }
@@ -813,9 +813,13 @@ final class Post_Adapter extends Db_Object_Command {
         }
         $rest_keys = self::rest_meta_keys( $type );
         foreach ( array_keys( $meta ) as $key ) {
-            if ( ! isset( $rest_keys[ (string) $key ] ) ) {
-                return sprintf( self::MSG_META_NOT_REST, (string) $key, $type, $tool, (string) $key );
+            if ( isset( $rest_keys[ (string) $key ] ) ) {
+                continue;
             }
+            if ( in_array( $type, \Easy_MCP_AI\Meta\Unregistered_Meta::CODE_POST_TYPES, true ) ) {
+                return \Easy_MCP_AI\Meta\Unregistered_Meta::item_refusal( $type, (string) $key, (int) $post_id ) . ( null === $post_id ? ' Nothing was created.' : ' Nothing was changed.' );
+            }
+            return sprintf( self::MSG_META_NOT_REST, (string) $key, $type, $tool, (string) $key );
         }
         return $meta ? array( 'meta' => $meta ) : array();
     }
@@ -1038,11 +1042,9 @@ final class Post_Adapter extends Db_Object_Command {
         if ( ! function_exists( 'get_registered_meta_keys' ) ) {
             return $keys;
         }
-        foreach ( array( '', $type ) as $subtype ) {
-            foreach ( (array) \get_registered_meta_keys( 'post', $subtype ) as $key => $args ) {
-                if ( is_array( $args ) && ! empty( $args['show_in_rest'] ) ) {
-                    $keys[ (string) $key ] = true;
-                }
+        foreach ( (array) \get_registered_meta_keys( 'post', $type ) + (array) \get_registered_meta_keys( 'post', '' ) as $key => $args ) {
+            if ( is_array( $args ) && ! empty( $args['show_in_rest'] ) ) {
+                $keys[ (string) $key ] = true;
             }
         }
         return $keys;

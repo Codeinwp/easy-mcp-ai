@@ -42,10 +42,11 @@ final class Customizer_Changeset {
     }
 
     private static function entry( string $setting_id, $value ): array {
+        $option = Theme_Options::owns( $setting_id );
         return array(
-            get_stylesheet() . '::' . $setting_id => array(
+            ( $option ? '' : get_stylesheet() . '::' ) . $setting_id => array(
                 'value'             => $value,
-                'type'              => 'theme_mod',
+                'type'              => $option ? 'option' : 'theme_mod',
                 'user_id'           => get_current_user_id(),
                 'date_modified_gmt' => current_time( 'mysql', true ),
             ),

@@ -4,7 +4,7 @@ Tags: mcp, claude, chatgpt, wordpress-mcp, connector
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Secure WordPress MCP server: we never see your data. Connect Claude, ChatGPT & A
 
 == Description ==
 
-**Secure WordPress MCP server for Claude, ChatGPT and AI agents.** [**Easy MCP AI**](https://easymcpai.com/) is a free plugin that turns your own site into a Model Context Protocol (MCP) server. **Connect Claude to WordPress**, **connect ChatGPT to WordPress**, or give Cursor, OpenAI Codex, GitHub Copilot and other AI agents access limited to the tools and permissions you choose.
+**Secure WordPress MCP server for Claude, ChatGPT and AI agents.** [**Easy MCP AI**](https://easymcpai.com/) is a free plugin that turns your own site into a Model Context Protocol (MCP) server. **Connect Claude to WordPress**, **connect ChatGPT to WordPress**, or give Grok Build, OpenAI Codex, GitHub Copilot and other AI agents access limited to the tools and permissions you choose.
 
 Your WordPress AI assistant can write and publish posts, update WooCommerce products, and edit Yoast or Rank Math SEO fields. It answers questions with data from Google Analytics, Search Console and Semrush. Every tool call runs under WordPress permissions, and, when logging is on, the Audit Log records each one.
 
@@ -20,7 +20,7 @@ Your WordPress AI assistant can write and publish posts, update WooCommerce prod
 
 * **Secure by design**: OAuth 2.1, WordPress capability checks, per-token permissions, rate limits, an Audit Log and Change History
 * **280+ MCP tools**: 130+ for core WordPress, 90+ for plugin integrations (WooCommerce, ACF, The Events Calendar, BuddyPress and the supported SEO plugins) and 50+ for SEO and analytics
-* **One AI connector**: works with Claude, ChatGPT, Cursor, OpenAI Codex, GitHub Copilot, Google Antigravity, Manus, n8n and more
+* **One AI connector**: works with Claude, ChatGPT, Grok Build, OpenAI Codex, GitHub Copilot, Google Antigravity, Manus, n8n and more
 * **SEO data in chat**: tools for Google Analytics, Search Console, Semrush, SE Ranking, DataForSEO and Ahrefs
 * **No relay, no vendor account**: the MCP server is PHP on your own site, AI clients connect to your site directly, with no hosted relay, account or usage fee
 * **WordPress MCP adapter for the Abilities API**: turn abilities from other plugins into MCP tools without writing code
@@ -30,7 +30,7 @@ Your WordPress AI assistant can write and publish posts, update WooCommerce prod
 Easy MCP AI connects Claude to WordPress from the Claude web app, desktop app, Cowork and Claude Code.
 
 1. In WordPress, open **Easy MCP AI → Dashboard** and click **Connect to Claude**, or copy your MCP server URL and follow the steps below.
-2. In Claude, open **Settings → Connectors**, add a connector, paste your MCP server URL, then click **Connect**.
+2. In Claude, go to **Plugins**, click **+ Add**, then **Add custom connector**. Paste your MCP server URL, then click **Continue** (if shown) and **Add**.
 3. Sign in to WordPress, choose what the AI may read or change, and click **Approve**.
 
 For Claude Code, run the command shown on the dashboard, then use `/mcp` in Claude Code to sign in. At a plain-HTTP address other than `localhost`, `127.0.0.1` or `::1`, Claude Code cannot sign in through the browser, so follow the steps the dashboard shows there instead: an API key on a local site, HTTPS on a public one. See the [Claude integration guides](https://easymcpai.com/integrations/claude-ai).
@@ -43,11 +43,11 @@ For Claude Code, run the command shown on the dashboard, then use `/mcp` in Clau
 
 See the [ChatGPT guide](https://easymcpai.com/integrations/chatgpt).
 
-= Connect Cursor, Codex, GitHub Copilot & Other AI Agents =
+= Connect Grok Build, Codex, GitHub Copilot & Other AI Agents =
 
 Every client below uses the same MCP server URL from your dashboard.
 
-* **Cursor**: use the one-click **Add to Cursor** button, or paste a config into `mcp.json`
+* **Grok Build**: use the one-click **Add to Grok Build** button, or paste a config into `mcp.json`
 * **GitHub Copilot in VS Code**: install with the one-click **Install in VS Code** button
 * **OpenAI Codex CLI**: copy the prepared `codex mcp add` command, which includes your API token and connects through the mcp-remote bridge
 * **Google Antigravity** (Gemini): add the server to the MCP config, then authorize with OAuth
@@ -145,7 +145,7 @@ Giving an AI client access to your site is a serious step. This MCP server runs 
 
 1. In **Plugins → Add New Plugin**, search for "Easy MCP AI", click **Install Now**, then **Activate**. For manual installs, upload the ZIP under **Plugins → Add New Plugin → Upload Plugin**.
 2. Open **Easy MCP AI → Dashboard**. Copy the MCP server URL, or use a one-click connect button.
-3. **OAuth** (Claude, Claude Desktop, ChatGPT, Cursor, VS Code, Antigravity): add the URL to your AI client. Then sign in to WordPress as the user you want that client to act on behalf of. Choose permissions and click **Approve**.
+3. **OAuth** (Claude, Claude Desktop, ChatGPT, Grok Build, VS Code, Antigravity): add the URL to your AI client. Then sign in to WordPress as the user you want that client to act on behalf of. Choose permissions and click **Approve**.
 4. **API token** (Codex CLI, Windsurf, Zed, LibreChat and other config-file clients): under **Easy MCP AI → Connections → API tokens**, create a token, choose the user and tools, then paste the URL and token into your client. Copy the token before you leave the screen. It is shown only once.
 
 Revoke any OAuth client or token at any time under **Easy MCP AI → Connections**, on its OAuth and API tokens tabs.
@@ -160,7 +160,7 @@ The server runs inside WordPress, with no hosted relay in between. Token records
 
 = Can you connect Claude to WordPress with Easy MCP AI? =
 
-Yes. Easy MCP AI is the MCP server that Claude connects to. Install Easy MCP AI and copy your MCP server URL from **Easy MCP AI → Dashboard**. Add it under **Settings → Connectors** in Claude Desktop or the web app, sign in to WordPress and approve access. The [integration guides](https://easymcpai.com/integrations) show each step.
+Yes. Easy MCP AI is the MCP server that Claude connects to. Install Easy MCP AI and copy your MCP server URL from **Easy MCP AI → Dashboard**. Add it as a custom connector under **Plugins** in Claude Desktop or the web app, sign in to WordPress and approve access. The [integration guides](https://easymcpai.com/integrations) show each step.
 
 = How do I use Claude Code with WordPress? =
 
@@ -172,7 +172,7 @@ Click **Connect to ChatGPT** on the dashboard, name the connector and paste your
 
 = Which AI assistants and AI agents work with Easy MCP AI? =
 
-All of the following connect through MCP: Claude (web, desktop, Cowork and Claude Code), ChatGPT, Cursor, GitHub Copilot in VS Code, OpenAI Codex CLI, Google Antigravity, Windsurf, Cline, Roo Code, Zed, OpenCode, LibreChat, Manus, Pydantic AI and n8n. Other MCP clients that support the Streamable HTTP transport work as well. Easy MCP AI lets you connect several AI assistants at once, each with its own token or OAuth grant, permissions and audit trail.
+All of the following connect through MCP: Claude (web, desktop, Cowork and Claude Code), ChatGPT, Grok Build, GitHub Copilot in VS Code, OpenAI Codex CLI, Google Antigravity, Windsurf, Cline, Roo Code, Zed, OpenCode, LibreChat, Manus, Pydantic AI and n8n. Other MCP clients that support the Streamable HTTP transport work as well. Easy MCP AI lets you connect several AI assistants at once, each with its own token or OAuth grant, permissions and audit trail.
 
 = Is this a WordPress MCP server, an MCP plugin for WordPress or an MCP adapter for the Abilities API? =
 
@@ -233,82 +233,84 @@ Flexible SSL sends requests to your server over plain HTTP, so the OAuth sign-in
 
 == Screenshots ==
 
-1. Guided setup: choose your AI client (Claude, ChatGPT, Cursor and more) and connect in three steps
-2. Dashboard: see what your AI clients are doing on your site at a glance
-3. Connections: approve AI clients over OAuth or create API tokens
-4. Audit log: every tool call an AI makes, with the user, client, tool, arguments, result and duration
-5. Change history: every edit an AI makes, with a before-and-after view of each field and a link to the WordPress revision
-6. Plugin integrations: ready-made tools for WooCommerce, ACF, The Events Calendar, Yoast, Rank Math and more
-7. Abilities: plugins that register WordPress 6.9+ Abilities appear here, and each ability you enable becomes its own AI tool
-8. External data: connect Google Analytics 4, Search Console, Semrush, Ahrefs, and more
+1. Dashboard: see what your AI clients are doing on your site at a glance
+2. Connect an AI client: choose your AI client (Claude, ChatGPT, Grok Build and more) and get the setup steps for it, one click for some
+3. Diagnostics: built-in checks find what stops an AI client from connecting and tell you how to fix it
+4. Connections: approve AI clients over OAuth or create API tokens
+5. API tokens: give each connection full access, read-only access or only the tools you pick
+6. Tools: switch every tool on or off in one place, including tools for WooCommerce, ACF, Yoast SEO and more, WordPress Abilities and external data
+7. Audit log: every tool call an AI makes, with the user, client, tool, arguments, result and duration
+8. Change history: every edit an AI makes, with a before-and-after view of each field and a link to the WordPress revision
 9. Access and safety: a per-minute rate limit, Draft mode, and self-service API keys for your users
 
 == Changelog ==
 
-= 2.6.0 =
-- Added the Code Tools add-on that runs PHP, SQL and file writes ([details](https://easymcpai.com/code-tools-addon)).
-- Added an expiry choice for OAuth connections on the approval screen.
-- Added Squirrly SEO tools that read and update site identity schema
-- Added tools to read and update AIOSEO search appearance settings
-- Added a waiting dialog that shows the browser approval link.
-- Added tool failure, speed, app, approval and connection counts to shared usage data.
-- Added WPBakery page Custom CSS reading and updating to post meta tools.
-- Added WP-CLI 3.0.1 commands and parameters to wp_cli_run.
-- Added Seraphinite Accelerator cache clearing to wp_clear_cache.
-- Added 10Web Booster cache clearing to wp_clear_cache.
-- Added FlyingPress page cache clearing to cache clearing.
-- Fixed menu tools reporting failed parent saves as moved items.
-- Fixed admin pages, meta permissions, WPForms edits, media downloads and list results.
-- Fixed OAuth sign-in validation, cached sign-in pages and Claude Code setup.
-- Fixed media tools reporting success when WordPress did not save alt text.
-- Fixed menu tools reporting success when WordPress did not store changes.
-- Fixed layout widths reported on themes where WordPress does not apply them
-- Fixed cron and error-log tools appearing for sub-site admins.
-- Fixed duplicate meta keys reporting success while saving only one value.
-- Fixed tool calls returning broken downloads instead of readable errors.
-- Fixed refused MCP connections showing no reason in Claude Code.
-- Fixed theme deletion falsely reporting success for themes in extra folders.
-- Fixed cron event runs ending with no reply by refusing unsafe hooks.
-- Fixed wrong post-type errors wrongly showing as permission denied
-- Fixed sitemap submission failing with HTTP 411 error.
-- Fixed paged REST reads returning the first page instead of the requested page.
-- Fixed Elementor loop-item edits incorrectly reporting a save failure.
-- Fixed media uploads rejecting GPX files accepted by WordPress.
-- Fixed AI tools, approvals and logs exposing or changing stored credentials.
-- Fixed post, page and CPT saves reporting unstored templates or images as saved.
-- Fixed WS Form read and edit tools showing as destructive
-- Fixed Elementor V4 refusal to state why the tool is unavailable.
-- Fixed the next WP-CLI command silently doing nothing after activating the plugin with WP-CLI 3.0.
-- Fixed refused Google Analytics and Search Console settings showing as saved.
-- Fixed change history showing internal approval updates as tool changes.
-- Fixed role delete refusing roles stored without a capabilities list.
-- Fixed draft preview links that opened the front page instead of the draft
-- Fixed Change history listing the plugins own data as tool changes
-- Fixed Divi 5 pages and Theme Builder layouts not saving on Divi 5.19.1.
-- Fixed Elementor media uploads offering unusable links when Elementor MCP is off.
-- Fixed theme setting updates reporting published when WordPress stored nothing.
-- Fixed Tools save failing when Rank Math Headless support is off
-- Fixed search results marking unsearched pages as verified zero matches.
-- Fixed cache clearing to detect WP Rocket versions before 3.16.
-- Fixed Jetpack Boost cache message when its page cache is off.
-- Fixed site cache clearing to include CloudPanel Varnish cache.
-- Fixed event, venue and organizer tools reporting refused website, cost or image writes as success.
-- Fixed two simultaneous theme setting deletions restoring each others deleted item.
-- Fixed refused image, SEO, and copy writes reported as stored.
-- Fixed wp_create_user reporting refused profile fields as saved.
-- Fixed post meta updates reporting unstored values as saved.
-- Fixed rewrite, update-db and site commands reporting success when writes failed.
-- Fixed count tools answering 0 instead of an error on failed queries
-- Fixed cancelled database reads reporting false success or missing rows.
-- Fixed cron event schedule reporting success when nothing was scheduled.
-- Fixed site empty and term recount reporting success when writes were not stored.
-- Fixed site empty and term recount confirming writes against stored values.
-- Fixed refused credential lookups answering as final refusals instead of server errors.
-- Fixed site empty reporting success when the default category was not stored.
-- Fixed search-replace reporting job states WordPress did not store.
-- Fixed header image removal showing as published when WordPress kept the old header.
-- Fixed tools reporting dropped meta writes as saved.
-- Fixed WPForms Lite Connect site key showing in tool replies.
+= 2.7.0 =
+- Added Astra settings editing through the theme-mod tools.
+- Added layout-wide text replace for Elementor pages.
+- Added tools to read and change Essential Addons switches and templates.
+- Added Fluent Forms tools for forms, fields, notifications and entries.
+- Added SureForms form and entry tools for AI clients.
+- Added Premium Addons, Happy Addons, Xpro and Piotnet to the Elementor add-on tools.
+- Added ElementsKit widgets, modules and templates to the Elementor add-on tools.
+- Added OceanWP page layout and Ocean Extra module tools.
+- Added Custom Post Type UI tools to list, create, edit and delete definitions.
+- Added Pods tools that manage pods, fields and items.
+- Added media file listing to find orphaned uploads.
+- Added separate Read and Write scopes for each plugins abilities.
+- Added guidance asking agents to show live changes before applying them.
+- Added Forminator tools to list forms and manage fields.
+- Added GeneratePress settings and GP Premium Elements tools.
+- Added TranslatePress tools that list strings and update translations.
+- Added paging for long tool replies with wp_read_result.
+- Added Happy Addons, Xpro Addons and Piotnet Addons to the Elementor add-on tools.
+- Added Qi Addons and Unlimited Elements to the Elementor add-on tools.
+- Added Element Pack, PowerPack and HT Mega to the Elementor add-on tools.
+- Added Spectra blocks, popups and global styles support.
+- Added support for editing Elementor icon fields in layouts.
+- Added automatic Claude and ChatGPT access option for IP whitelists.
+- Added daily signed feed of Claude and ChatGPT server addresses.
+- Fixed Slim SEO updates storing unedited titles and descriptions.
+- Fixed Elementor class tools refusing administrators before any wp-admin visit.
+- Fixed first Customizer save replacing Astra settings on fresh sites.
+- Fixed paused approval text to explain that the card runs the call.
+- Fixed comment, revision and SEO tools on hidden post types.
+- Fixed approving comments on post types hidden from the REST API.
+- Fixed BetterLinks link search returning oversized replies
+- Fixed populating Elementor repeater lists on newly inserted widgets.
+- Fixed read-only tool calls creating global styles or navigation posts.
+- Fixed comment, revision and SEO tools for post types hidden from the REST API.
+- Fixed approvals failing after the app renewed its sign-in token.
+- Fixed comments, revisions and SEO fields on hidden post types
+- Fixed Ninja Forms field edits showing outdated data in forms.
+- Fixed stopped menu writes naming the saved item to prevent duplicates.
+- Fixed generic writes reporting success for Contact Form 7 forms they never saved.
+- Fixed generic post tools overwriting Events Manager events and locations.
+- Fixed unapproved code snippet and contact form saves through REST writes.
+- Fixed Formidable Forms tools missing unless its AI access was on.
+- Fixed CartFlows funnel, step and checkout tools for agents.
+- Fixed meta tools reporting success on Pods-managed fields.
+- Fixed GenerateBlocks blocks saving without styles in AI content tools
+- Fixed publishing Elementor pages again after staging new edits.
+- Fixed carousel text fields rejecting HTML links as CSS values.
+- Fixed widget updates dropping stored third-party widget settings.
+- Fixed core downloads naming site storage when the disk is full.
+- Fixed the default property dropdown showing the wrong saved property.
+- Fixed revision restores breaking forms for accounts without full permissions.
+- Fixed contradictory recovery advice blocking classic Elementor page edits.
+- Fixed post revision and SEO tools failing for custom REST namespaces.
+- Fixed the Claude setup guide to open the Plugins page.
+- Fixed saving Elementor repeater edits next to a deleted icon.
+- Fixed re-sent snippet activation reporting success while snippet stayed inactive.
+- Fixed generic REST tools ignoring switched-off plugin tools.
+- Fixed connect snippets exposing API tokens in command arguments.
+- Fixed provider address list fetching from the dashboard feed.
+- Fixed the Cursor connection showing the old name instead of Grok Build
+- Fixed dashboard and tool list errors on sites with low memory.
+- Fixed tool list failures as the built-in tool catalogue grows.
+- Fixed reliability issues in MCP replies, proxy detection and abilities.
+- Fixed text replacement and block edits on builder pages and templates.
+- Fixed privacy and approval details, and added an image size audit.
 - Updated dependencies
 
 [See changelog for all versions](https://easymcpai.com/changelog).

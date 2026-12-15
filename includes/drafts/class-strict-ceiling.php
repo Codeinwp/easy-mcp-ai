@@ -18,7 +18,7 @@ final class Strict_Ceiling {
 
     const COMMENT_CAPS = array( 'edit_comment', 'edit_comment_meta', 'add_comment_meta', 'delete_comment_meta' );
 
-    const SHOWN_TYPES = array( 'wp_block' );
+    const SHOWN_TYPES = array( 'wp_block', 'cartflows_step' );
 
     const CHILD_TYPES = array( 'product_variation' );
 

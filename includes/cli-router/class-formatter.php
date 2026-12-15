@@ -63,7 +63,7 @@ final class Formatter {
     }
 
     public static function past_cap( Output $out, int $pending = 0 ): bool {
-        return $out->stdout_bytes() + $pending > self::STOP_AFTER_BYTES;
+        return $out->stdout_bytes() + $pending > Envelope::output_cap();
     }
 
     public function display_items( $items, $ascii_pre_colorized = false ): void {

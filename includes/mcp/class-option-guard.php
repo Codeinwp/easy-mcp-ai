@@ -16,6 +16,8 @@ final class Option_Guard {
         'easy_mcp_ai_enabled_abilities',
         'easy_mcp_ai_enabled_plugin_groups',
         'easy_mcp_ai_rest_disabled_namespaces',
+        'easy_mcp_ai_provider_ips_list',
+        'easy_mcp_ai_provider_ips_state',
     );
 
     const HOOKS = array( 'update_option', 'add_option', 'delete_option' );
@@ -90,25 +92,58 @@ final class Option_Guard {
         if ( 1 !== preg_match( '/[^\x20-\x7E]/', $option ) ) {
             return false;
         }
+        $match = self::collation_match( $option, self::protected_names() );
+        if ( null !== $match ) {
+            return $match;
+        }
+        $row = self::stored_spelling( $option );
+        return null !== $row && self::is_protected( $row );
+    }
+
+    public static function database_reads_as( string $option, array $names ): bool {
+        if ( in_array( \Easy_MCP_AI\Ascii::lower( trim( $option ) ), $names, true ) ) {
+            return true;
+        }
+        if ( array() === $names || 1 !== preg_match( '/[^\x20-\x7E]/', $option ) ) {
+            return false;
+        }
+        $match = self::collation_match( $option, $names );
+        if ( null !== $match ) {
+            return $match;
+        }
+        $row = self::stored_spelling( $option );
+        return null !== $row && in_array( \Easy_MCP_AI\Ascii::lower( $row ), $names, true );
+    }
+
+    private static function collation_match( string $option, array $names ): ?bool {
         global $wpdb;
         if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) || ! method_exists( $wpdb, 'prepare' ) ) {
             return false;
         }
-        $table     = isset( $wpdb->options ) ? $wpdb->options : $wpdb->prefix . 'options';
-        $collation = self::option_name_collation( $wpdb, $table );
-        if ( '' !== $collation ) {
-            $charset = strstr( $collation, '_', true );
-            $names   = self::protected_names();
-            $in      = implode( ', ', array_fill( 0, count( $names ), '%s' ) );
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- the charset and collation are validated identifiers; every value is a placeholder.
-            $match = $wpdb->get_var( $wpdb->prepare( "SELECT CONVERT( %s USING {$charset} ) COLLATE {$collation} IN ( {$in} )", array_merge( array( $option ), $names ) ) );
-            if ( null !== $match ) {
-                return '1' === (string) $match;
-            }
+        $collation = self::option_name_collation( $wpdb, self::options_table( $wpdb ) );
+        if ( '' === $collation ) {
+            return null;
         }
+        $charset = strstr( $collation, '_', true );
+        $in      = implode( ', ', array_fill( 0, count( $names ), '%s' ) );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- the charset and collation are validated identifiers; every value is a placeholder.
+        $match = $wpdb->get_var( $wpdb->prepare( "SELECT CONVERT( %s USING {$charset} ) COLLATE {$collation} IN ( {$in} )", array_merge( array( $option ), $names ) ) );
+        return null === $match ? null : '1' === (string) $match;
+    }
+
+    private static function stored_spelling( string $option ): ?string {
+        global $wpdb;
+        if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) || ! method_exists( $wpdb, 'prepare' ) ) {
+            return null;
+        }
+        $table = self::options_table( $wpdb );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- core's own options table; the collation is the point.
         $row = $wpdb->get_var( $wpdb->prepare( "SELECT option_name FROM {$table} WHERE option_name = %s LIMIT 1", $option ) );
-        return is_string( $row ) && self::is_protected( $row );
+        return is_string( $row ) ? $row : null;
+    }
+
+    private static function options_table( object $wpdb ): string {
+        return isset( $wpdb->options ) ? $wpdb->options : $wpdb->prefix . 'options';
     }
 
     private static function option_name_collation( object $wpdb, string $table ): string {

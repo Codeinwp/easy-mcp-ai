@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\WPForms;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Delete_Outcome;
+use Easy_MCP_AI\Tools\Posts\Replace_In_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -20,7 +21,7 @@ class Delete_Form extends Base_Tool {
     public function get_description() {
         return 'Moves a WPForms form (or form template) to the trash, or with `force: true` deletes it permanently, as Trash and Delete Permanently under WPForms › All Forms. Required: `form_id`' . ( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_describe( 'wp_ability_wpforms_list_forms' ) ? ' (WPForms\' wpforms/list-forms ability lists the forms)' : '' ) . '. A trashed form can be restored '
             . ( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_describe( 'wp_wpforms_restore_form' ) ? 'with wp_wpforms_restore_form or ' : '' )
-            . 'under WPForms › All Forms › Trash; a deleted one cannot, and WPForms Pro deletes its entries with it. Pages and widgets that embed the form show nothing in its place: `locations` lists those WPForms found, but for posts this account cannot read, which `locations_withheld` counts. Returns { status: "trash" or "deleted", form: { id, title }, locations, locations_withheld }. Requires the capability WPForms requires to manage forms (manage_options by default).';
+            . 'under WPForms › All Forms › Trash; a deleted one cannot, and WPForms Pro deletes its entries with it. Moving a form to the trash is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in the form on that save, which can leave it unreadable. Pages and widgets that embed the form show nothing in its place: `locations` lists those WPForms found, but for posts this account cannot read, which `locations_withheld` counts. Returns { status: "trash" or "deleted", form: { id, title }, locations, locations_withheld }. Requires the capability WPForms requires to manage forms (manage_options by default).';
     }
 
     public function get_annotations() {
@@ -112,6 +113,16 @@ class Delete_Form extends Base_Tool {
         $post    = WPForms_Store::require_form_post( $form_id, 'delete_form_single' );
         if ( ! $force && 'trash' === $post->post_status ) {
             throw new \InvalidArgumentException( sprintf( 'Form %d is already in the trash. Send force: true to delete it permanently. %s', $form_id, WPForms_Store::NOTHING_CHANGED ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        $refusal = $force ? null : Replace_In_Post::unfiltered_save_refusal(
+            $post,
+            'Moving it to the trash',
+            'WPForms moves a form to the trash by saving it through WordPress',
+            'WPForms › All Forms\' own Trash does the same for this account.',
+            sprintf( 'move form %d to the trash', $form_id )
+        );
+        if ( null !== $refusal ) {
+            throw $refusal;
         }
         return array(
             'post'  => $post,

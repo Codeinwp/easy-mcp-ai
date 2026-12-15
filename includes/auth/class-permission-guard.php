@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Permission_Guard {
-    const EVERY_CREDENTIAL = array( 'wp_send_feedback', 'wp_get_skill', 'wp_list_disabled_tools' );
+    const EVERY_CREDENTIAL = array( 'wp_send_feedback', 'wp_get_skill', 'wp_list_disabled_tools', 'wp_read_result' );
 
     private $token_manager;
 

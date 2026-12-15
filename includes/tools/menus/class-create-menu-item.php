@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Menus;
 
+use Easy_MCP_AI\MCP\Wp_Die_Refusal;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -131,10 +132,17 @@ class Create_Menu_Item extends Base_Tool {
         $to_shift             = $shift ? $this->items_to_shift( $menu_id, $orders, $position ) : array();
 
         $writes = new Menu_Item_Meta_Writes();
-        $data   = $writes->during(
-            function () use ( $params ) {
-                return $this->rest_request( 'POST', '/wp/v2/menu-items', $params );
-            }
+        $data   = Menu_Write_Stop::create(
+            function () use ( $writes, $params ) {
+                return $writes->during(
+                    function () use ( $params ) {
+                        return $this->rest_request( 'POST', '/wp/v2/menu-items', $params );
+                    }
+                );
+            },
+            $this->get_name(),
+            $menu_id,
+            $params
         );
         $mismatch = Menu_Item_Stored_Fields::save_mismatch( (int) $data['id'], $params, $writes );
         if ( null !== $mismatch ) {
@@ -238,8 +246,8 @@ class Create_Menu_Item extends Base_Tool {
             try {
                 $this->update_menu_item( $row['id'], $row['item'], array( 'menu_order' => $row['menu_order'] + 1 ) );
                 $shifted[] = $row['id'];
-            } catch ( \RuntimeException $e ) {
-                return $this->partial_shift_report( $result, $shifted, $row['id'], $e->getMessage(), array_slice( $to_shift, $index + 1 ), $position );
+            } catch ( \RuntimeException | Wp_Die_Refusal $e ) {
+                return $this->partial_shift_report( $result, $shifted, $row['id'], Menu_Write_Stop::error_text( $e ), array_slice( $to_shift, $index + 1 ), $position );
             }
         }
         $result['shifted'] = $shifted;

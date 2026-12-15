@@ -143,10 +143,16 @@ final class Tool_Status {
             case 'needs_builder_version':
                 return 'needs a page builder version Easy MCP AI can save layouts on, and every page builder active on this site runs a version it has not been tested with. Make the change in the builder itself, or check for an Easy MCP AI update.'
                     . ( class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) && false === \Easy_MCP_AI\MCP\Server::current_caller_may_reach( 'wp_get_page_layout' ) ? '' : ' wp_get_page_layout still reads the layouts.' );
+            case 'needs_elementor_addon':
+                return sprintf( 'needs an Elementor add-on pack it supports (%s), and none is active on this site with Elementor.', \Easy_MCP_AI\Builders\Addons\Elementor_Addon_Packs::labels() );
             case 'needs_loco_classes':
                 return 'needs classes of Loco Translate that this version of Loco Translate does not have. Update Easy MCP AI, or edit the file in Loco Translate.';
             case 'needs_loco_tested_version':
                 return sprintf( 'needs Loco Translate %s or a later patch release of it, the versions writing translations was tested with, and this site runs another. Edit the file in Loco Translate, or update Easy MCP AI.', implode( ', ', \Easy_MCP_AI\Loco\Loco_Catalogue::TESTED_VERSIONS ) );
+            case 'needs_translatepress_classes':
+                return 'needs classes or functions of TranslatePress that this version of TranslatePress does not have. Update Easy MCP AI, or edit the string in TranslatePress.';
+            case 'needs_translatepress_tested_version':
+                return sprintf( 'needs TranslatePress %s or a later patch release of it, the versions saving translations was tested with, and this site runs another. Edit the string in TranslatePress, or update Easy MCP AI.', implode( ', ', \Easy_MCP_AI\TranslatePress\TranslatePress_Store::TESTED_VERSIONS ) );
             case 'needs_aioseo_rest_writes':
                 return 'needs AIOSEO 4.9.8 or later, or AIOSEO\'s REST API addon on an older version, and this site has neither.'
                     . ( class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) && false === \Easy_MCP_AI\MCP\Server::current_caller_may_reach( 'wp_aioseo_get_post_seo' ) ? '' : ' wp_aioseo_get_post_seo still reads a post\'s AIOSEO fields.' );

@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Cli;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Cli_Router\Router;
 use Easy_MCP_AI\Cli_Router\Context;
+use Easy_MCP_AI\Cli_Router\Envelope;
 use Easy_MCP_AI\Cli_Router\Output;
 use Easy_MCP_AI\Cli_Router\Redactor;
 
@@ -157,7 +158,7 @@ class Cli_Run extends Base_Tool {
             $this->may_use,
             $redeemed && null !== self::classify( $arguments )->plan
         );
-        return Router::run( $arguments, $ctx );
+        return Envelope::for_reply( Router::run( $arguments, $ctx ) );
     }
 
     private static function classify( array $arguments ): \Easy_MCP_AI\Cli_Router\Classification {

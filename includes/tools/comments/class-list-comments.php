@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Comments;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -218,7 +219,16 @@ class List_Comments extends Base_Tool {
             $request->set_param( $key, $value );
         }
 
-        $response = $this->dispatch( $request, $query_vars );
+        $post_ids = array_map( 'intval', (array) ( $params['post'] ?? array() ) );
+        $response = Hidden_Post_Types::run_for_posts(
+            $post_ids,
+            function () use ( $request, $query_vars, $post_ids ): \WP_REST_Response {
+                foreach ( $post_ids as $post_id ) {
+                    Hidden_Post_Types::refuse_unreadable_post( $post_id );
+                }
+                return $this->dispatch( $request, $query_vars );
+            }
+        );
 
         if ( $response->is_error() ) {
             return $this->empty_page_or_refusal( $response, $params, $offset );

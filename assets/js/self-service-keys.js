@@ -55,12 +55,13 @@
         controls.hidden = false;
     }
 
-    // GitHub #1064: profile.php is not a request this plugin serves, so the list rendered there
-    // leaves out the LearnPress, Elementor, Breakdance and LatePoint abilities. The list and the
-    // create are asked of Self_Service_Routes, where they are registered. If the list cannot be
-    // read, the rendered list, its "Not listed here" sentence and the admin-post form stay exactly
-    // as they were. Once the served list is shown, a refused or failed create shows its message and
-    // the user may try again; the served list stays, as the rendered one would drop those tools.
+    // GitHub #1064: profile.php is not a request this plugin serves, so the list rendered there leaves
+    // out the LearnPress, Elementor, Breakdance, LatePoint, Fluent Forms, Formidable Forms and
+    // SureForms abilities. The list and the create are asked of Self_Service_Routes, where they are
+    // registered. If the list cannot be read, the rendered list, its "Not listed here" sentence and
+    // the admin-post form stay exactly as they were. Once the served list is shown, a refused or
+    // failed create shows its message and the user may try again; the served list stays, as the
+    // rendered one would drop those tools.
     var config = window.easyMcpSelfServiceKeys;
     var form = document.getElementById('easy-mcp-self-create');
     if (!config || !list || !form || !window.fetch) {

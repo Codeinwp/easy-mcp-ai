@@ -389,7 +389,7 @@ final class Customizer_Settings {
             throw $denied;
         }
 
-        if ( 'theme_mod' !== $setting->type ) {
+        if ( 'theme_mod' !== $setting->type && ! Theme_Options::accepts( $setting ) ) {
             throw new \InvalidArgumentException( sprintf( '"%s" is a Customizer setting of type "%s", not a theme mod, and cannot be changed with this tool.', $setting->id, $setting->type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
@@ -429,23 +429,9 @@ final class Customizer_Settings {
         return $out;
     }
 
-    public static function describe_editable( object $manager ): array {
+    public static function describe_editable( object $manager, string $search = '' ): array {
         $settings = self::editable_settings( $manager );
-        $controls = array();
-        foreach ( (array) $manager->controls() as $control ) {
-            if ( ! is_object( $control ) || empty( $control->settings ) || ! is_array( $control->settings ) ) {
-                continue;
-            }
-            foreach ( $control->settings as $control_setting ) {
-                if ( ! is_object( $control_setting ) || ! isset( $control_setting->id ) ) {
-                    continue;
-                }
-                $id = (string) $control_setting->id;
-                if ( isset( $settings[ $id ] ) && ! isset( $controls[ $id ] ) ) {
-                    $controls[ $id ] = $control;
-                }
-            }
-        }
+        $controls = self::controls_by_setting( $manager );
 
         $out = array();
         foreach ( $settings as $id => $setting ) {
@@ -466,9 +452,52 @@ final class Customizer_Settings {
                     );
                 }
             }
+            if ( '' !== $search && ! self::matches( $search, $id, $row['label'] ?? '' ) ) {
+                continue;
+            }
             $out[] = $row;
         }
         return $out;
+    }
+
+    private static function controls_by_setting( object $manager ): array {
+        $controls = array();
+        foreach ( (array) $manager->controls() as $control ) {
+            if ( ! is_object( $control ) || empty( $control->settings ) || ! is_array( $control->settings ) ) {
+                continue;
+            }
+            if ( method_exists( $control, 'check_capabilities' ) && ! $control->check_capabilities() ) {
+                continue;
+            }
+            foreach ( $control->settings as $control_setting ) {
+                if ( is_object( $control_setting ) && isset( $control_setting->id ) && ! isset( $controls[ (string) $control_setting->id ] ) ) {
+                    $controls[ (string) $control_setting->id ] = $control;
+                }
+            }
+        }
+        return $controls;
+    }
+
+    public static function control_labels( object $manager ): array {
+        $labels = array();
+        foreach ( self::controls_by_setting( $manager ) as $id => $control ) {
+            $labels[ $id ] = isset( $control->label ) ? wp_strip_all_tags( (string) $control->label ) : '';
+        }
+        return $labels;
+    }
+
+    public static function matches( string $search, string ...$texts ): bool {
+        $haystack = implode( ' ', $texts );
+        foreach ( preg_split( '/[\s_\-]+/u', $search, -1, PREG_SPLIT_NO_EMPTY ) as $word ) {
+            $found = preg_match( '/' . preg_quote( $word, '/' ) . '/iu', $haystack );
+            if ( false === $found ) {
+                $found = false === stripos( $haystack, $word ) ? 0 : 1;
+            }
+            if ( 1 !== $found ) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static function unknown_key_refusal( object $manager, string $key ): \Easy_MCP_AI\MCP\Detailed_Tool_Error {
@@ -506,6 +535,10 @@ final class Customizer_Settings {
                 $details[] = 'Valid keys: ' . implode( ', ', array_slice( $ids, 0, self::VALID_KEY_LIST_LIMIT ) ) . $more . '.';
             }
         }
+        $hint = Theme_Options::key_hint( $manager );
+        if ( null !== $hint ) {
+            $details[] = $hint;
+        }
         $details[] = self::REGISTERED_ONLY_IN_SCREEN_HINT;
 
         return new \Easy_MCP_AI\MCP\Detailed_Tool_Error(
@@ -529,6 +562,9 @@ final class Customizer_Settings {
 
     public static function stored_value( object $setting ) {
         $data = $setting->id_data();
+        if ( Theme_Options::accepts( $setting ) ) {
+            return self::walk( get_option( $data['base'], null ), $data['keys'] );
+        }
         $mods = get_theme_mods();
         if ( ! is_array( $mods ) || ! isset( $mods[ $data['base'] ] ) ) {
             return null;
@@ -536,7 +572,7 @@ final class Customizer_Settings {
         return self::walk( $mods[ $data['base'] ], $data['keys'] );
     }
 
-    private static function walk( $node, array $keys ) {
+    public static function walk( $node, array $keys ) {
         foreach ( $keys as $k ) {
             if ( ! is_array( $node ) || ! isset( $node[ $k ] ) ) {
                 return null;
@@ -552,6 +588,10 @@ final class Customizer_Settings {
 
     public static function effective_value( object $setting ) {
         $data = $setting->id_data();
+        if ( Theme_Options::accepts( $setting ) ) {
+            $read = Theme_Options::read( (string) $setting->id );
+            return null === $read ? null : $read['value'];
+        }
         if ( empty( $data['keys'] ) ) {
             return get_theme_mod( $data['base'], $setting->default );
         }

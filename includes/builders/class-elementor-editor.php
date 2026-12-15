@@ -8,9 +8,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Elementor_Editor {
 
-    const OPS = array( 'set_text', 'set_link', 'set_image', 'set_fields', 'replace_text', 'add_item', 'remove_item', 'move_item', 'insert', 'remove', 'move', 'duplicate' );
+    const OPS = array( 'set_text', 'set_link', 'set_image', 'set_fields', 'replace_text', 'replace_in_layout', 'add_item', 'remove_item', 'move_item', 'insert', 'remove', 'move', 'duplicate' );
 
-    const SET_OPS = array( 'set_text', 'set_link', 'set_image', 'set_fields', 'replace_text' );
+    const SET_OPS = array( 'set_text', 'set_link', 'set_image', 'set_fields', 'replace_text', 'replace_in_layout' );
+
+    const LAYOUT_OP = 'replace_in_layout';
+
+    const MAX_LAYOUT_FIELDS = 100;
+
+    const MAX_LAYOUT_PLACES = 10;
 
     const ITEM_OPS = array( 'add_item', 'remove_item', 'move_item' );
 
@@ -35,7 +41,7 @@ final class Elementor_Editor {
 
     const REPLACE_KINDS = array( 'text', 'html', 'code' );
 
-    const FIELD_KINDS = array( 'text', 'html', 'code', 'select', 'number', 'boolean', 'color', 'size', 'spacing', 'gap', 'gallery' );
+    const FIELD_KINDS = array( 'text', 'html', 'code', 'select', 'number', 'boolean', 'color', 'size', 'spacing', 'gap', 'gallery', 'icon' );
 
     const SIDES = array(
         'spacing' => array( 'top', 'right', 'bottom', 'left' ),
@@ -50,6 +56,8 @@ final class Elementor_Editor {
     const GLOBALS_KEY = '__globals__';
 
     const ITEM_ID = '_id';
+
+    const MIGRATED_KEY = '__fa4_migrated';
 
     const SAVED_DEFAULTS = array( 'text', 'textarea' );
 
@@ -69,6 +77,12 @@ final class Elementor_Editor {
 
     private $v4_unavailable;
 
+    private $icons;
+
+    private $svg;
+
+    private $v4_unloaded;
+
     private $refs = array();
 
     private $taken = array();
@@ -79,7 +93,7 @@ final class Elementor_Editor {
 
     private $widths_written = array();
 
-    public function __construct( callable $fields_of, callable $media, callable $nested, bool $unfiltered, bool $containers, ?callable $kses = null, ?callable $hidden = null, ?callable $v4_unavailable = null ) {
+    public function __construct( callable $fields_of, callable $media, callable $nested, bool $unfiltered, bool $containers, ?callable $kses = null, ?callable $hidden = null, ?callable $v4_unavailable = null, ?callable $icons = null, ?callable $svg = null, ?callable $v4_unloaded = null ) {
         $this->fields_of  = $fields_of;
         $this->media      = $media;
         $this->nested     = $nested;
@@ -91,6 +105,15 @@ final class Elementor_Editor {
         };
         $this->v4_unavailable = $v4_unavailable ?? static function (): array {
             return array();
+        };
+        $this->icons = $icons ?? static function (): string {
+            return 'Elementor\'s icon libraries cannot be read here.';
+        };
+        $this->svg   = $svg ?? static function (): ?array {
+            return null;
+        };
+        $this->v4_unloaded = $v4_unloaded ?? static function (): ?array {
+            return null;
         };
     }
 
@@ -128,10 +151,12 @@ final class Elementor_Editor {
                 $errors[] = sprintf( 'Operation %d: %s', $index + 1, $sized );
                 continue;
             }
-            $next      = $sized;
-            $results[] = $applied['result'];
-            if ( 'column' === $applied['result']['type'] && in_array( $applied['result']['op'], self::SET_OPS, true ) && array() !== array_intersect( explode( ', ', $applied['result']['field'] ), array( '_column_size', '_inline_size' ) ) ) {
-                $this->widths_written[] = $applied['result']['element'];
+            $next = $sized;
+            foreach ( $applied['results'] ?? array( $applied['result'] ) as $result ) {
+                $results[] = $result;
+                if ( 'column' === $result['type'] && in_array( $result['op'], self::SET_OPS, true ) && array() !== array_intersect( explode( ', ', $result['field'] ), array( '_column_size', '_inline_size' ) ) ) {
+                    $this->widths_written[] = $result['element'];
+                }
             }
         }
         if ( array() !== $errors ) {
@@ -178,6 +203,9 @@ final class Elementor_Editor {
         if ( ! in_array( $name, self::OPS, true ) ) {
             return sprintf( 'unknown `op` "%s"; one of %s.', $name, implode( ', ', self::OPS ) );
         }
+        if ( self::LAYOUT_OP === $name ) {
+            return $this->replace_in_layout( $data, $op );
+        }
         if ( 'insert' === $name ) {
             return $this->insert( $data, $op );
         }
@@ -221,7 +249,7 @@ final class Elementor_Editor {
         $hint     = self::hint( $type );
         $where    = '"' . $address . '"';
         if ( $in_item ) {
-            $rows = $this->rows( $op, $fields, $settings, $type, $address );
+            $rows = $this->rows( $op, $fields, $settings, $type, $address, false, $this->is_nested( $element, $type ) );
             if ( is_string( $rows ) ) {
                 return $rows;
             }
@@ -240,6 +268,16 @@ final class Elementor_Editor {
             $where  = sprintf( 'item "%s" of list "%s" in "%s"', $item, $rows['spec']['name'], $address );
         }
 
+        if ( 'set_fields' === $name && ! $in_item && is_array( $op['fields'] ?? null ) && $this->is_nested( $element, $type ) ) {
+            foreach ( array_keys( $op['fields'] ) as $field ) {
+                $spec = self::field_spec( $specs, (string) $field );
+                if ( null !== $spec && 'list' === $spec['kind'] && isset( $spec['item_fields'] ) ) {
+                    return is_array( $target[ $field ] ?? null )
+                        ? sprintf( 'each item of "%1$s" (%2$s) has its own container of content, and Elementor\'s editor creates the two together, so list "%3$s" is not set whole here. Change an item\'s fields with `list` and `item` on the set operations; add, remove and reorder items in Elementor.', $address, $type, $field )
+                        : self::nested_unstored( $address, $type, (string) $field );
+                }
+            }
+        }
         if ( 'replace_text' === $name ) {
             $changes = $this->replaced_change( $op, $specs, $target, $in_item ? '' : $type, $owner, $hint, $where );
         } elseif ( 'set_fields' === $name ) {
@@ -300,7 +338,7 @@ final class Elementor_Editor {
     }
 
     private function item_op( string $name, array $data, array $op, array $path, array $element, array $fields, string $type, string $address ) {
-        $rows = $this->rows( $op, $fields, $element['settings'], $type, $address );
+        $rows = $this->rows( $op, $fields, $element['settings'], $type, $address, 'add_item' === $name, $this->is_nested( $element, $type ) );
         if ( is_string( $rows ) ) {
             return $rows;
         }
@@ -337,6 +375,11 @@ final class Elementor_Editor {
                 'after'   => $row,
                 'changed' => true,
             );
+            if ( isset( $rows['defaults'] ) && array() !== $rows['defaults'] ) {
+                $result['defaults'] = $rows['defaults'];
+                $count              = count( $rows['defaults'] );
+                $this->notes[]      = sprintf( '%s was not stored with the page, so %s it showed %s stored with the new item, as Elementor\'s editor stores them on its first save: %s.', ucfirst( $where ), 1 === $count ? 'the default item' : sprintf( 'the %d default items', $count ), 1 === $count ? 'is' : 'are', implode( ', ', $rows['defaults'] ) );
+            }
         } else {
             $item  = self::text_arg( $op, 'item' );
             $index = self::row_index( $rows['rows'], $item );
@@ -383,7 +426,6 @@ final class Elementor_Editor {
     private function new_row( array $op, array $rows, string $type, string $where ) {
         $specs = $rows['spec']['item_fields'] ?? array();
         $copy  = self::text_arg( $op, 'copy_of' );
-        $row   = array();
         if ( '' !== $copy ) {
             $index = self::row_index( $rows['rows'], $copy );
             if ( null === $index ) {
@@ -391,11 +433,7 @@ final class Elementor_Editor {
             }
             $row = $rows['rows'][ $index ];
         } else {
-            foreach ( $specs as $spec ) {
-                if ( in_array( $spec['control'], self::SAVED_DEFAULTS, true ) && isset( $spec['default'] ) && '' !== (string) $spec['default'] ) {
-                    $row[ $spec['name'] ] = $spec['default'];
-                }
-            }
+            $row = self::default_row( $specs );
         }
         if ( isset( $op['fields'] ) ) {
             if ( ! is_array( $op['fields'] ) ) {
@@ -414,6 +452,16 @@ final class Elementor_Editor {
         return array( self::ITEM_ID => Elementor_Tree::new_id( $this->taken ) ) + $row;
     }
 
+    private static function default_row( array $specs ): array {
+        $row = array();
+        foreach ( $specs as $spec ) {
+            if ( in_array( $spec['control'], self::SAVED_DEFAULTS, true ) && isset( $spec['default'] ) && '' !== (string) $spec['default'] ) {
+                $row[ $spec['name'] ] = $spec['default'];
+            }
+        }
+        return $row;
+    }
+
     private function row_place( array $op, array $rows, string $moving ) {
         $after = self::text_arg( $op, 'after' );
         $index = self::index_arg( $op, count( $rows ) );
@@ -430,7 +478,7 @@ final class Elementor_Editor {
         return null === $position ? sprintf( 'no item "%s" in this list to place it after.', $after ) : $position + 1;
     }
 
-    private function rows( array $op, array $fields, array $settings, string $type, string $address ) {
+    private function rows( array $op, array $fields, array $settings, string $type, string $address, bool $store_defaults = false, bool $nested = false ) {
         $name = self::text_arg( $op, 'list' );
         if ( '' === $name ) {
             return sprintf( '`list` is required: the name of a list of items in %s%s.', self::owner( $type ), self::hint( $type ) );
@@ -447,8 +495,14 @@ final class Elementor_Editor {
         }
         $where  = sprintf( 'list "%s" of "%s"', $name, $address );
         $stored = $settings[ $name ] ?? null;
+        if ( ! is_array( $stored ) && $nested ) {
+            return self::nested_unstored( $address, $type, $name );
+        }
+        if ( ! is_array( $stored ) && $store_defaults ) {
+            return $this->default_rows( $spec );
+        }
         if ( ! is_array( $stored ) ) {
-            return sprintf( '%s is not stored with the page: it shows the widget\'s default items, which Elementor stores once the page is saved in its editor. Open the page in Elementor and save it once, then read it again.', $where );
+            return sprintf( '%1$s is not stored with the page: it shows the widget\'s default items, which have no ids until the list is stored. add_item stores them with the new item, as Elementor\'s editor stores them on its first save, and its reply names their ids; or set_fields sets the whole list, `fields: { "%2$s": [ { … }, … ] }`.', $where, $name );
         }
         $rows = array_values( $stored );
         $ids  = array();
@@ -465,6 +519,26 @@ final class Elementor_Editor {
         return array(
             'spec' => $spec,
             'rows' => $rows,
+        );
+    }
+
+    private function default_rows( array $spec ): array {
+        $rows = array();
+        $ids  = array();
+        foreach ( $spec['default_items'] ?? array() as $item ) {
+            $own = isset( $item[ self::ITEM_ID ] ) && is_string( $item[ self::ITEM_ID ] ) && '' !== $item[ self::ITEM_ID ] && ! isset( $this->taken[ $item[ self::ITEM_ID ] ] ) ? $item[ self::ITEM_ID ] : '';
+            if ( '' === $own ) {
+                $own = Elementor_Tree::new_id( $this->taken );
+            } else {
+                $this->taken[ $own ] = true;
+            }
+            $ids[]  = $own;
+            $rows[] = array( self::ITEM_ID => $own ) + $item;
+        }
+        return array(
+            'spec'     => $spec,
+            'rows'     => $rows,
+            'defaults' => $ids,
         );
     }
 
@@ -517,8 +591,8 @@ final class Elementor_Editor {
         if ( '' === $type ) {
             return '`element_type` is required: a widget type' . ( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? ' from wp_list_layout_elements' : '' ) . ', or "container".';
         }
-        if ( 0 === strpos( $type, 'e-' ) ) {
-            return $this->v4_refusal( sprintf( '"%s" is an Elementor V4 element', $type ), 'adds' );
+        if ( Elementor_Adapter::is_v4_element( $type, array() ) ) {
+            return $this->v4_refusal( sprintf( '"%s" is an Elementor V4 element', $type ), 'adds', true );
         }
         $is_container = 'container' === $type;
         $is_structure = self::is_structure( $type );
@@ -775,8 +849,8 @@ final class Elementor_Editor {
     }
 
     private function restructure( string $name, array $data, array $op, array $path, array $element, string $type, string $address ) {
-        if ( 0 === strpos( $type, 'e-' ) || self::has_transformables( $element['settings'] ) ) {
-            return $this->v4_refusal( sprintf( 'element "%s" is an Elementor V4 element', $address ), 'changes' );
+        if ( Elementor_Adapter::is_v4_element( $type, $element['settings'] ) ) {
+            return $this->v4_refusal( sprintf( 'element "%s" is an Elementor V4 element', $address ), 'changes', false, $type, 'remove' === $name );
         }
         $parent_path = array_slice( $path, 0, -1 );
         $parent      = array() === $parent_path ? null : Elementor_Tree::at( $data, $parent_path );
@@ -956,6 +1030,10 @@ final class Elementor_Editor {
         return ( $this->nested )( $type ) || ( isset( $element['elements'] ) && is_array( $element['elements'] ) && array() !== $element['elements'] );
     }
 
+    private static function nested_unstored( string $address, string $type, string $list ): string {
+        return sprintf( 'list "%1$s" of "%2$s" (%3$s) is not stored with the page, and each of its items has its own container of content, which Elementor\'s editor creates together with the item, so its items are neither added nor set here. Change the list in Elementor; once the page stores it, an item\'s fields can be changed here with `list` and `item`.', $list, $address, $type );
+    }
+
     private static function too_many(): string {
         return sprintf( 'At most %d elements can be created in one call, inserted or copied, nested ones included.', self::MAX_CREATED );
     }
@@ -972,7 +1050,7 @@ final class Elementor_Editor {
         }
         $type = self::type_of( $parent );
         $id   = isset( $parent['id'] ) && is_scalar( $parent['id'] ) ? (string) $parent['id'] : '';
-        if ( 0 === strpos( $type, 'e-' ) || self::has_transformables( $parent['settings'] ?? array() ) ) {
+        if ( Elementor_Adapter::is_v4_element( $type, $parent['settings'] ?? array() ) ) {
             return sprintf( 'in "%s", an Elementor V4 element', $id );
         }
         $accepts = array(
@@ -1042,9 +1120,25 @@ final class Elementor_Editor {
         return sprintf( '`index` must be a whole number from 0 to %d.', $max );
     }
 
-    private function v4_refusal( string $subject, string $verb ): string {
-        $refusal     = sprintf( '%s; Elementor\'s own manage-elements ability (wp_ability_elementor_manage_elements) %s those.', $subject, $verb );
-        $unavailable = ( $this->v4_unavailable )();
+    private function v4_refusal( string $subject, string $verb, bool $insert = false, string $type = '', bool $remove = false ): string {
+        $unloaded = $insert || '' === $type ? null : ( $this->v4_unloaded )( $type );
+        if ( is_array( $unloaded ) ) {
+            $left = array_values( array_diff( ( $this->v4_unavailable )( Elementor_Adapter::V4_ABILITY ), array( Elementor_Adapter::ATOMIC_OFF_REASON ) ) );
+            return sprintf(
+                '%1$s (%2$s) that %3$s; Elementor\'s own abilities do not change an element Elementor does not load, and this tool changes no V4 element. %4$s, and then Elementor\'s own manage-elements ability (%5$s) can make this change%6$s.%7$s',
+                $subject,
+                $type,
+                $unloaded[0],
+                $unloaded[1],
+                Elementor_Adapter::V4_TOOL,
+                $remove ? ', or remove it now by publishing the page in Elementor\'s editor, which does not load the element and saves the page without it' : '',
+                array() === $left ? '' : sprintf( ' That tool cannot be called now: %s.', implode( '; ', $left ) )
+            );
+        }
+        $ability     = $insert ? Elementor_Adapter::V4_INSERT_ABILITY : Elementor_Adapter::V4_ABILITY;
+        $tool        = $insert ? Elementor_Adapter::V4_INSERT_TOOL : Elementor_Adapter::V4_TOOL;
+        $refusal     = sprintf( '%s; Elementor\'s own %s ability (%s) %s those.', $subject, substr( $ability, strlen( 'elementor/' ) ), $tool, $verb );
+        $unavailable = ( $this->v4_unavailable )( $ability );
         if ( array() === $unavailable ) {
             return $refusal;
         }
@@ -1053,8 +1147,8 @@ final class Elementor_Editor {
 
     private function element_refusal( array $element, string $type, string $address ): ?string {
         $settings = isset( $element['settings'] ) && is_array( $element['settings'] ) ? $element['settings'] : array();
-        if ( 0 === strpos( $type, 'e-' ) || self::has_transformables( $settings ) ) {
-            return $this->v4_refusal( sprintf( 'element "%s" is an Elementor V4 element', $address ), 'edits' );
+        if ( Elementor_Adapter::is_v4_element( $type, $settings ) ) {
+            return $this->v4_refusal( sprintf( 'element "%s" is an Elementor V4 element', $address ), 'edits', false, $type );
         }
         if ( 'widget' !== ( $element['elType'] ?? '' ) && ! self::is_structure( $type ) ) {
             return sprintf( 'element "%s" is a %s; only widgets, containers, sections and columns have fields these operations write.', $address, $type );
@@ -1137,6 +1231,293 @@ final class Elementor_Editor {
         return is_string( $replaced ) ? $replaced : $this->text_value( $spec, $replaced['value'] );
     }
 
+    private function replace_in_layout( array $data, array $op ) {
+        foreach ( array( 'element', 'field', 'list', 'item', 'expect' ) as $key ) {
+            if ( isset( $op[ $key ] ) ) {
+                return sprintf( '%s replaces in every field of the layout and takes no `%s`; replace_text replaces in one field of one element.', self::LAYOUT_OP, $key );
+            }
+        }
+        $links = $op['include_links'] ?? false;
+        if ( ! is_bool( $links ) ) {
+            return '`include_links` must be true or false.';
+        }
+        $args = Text_Replacement::arguments( $op, self::LAYOUT_OP );
+        if ( is_string( $args ) ) {
+            return $args;
+        }
+        $found = $this->layout_places( $data, $args['search'], $links );
+        $total = (int) array_sum( array_column( $found['places'], 'count' ) );
+        if ( 0 === $total ) {
+            return $this->nothing_replaced( $args['search'], $found, $links );
+        }
+        $fields = count( $found['places'] );
+        if ( $fields > self::MAX_LAYOUT_FIELDS ) {
+            return sprintf( '`search` occurs in %d fields of this layout, and one %s writes at most %d, so nothing is replaced. Make `search` longer so it matches fewer places.', $fields, self::LAYOUT_OP, self::MAX_LAYOUT_FIELDS );
+        }
+        if ( ! isset( $op['expected_count'] ) || $total !== $args['expected'] ) {
+            return sprintf(
+                '`search` occurs %1$d %2$s in %3$d %4$s of this layout, and `expected_count` %5$s, so nothing is replaced. Send `expected_count: %1$d` to replace every one, or make `search` longer so it matches only the places meant. Where it occurs: %6$s.%7$s',
+                $total,
+                1 === $total ? 'time' : 'times',
+                $fields,
+                1 === $fields ? 'field' : 'fields',
+                isset( $op['expected_count'] ) ? 'is ' . $args['expected'] : 'was not sent',
+                self::place_list( $found['places'] ),
+                array() === $found['skipped'] ? '' : ' ' . self::skipped_sentence( $found['skipped'] )
+            );
+        }
+
+        $next    = $data;
+        $results = array();
+        $errors  = array();
+        foreach ( $found['places'] as $place ) {
+            $written = $this->replace_place( $next, $place, $args );
+            if ( is_string( $written ) ) {
+                $errors[] = sprintf( '%s: %s', $place['label'], $written );
+                continue;
+            }
+            $next      = $written['data'];
+            $results[] = $written['result'];
+        }
+        if ( array() !== $errors ) {
+            return sprintf( 'nothing is replaced, because %d of the fields that hold `search` would not take the new text. %s', count( $errors ), implode( ' ', $errors ) );
+        }
+        if ( array() !== $found['skipped'] ) {
+            $this->notes[] = self::skipped_sentence( $found['skipped'] );
+        }
+        return array(
+            'data'    => $next,
+            'results' => $results,
+        );
+    }
+
+    private function replace_place( array $data, array $place, array $args ) {
+        $path = $place['path'];
+        $op   = array( 'field' => $place['field'] );
+        if ( isset( $place['list'], $place['item'] ) ) {
+            $op += array(
+                'list' => $place['list'],
+                'item' => $place['item'],
+            );
+        }
+        if ( 'link' === $place['kind'] ) {
+            $name      = 'set_link';
+            $op['url'] = str_replace( $args['search'], $args['replace'], $place['text'] );
+        } else {
+            $name = 'replace_text';
+            $op  += array(
+                'search'         => $args['search'],
+                'replace'        => $args['replace'],
+                'expected_count' => $place['count'],
+            );
+        }
+        $fields  = self::fields_or_none( ( $this->fields_of )( $place['type'] ), $place['type'] ) ?? array();
+        $written = $this->set_op( $name, $data, $op, $path, Elementor_Tree::at( $data, $path ), array_values( $fields ), $place['type'], $place['element'] );
+        if ( is_string( $written ) ) {
+            return $written;
+        }
+        $written['result']['op'] = self::LAYOUT_OP;
+        if ( 'link' === $place['kind'] ) {
+            $after              = $written['result']['after'];
+            $written['result'] += Text_Replacement::result( $place['text'], is_array( $after ) && is_string( $after['url'] ?? null ) ? $after['url'] : '', $args['search'], $args['replace'] );
+        }
+        return $written;
+    }
+
+    private function layout_places( array $data, string $search, bool $links ): array {
+        $found = array(
+            'places'  => array(),
+            'skipped' => array(),
+            'texts'   => array(),
+        );
+        foreach ( self::elements_at( $data, array() ) as list( $path, $element ) ) {
+            $address  = isset( $element['id'] ) && is_scalar( $element['id'] ) ? (string) $element['id'] : '';
+            $type     = self::type_of( $element );
+            $settings = $element['settings'];
+            $label    = sprintf( 'element "%s"', $address );
+            if ( Elementor_Adapter::is_v4_element( $type, $settings ) ) {
+                self::skip( $found, $label, self::count_in( $settings, $search ), 'an Elementor V4 element, which Elementor\'s own abilities edit' );
+                continue;
+            }
+            if ( 'widget' !== ( $element['elType'] ?? '' ) && ! self::is_structure( $type ) ) {
+                continue;
+            }
+            $fields = self::fields_or_none( ( $this->fields_of )( $type ), $type );
+            if ( '' === $address || null === $fields ) {
+                self::skip( $found, $label, self::count_in( $settings, $search ), '' === $address ? 'an element without an id' : sprintf( 'a %s widget, which Elementor has not registered', $type ) );
+                continue;
+            }
+            $fields = array_values( $fields );
+            foreach ( $fields as $spec ) {
+                if ( 'list' === $spec['kind'] && isset( $spec['item_fields'] ) ) {
+                    $this->list_places( $found, $search, $links, $spec, $fields, $settings, $type, $address, $path );
+                    continue;
+                }
+                foreach ( self::stored_names( $spec ) as $name ) {
+                    $this->field_place( $found, $search, $links, $spec, $name, $fields, $settings, $type, $address, $path, null );
+                }
+            }
+        }
+        return $found;
+    }
+
+    private function list_places( array &$found, string $search, bool $links, array $spec, array $fields, array $settings, string $type, string $address, array $path ): void {
+        if ( ! is_array( $settings[ $spec['name'] ] ?? null ) ) {
+            return;
+        }
+        $rows = $this->rows( array( 'list' => $spec['name'] ), $fields, $settings, $type, $address );
+        if ( is_string( $rows ) ) {
+            self::skip( $found, sprintf( 'list "%s" of "%s"', $spec['name'], $address ), self::count_in( $settings[ $spec['name'] ], $search ), 'a list with an item that has no id, or two items with one id' );
+            return;
+        }
+        $item_fields = $rows['spec']['item_fields'] ?? array();
+        foreach ( $rows['rows'] as $row ) {
+            $item = array(
+                'list' => $spec['name'],
+                'item' => (string) $row[ self::ITEM_ID ],
+            );
+            foreach ( $item_fields as $item_spec ) {
+                foreach ( self::stored_names( $item_spec ) as $name ) {
+                    $this->field_place( $found, $search, $links, $item_spec, $name, $item_fields, $row, $type, $address, $path, $item );
+                }
+            }
+        }
+    }
+
+    private function field_place( array &$found, string $search, bool $links, array $spec, string $name, array $fields, array $stored, string $type, string $address, array $path, ?array $item ): void {
+        $kind = $spec['kind'];
+        if ( ! in_array( $kind, self::REPLACE_KINDS, true ) && ! ( $links && 'link' === $kind ) ) {
+            return;
+        }
+        $text = 'link' === $kind ? self::stored_url( $stored, $name ) : self::stored_text( $stored, $name );
+        if ( '' === $text ) {
+            return;
+        }
+        $label                    = null === $item ? sprintf( 'field "%s" of "%s"', $name, $address ) : sprintf( 'field "%s" of item "%s" in list "%s" of "%s"', $name, $item['item'], $item['list'], $address );
+        $found['texts'][ $label ] = $text;
+        $count                    = substr_count( $text, $search );
+        if ( 0 === $count ) {
+            return;
+        }
+        $why = $this->unwritten( $stored, $name, $kind, $fields, null === $item ? $type : '' );
+        if ( null !== $why ) {
+            self::skip( $found, $label, $count, $why );
+            return;
+        }
+        $found['places'][] = array(
+            'element' => $address,
+            'path'    => $path,
+            'type'    => $type,
+            'field'   => $name,
+            'kind'    => $kind,
+            'count'   => $count,
+            'label'   => $label,
+            'text'    => $text,
+        ) + ( null === $item ? array() : $item );
+    }
+
+    private function unwritten( array $stored, string $name, string $kind, array $fields, string $type ): ?string {
+        if ( array() !== self::bound_fields( $stored, array( $name ) ) || array() !== self::bound_by_group( $stored, array( $name ), $fields ) ) {
+            return 'filled by a dynamic tag or a global value set in Elementor';
+        }
+        if ( 'code' === $kind && ! $this->unfiltered ) {
+            return 'a code field, which only an account that may post unfiltered HTML writes';
+        }
+        if ( '' !== $type ) {
+            $hidden = ( $this->hidden )( $type, $stored, array( $name ) );
+            if ( array() !== $hidden ) {
+                return sprintf( 'not shown by Elementor now: it shows %s', (string) reset( $hidden ) );
+            }
+        }
+        return null;
+    }
+
+    private function nothing_replaced( string $search, array $found, bool $links ): string {
+        if ( array() !== $found['skipped'] ) {
+            return sprintf( '`search` occurs only where %s does not write, so nothing is replaced: %s.', self::LAYOUT_OP, self::skipped_list( $found['skipped'] ) );
+        }
+        $refusal = sprintf( '`search` is not in any text, HTML or code field%s of this layout exactly as sent, so nothing is replaced.', $links ? ' or link URL' : '' );
+        $near    = Text_Replacement::near_matches( $search, $found['texts'], Text_Replacement::NEAR_WORK_MAX );
+        if ( '' !== $near ) {
+            return $refusal . ' ' . $near;
+        }
+        return sprintf( '%s %s', $refusal, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ? 'Read the stored values with wp_get_page_layout (`include_settings: true`) and send `search` exactly as stored, HTML included.' : 'Send `search` exactly as stored, HTML included.' );
+    }
+
+    private static function skipped_sentence( array $skipped ): string {
+        $count = (int) array_sum( array_column( $skipped, 'count' ) );
+        return sprintf( '%s leaves %d %s of `search` unchanged, where it does not write: %s.', self::LAYOUT_OP, $count, 1 === $count ? 'match' : 'matches', self::skipped_list( $skipped ) );
+    }
+
+    private static function skipped_list( array $skipped ): string {
+        $parts = array();
+        foreach ( array_slice( $skipped, 0, self::MAX_LAYOUT_PLACES ) as $entry ) {
+            $parts[] = sprintf( '%s (%d, %s)', $entry['label'], $entry['count'], $entry['why'] );
+        }
+        return implode( '; ', $parts ) . self::more( count( $skipped ) );
+    }
+
+    private static function place_list( array $places ): string {
+        $parts = array();
+        foreach ( array_slice( $places, 0, self::MAX_LAYOUT_PLACES ) as $place ) {
+            $parts[] = sprintf( '%s (%d)', $place['label'], $place['count'] );
+        }
+        return implode( '; ', $parts ) . self::more( count( $places ) );
+    }
+
+    private static function more( int $count ): string {
+        return $count > self::MAX_LAYOUT_PLACES ? sprintf( '; and %d more', $count - self::MAX_LAYOUT_PLACES ) : '';
+    }
+
+    private static function elements_at( array $data, array $at ): array {
+        $all = array();
+        foreach ( $data as $key => $element ) {
+            if ( ! is_array( $element ) ) {
+                continue;
+            }
+            $path  = array_merge( $at, array( $key ) );
+            $all[] = array( $path, Elementor_Tree::at( $data, array( $key ) ) );
+            if ( isset( $element['elements'] ) && is_array( $element['elements'] ) ) {
+                $all = array_merge( $all, self::elements_at( $element['elements'], $path ) );
+            }
+        }
+        return $all;
+    }
+
+    private static function skip( array &$found, string $label, int $count, string $why ): void {
+        if ( $count > 0 ) {
+            $found['skipped'][] = array(
+                'label' => $label,
+                'count' => $count,
+                'why'   => $why,
+            );
+        }
+    }
+
+    private static function count_in( $value, string $search ): int {
+        if ( is_string( $value ) ) {
+            return substr_count( $value, $search );
+        }
+        $count = 0;
+        foreach ( is_array( $value ) ? $value : array() as $inner ) {
+            $count += self::count_in( $inner, $search );
+        }
+        return $count;
+    }
+
+    private static function stored_names( array $spec ): array {
+        $names = array( $spec['name'] );
+        foreach ( $spec['devices'] ?? array() as $device ) {
+            $names[] = $spec['name'] . '_' . $device;
+        }
+        return $names;
+    }
+
+    private static function stored_url( array $settings, string $field ): string {
+        $link = $settings[ $field ] ?? null;
+        return is_array( $link ) && isset( $link['url'] ) && is_string( $link['url'] ) ? $link['url'] : '';
+    }
+
     private static function stored_text( array $settings, string $field ): string {
         return isset( $settings[ $field ] ) && is_string( $settings[ $field ] ) ? $settings[ $field ] : '';
     }
@@ -1209,7 +1590,9 @@ final class Elementor_Editor {
                 $changes[ $field ] = $checked[ $field ];
                 continue;
             }
-            $checked = $this->field_value( $spec, $value );
+            $checked = 'list' === $spec['kind'] && isset( $spec['item_fields'] ) && ( $creating || ! is_array( $stored[ $field ] ?? null ) )
+                ? $this->list_value( $spec, $value, $hint )
+                : $this->field_value( $spec, $value );
             if ( is_array( $checked ) && isset( $checked['error'] ) ) {
                 $problems[] = sprintf( 'field "%s" %s', $field, $checked['error'] );
                 continue;
@@ -1219,7 +1602,52 @@ final class Elementor_Editor {
         if ( array() !== $problems ) {
             return implode( '; ', $problems ) . $hint . '.';
         }
-        return self::with_stored_sides( $changes, $fields, $stored );
+        $changes = self::with_stored_sides( $changes, $fields, $stored );
+        return is_string( $changes ) ? $changes : self::with_icon_migration( $changes, $fields, $stored );
+    }
+
+    private function list_value( array $spec, $value, string $hint ) {
+        if ( ! is_array( $value ) || array_values( $value ) !== $value ) {
+            return array( 'error' => 'takes a list of items, each an object of the item\'s fields' );
+        }
+        $min = $spec['min_items'] ?? 0;
+        $max = $spec['max_items'] ?? 0;
+        if ( count( $value ) < $min || ( $max > 0 && count( $value ) > $max ) ) {
+            return array( 'error' => sprintf( 'takes %s, as Elementor\'s editor keeps', $max > 0 ? sprintf( '%d to %d items', $min, $max ) : sprintf( 'at least %d %s', $min, 1 === $min ? 'item' : 'items' ) ) );
+        }
+        $specs    = $spec['item_fields'] ?? array();
+        $rows     = array();
+        $problems = array();
+        foreach ( $value as $index => $fields ) {
+            if ( ! is_array( $fields ) || ( array() !== $fields && array_values( $fields ) === $fields ) ) {
+                $problems[] = sprintf( 'item %d must be an object of the item\'s fields', $index + 1 );
+                continue;
+            }
+            $row     = self::default_row( $specs );
+            $changes = $this->checked_fields( $fields, $specs, sprintf( 'items of list "%s"', $spec['name'] ), '', true, $row );
+            if ( is_string( $changes ) ) {
+                $problems[] = sprintf( 'item %d: %s', $index + 1, rtrim( $changes, '.' ) );
+                continue;
+            }
+            $rows[] = array( self::ITEM_ID => Elementor_Tree::new_id( $this->taken ) ) + array_merge( $row, $changes );
+        }
+        return array() === $problems ? $rows : array( 'error' => implode( '; ', $problems ) );
+    }
+
+    private static function with_icon_migration( array $changes, array $fields, array $stored ): array {
+        $migrated = isset( $stored[ self::MIGRATED_KEY ] ) && is_array( $stored[ self::MIGRATED_KEY ] ) ? $stored[ self::MIGRATED_KEY ] : array();
+        $marked   = $migrated;
+        foreach ( array_keys( $changes ) as $name ) {
+            $spec   = self::field_spec( $fields, (string) $name );
+            $legacy = $spec['legacy'] ?? '';
+            if ( '' !== $legacy && isset( $stored[ $legacy ] ) && is_string( $stored[ $legacy ] ) && '' !== $stored[ $legacy ] ) {
+                $marked[ $name ] = true;
+            }
+        }
+        if ( $marked !== $migrated ) {
+            $changes[ self::MIGRATED_KEY ] = $marked;
+        }
+        return $changes;
     }
 
     private static function hint( string $type ): string {
@@ -1236,7 +1664,7 @@ final class Elementor_Editor {
             $hint = array(
                 'link'  => '; use set_link',
                 'image' => '; use set_image',
-                'list'  => '; use add_item, remove_item and move_item, or `list` and `item` on the set operations',
+                'list'  => '; change its items with add_item, remove_item and move_item, or `list` and `item` on the set operations (a list is set whole only on a new widget, or while the page does not store it)',
             );
             return array( 'error' => sprintf( 'holds %s, which set_fields does not write%s', $kind, $hint[ $kind ] ?? '' ) );
         }
@@ -1268,6 +1696,9 @@ final class Elementor_Editor {
         }
         if ( 'gallery' === $kind ) {
             return $this->gallery_value( $value );
+        }
+        if ( 'icon' === $kind ) {
+            return 'icons' === $spec['control'] ? $this->icons_value( $spec, $value ) : self::class_icon_value( $spec, $value );
         }
         $font = self::font_refusal( $spec, $value );
         if ( null !== $font ) {
@@ -1326,6 +1757,101 @@ final class Elementor_Editor {
             );
         }
         return $images;
+    }
+
+    private function icons_value( array $spec, $value ) {
+        $forms = 'takes { "library": "fa-solid", "value": "fas fa-star" } (an icon of one of Elementor\'s icon libraries), { "library": "svg", "attachment_id": 123 } (an SVG file from the media library) or { "library": "", "value": "" } (no icon)';
+        if ( ! is_array( $value ) || ! isset( $value['library'] ) || ! is_string( $value['library'] ) ) {
+            return array( 'error' => $forms );
+        }
+        $libraries = ( $this->icons )();
+        if ( is_string( $libraries ) ) {
+            return array( 'error' => 'cannot be changed here: ' . rtrim( $libraries, '.' ) );
+        }
+        $library  = $value['library'];
+        $excludes = $spec['excludes'] ?? array();
+        $source   = '' === $library ? 'none' : ( 'svg' === $library ? 'svg' : 'icon' );
+        if ( in_array( $source, $excludes, true ) ) {
+            $what = array(
+                'none' => 'cannot be left without an icon',
+                'svg'  => 'takes no SVG file',
+                'icon' => 'takes no icon from an icon library',
+            );
+            return array( 'error' => $what[ $source ] . ' (Elementor\'s control does not offer it)' );
+        }
+        if ( 'none' === $source ) {
+            return '' === ( $value['value'] ?? '' ) ? array( 'value' => '', 'library' => '' ) : array( 'error' => 'takes "value": "" with "library": "", which removes the icon' );
+        }
+        if ( 'svg' === $source ) {
+            return $this->svg_icon_value( $value );
+        }
+        if ( ! isset( $libraries[ $library ] ) ) {
+            return array( 'error' => sprintf( 'has no icon library "%s"; one of %s, or "svg"', $library, implode( ', ', array_map( array( __CLASS__, 'quoted' ), array_map( 'strval', array_keys( $libraries ) ) ) ) ) );
+        }
+        $icon = $value['value'] ?? null;
+        if ( ! is_string( $icon ) ) {
+            return array( 'error' => sprintf( 'takes the icon as text in "value", such as %s', self::quoted( self::icon_class( $libraries[ $library ], 'star' ) ) ) );
+        }
+        $refusal = self::icon_refusal( $libraries[ $library ], $library, $icon );
+        return null === $refusal ? array( 'value' => $icon, 'library' => $library ) : array( 'error' => $refusal );
+    }
+
+    private static function icon_refusal( array $definition, string $library, string $icon ): ?string {
+        $lead = self::icon_class( $definition, '' );
+        if ( '' !== $lead && 0 !== strpos( $icon, $lead ) ) {
+            return sprintf( 'takes an icon of library "%s" as %s, such as %s', $library, self::quoted( $lead . '<name>' ), self::quoted( $lead . 'star' ) );
+        }
+        $name = (string) substr( $icon, strlen( $lead ) );
+        if ( 1 !== preg_match( '/^[A-Za-z0-9_\-]+(?: [A-Za-z0-9_\-]+)*\z/', $name ) ) {
+            return sprintf( 'takes an icon name after %s, of letters, digits, - and _', self::quoted( $lead ) );
+        }
+        if ( null === $definition['names'] || in_array( $name, $definition['names'], true ) ) {
+            return null;
+        }
+        $near = array();
+        foreach ( $definition['names'] as $known ) {
+            $distance = levenshtein( $name, $known );
+            if ( $distance <= 2 ) {
+                $near[ $known ] = $distance;
+            } elseif ( false !== strpos( $known, $name ) || false !== strpos( $name, $known ) ) {
+                $near[ $known ] = 3;
+            }
+        }
+        asort( $near );
+        $near = array_slice( array_map( 'strval', array_keys( $near ) ), 0, 5 );
+        return sprintf( 'has no icon "%s" in library "%s"%s', $name, $library, array() === $near ? '' : '; close: ' . implode( ', ', array_map( array( __CLASS__, 'quoted' ), $near ) ) );
+    }
+
+    private static function icon_class( array $definition, string $name ): string {
+        $display = trim( $definition['display_prefix'] );
+        return ( '' === $display ? '' : $display . ' ' ) . $definition['prefix'] . $name;
+    }
+
+    private function svg_icon_value( array $value ) {
+        $raw = $value['attachment_id'] ?? ( is_array( $value['value'] ?? null ) ? ( $value['value']['id'] ?? null ) : null );
+        $id  = is_int( $raw ) || ( is_string( $raw ) && ctype_digit( $raw ) ) ? (int) $raw : 0;
+        if ( $id <= 0 ) {
+            return array( 'error' => 'takes the SVG file\'s attachment ID: { "library": "svg", "attachment_id": 123 }' );
+        }
+        $svg = ( $this->svg )( $id );
+        if ( null === $svg ) {
+            return array( 'error' => sprintf( 'holds attachment %d, which is not an SVG file in the media library that this account can use', $id ) );
+        }
+        return array(
+            'library' => 'svg',
+            'value'   => array(
+                'id'  => (int) $svg['id'],
+                'url' => (string) $svg['url'],
+            ),
+        );
+    }
+
+    private static function class_icon_value( array $spec, $value ) {
+        $options = $spec['options'] ?? array();
+        if ( is_string( $value ) && ( '' === $value || ( array() === $options ? 1 === preg_match( '/^[A-Za-z0-9_\-]+(?: [A-Za-z0-9_\-]+)*\z/', $value ) : in_array( $value, $options, true ) ) ) ) {
+            return $value;
+        }
+        return array( 'error' => 'takes the icon\'s classes as text, such as "fa fa-star", ' . ( array() === $options ? '' : 'one of the options its field lists, ' ) . 'or "" for none' );
     }
 
     private static function size_value( array $spec, $value ) {
@@ -1646,15 +2172,6 @@ final class Elementor_Editor {
     private static function type_of( array $element ): string {
         $el_type = isset( $element['elType'] ) && is_scalar( $element['elType'] ) ? (string) $element['elType'] : '';
         return 'widget' === $el_type && isset( $element['widgetType'] ) && is_scalar( $element['widgetType'] ) ? (string) $element['widgetType'] : $el_type;
-    }
-
-    private static function has_transformables( array $settings ): bool {
-        foreach ( $settings as $value ) {
-            if ( is_array( $value ) && array_key_exists( '$$type', $value ) ) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static function quoted( string $value ): string {

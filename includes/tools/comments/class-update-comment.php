@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Comments;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -371,7 +372,12 @@ class Update_Comment extends Base_Tool {
             );
         }
 
-        $data = $this->rest_request( 'GET', '/wp/v2/comments/' . $comment_id, array( 'context' => 'edit' ) );
+        $data = Hidden_Post_Types::run_for_comment(
+            $comment_id,
+            function () use ( $comment_id ) {
+                return $this->rest_request( 'GET', '/wp/v2/comments/' . $comment_id, array( 'context' => 'edit' ) );
+            }
+        );
 
         return array(
             'id'      => $data['id'],

@@ -16,9 +16,15 @@ interface Approval_Store {
 
     public function claim( $approval_id, $now );
 
+    public function take_replay( $approval_id );
+
+    public function supersede_replays( $since );
+
     public function withdraw( $approval_id, $decided_by, $decision_via, $now );
 
     public function hold_decline( $approval_id, $until );
+
+    public function hold_replay( $approval_id, $until );
 
     public function held_decline_until( $approval_id );
 

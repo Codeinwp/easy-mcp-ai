@@ -3,7 +3,7 @@
  * Plugin Name: Easy MCP AI - Connector for Claude, ChatGPT & SEO Data
  * Plugin URI:  https://easymcpai.com
  * Description: Connect Claude, ChatGPT & any AI to WordPress. Manage your entire site by chat — content, media, GA4, Search Console, SEO & more. 243 tools. Free.
- * Version:     2.6.0
+ * Version:     2.7.0
  * Author:      EasyMCPAI
  * Author URI:  https://easymcpai.com/
  * License:     GPL-2.0-or-later
@@ -26,6 +26,25 @@ Easy_MCP_AI\Autoloader::register();
 require_once __DIR__ . '/includes/functions.php';
 
 $GLOBALS['easy_mcp_ai_ini_memory_limit'] = ini_get( 'memory_limit' );
+
+if ( isset( $_SERVER['REQUEST_URI'] ) && false !== stripos( rawurldecode( (string) $_SERVER['REQUEST_URI'] ), '/easy-mcp-ai' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only path match, not stored/output.
+    Easy_MCP_AI\Memory_Failures::watch();
+}
+
+$easy_mcp_ai_rest_route    = $_POST['rest_route'] ?? $_GET['rest_route'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- read-only route match, not stored/output.
+$easy_mcp_ai_path          = isset( $_SERVER['REQUEST_URI'] ) ? explode( '?', (string) $_SERVER['REQUEST_URI'], 2 )[0] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only path match, not stored/output.
+$easy_mcp_ai_method        = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only method match, not stored/output.
+$easy_mcp_ai_root_endpoint = ( 'POST' === $easy_mcp_ai_method && 1 === preg_match( '#/(?:register|token)/*$#', $easy_mcp_ai_path ) ) || ( 'GET' === $easy_mcp_ai_method && 1 === preg_match( '#/authorize/*$#', $easy_mcp_ai_path ) );
+$easy_mcp_ai_discovery_path = $easy_mcp_ai_path;
+while ( preg_match( '/%[a-f0-9]{2}/i', $easy_mcp_ai_discovery_path, $easy_mcp_ai_octet ) ) {
+    $easy_mcp_ai_discovery_path = str_replace( $easy_mcp_ai_octet[0], '', $easy_mcp_ai_discovery_path );
+}
+$easy_mcp_ai_own_page = false !== strpos( $easy_mcp_ai_discovery_path, '/.well-known/oauth-' ) || false !== strpos( $easy_mcp_ai_discovery_path, '/.well-known/openid-configuration' )
+    || isset( $_GET['easy_mcp_ai_oauth'] ) || isset( $_GET['easy_mcp_ai_approve'] ) || isset( $_POST['easy_mcp_ai_approve'] ) || false !== strpos( $easy_mcp_ai_path, '/easy-mcp-ai/authorize' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- read-only routing match, not stored/output.
+if ( isset( $_SERVER['REQUEST_URI'] ) && ( $easy_mcp_ai_root_endpoint || $easy_mcp_ai_own_page || false !== stripos( rawurldecode( (string) $_SERVER['REQUEST_URI'] ), '/easy-mcp-ai' ) || ( is_string( $easy_mcp_ai_rest_route ) && 0 === stripos( ltrim( $easy_mcp_ai_rest_route, '/' ), 'easy-mcp-ai' ) ) ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only path match, not stored/output.
+    Easy_MCP_AI\MCP\Output_Guard::begin( (string) $_SERVER['REQUEST_URI'], $easy_mcp_ai_rest_route, $easy_mcp_ai_root_endpoint, $easy_mcp_ai_own_page ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only route match, not stored/output.
+}
+unset( $easy_mcp_ai_rest_route, $easy_mcp_ai_path, $easy_mcp_ai_method, $easy_mcp_ai_root_endpoint, $easy_mcp_ai_discovery_path, $easy_mcp_ai_octet, $easy_mcp_ai_own_page );
 
 if ( isset( $_SERVER['REQUEST_URI'] ) ) {
     $easy_mcp_ai_req = (string) $_SERVER['REQUEST_URI']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only path match, not stored/output.
@@ -112,7 +131,7 @@ if ( isset( $_SERVER['REQUEST_URI'] ) ) {
     unset( $easy_mcp_ai_req, $easy_mcp_ai_own );
 }
 
-define( 'EASY_MCP_AI_VERSION', '2.6.0' );
+define( 'EASY_MCP_AI_VERSION', '2.7.0' );
 define( 'EASY_MCP_AI_PLUGIN_FILE', __FILE__ );
 define( 'EASY_MCP_AI_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EASY_MCP_AI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

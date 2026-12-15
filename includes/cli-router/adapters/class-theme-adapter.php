@@ -57,6 +57,8 @@ class Theme_Adapter extends Command_Handler {
 
     const VCS_SKIPPED = '%s: Skipped update because a VCS checkout was detected. Use --include-vcs to override.';
 
+    const NOTE_MOD_ALSO_CHANGED = 'The Customizer save also ran theme and plugin code that changed: %s.';
+
     const MOD_STAGED = "Theme mod %1\$s was not set live: %2\$s";
     const NOTE_ACTIVE_NOOP   = "Nothing changed: '%s' was already the active theme.";
     const NOTE_REQUIREMENTS  = "WP-CLI checks the wordpress.org theme directory's Requires at least and Requires PHP before it downloads a theme; --ignore-requirements skips that check and WordPress's own check of the downloaded package's headers. wp_cli_run never makes the first check and cannot skip the second: wp_install_theme refuses a theme that needs a newer WordPress or PHP, with or without the flag.";
@@ -522,6 +524,9 @@ class Theme_Adapter extends Command_Handler {
         );
         if ( ! $result['ok'] ) {
             $ctx->out->error( (string) $result['error'] );
+        }
+        if ( ! empty( $result['payload']['also_changed'] ) && is_array( $result['payload']['also_changed'] ) ) {
+            $ctx->note( sprintf( self::NOTE_MOD_ALSO_CHANGED, implode( '; ', array_map( 'strval', $result['payload']['also_changed'] ) ) ) );
         }
         if ( isset( $result['payload']['published'] ) && false === $result['payload']['published'] ) {
             $ctx->mark_changed();

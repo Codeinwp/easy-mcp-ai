@@ -2,13 +2,18 @@
 namespace Easy_MCP_AI\Tools\Posts;
 
 use Easy_MCP_AI\Approvals\Approval_Gate;
+use Easy_MCP_AI\Builders\Builder_Registry;
+use Easy_MCP_AI\Builders\Layout_Adapter;
 use Easy_MCP_AI\Builders\Layout_Lock;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Tools\Appearance\Customizer_Changeset;
+use Easy_MCP_AI\Tools\Appearance\Update_Custom_Css;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Content_Hash;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\Tools\Privacy_Requests;
+use Easy_MCP_AI\Tools\Theme_Posts;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -46,7 +51,7 @@ class Replace_In_Post extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Performs search-and-replace inside ONE field of a post without re-uploading the full content. Required: `id`, `field` (post_content|post_excerpt|post_title), `search`, `replace`. Optional: `regex` (default false), `max_replacements` (-1 = unlimited), `expected_count` (refuse unless `search` matches exactly this many times). Refused with nothing written: no match, `search` equal to `replace` (literal mode), and in post_content an edit that would change which blocks there are or their order or nesting, or change a block\'s settings without its HTML (use wp_update_post_blocks for those). A Customizer changeset (pending Customizer changes) is refused: use wp_update_theme_mod. A post holding a plugin\'s own settings (a WPForms form or template, a Meta Box or ACF definition, or a revision of one) is refused, whether or not the plugin is active. Limits: field 1 MB (20 KB in regex mode), result 2 MB, pattern 500 chars. Regex mode also rejects nested quantifiers and lowers pcre.backtrack_limit. Site owners can disable regex entirely via the `easy_mcp_ai_replace_in_post_allow_regex` filter. Returns { id, field, changed, matches_found, replacements_count, content_length_before, content_length_after, blocks_changed (post_content with blocks, when the edit changed any), ' . Content_Hash::WRITE_FIELDS . ' }. To count or locate the matches first without editing, use wp_find_in_post with the same search. Major token-saver for small edits to large posts.';
+        return 'Performs search-and-replace inside ONE field of a post without re-uploading the full content. Required: `id`, `field` (post_content|post_excerpt|post_title), `search`, `replace`. Optional: `regex` (default false), `max_replacements` (-1 = unlimited), `expected_count` (refuse unless `search` matches exactly this many times). Refused with nothing written: no match, `search` equal to `replace` (literal mode), and in post_content an edit that would change which blocks there are or their order or nesting, or change a block\'s settings without its HTML (use wp_update_post_blocks for those). A Customizer changeset (pending Customizer changes) is refused: use wp_update_theme_mod. A post holding a plugin\'s own settings (a WPForms form or template, a Meta Box or ACF definition, or a revision of one) is refused, whether or not the plugin is active. In post_content, a page WPBakery, Flatsome or Divi builds from its content is refused. A template, template part, the global styles, Additional CSS or another theme post needs what its own appearance tool needs. Limits: field 1 MB (20 KB in regex mode), result 2 MB, pattern 500 chars. Regex mode also rejects nested quantifiers and lowers pcre.backtrack_limit. Site owners can disable regex entirely via the `easy_mcp_ai_replace_in_post_allow_regex` filter. Returns { id, field, changed, matches_found, replacements_count, content_length_before, content_length_after, blocks_changed (post_content with blocks, when the edit changed any), ' . Content_Hash::WRITE_FIELDS . ' }. To count or locate the matches first without editing, use wp_find_in_post with the same search. Major token-saver for small edits to large posts.';
     }
 
     public function get_category() {
@@ -85,7 +90,7 @@ class Replace_In_Post extends Base_Tool {
                 ),
                 'replace'          => array(
                     'type'        => 'string',
-                    'description' => 'Replacement string. Pass an empty string to delete each match.',
+                    'description' => 'Replacement string. Pass an empty string to delete each match.' . Vendor_Block_Rules::description( false ),
                 ),
                 'regex'            => array(
                     'type'        => 'boolean',
@@ -170,15 +175,20 @@ class Replace_In_Post extends Base_Tool {
         if ( null !== $refusal && current_user_can( 'edit_post', (int) $post->ID ) ) {
             throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        $target = $this->site_css_target( $arguments );
-        if ( null === $target ) {
-            return;
+        $target  = $this->site_css_target( $arguments );
+        $checked = null;
+        if ( null !== $post && null !== $target ) {
+            $checked = $this->check_arguments( $arguments );
+            self::refuse_uneditable( $post );
+            self::refuse_ungranted_theme_post( $post );
+        } elseif ( null !== $post ) {
+            $layout = 'post_content' === ( $arguments['field'] ?? null ) ? self::content_layout_builder( $post ) : null;
+            if ( ( null !== $layout || null !== Theme_Posts::update_tool( (string) $post->post_type ) ) && current_user_can( 'edit_post', (int) $post->ID ) ) {
+                self::refuse_ungranted_theme_post( $post );
+                self::refuse_builder_layout_edit( $post, $layout );
+            }
         }
-        $checked = $this->check_arguments( $arguments );
-        if ( ! current_user_can( 'edit_post', $target['id'] ) ) {
-            throw new \RuntimeException( 'You do not have permission to edit this post.' );
-        }
-        if ( null !== $checked['pattern'] ) {
+        if ( null !== $checked && null !== $checked['pattern'] ) {
             $previous = $this->lower_backtrack_limit();
             if ( false !== $previous ) {
                 @ini_set( 'pcre.backtrack_limit', (string) $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky, Squiz.PHP.DiscouragedFunctions.Discouraged -- Restoring the PCRE backtrack limit this check lowered.
@@ -238,11 +248,11 @@ class Replace_In_Post extends Base_Tool {
             $type   = is_object( $parent ) ? (string) $parent->post_type : '';
             $prefix = 'a revision of ';
         }
-        if ( ! isset( self::STORED_SETTINGS_TYPES[ $type ] ) ) {
+        $refusal = self::stored_settings_sentence( (int) $post->ID, $type, $prefix );
+        if ( null === $refusal ) {
             return null;
         }
-        list( $owner, $what ) = self::STORED_SETTINGS_TYPES[ $type ];
-        $refusal              = sprintf( 'Post %1$d is %2$s%3$s, which only %4$s\'s own save keeps valid.', (int) $post->ID, $prefix, $what, $owner );
+        $owner = self::STORED_SETTINGS_TYPES[ $type ][0];
         if ( null === get_post_type_object( $type ) ) {
             $refusal .= sprintf( ' Edit it in %s once its type is registered.', $owner );
         } elseif ( 'WPForms' === $owner && '' === $prefix && Post_Type_Tool_Hint::may_reach( 'wp_ability_wpforms_update_field' ) ) {
@@ -251,6 +261,25 @@ class Replace_In_Post extends Base_Tool {
             $refusal .= sprintf( ' Edit it in %s\'s own screens.', $owner );
         }
         return $refusal . ' Nothing was changed.';
+    }
+
+    public static function stored_settings_sentence( int $post_id, string $type, string $prefix = '' ): ?string {
+        if ( ! isset( self::STORED_SETTINGS_TYPES[ $type ] ) ) {
+            return null;
+        }
+        list( $owner, $what ) = self::STORED_SETTINGS_TYPES[ $type ];
+        return sprintf( 'Post %1$d is %2$s%3$s, which only %4$s\'s own save keeps valid.', $post_id, $prefix, $what, $owner );
+    }
+
+    public static function unfiltered_save_refusal( object $post, string $doing, string $how, string $screen, string $task ): ?Detailed_Tool_Error {
+        $sentence = self::stored_settings_sentence( (int) $post->ID, (string) $post->post_type );
+        if ( null === $sentence || current_user_can( 'unfiltered_html' ) ) {
+            return null;
+        }
+        return new Detailed_Tool_Error(
+            sprintf( '%s %s as this account could break it; nothing was changed.', $sentence, $doing ),
+            sprintf( '%s, which for an account that may not post unfiltered HTML rewrites any HTML in it, and that can leave those settings unreadable.%s Ask an account that may post unfiltered HTML (an administrator on a single site, a super admin on a network; none may while DISALLOW_UNFILTERED_HTML is set) to %s.', $how, '' === $screen ? '' : ' ' . $screen, $task )
+        );
     }
 
     private static function as_text( $value ): string {
@@ -329,15 +358,12 @@ class Replace_In_Post extends Base_Tool {
             throw new \InvalidArgumentException( 'Post not found.' );
         }
 
-        $changeset = Customizer_Changeset::POST_TYPE === $post->post_type;
-        $may_edit  = Privacy_Requests::may_read( $post ) && current_user_can( 'edit_post', $post_id );
-        if ( ! $may_edit && ! ( $changeset && current_user_can( 'customize' ) ) ) {
-            throw new \RuntimeException( 'You do not have permission to edit this post.' );
-        }
-        if ( $changeset ) {
+        self::refuse_uneditable( $post );
+        if ( Customizer_Changeset::POST_TYPE === $post->post_type ) {
             $this->refuse_switched_off_post_update( $post );
             throw new \InvalidArgumentException( sprintf( 'Post %d is a Customizer changeset: its content holds pending Customizer changes, which wp_replace_in_post does not edit. Change a Customizer setting with wp_update_theme_mod. Nothing was changed.', $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        self::refuse_ungranted_theme_post( $post );
         $this->refuse_builder_owned_write( $post_id, 'post_content' === $checked['field'] );
 
         $lock = Layout_Lock::acquire_waiting( $post_id, static::LOCK_WAIT );
@@ -348,6 +374,52 @@ class Replace_In_Post extends Base_Tool {
         }
     }
 
+    private static function refuse_uneditable( object $post ): void {
+        if ( 'custom_css' === $post->post_type ) {
+            if ( ! current_user_can( 'customize' ) ) {
+                throw new \RuntimeException( 'You do not have permission to edit this post.' );
+            }
+            Update_Custom_Css::assert_can_edit();
+            return;
+        }
+        if ( Privacy_Requests::may_read( $post ) && current_user_can( 'edit_post', (int) $post->ID ) ) {
+            return;
+        }
+        if ( Customizer_Changeset::POST_TYPE !== $post->post_type || ! current_user_can( 'customize' ) ) {
+            throw new \RuntimeException( 'You do not have permission to edit this post.' );
+        }
+    }
+
+    private static function refuse_ungranted_theme_post( object $post ): void {
+        $refusal = Theme_Posts::refusal( (int) $post->ID, (string) $post->post_type );
+        if ( null !== $refusal ) {
+            throw $refusal;
+        }
+    }
+
+    private static function refuse_builder_layout_edit( object $post, ?Layout_Adapter $adapter ): void {
+        if ( null === $adapter ) {
+            return;
+        }
+        $refusal = sprintf( 'Post %1$d is built with %2$s, whose layout is its content: a text replacement can break it. Nothing was changed.', (int) $post->ID, $adapter->label() );
+        $opened = Builder_Registry::for_post( $post );
+        if ( Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) && null !== $opened && $opened->id() === $adapter->id() && null === $adapter->edit_refusal( $post ) ) {
+            $refusal .= ' Change its text with wp_update_page_layout.';
+        } else {
+            $refusal .= sprintf( ' Change it in %s.', $adapter->label() );
+        }
+        throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+    }
+
+    private static function content_layout_builder( object $post ): ?Layout_Adapter {
+        foreach ( Builder_Registry::present() as $adapter ) {
+            if ( array() === $adapter->layout_meta_keys() && $adapter->owns( $post ) ) {
+                return $adapter;
+            }
+        }
+        return null;
+    }
+
     private function edit( array $checked, string $lock ): array {
         $post_id = $checked['post_id'];
         $field   = $checked['field'];
@@ -356,6 +428,7 @@ class Replace_In_Post extends Base_Tool {
         $max     = $checked['max'];
 
         wp_cache_delete( $post_id, 'posts' );
+        wp_cache_delete( $post_id, 'post_meta' );
         $post = get_post( $post_id );
         if ( ! $post ) {
             throw new \InvalidArgumentException( 'Post not found.' );
@@ -367,6 +440,11 @@ class Replace_In_Post extends Base_Tool {
                 throw new \RuntimeException( 'You do not have permission to edit this post.' );
             }
             throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        self::refuse_uneditable( $post );
+        if ( 'post_content' === $field ) {
+            $this->refuse_builder_owned_write( $post_id, true );
+            self::refuse_builder_layout_edit( $post, self::content_layout_builder( $post ) );
         }
 
         $subject = (string) $post->{$field};
@@ -459,6 +537,7 @@ class Replace_In_Post extends Base_Tool {
                 throw $inspection['refusal'];
             }
             $blocks = $inspection['changed'];
+            $reply += $this->refuse_broken_vendor_blocks( $new_value, $post_id );
         }
 
         if ( ! Layout_Lock::holds( $post_id, $lock ) ) {

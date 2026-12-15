@@ -45,7 +45,7 @@ class Create_Block extends Base_Tool {
                 ),
                 'content' => array(
                     'type'        => 'string',
-                    'description' => 'Block markup content (e.g. <!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->).',
+                    'description' => 'Block markup content (e.g. <!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->).' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'  => array(
                     'type'        => 'string',
@@ -93,6 +93,7 @@ class Create_Block extends Base_Tool {
         }
 
         $this->maybe_force_draft( $params );
+        $vendor_blocks = $this->settle_vendor_blocks( $params );
 
         $data = \Easy_MCP_AI\Drafts\Strict_Ceiling::with_capabilities(
             function () use ( $params ) {
@@ -106,6 +107,6 @@ class Create_Block extends Base_Tool {
             'status'         => Status_Taxonomy::status_of( $data ),
             'content_format' => 'block_markup',
             'content_hint'   => 'Content should be valid block markup (e.g. <!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->). Plain HTML will render as a Classic block.',
-        );
+        ) + $vendor_blocks;
     }
 }

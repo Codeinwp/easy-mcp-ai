@@ -15,6 +15,8 @@ final class Reply_Guard {
 
     private static $registered = false;
 
+    private static $calls = array();
+
     public static function run( $id, callable $step ) {
         if ( ! self::$registered ) {
             self::$registered = true;
@@ -28,18 +30,14 @@ final class Reply_Guard {
         }
         $call       = new \stdClass();
         $call->open = true;
-        $started    = ob_start(
-            static function ( $buffer, $phase ) use ( $call, $id ) {
-                if ( ! $call->open || ! self::$shutting_down || ! ( $phase & PHP_OUTPUT_HANDLER_FINAL ) ) {
-                    return $buffer;
-                }
-                return self::interrupted_reply( $id, (string) $buffer );
-            }
-        );
-        if ( ! $started ) {
+        $call->id   = $id;
+        $call->drop = 0;
+        $level      = ob_get_level() + 1;
+        self::$calls[ $level ] = $call;
+        if ( ! ob_start( array( self::class, 'hold' ) ) ) {
+            unset( self::$calls[ $level ] );
             return $step();
         }
-        $level = ob_get_level();
         try {
             return $step();
         } finally {
@@ -48,6 +46,47 @@ final class Reply_Guard {
                 ob_end_flush();
             }
         }
+    }
+
+    public static function hold( string $buffer, int $phase ): string {
+        $level = ob_get_level();
+        $call  = self::$calls[ $level ] ?? null;
+        if ( $phase & PHP_OUTPUT_HANDLER_FINAL ) {
+            unset( self::$calls[ $level ] );
+        }
+        if ( null === $call ) {
+            return $buffer;
+        }
+        if ( ! $call->open ) {
+            $cut         = min( $call->drop, strlen( $buffer ) );
+            $call->drop -= $cut;
+            return (string) substr( $buffer, $cut );
+        }
+        if ( ! self::$shutting_down || ! ( $phase & PHP_OUTPUT_HANDLER_FINAL ) ) {
+            return $buffer;
+        }
+        if ( ! ( $phase & PHP_OUTPUT_HANDLER_CLEAN ) && class_exists( Output_Guard::class, false ) ) {
+            Output_Guard::drop_before_reply();
+        }
+        return self::interrupted_reply( $call->id, $buffer );
+    }
+
+    public static function returned_calls(): array {
+        return array_filter(
+            self::$calls,
+            static function ( $call ): bool {
+                return ! $call->open;
+            }
+        );
+    }
+
+    public static function outermost_running(): ?int {
+        foreach ( self::$calls as $level => $call ) {
+            if ( $call->open ) {
+                return $level;
+            }
+        }
+        return null;
     }
 
     private static function interrupted_reply( $id, string $printed ): string {

@@ -156,7 +156,7 @@ class Get_Post_Full extends Base_Tool {
         $result += current_user_can( 'edit_post', $post_id ) ? Content_Hash::of_object( $post_object ) : Content_Hash::none();
 
         if ( $options['raw_post'] ) {
-            $result['raw_post'] = \Easy_MCP_AI\Tools\CPT\List_CPT_Items::raw_post( $post_object );
+            $result['raw_post'] = \Easy_MCP_AI\Tools\CPT\Raw_Post::columns( $post_object );
             if ( \Easy_MCP_AI\Nested_Secrets::MASK === ( $result['raw_post']['post_password'] ?? null ) ) {
                 $redacted[] = 'raw_post.post_password';
             }
@@ -262,7 +262,7 @@ class Get_Post_Full extends Base_Tool {
         }
         $protected = array();
         foreach ( $meta_keys as $key ) {
-            if ( is_protected_meta( $key, 'post' ) ) {
+            if ( \Easy_MCP_AI\Meta\Meta_Key::is_protected( $key, 'post' ) ) {
                 $protected[] = $key;
             }
         }
@@ -327,7 +327,7 @@ class Get_Post_Full extends Base_Tool {
 
     private static function without_protected_meta( array $all_meta ): array {
         foreach ( array_keys( $all_meta ) as $key ) {
-            if ( is_protected_meta( $key, 'post' ) ) {
+            if ( \Easy_MCP_AI\Meta\Meta_Key::is_protected( (string) $key, 'post' ) ) {
                 unset( $all_meta[ $key ] );
             }
         }

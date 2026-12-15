@@ -1,0 +1,148 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+return array(
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Head' => array(
+        'name' => 'wp_rm_get_head',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Get Head',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Post_Seo' => array(
+        'name' => 'wp_rm_get_post_seo',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Get Post Seo',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Post_Seo' => array(
+        'name' => 'wp_rm_update_post_seo',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Update Post Seo',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_List_Redirects' => array(
+        'name' => 'wp_rm_list_redirects',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: List Redirects',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Redirect' => array(
+        'name' => 'wp_rm_get_redirect',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Get Redirect',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Create_Redirect' => array(
+        'name' => 'wp_rm_create_redirect',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Create Redirect',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Redirect' => array(
+        'name' => 'wp_rm_update_redirect',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Update Redirect',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Delete_Redirects' => array(
+        'name' => 'wp_rm_delete_redirects',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Delete Redirects',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Settings' => array(
+        'name' => 'wp_rm_get_settings',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Get Settings',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Settings' => array(
+        'name' => 'wp_rm_update_settings',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Update Settings',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => false,
+    ),
+);

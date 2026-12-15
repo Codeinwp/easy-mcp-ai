@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\CPT;
 
+use Easy_MCP_AI\MCP\Reply_Fit;
 use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
@@ -89,7 +90,7 @@ class Get_CPT_Item extends Base_Tool {
 
         $data = $response->get_data();
 
-        return array(
+        $item = array(
             'id'       => $data['id'],
             'title'    => $data['title']['raw'] ?? wp_strip_all_tags( $data['title']['rendered'] ?? '' ),
             'content'  => $data['content']['raw'] ?? wp_strip_all_tags( $data['content']['rendered'] ?? '' ),
@@ -100,5 +101,6 @@ class Get_CPT_Item extends Base_Tool {
             'slug'     => $data['slug'] ?? '',
             'link'     => $data['link'] ?? '',
         ) + Translation_Read::fields_for( $item_id ) + Content_Hash::of_post( $item_id, false );
+        return Reply_Fit::long_last( $item, array( 'content' ) );
     }
 }

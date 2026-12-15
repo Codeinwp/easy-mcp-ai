@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Site_Health;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Lifecycle_Guard;
 use Easy_MCP_AI\Tools\Package_Guard;
+use Easy_MCP_AI\Tools\Upgrader_Download_Storage;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -124,10 +125,14 @@ class Update_Core extends Base_Tool {
         list( $offer, $source ) = $choice;
         self::refuse_unmet_php( $offer );
 
-        $skin                     = $this->new_upgrader_skin();
-        list( $result, $printed ) = $this->run_core_upgrade( $skin, $offer );
-
-        $reason = $this->unchanged_reason( $result );
+        $skin = $this->new_upgrader_skin();
+        list( $result, $printed, $reason ) = Upgrader_Download_Storage::run(
+            function () use ( $skin, $offer ): array {
+                list( $result, $printed ) = $this->run_core_upgrade( $skin, $offer );
+                return array( $result, $printed, $this->unchanged_reason( $result ) );
+            },
+            'WordPress was not updated'
+        );
         if ( null !== $reason ) {
             return $this->unchanged( $installed, $locale, $reason );
         }

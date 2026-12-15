@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Site_Health;
 
+use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Text_Redactor;
@@ -195,6 +196,7 @@ class Get_Site_Health extends Base_Tool {
         $omitted = array();
         $order   = array();
         $used    = 0;
+        $limit   = Reply_Limit::budget( self::INFO_LIMIT );
         $root    = rtrim( str_replace( '\\', '/', (string) ABSPATH ), '/' );
 
         foreach ( is_array( $data ) ? $data : array() as $section => $details ) {
@@ -224,7 +226,7 @@ class Get_Site_Health extends Base_Tool {
                 'fields' => $fields,
             );
             $size = strlen( (string) wp_json_encode( $block, Server::RESULT_JSON_FLAGS ) );
-            if ( $used + $size > self::INFO_LIMIT ) {
+            if ( $used + $size > $limit ) {
                 $omitted[] = (string) $section;
                 continue;
             }
@@ -254,8 +256,9 @@ class Get_Site_Health extends Base_Tool {
     }
 
     private static function fit_info( array $result, array $order ): array {
-        $json = \wp_json_encode( $result, Server::RESULT_JSON_FLAGS );
-        while ( false !== $json && strlen( $json ) > self::INFO_LIMIT && ! empty( $result['info'] ) ) {
+        $limit = Reply_Limit::budget( self::INFO_LIMIT );
+        $json  = \wp_json_encode( $result, Server::RESULT_JSON_FLAGS );
+        while ( false !== $json && strlen( $json ) > $limit && ! empty( $result['info'] ) ) {
             end( $result['info'] );
             $last = (string) key( $result['info'] );
             unset( $result['info'][ $last ] );

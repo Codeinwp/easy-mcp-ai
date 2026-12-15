@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Revisions;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -62,12 +63,21 @@ class List_Revisions extends Base_Tool {
     public function execute( array $arguments ) {
         $this->validate_required( $arguments, array( 'post_id' ) );
 
-        $post_id   = $this->parse_required_id( $arguments['post_id'], 'post_id' );
-        $rest_base = $this->resolve_post_rest_base( $post_id );
-        $per_page  = isset( $arguments['per_page'] ) ? min( 100, max( 1, absint( $arguments['per_page'] ) ) ) : 10;
-        $page      = isset( $arguments['page'] ) ? absint( $arguments['page'] ) : 1;
+        $post_id = $this->parse_required_id( $arguments['post_id'], 'post_id' );
+        return Hidden_Post_Types::run_for_post(
+            $post_id,
+            function () use ( $arguments, $post_id ): array {
+                Hidden_Post_Types::refuse_unreadable_post( $post_id );
+                return $this->list_revisions( $arguments, $post_id );
+            }
+        );
+    }
 
-        $request = new \WP_REST_Request( 'GET', '/wp/v2/' . $rest_base . '/' . $post_id . '/revisions' );
+    private function list_revisions( array $arguments, int $post_id ): array {
+        $per_page = isset( $arguments['per_page'] ) ? min( 100, max( 1, absint( $arguments['per_page'] ) ) ) : 10;
+        $page     = isset( $arguments['page'] ) ? absint( $arguments['page'] ) : 1;
+
+        $request = new \WP_REST_Request( 'GET', $this->post_rest_route( $post_id ) . '/revisions' );
         $request->set_param( 'per_page', $per_page );
         $request->set_param( 'page', $page );
         $request->set_param( 'context', 'edit' );

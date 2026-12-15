@@ -49,7 +49,7 @@ class Update_Block extends Base_Tool {
                 ),
                 'content'  => array(
                     'type'        => 'string',
-                    'description' => 'New block markup content.',
+                    'description' => 'New block markup content.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'   => array(
                     'type'        => 'string',
@@ -84,6 +84,8 @@ class Update_Block extends Base_Tool {
             $params['status'] = sanitize_text_field( $arguments['status'] );
         }
 
+        $vendor_blocks = $this->settle_vendor_blocks( $params, $block_id );
+
         $data = $this->rest_request( 'POST', '/wp/v2/blocks/' . $block_id, $params );
 
         $result = array(
@@ -97,6 +99,6 @@ class Update_Block extends Base_Tool {
             $result['content_hint']   = 'Content should be valid block markup (e.g. <!-- wp:paragraph --><p>Text</p><!-- /wp:paragraph -->). Plain HTML will render as a Classic block.';
         }
 
-        return $result;
+        return $result + $vendor_blocks;
     }
 }

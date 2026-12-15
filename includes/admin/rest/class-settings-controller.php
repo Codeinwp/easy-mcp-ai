@@ -10,6 +10,7 @@ use Easy_MCP_AI\Approvals\Approval_Gate;
 use Easy_MCP_AI\Auth\Connect_Policy;
 use Easy_MCP_AI\Config;
 use Easy_MCP_AI\Drafts\Draft_Mode;
+use Easy_MCP_AI\Provider_IPs\Sync as Provider_IP_Sync;
 use Easy_MCP_AI\Tools\Tool_Policy;
 use Easy_MCP_AI\Tools\Tool_State;
 
@@ -52,6 +53,7 @@ class Settings_Controller extends Admin_Rest_Controller {
             'disabledTools'             => 'disabled_tools',
             'allowedToolPatterns'       => 'allowed_tool_patterns',
             'ipWhitelist'               => 'ip_whitelist',
+            'ipWhitelistAllowProviders' => 'ip_whitelist_allow_providers',
         ),
         'capture'  => array(
             'optionMode'     => 'change_log_option_mode',
@@ -166,6 +168,7 @@ class Settings_Controller extends Admin_Rest_Controller {
                 } ) ),
                 'allowedToolPatterns'       => array_values( array_filter( $patterns, 'is_string' ) ),
                 'ipWhitelist'               => (string) Config::get( 'easy_mcp_ai_ip_whitelist', '' ),
+                'ipWhitelistAllowProviders' => true === Config::get( 'ip_whitelist_allow_providers' ),
                 'toolHoldPolicy'            => Tool_Policy::hold_policy(),
             ),
             'capture'  => array(
@@ -232,7 +235,7 @@ class Settings_Controller extends Admin_Rest_Controller {
         if ( ! $this->tool_registry instanceof \Easy_MCP_AI\Tools\Tool_Registry ) {
             return array();
         }
-        return \Easy_MCP_AI\Approvals\Approval_Gate::default_pause_names(
+        return \Easy_MCP_AI\Approvals\Approval_Switch::default_pause_names(
             $this->tool_registry,
             \Easy_MCP_AI\MCP\Server::available_tools( $this->tool_registry )
         );
@@ -344,6 +347,9 @@ class Settings_Controller extends Admin_Rest_Controller {
             } else {
                 Config::update( 'easy_mcp_ai_' . $suffix, $value );
             }
+        }
+        if ( array_intersect_key( $writes, array_flip( array( 'ip_whitelist', 'ip_whitelist_allow_providers' ) ) ) ) {
+            Provider_IP_Sync::arm();
         }
         return $this->ok( $this->payload() );
     }
@@ -466,6 +472,7 @@ class Settings_Controller extends Admin_Rest_Controller {
             case 'captureMeta':
             case 'captureDb':
             case 'externalIntent':
+            case 'ipWhitelistAllowProviders':
                 if ( ! is_bool( $raw ) && ! in_array( $raw, array( 0, 1, '0', '1', 'true', 'false' ), true ) ) {
                     return $this->invalid( $field, \__( 'Must be on or off.', 'easy-mcp-ai' ) );
                 }
@@ -617,8 +624,8 @@ class Settings_Controller extends Admin_Rest_Controller {
         }
         $default_off = array();
         foreach ( (array) $this->tool_registry->get_all_tool_names() as $name ) {
-            $tool = $this->tool_registry->get_tool( $name );
-            if ( $tool instanceof \Easy_MCP_AI\Tools\Base_Tool && $tool->is_disabled_by_default() ) {
+            $record = \Easy_MCP_AI\Tools\Tool_Registry::record_from( $this->tool_registry, (string) $name );
+            if ( null !== $record && $record['default_off'] ) {
                 $default_off[] = (string) $name;
             }
         }

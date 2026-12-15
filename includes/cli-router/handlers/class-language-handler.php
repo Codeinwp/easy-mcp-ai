@@ -10,6 +10,8 @@ use Easy_MCP_AI\Cli_Router\Invocation;
 use Easy_MCP_AI\Cli_Router\Read_Value;
 use Easy_MCP_AI\Cli_Router\Router;
 use Easy_MCP_AI\Cli_Router\Values;
+use Easy_MCP_AI\Tools\Streamed_Download;
+use Easy_MCP_AI\Tools\Upgrader_Download_Storage;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -911,6 +913,7 @@ class Language_Handler extends Command_Handler {
             $ctx->out->log( "Updating '{$update->Language}' translation for {$update->Name} {$update->Version}..." ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- WP-CLI's column names.
 
             $upgraded = (array) $this->wp( 'upgrade_language_pack', array( (array) $update, array() ) );
+            self::refuse_storage( $ctx, $upgraded, "the {$update->language} translation update was not installed and the command stopped", 'the translation update was not installed and the command stopped' );
             self::print_feedback( $ctx, (array) ( $upgraded['feedback'] ?? array() ) );
             $result = $upgraded['result'] ?? null;
             if ( true === $result ) {
@@ -1055,6 +1058,7 @@ class Language_Handler extends Command_Handler {
         }
 
         $upgraded = (array) $this->wp( 'upgrade_language_pack', array( $translation, array( 'clear_update_cache' => false ) ) );
+        self::refuse_storage( $ctx, $upgraded, "language '{$download}' was not installed and the command stopped", 'the language was not installed and the command stopped' );
         self::print_feedback( $ctx, (array) ( $upgraded['feedback'] ?? array() ) );
         $result = $upgraded['result'] ?? null;
 
@@ -1069,6 +1073,17 @@ class Language_Handler extends Command_Handler {
         $ctx->mark_changed();
         $ctx->not_captured( self::NOT_CAPTURED_FILES );
         return (string) $translation['language'];
+    }
+
+    private static function refuse_storage( Context $ctx, array $upgraded, string $outcome, string $unnamed ): void {
+        if ( ! empty( $upgraded['storage_refused'] ) ) {
+            $refusal = Streamed_Download::refusal( $outcome );
+            if ( strlen( $refusal->getMessage() ) > \Easy_MCP_AI\MCP\Detailed_Tool_Error::MAX_MESSAGE ) {
+                $refusal = Streamed_Download::refusal( $unnamed );
+            }
+            $ctx->out->warning( $refusal->get_details() );
+            $ctx->out->error( $refusal->getMessage() );
+        }
     }
 
     private static function find_language( array $translations, string $download ): ?array {
@@ -1637,7 +1652,12 @@ class Language_Handler extends Command_Handler {
                 }
             }
         };
-        $result = $upgrader->upgrade( (object) $translation, $upgrade_args );
+        $storage = new Upgrader_Download_Storage();
+        $result  = $storage->watch(
+            static function () use ( $upgrader, $translation, $upgrade_args ) {
+                return $upgrader->upgrade( (object) $translation, $upgrade_args );
+            }
+        );
         if ( \is_wp_error( $result ) ) {
             $shape = array( 'wp_error' => self::wp_error_array( $result ) );
         } elseif ( $result ) {
@@ -1645,10 +1665,14 @@ class Language_Handler extends Command_Handler {
         } else {
             $shape = null === $result ? null : false;
         }
-        return array(
+        $answer = array(
             'result'   => $shape,
             'feedback' => $sink->getArrayCopy(),
         );
+        if ( $storage->refused() ) {
+            $answer['storage_refused'] = true;
+        }
+        return $answer;
     }
 
     private static function load_plugin_functions(): void {

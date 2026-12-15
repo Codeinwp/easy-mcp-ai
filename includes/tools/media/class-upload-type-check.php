@@ -290,8 +290,9 @@ final class Upload_Type_Check {
             throw new \RuntimeException( 'Failed to write temporary file.' );
         }
         $own = self::identity( $copy );
-        $hold = null !== $own ? fopen( $copy, 'rb' ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- held, never read.
-        $file = null;
+        $hold   = null !== $own ? fopen( $copy, 'rb' ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- held, never read.
+        $file   = null;
+        $hooked = self::hooked();
         try {
             $declared = wp_check_filetype( $filename );
             $file     = apply_filters(
@@ -315,6 +316,7 @@ final class Upload_Type_Check {
             }
             return self::answer( $copy, $file['name'], $not_allowed ) + array( 'sha256' => (string) hash_file( 'sha256', $copy ) );
         } finally {
+            self::rehook( $hooked );
             $moved = is_array( $file ) && isset( $file['tmp_name'] ) && is_string( $file['tmp_name'] ) ? $file['tmp_name'] : '';
             $ours  = '' !== $moved && $moved !== $copy && null !== $own && $own === self::identity( $moved );
             self::deleting(
@@ -330,6 +332,57 @@ final class Upload_Type_Check {
             );
             if ( is_resource( $hold ) ) {
                 fclose( $hold ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+            }
+        }
+    }
+
+    private static function hooked(): array {
+        global $wp_filter;
+        $hooked = array();
+        foreach ( is_array( $wp_filter ) ? $wp_filter : array() as $hook => $object ) {
+            if ( ! is_object( $object ) || ! isset( $object->callbacks ) || ! is_array( $object->callbacks ) ) {
+                continue;
+            }
+            foreach ( $object->callbacks as $priority => $callbacks ) {
+                foreach ( (array) $callbacks as $id => $callback ) {
+                    if ( is_array( $callback ) && isset( $callback['function'] ) ) {
+                        $hooked[ (string) $hook ][ $priority ][ (string) $id ] = array( $callback['function'], (int) ( $callback['accepted_args'] ?? 1 ) );
+                    }
+                }
+            }
+        }
+        return $hooked;
+    }
+
+    private static function rehook( array $before ): void {
+        $now = self::hooked();
+        foreach ( $before as $hook => $priorities ) {
+            foreach ( $priorities as $priority => $callbacks ) {
+                $here = $now[ $hook ][ $priority ] ?? array();
+                if ( array_keys( array_intersect_key( $here, $callbacks ) ) === array_keys( $callbacks ) ) {
+                    foreach ( $callbacks as $id => $callback ) {
+                        if ( $here[ $id ] !== $callback ) {
+                            add_filter( $hook, $callback[0], $priority, $callback[1] );
+                        }
+                    }
+                    continue;
+                }
+                foreach ( array_diff_key( $callbacks, $here ) as $callback ) {
+                    add_filter( $hook, $callback[0], $priority, $callback[1] );
+                }
+                if ( count( $callbacks ) > 1 ) {
+                    foreach ( $callbacks as $callback ) {
+                        remove_filter( $hook, $callback[0], $priority );
+                        add_filter( $hook, $callback[0], $priority, $callback[1] );
+                    }
+                }
+            }
+        }
+        foreach ( self::hooked() as $hook => $priorities ) {
+            foreach ( $priorities as $priority => $callbacks ) {
+                foreach ( array_diff_key( $callbacks, $before[ $hook ][ $priority ] ?? array() ) as $callback ) {
+                    remove_filter( $hook, $callback[0], $priority );
+                }
             }
         }
     }

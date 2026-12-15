@@ -34,6 +34,8 @@ final class Switched_Off_Inventory {
 
     const NOT_ACTIVE = 'not_active';
 
+    const PLUGIN_SETTING_OFF = 'plugin_setting_off';
+
     const SUMMARY_MAX = 160;
 
     const PROVIDERS = array(
@@ -50,6 +52,7 @@ final class Switched_Off_Inventory {
             self::integrations(),
             self::integration_tools(),
             self::abilities(),
+            self::plugin_settings(),
             self::providers(),
             self::tools( $registry ),
             self::addon_tools( $registry )
@@ -63,7 +66,7 @@ final class Switched_Off_Inventory {
         }
         $entries = array();
         foreach ( Code_Tools_Addon::FOR_AGENTS as $name => $tool ) {
-            if ( null !== $registry && method_exists( $registry, 'get_tool' ) && null !== $registry->get_tool( $name ) ) {
+            if ( null !== $registry && method_exists( $registry, 'get_tool' ) && null !== Tool_Registry::record_from( $registry, $name ) ) {
                 continue;
             }
             $entries[] = array(
@@ -150,6 +153,25 @@ final class Switched_Off_Inventory {
         return $entries;
     }
 
+    public static function plugin_settings(): array {
+        if ( ! \Easy_MCP_AI\Compat\Spectra_Blocks_Abilities::edit_abilities_off() ) {
+            return array();
+        }
+        return array(
+            array(
+                'kind'        => self::ABILITY,
+                'name'        => \Easy_MCP_AI\Compat\Spectra_Blocks_Abilities::EDIT_TOOLS,
+                'label'       => 'Spectra Blocks: create, change and delete',
+                'summary'     => 'Spectra\'s abilities that create, update, move, duplicate or delete blocks, posts and popups, and change its settings, fonts and global styles.',
+                'group'       => 'abilities:spectra-blocks',
+                'group_label' => \Easy_MCP_AI\Compat\Spectra_Blocks_Abilities::VENDOR . ' abilities',
+                'access'      => 'write',
+                'state'       => self::PLUGIN_SETTING_OFF,
+                'where'       => \Easy_MCP_AI\Compat\Spectra_Blocks_Abilities::EDIT_SETTING_PLACE,
+            ),
+        );
+    }
+
     public static function providers(): array {
         $entries = array();
         foreach ( self::PROVIDERS as $key => $spec ) {
@@ -178,27 +200,43 @@ final class Switched_Off_Inventory {
         $patterns = (array) Config::get( 'allowed_tool_patterns' );
         $entries  = array();
         foreach ( (array) $registry->get_all_tool_names() as $name ) {
+            $name   = (string) $name;
+            $record = Tool_Registry::record_from( $registry, $name );
+            if ( null === $record ) {
+                continue;
+            }
+            $on = Tool_State::record_enabled( $record );
+            if ( $on && Server::matches_tool_patterns( $name, $patterns ) ) {
+                continue;
+            }
             $tool = $registry->get_tool( $name );
             if ( ! $tool instanceof Base_Tool || Server::is_app_only_tool( $tool ) ) {
                 continue;
             }
-            $name = (string) $name;
-            if ( ! Tool_State::is_enabled( $tool ) ) {
-                $status    = Tool_Status::off( $name, (bool) $tool->is_disabled_by_default() );
+            if ( ! $on ) {
+                $status    = Tool_Status::off( $name, $record['default_off'] );
                 $entries[] = self::tool_entry( $tool, $name, self::OFF, Tool_Status::off_place( $status ) );
-            } elseif ( ! Server::matches_tool_patterns( $name, $patterns ) ) {
+            } else {
                 $entries[] = self::tool_entry( $tool, $name, self::PATTERN, Tool_Status::CONFIGURATION_PLACE );
             }
         }
         $registered = array_map( 'strval', (array) $registry->get_all_tool_names() );
-        foreach ( Tool_Directories::hidden_tools() as $name => $tool ) {
+        foreach ( Tool_Directories::hidden_tool_records() as $name => $record ) {
             if ( in_array( $name, $registered, true ) ) {
                 continue;
             }
-            if ( ! Tool_State::is_enabled( $tool ) ) {
-                $status    = Tool_Status::off( $name, (bool) $tool->is_disabled_by_default() );
+            $on = Tool_State::record_enabled( $record );
+            if ( $on && Server::matches_tool_patterns( $name, $patterns ) ) {
+                continue;
+            }
+            $tool = Tool_Directories::hidden_tool( $name );
+            if ( null === $tool ) {
+                continue;
+            }
+            if ( ! $on ) {
+                $status    = Tool_Status::off( $name, $record['default_off'] );
                 $entries[] = self::tool_entry( $tool, $name, self::OFF, 'off' === $status['status'] ? Tool_Status::in_admin( $status['where'] ) : Tool_Status::CONFIGURATION_PLACE );
-            } elseif ( ! Server::matches_tool_patterns( $name, $patterns ) ) {
+            } else {
                 $entries[] = self::tool_entry( $tool, $name, self::PATTERN, Tool_Status::CONFIGURATION_PLACE );
             }
         }

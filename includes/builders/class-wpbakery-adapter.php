@@ -87,7 +87,7 @@ final class WPBakery_Adapter extends Shortcode_Adapter {
     }
 
     public function is_present(): bool {
-        return defined( 'WPB_VC_VERSION' ) || class_exists( 'Vc_Manager' );
+        return Builder_Presence::of( $this->id() );
     }
 
     public function version(): string {

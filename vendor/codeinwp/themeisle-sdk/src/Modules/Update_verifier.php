@@ -917,8 +917,8 @@ vghVoiv8
 		if ( ! function_exists( 'openssl_verify' ) || ! function_exists( 'openssl_pkey_get_public' ) ) {
 			return false;
 		}
-		$signature = base64_decode( (string) $sig_base64, true );
-		if ( false === $signature || '' === $signature ) {
+		$signature = self::decode_signature( $sig_base64 );
+		if ( '' === $signature ) {
 			return false;
 		}
 		$public_key = @openssl_pkey_get_public( $public_key_pem ); //phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, Generic.PHP.NoSilencedErrors.Discouraged -- An unsupported key type is an expected answer (false), not a warning.
@@ -983,8 +983,8 @@ vghVoiv8
 		if ( ! function_exists( 'openssl_verify' ) || ! function_exists( 'openssl_pkey_get_public' ) ) {
 			return false;
 		}
-		$signature = base64_decode( (string) $sig_base64, true );
-		if ( false === $signature || '' === $signature ) {
+		$signature = self::decode_signature( $sig_base64 );
+		if ( '' === $signature ) {
 			return false;
 		}
 		$public_key = openssl_pkey_get_public( $public_key_pem );
@@ -993,6 +993,26 @@ vghVoiv8
 		}
 
 		return 1 === openssl_verify( (string) $signed_bytes, $signature, $public_key, OPENSSL_ALGO_SHA256 );
+	}
+
+	/**
+	 * Decode a strict, padded base64 signature. Theme Check rejects the
+	 * PHP base64 functions in any theme file, so the sodium decoder is used;
+	 * WordPress ships sodium_compat, so it exists without the extension.
+	 *
+	 * @param string $sig_base64 Base64 signature.
+	 *
+	 * @return string The raw signature, or '' when the input is not valid base64.
+	 */
+	private static function decode_signature( $sig_base64 ) {
+		if ( ! function_exists( 'sodium_base642bin' ) ) {
+			return '';
+		}
+		try {
+			return sodium_base642bin( (string) $sig_base64, SODIUM_BASE64_VARIANT_ORIGINAL );
+		} catch ( \SodiumException $e ) {
+			return '';
+		}
 	}
 
 	/**

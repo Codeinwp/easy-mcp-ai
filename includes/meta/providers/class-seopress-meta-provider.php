@@ -13,6 +13,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Seopress_Meta_Provider extends Meta_Field_Provider {
 
+    const WRITE_TOOLS = array(
+        '_seopress_titles_title'                     => 'wp_seopress_update_post_title_desc',
+        '_seopress_titles_desc'                      => 'wp_seopress_update_post_title_desc',
+        '_seopress_analysis_target_kw'               => 'wp_seopress_update_post_keywords',
+        '_seopress_robots_index'                     => 'wp_seopress_update_post_robots',
+        '_seopress_robots_follow'                    => 'wp_seopress_update_post_robots',
+        '_seopress_robots_imageindex'                => 'wp_seopress_update_post_robots',
+        '_seopress_robots_snippet'                   => 'wp_seopress_update_post_robots',
+        '_seopress_robots_canonical'                 => 'wp_seopress_update_post_robots',
+        '_seopress_robots_primary_cat'               => 'wp_seopress_update_post_robots',
+        '_seopress_robots_breadcrumbs'               => 'wp_seopress_update_post_robots',
+        '_seopress_social_fb_title'                  => 'wp_seopress_update_post_social',
+        '_seopress_social_fb_desc'                   => 'wp_seopress_update_post_social',
+        '_seopress_social_fb_img'                    => 'wp_seopress_update_post_social',
+        '_seopress_social_fb_img_attachment_id'      => 'wp_seopress_update_post_social',
+        '_seopress_social_twitter_title'             => 'wp_seopress_update_post_social',
+        '_seopress_social_twitter_desc'              => 'wp_seopress_update_post_social',
+        '_seopress_social_twitter_img'               => 'wp_seopress_update_post_social',
+        '_seopress_social_twitter_img_attachment_id' => 'wp_seopress_update_post_social',
+    );
+
     public function get_group_slug() {
         return 'seopress';
     }
@@ -35,6 +56,10 @@ class Seopress_Meta_Provider extends Meta_Field_Provider {
 
     public function get_dedicated_tool_class(): string {
         return Seopress_Update_Title_Desc::class;
+    }
+
+    public function write_tool_for( string $key ): string {
+        return self::WRITE_TOOLS[ $key ] ?? '';
     }
 
     public function after_write( $post_id, array $keys ) {

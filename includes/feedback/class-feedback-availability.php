@@ -41,9 +41,14 @@ class Feedback_Availability {
         'contact-form-7'      => array( 'contact form 7', 'cf7' ),
         'smart-slider-3'      => array( 'smart slider', 'smartslider' ),
         'wpforms'             => array( 'wpforms' ),
+        'fluentform'          => array( 'fluent forms', 'fluentform' ),
+        'forminator'          => array( 'forminator' ),
         'loco-translate'      => array( 'loco translate', 'loco' ),
+        'translatepress'      => array( 'translatepress', 'translate press' ),
+        'custom-post-type-ui' => array( 'custom post type ui', 'cpt ui', 'cptui' ),
         'wp-mail-smtp'        => array( 'wp mail smtp', 'mail smtp' ),
         'wordfence'           => array( 'wordfence' ),
+        'pods'                => array( 'pods plugin', 'pods framework', 'advanced content type' ),
         'buddypress'          => array( 'buddypress' ),
         'yoast-seo'           => array( 'yoast' ),
         'rank-math'           => array( 'rank math', 'rankmath' ),
@@ -90,8 +95,8 @@ class Feedback_Availability {
                 if ( ! in_array( $name, $off, true ) ) {
                     continue;
                 }
-                $tool   = $registry->get_tool( $name );
-                $status = Tool_Status::off( $name, $tool instanceof \Easy_MCP_AI\Tools\Base_Tool && $tool->is_disabled_by_default() );
+                $record = \Easy_MCP_AI\Tools\Tool_Registry::record_from( $registry, $name );
+                $status = Tool_Status::off( $name, null !== $record && $record['default_off'] );
             }
             if ( 'available' === $status['status'] ) {
                 continue;
@@ -99,16 +104,16 @@ class Feedback_Availability {
             $found[] = self::tool_match( $name, $status );
         }
         $registered = array_map( 'strval', (array) $registry->get_all_tool_names() );
-        foreach ( Tool_Directories::hidden_tools() as $name => $tool ) {
+        foreach ( Tool_Directories::hidden_tool_records() as $name => $record ) {
             if ( $name === $self || in_array( $name, $registered, true ) || ! self::name_matches( $name, $text, $words ) ) {
                 continue;
             }
             $status = null !== $status_of ? $status_of( $name ) : null;
             if ( null === $status ) {
-                if ( Tool_State::is_enabled( $tool ) ) {
+                if ( Tool_State::record_enabled( $record ) ) {
                     continue;
                 }
-                $status = Tool_Status::off( $name, $tool->is_disabled_by_default() );
+                $status = Tool_Status::off( $name, $record['default_off'] );
             }
             if ( in_array( $status['status'], array( 'available', 'not_registered', 'integration_inactive' ), true ) || 0 === strpos( $status['status'], 'needs_' ) ) {
                 continue;

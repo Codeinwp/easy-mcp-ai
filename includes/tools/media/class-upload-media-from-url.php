@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Media;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Events_Manager_Posts;
 use Easy_MCP_AI\Tools\Streamed_Download;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -422,6 +423,7 @@ class Upload_Media_From_Url extends Base_Tool {
         if ( ! current_user_can( 'edit_post', $post_id ) ) {
             throw new \RuntimeException( sprintf( 'You do not have permission to edit post %d, so its featured image cannot be set. Nothing was imported.', $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        Events_Manager_Posts::refuse_owned( $post_id );
         return $post_id;
     }
 

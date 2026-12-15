@@ -45,6 +45,8 @@ class Tool_Groups {
         'mail'      => 'Email',
         'builders'  => 'Page Builders',
         'translations' => 'Translations',
+        'oceanwp'   => 'OceanWP',
+        'generatepress' => 'GP Premium Elements',
         'general'   => 'General',
     );
 
@@ -61,9 +63,14 @@ class Tool_Groups {
             'contact-form-7'  => array( 'label' => 'Contact Form 7',              'class' => 'WPCF7_ContactForm',       'fn' => '' ),
             'smart-slider-3'  => array( 'label' => 'Smart Slider 3',              'class' => 'Nextend\\SmartSlider3\\SmartSlider3Info', 'fn' => '' ),
             'wpforms'         => array( 'label' => 'WPForms',                     'class' => 'WPForms_Form_Handler',    'fn' => '' ),
+            'fluentform'      => array( 'label' => 'Fluent Forms',                'class' => 'FluentForm\\App\\Modules\\MCP\\MCPInit', 'fn' => '' ),
+            'forminator'      => array( 'label' => 'Forminator',                  'class' => 'Forminator_API',          'fn' => '' ),
             'loco-translate'  => array( 'label' => 'Loco Translate',              'class' => '',                        'fn' => 'loco_plugin_version' ),
+            'translatepress'  => array( 'label' => 'TranslatePress',              'class' => 'TRP_Translate_Press',     'fn' => '' ),
+            'custom-post-type-ui' => array( 'label' => 'Custom Post Type UI',     'class' => '',                        'fn' => 'cptui_get_post_type_data' ),
             'wp-mail-smtp'    => array( 'label' => 'WP Mail SMTP',                'class' => '',                        'fn' => 'wp_mail_smtp' ),
             'wordfence'       => array( 'label' => 'Wordfence Security',          'class' => 'wordfence',               'fn' => '' ),
+            'pods'            => array( 'label' => 'Pods',                        'class' => '',                        'fn' => 'pods_api' ),
             'buddypress'      => array( 'label' => 'BuddyPress',                  'class' => 'BuddyPress',              'fn' => 'bp_is_active' ),
             'yoast-seo'       => array( 'label' => 'Yoast SEO',                   'class' => 'WPSEO_Options',           'fn' => '' ),
             'rank-math'       => array( 'label' => 'Rank Math SEO',               'class' => 'RankMath',                'fn' => '' ),
@@ -100,8 +107,8 @@ class Tool_Groups {
             if ( ! \Easy_MCP_AI\MCP\Server::matches_tool_patterns( $name, $allowed_patterns ) ) {
                 return false;
             }
-            $instance = $this->tool_registry->get_tool( $name );
-            return ! $instance || null === \Easy_MCP_AI\MCP\Server::required_tool_off( $this->tool_registry, $instance );
+            $access = \Easy_MCP_AI\Tools\Tool_Registry::access_from( $this->tool_registry, $name );
+            return ! $access || null === \Easy_MCP_AI\MCP\Server::required_tools_off( $this->tool_registry, $access['requires'] );
         };
 
         foreach ( $tools_by_category as $category => $tools ) {

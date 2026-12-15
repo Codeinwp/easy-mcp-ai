@@ -61,7 +61,7 @@ final class Read_Action extends Action {
     }
 
     private function collect( Text_File $text, int $offset, int $limit ): array {
-        $budget = self::RESPONSE_BUDGET - 1024;
+        $budget = self::response_budget() - 1024;
         $used   = 2;
         $out    = '';
         $to     = $offset - 1;
@@ -79,7 +79,7 @@ final class Read_Action extends Action {
             }
             $entry = $number . "\t" . $line . "\n";
             $size  = strlen( self::json( $entry ) ) - 2;
-            $full  = $used + $size > $budget;
+            $full  = '' !== $out && $used + $size > $budget;
             if ( ! $full ) {
                 $used += $size;
                 $out  .= $entry;

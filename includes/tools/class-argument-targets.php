@@ -91,6 +91,11 @@ final class Argument_Targets {
             'until'           => 'own',
             'wp_user_id'      => 'own',
         ),
+        'wp_audit_media_sizes' => array(
+            'after_id'  => 'own',
+            'batch'     => 'own',
+            'media_ids' => 'own',
+        ),
         'wp_bp_create_activity' => array(
             'component'         => 'own',
             'content'           => 'own',
@@ -455,6 +460,9 @@ final class Argument_Targets {
         'wp_get_custom_css' => array(
             'stylesheet' => 'own',
         ),
+        'wp_get_elementor_addon_modules' => array(
+            'pack' => 'own',
+        ),
         'wp_get_error_log' => array(
             'grep'  => 'own',
             'lines' => 'own',
@@ -521,7 +529,8 @@ final class Argument_Targets {
             'term_id' => 'own',
         ),
         'wp_get_theme_mods' => array(
-            'keys' => 'own',
+            'keys'   => 'own',
+            'search' => 'own',
         ),
         'wp_get_translations' => array(
             'post_id' => 'own',
@@ -535,6 +544,39 @@ final class Argument_Targets {
         ),
         'wp_get_widget' => array(
             'widget_id' => 'own',
+        ),
+        'wp_gp_create_element' => array(
+            'content'             => 'own',
+            'custom_hook'         => 'own',
+            'display_conditions'  => 'own',
+            'exclude_conditions'  => 'own',
+            'hook'                => 'own',
+            'notes'               => 'own',
+            'priority'            => 'own',
+            'status'              => 'own',
+            'title'               => 'own',
+            'type'                => 'own',
+            'user_conditions'     => 'own',
+        ),
+        'wp_gp_get_element' => array(
+            'element_id' => 'own',
+        ),
+        'wp_gp_list_elements' => array(
+            'status'          => 'own',
+            'type'            => 'own',
+        ),
+        'wp_gp_update_element' => array(
+            'content'             => 'own',
+            'custom_hook'         => 'own',
+            'display_conditions'  => 'own',
+            'element_id'          => 'own',
+            'exclude_conditions'  => 'own',
+            'hook'                => 'own',
+            'notes'               => 'own',
+            'priority'            => 'own',
+            'status'              => 'own',
+            'title'               => 'own',
+            'user_conditions'     => 'own',
         ),
         'wp_history_apply' => array(
             'audit_id' => 'own',
@@ -659,6 +701,9 @@ final class Argument_Targets {
             'group' => 'own',
             'query' => 'own',
         ),
+        'wp_list_elementor_addon_templates' => array(
+            'pack' => 'own',
+        ),
         'wp_list_layout_elements' => array(
             'builder' => 'own',
             'search'  => 'own',
@@ -687,6 +732,11 @@ final class Argument_Targets {
             'taxonomy_exclude'  => 'own',
             'taxonomy_filters'  => 'own',
             'taxonomy_relation' => 'own',
+        ),
+        'wp_list_media_files' => array(
+            'cursor' => 'own',
+            'folder' => 'own',
+            'only'   => 'own',
         ),
         'wp_list_menu_items' => array(
             'menu_id'  => 'own',
@@ -835,6 +885,102 @@ final class Argument_Targets {
             'path'         => 'own',
             'translations' => 'own_type',
         ),
+        'wp_translatepress_list_strings' => array(
+            'domain'        => 'own',
+            'language_code' => 'own',
+            'page'          => 'own',
+            'per_page'      => 'own',
+            'post_id'       => 'own',
+            'search'        => 'own',
+            'status'        => 'own',
+            'type'          => 'own',
+        ),
+        'wp_translatepress_update_translations' => array(
+            'language_code' => 'own',
+            'translations'  => 'own_type',
+            'type'          => 'own',
+        ),
+        'wp_cptui_create_post_type' => array(
+            'capability_type'     => 'own',
+            'custom_supports'     => 'own',
+            'description'         => 'own',
+            'enter_title_here'    => 'own',
+            'has_archive_string'  => 'own',
+            'label'               => 'own',
+            'labels'              => 'own',
+            'menu_icon'           => 'own',
+            'menu_position'       => 'own',
+            'query_var_slug'      => 'own',
+            'rest_base'           => 'own',
+            'rest_namespace'      => 'own',
+            'rewrite_slug'        => 'own',
+            'show_in_menu_string' => 'own',
+            'singular_label'      => 'own',
+            'slug'                => 'own',
+            'supports'            => 'own',
+            'taxonomies'          => 'own',
+        ),
+        'wp_cptui_create_taxonomy' => array(
+            'default_term'   => 'own',
+            'description'    => 'own',
+            'label'          => 'own',
+            'labels'         => 'own',
+            'post_types'     => 'own',
+            'query_var_slug' => 'own',
+            'rest_base'      => 'own',
+            'rest_namespace' => 'own',
+            'rewrite_slug'   => 'own',
+            'singular_label' => 'own',
+            'slug'           => 'own',
+        ),
+        'wp_cptui_delete_post_type' => array(
+            'slug' => 'own',
+        ),
+        'wp_cptui_delete_taxonomy' => array(
+            'slug' => 'own',
+        ),
+        'wp_cptui_get_post_type' => array(
+            'slug' => 'own',
+        ),
+        'wp_cptui_get_taxonomy' => array(
+            'slug' => 'own',
+        ),
+        'wp_cptui_list_definitions' => array(
+            'kind' => 'own',
+        ),
+        'wp_cptui_update_post_type' => array(
+            'capability_type'     => 'own',
+            'custom_supports'     => 'own',
+            'description'         => 'own',
+            'enter_title_here'    => 'own',
+            'has_archive_string'  => 'own',
+            'label'               => 'own',
+            'labels'              => 'own',
+            'menu_icon'           => 'own',
+            'menu_position'       => 'own',
+            'query_var_slug'      => 'own',
+            'rest_base'           => 'own',
+            'rest_namespace'      => 'own',
+            'rewrite_slug'        => 'own',
+            'show_in_menu_string' => 'own',
+            'singular_label'      => 'own',
+            'slug'                => 'own',
+            'supports'            => 'own',
+            'taxonomies'          => 'own',
+        ),
+        'wp_cptui_update_taxonomy' => array(
+            'default_term'   => 'own',
+            'description'    => 'own',
+            'label'          => 'own',
+            'labels'         => 'own',
+            'post_types'     => 'own',
+            'query_var_slug' => 'own',
+            'rest_base'      => 'own',
+            'rest_namespace' => 'own',
+            'rewrite_slug'   => 'own',
+            'singular_label' => 'own',
+            'slug'           => 'own',
+        ),
         'wp_mailsmtp_get_settings' => array(
             'mailer' => 'own',
         ),
@@ -855,6 +1001,110 @@ final class Argument_Targets {
             'smtp2go'      => 'own',
             'smtpcom'      => 'own',
             'sparkpost'    => 'own',
+        ),
+        'wp_oceanwp_get_page_settings' => array(
+            'keys'    => 'own',
+            'post_id' => 'own',
+        ),
+        'wp_oceanwp_update_modules' => array(
+            'box_post_types' => 'own',
+            'panels'         => 'own',
+            'widgets'        => 'own',
+        ),
+        'wp_oceanwp_update_page_settings' => array(
+            'post_id'  => 'own',
+            'settings' => 'own',
+        ),
+        'wp_pods_create_field' => array(
+            'description' => 'own',
+            'group'       => 'own',
+            'label'       => 'own',
+            'name'        => 'own',
+            'options'     => 'own',
+            'pod'         => 'own',
+            'type'        => 'own',
+        ),
+        'wp_pods_create_group' => array(
+            'description' => 'own',
+            'label'       => 'own',
+            'name'        => 'own',
+            'pod'         => 'own',
+        ),
+        'wp_pods_create_item' => array(
+            'pod'    => 'own',
+            'values' => 'own',
+        ),
+        'wp_pods_create_pod' => array(
+            'label_plural'   => 'own',
+            'label_singular' => 'own',
+            'mode'           => 'own',
+            'name'           => 'own',
+            'options'        => 'own',
+            'storage'        => 'own',
+            'type'           => 'own',
+        ),
+        'wp_pods_delete_field' => array(
+            'field' => 'own',
+            'pod'   => 'own',
+        ),
+        'wp_pods_delete_group' => array(
+            'group' => 'own',
+            'pod'   => 'own',
+        ),
+        'wp_pods_delete_item' => array(
+            'id'  => 'own',
+            'pod' => 'own',
+        ),
+        'wp_pods_delete_pod' => array(
+            'pod' => 'own',
+        ),
+        'wp_pods_get_field_values' => array(
+            'fields'  => 'own',
+            'post_id' => 'own',
+        ),
+        'wp_pods_get_item' => array(
+            'id'  => 'own',
+            'pod' => 'own',
+        ),
+        'wp_pods_get_pod' => array(
+            'pod' => 'own',
+        ),
+        'wp_pods_list_items' => array(
+            'limit'  => 'own',
+            'page'   => 'own',
+            'pod'    => 'own',
+            'search' => 'own',
+        ),
+        'wp_pods_list_pods' => array(
+            'type' => 'own',
+        ),
+        'wp_pods_update_field' => array(
+            'description' => 'own',
+            'field'       => 'own',
+            'group'       => 'own',
+            'label'       => 'own',
+            'options'     => 'own',
+            'pod'         => 'own',
+        ),
+        'wp_pods_update_field_values' => array(
+            'post_id' => 'own',
+            'values'  => 'own',
+        ),
+        'wp_pods_update_group' => array(
+            'description' => 'own',
+            'group'       => 'own',
+            'label'       => 'own',
+            'pod'         => 'own',
+        ),
+        'wp_pods_update_item' => array(
+            'id'     => 'own',
+            'pod'    => 'own',
+            'values' => 'own',
+        ),
+        'wp_pods_update_pod' => array(
+            'label'   => 'own',
+            'options' => 'own',
+            'pod'     => 'own',
         ),
         'wp_privileged_files_read_query' => array(
             'action'      => 'own',
@@ -880,6 +1130,11 @@ final class Argument_Targets {
             'skip_columns'    => 'own',
             'skip_tables'     => 'own',
             'tables'          => 'own',
+        ),
+        'wp_read_result' => array(
+            'offset'    => 'own',
+            'result_id' => 'own',
+            'search'    => 'own',
         ),
         'wp_redirection_create_redirect' => array(
             'action_type'    => 'own',
@@ -1339,6 +1594,10 @@ final class Argument_Targets {
             'css'        => 'own',
             'mode'       => 'own',
             'stylesheet' => 'own',
+        ),
+        'wp_update_elementor_addon_modules' => array(
+            'modules' => 'own',
+            'pack'    => 'own',
         ),
         'wp_update_global_styles' => array(
             'settings'       => 'own',
@@ -1931,6 +2190,70 @@ final class Argument_Targets {
             'until'    => 'own',
             'username' => 'own',
             'view'     => 'own',
+        ),
+        'wp_fluentform_add_field' => array(
+            'attributes' => 'own',
+            'element'    => 'own',
+            'form_id'    => 'own',
+            'position'   => 'own',
+            'settings'   => 'own',
+        ),
+        'wp_fluentform_delete_field' => array(
+            'field'   => 'own',
+            'form_id' => 'own',
+        ),
+        'wp_fluentform_get_form_fields' => array(
+            'form_id' => 'own',
+        ),
+        'wp_fluentform_get_form_settings' => array(
+            'form_id' => 'own',
+        ),
+        'wp_fluentform_move_field' => array(
+            'field'    => 'own',
+            'form_id'  => 'own',
+            'position' => 'own',
+        ),
+        'wp_fluentform_update_field' => array(
+            'attributes' => 'own',
+            'field'      => 'own',
+            'form_id'    => 'own',
+            'settings'   => 'own',
+        ),
+        'wp_fluentform_update_form_settings' => array(
+            'confirmation' => 'own',
+            'form_id'      => 'own',
+            'status'       => 'own',
+            'title'        => 'own',
+        ),
+        'wp_forminator_add_field' => array(
+            'form_id'  => 'own',
+            'position' => 'own',
+            'row'      => 'own',
+            'settings' => 'own',
+            'type'     => 'own',
+        ),
+        'wp_forminator_delete_field' => array(
+            'field'   => 'own',
+            'form_id' => 'own',
+        ),
+        'wp_forminator_get_form' => array(
+            'form_id' => 'own',
+        ),
+        'wp_forminator_list_forms' => array(
+            'page'     => 'own',
+            'per_page' => 'own',
+            'status'   => 'own',
+        ),
+        'wp_forminator_move_field' => array(
+            'field'    => 'own',
+            'form_id'  => 'own',
+            'position' => 'own',
+            'row'      => 'own',
+        ),
+        'wp_forminator_update_field' => array(
+            'field'    => 'own',
+            'form_id'  => 'own',
+            'settings' => 'own',
         ),
         'wp_wordfence_get_scan_issues' => array(
             'limit'  => 'own',

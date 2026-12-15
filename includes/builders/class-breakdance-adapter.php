@@ -45,8 +45,7 @@ class Breakdance_Adapter extends Layout_Adapter {
     }
 
     public function is_present(): bool {
-        return defined( 'BREAKDANCE_MODE' ) && 'breakdance' === constant( 'BREAKDANCE_MODE' )
-            && function_exists( '\\Breakdance\\Data\\get_tree' ) && function_exists( '\\Breakdance\\Data\\save_document' );
+        return Builder_Presence::of( $this->id() );
     }
 
     public function version(): string {

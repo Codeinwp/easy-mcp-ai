@@ -40,6 +40,8 @@ final class Post_Meta_Handler extends Meta_Command {
 
     const MSG_REFUSED_VALUE = '%s Nothing was changed.';
 
+    const WRITES = array( 'add', 'update', 'patch' );
+
     const MSG_REVISION_ORPHAN = "Could not find the post with ID %2\$d, the parent of revision %1\$d. WordPress writes a revision's meta on its parent, so wp_cli_run cannot check your capabilities for it.";
 
     const MSG_ORPHAN_ROWS = "Could not find the post with ID %d. wp_cli_run does not clean meta rows of a post that does not exist: it cannot check your capabilities on a missing post.";
@@ -105,6 +107,10 @@ final class Post_Meta_Handler extends Meta_Command {
         return $parent ? (int) $parent : $post_id;
     }
 
+    protected function pods_object( $object_id ): ?array {
+        return array( 'post', (string) \get_post_type( self::rows_owner( (int) $object_id ) ) );
+    }
+
     protected function delete_metadata( $object_id, string $meta_key, $meta_value = '' ): bool {
         throw new \LogicException( 'post meta delete is delegated (Post_Meta_Adapter).' );
     }
@@ -142,6 +148,10 @@ final class Post_Meta_Handler extends Meta_Command {
 
         $args = array_values( $this->inv->args );
         $key  = isset( self::KEY_INDEX[ $subcommand ], $args[ self::KEY_INDEX[ $subcommand ] ] ) ? (string) $args[ self::KEY_INDEX[ $subcommand ] ] : '';
+        $type = (string) $post->post_type;
+        if ( in_array( $subcommand, self::WRITES, true ) && in_array( $type, \Easy_MCP_AI\Meta\Unregistered_Meta::CODE_POST_TYPES, true ) && ! Post_Adapter::is_rest_meta_key( $type, $key ) ) {
+            $this->ctx->out->error( sprintf( self::MSG_REFUSED_VALUE, \Easy_MCP_AI\Meta\Unregistered_Meta::item_refusal( $type, $key, $post_id ) ) );
+        }
         $cap  = isset( self::META_CAPS[ $subcommand ] ) ? self::META_CAPS[ $subcommand ] : 'edit_post_meta';
         $subtype = \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'post', $post_id, (string) $post->post_type );
 

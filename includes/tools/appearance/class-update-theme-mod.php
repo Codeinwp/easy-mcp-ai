@@ -16,7 +16,7 @@ class Update_Theme_Mod extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Changes one theme mod of the active theme, as publishing it in Appearance → Customize does: the setting\'s own validation and sanitizing run. `key` must be a Customizer setting the theme or a plugin registers (wp_get_theme_mods with include_editable: true lists them, with defaults and choices); send `value` in the shape the setting stores (see its default): an object or list when the default is one (it replaces the stored value whole), otherwise a string, number or boolean. Refused, with nothing written: unknown keys, site options, menu locations, custom_css_post_id, Additional CSS (use wp_update_custom_css), values of another shape and values the setting rejects. Live: { published: true, changed, key, previous, value, stored, warning? } — `changed` is whether the setting\'s own theme mod changed: false when the value, as the setting sanitizes it, was already stored. Not live: { published: false, staged: true, key, value, checked, preview_url, share_url, message, reason? } — with publish: false, or when this site stops the Customizer outside its own screen or the setting stores nothing for a changed value (`reason`), the change waits in the Customizer draft for a person to publish at preview_url (login required); share_url shows it on the site to anyone with the link, until it is published.';
+        return 'Changes one theme mod of the active theme, as publishing it in Appearance → Customize does: the setting\'s own validation and sanitizing run. `key` must be a Customizer setting the theme or a plugin registers (wp_get_theme_mods with include_editable: true lists them, with defaults and choices). On the Astra and GeneratePress themes, the theme\'s own settings are accepted too: keys of its options, sent as astra-settings[<name>] (for example astra-settings[footer-copyright-editor]) or generate_settings[<name>] and generate_spacing_settings[<name>] (for example generate_settings[container_width]); include_editable with search lists them; send `value` in the shape the setting stores (see its default): an object or list when the default is one (it replaces the stored value whole), otherwise a string, number or boolean. Refused, with nothing written: unknown keys, site options, menu locations, custom_css_post_id, Additional CSS (use wp_update_custom_css), values of another shape and values the setting rejects. Live: { published: true, changed, key, previous, value, stored, warning?, also_changed? } — `changed` is whether the setting\'s own theme mod changed: false when the value, as the setting sanitizes it, was already stored. Not live: { published: false, staged: true, key, value, checked, preview_url, share_url, message, reason?, also_changed? } — with publish: false, or when this site stops the Customizer outside its own screen or the setting stores nothing for a changed value (`reason`), the change waits in the Customizer draft for a person to publish at preview_url (login required); share_url shows it on the site to anyone with the link, until it is published. `also_changed` lists the options and theme mods the theme\'s or a plugin\'s save code changed during the call besides this one (names and actions only); it is absent when there were none.';
     }
 
     public function get_category() {
@@ -42,7 +42,7 @@ class Update_Theme_Mod extends Base_Tool {
             'properties' => array(
                 'key'     => array(
                     'type'        => 'string',
-                    'description' => 'Customizer setting id of the theme mod to change.',
+                    'description' => 'Customizer setting id of the theme mod to change; on Astra also astra-settings[<name>], on GeneratePress generate_settings[<name>] and generate_spacing_settings[<name>].',
                 ),
                 'value'   => array(
                     'description' => 'New value, in the shape the setting stores (see its default): an object or list when the default is one, otherwise a string, number or boolean.',
@@ -89,6 +89,50 @@ class Update_Theme_Mod extends Base_Tool {
             throw new \RuntimeException( Customizer_Settings::NO_CUSTOMIZER );
         }
 
+        $watch = Customizer_Side_Changes::watch();
+        try {
+            $result = self::publish_or_stage( $key, $value, $publish );
+        } finally {
+            $watch->stop();
+        }
+        $own = self::own_change( (string) $result['key'] );
+        return $watch->add_to( $result, $own['mods'], $own['options'] );
+    }
+
+    private const WRITTEN_WITH = array(
+        'custom_logo'       => array(
+            'mods'    => array(),
+            'options' => array( 'site_logo' ),
+        ),
+        'header_image'      => array(
+            'mods'    => array( 'header_image_data' ),
+            'options' => array(),
+        ),
+        'header_image_data' => array(
+            'mods'    => array( 'header_image' ),
+            'options' => array(),
+        ),
+    );
+
+    private static function own_change( string $key ): array {
+        if ( Theme_Options::owns( $key ) ) {
+            return array(
+                'mods'    => array(),
+                'options' => array( Customizer_Settings::base_of( $key ) ),
+            );
+        }
+        $mod  = Customizer_Settings::base_of( $key );
+        $with = self::WRITTEN_WITH[ $mod ] ?? array(
+            'mods'    => array(),
+            'options' => array(),
+        );
+        return array(
+            'mods'    => array_merge( array( $mod ), $with['mods'] ),
+            'options' => $with['options'],
+        );
+    }
+
+    private static function publish_or_stage( string $key, $value, bool $publish ): array {
         $entered = false;
         $checked = null;
         $unknown = false;
@@ -175,7 +219,8 @@ class Update_Theme_Mod extends Base_Tool {
 
         if ( ! $failed && self::writes_its_own_theme_mod( $setting ) && ! self::checked_live( $setting, $value, $before, $after, $unknown ) ) {
             Customizer_Changeset::discard( $changeset );
-            throw new \RuntimeException( sprintf( 'WordPress did not store "%s": the setting saved, but the theme mod still holds its previous value.', $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            $where = Theme_Options::accepts( $setting ) ? 'the ' . $setting->id_data()['base'] . ' option' : 'the theme mod';
+            throw new \RuntimeException( sprintf( 'WordPress did not store "%1$s": the setting saved, but %2$s still holds its previous value.', $id, $where ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         if ( ! $failed && null !== $word && ! self::is_live( $setting, $value, $header, $header_now, true, $word ) ) {
             Customizer_Changeset::discard( $changeset );

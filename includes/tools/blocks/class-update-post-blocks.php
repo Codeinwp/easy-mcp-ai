@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Blocks;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
+use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -57,7 +58,7 @@ class Update_Post_Blocks extends Base_Tool {
                 ),
                 'ops'       => array(
                     'type'        => 'array',
-                    'description' => 'Operations applied in order. Each addresses the tree as left by the previous op.',
+                    'description' => 'Operations applied in order. Each addresses the tree as left by the previous op.' . Vendor_Block_Rules::ops_description(),
                     'items'       => array(
                         'type'       => 'object',
                         'properties' => array(
@@ -147,6 +148,11 @@ class Update_Post_Blocks extends Base_Tool {
             throw new \RuntimeException( 'The post content could not be read in edit context.' );
         }
 
+        $stored = get_post( $post_id );
+        if ( null !== $stored && isset( $stored->post_content ) ) {
+            self::refuse_unwritable_stored_blocks( parse_blocks( (string) $stored->post_content ) );
+        }
+
         $root = array(
             'blockName'    => null,
             'attrs'        => array(),
@@ -155,17 +161,24 @@ class Update_Post_Blocks extends Base_Tool {
             'innerContent' => null,
         );
 
-        $warnings = array();
-        $changes  = array();
+        $type_name = (string) get_post_type( $post_id );
+        $warnings  = array();
+        $changes   = array();
         foreach ( $ops as $i => $op ) {
             if ( ! is_array( $op ) ) {
                 throw new \InvalidArgumentException( sprintf( 'ops[%d] must be an object.', $i ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
-            $changes[] = $this->apply_op( $root, $op, (int) $i, $warnings );
+            $changes[] = $this->apply_op( $root, $op, (int) $i, $warnings, $type_name );
         }
 
-        $content     = serialize_blocks( $root['innerBlocks'] );
+        $written     = serialize_blocks( $root['innerBlocks'] );
         $block_count = count( $this->addressable_indexes( $root['innerBlocks'] ) );
+        $built       = self::block_shape( $root['innerBlocks'] );
+        unset( $root );
+        self::refuse_other_blocks( $built, $written );
+        $settled  = ( new Vendor_Block_Rules() )->settle( (string) $data['content']['raw'], $written, true );
+        $content  = $settled['content'];
+        $warnings = array_merge( $warnings, $settled['warnings'] );
 
         $result = array(
             'post_id'     => $post_id,
@@ -175,6 +188,9 @@ class Update_Post_Blocks extends Base_Tool {
             'warnings'    => $warnings,
             'changes'     => $changes,
         );
+        if ( array() !== $settled['completed'] ) {
+            $result['blocks_completed'] = $settled['completed'];
+        }
 
         if ( $dry_run ) {
             $result['dry_run'] = true;
@@ -191,7 +207,64 @@ class Update_Post_Blocks extends Base_Tool {
         return $result + Content_Hash::of_post( $post_id, true );
     }
 
-    private function apply_op( array &$root, array $op, $i, array &$warnings ) {
+    private static function refuse_other_blocks( array $built, string $written ): void {
+        if ( self::block_shape( parse_blocks( $written ) ) === $built ) {
+            return;
+        }
+        throw new Detailed_Tool_Error(
+            'Saved, this edit would read back as other blocks than the ones it built, so nothing was changed.',
+            'WordPress would read the saved text as other blocks: a block could be read as plain text, inside another block, without its content or with other settings. The causes measured: a block left open, or a closer that closes no block, in the post or in the markup sent (close every block; for the post itself, send its whole content, every block closed, through the tool that updates this kind of item); a block whose whole content is 0, which WordPress writes as an empty block; settings JSON cannot hold, such as a number too large for it. Nothing was changed.'
+        );
+    }
+
+    private static function refuse_unwritable_stored_blocks( array $blocks ): void {
+        if ( ! self::holds_unwritable_block( $blocks ) ) {
+            return;
+        }
+        throw new Detailed_Tool_Error(
+            'Saved, this edit would change a block the post stores, so nothing was changed.',
+            'The post stores a block WordPress cannot write back as it is: a block whose whole content is 0, which WordPress writes as an empty block, or settings WordPress cannot write as they are stored, such as a number too large for JSON. Every edit through this tool saves the whole post, that block included, so this tool cannot edit the post, nor remove that block. Nothing was changed.'
+        );
+    }
+
+    private static function holds_unwritable_block( array $blocks ): bool {
+        foreach ( $blocks as $block ) {
+            if ( empty( $block['blockName'] ) ) {
+                continue;
+            }
+            $attrs = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+            if ( array() !== $attrs && 0 !== strpos( serialize_block_attributes( $attrs ), '{' ) ) {
+                return true;
+            }
+            if ( array() === $block['innerBlocks'] ) {
+                if ( '0' === implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) ) ) {
+                    return true;
+                }
+                continue;
+            }
+            if ( self::holds_unwritable_block( $block['innerBlocks'] ) ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function block_shape( array $blocks ): array {
+        $shape = array();
+        foreach ( $blocks as $block ) {
+            if ( empty( $block['blockName'] ) ) {
+                continue;
+            }
+            $attrs   = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+            $written = serialize_block_attributes( $attrs );
+            $read    = json_decode( $written, true );
+            $html    = implode( '', array_filter( (array) $block['innerContent'], 'is_string' ) );
+            $shape[] = array( (string) $block['blockName'], is_array( $read ) ? serialize_block_attributes( $read ) : $written, $html, self::block_shape( $block['innerBlocks'] ) );
+        }
+        return $shape;
+    }
+
+    private function apply_op( array &$root, array $op, $i, array &$warnings, $post_type ) {
         $type = isset( $op['op'] ) && is_string( $op['op'] ) ? $op['op'] : '';
         if ( ! in_array( $type, self::OPS, true ) ) {
             throw new \InvalidArgumentException(
@@ -208,7 +281,7 @@ class Update_Post_Blocks extends Base_Tool {
                     sprintf( 'ops[%d]: at must be one of %s.', $i, implode( ', ', self::AT ) ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
                 );
             }
-            $blocks = $this->resolve_op_blocks( $op, $i );
+            $blocks = $this->resolve_op_blocks( $op, $i, $post_type );
             if ( 'append' === $at || 'prepend' === $at ) {
                 if ( $has_path ) {
                     throw new \InvalidArgumentException(
@@ -255,7 +328,7 @@ class Update_Post_Blocks extends Base_Tool {
         }
 
         if ( 'replace' === $type ) {
-            $blocks = $this->resolve_op_blocks( $op, $i );
+            $blocks = $this->resolve_op_blocks( $op, $i, $post_type );
             $this->container_replace( $container, $raw, $blocks );
             return array(
                 'op'       => 'replace',
@@ -271,9 +344,10 @@ class Update_Post_Blocks extends Base_Tool {
                 sprintf( 'ops[%d]: the block at path "%s" is classic HTML and has no attributes; use replace.', $i, $path_label ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
         }
-        if ( ! $this->is_block_type_registered( $name ) ) {
+        if ( ! $this->is_block_type_registered( $name, $post_type ) ) {
+            $elsewhere = $this->other_post_type_refusal( sprintf( 'ops[%d]', $i ), $name, $post_type );
             throw new \InvalidArgumentException(
-                sprintf( 'ops[%d]: block type %s at path "%s" is not registered on this server, so its attributes cannot be validated. A block registered only in the editor JavaScript cannot be edited with set_attributes; use replace.', $i, $name, $path_label ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                '' !== $elsewhere ? $elsewhere : sprintf( 'ops[%d]: block type %s at path "%s" is not registered on this server, so its attributes cannot be validated. A block registered only in the editor JavaScript cannot be edited with set_attributes; use replace.', $i, $name, $path_label ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
         }
         if ( ! isset( $op['attrs'] ) ) {
@@ -293,9 +367,10 @@ class Update_Post_Blocks extends Base_Tool {
         if ( ! isset( $target['attrs'] ) || ! is_array( $target['attrs'] ) ) {
             $target['attrs'] = array();
         }
-        $set     = array();
-        $deleted = array();
-        $forced  = array();
+        $set          = array();
+        $deleted      = array();
+        $forced       = array();
+        $vendor_rules = new Vendor_Block_Rules();
         foreach ( $attrs as $key => $value ) {
             $key = (string) $key;
             if ( ! array_key_exists( $key, $schema ) ) {
@@ -324,7 +399,7 @@ class Update_Post_Blocks extends Base_Tool {
                     )
                 );
             }
-            if ( $has_markup && ! in_array( $key, self::DELIMITER_ONLY_ATTRIBUTES, true ) ) {
+            if ( $has_markup && ! in_array( $key, self::DELIMITER_ONLY_ATTRIBUTES, true ) && ! $vendor_rules->settles_attribute( (string) $name, $key, $value ) ) {
                 if ( ! $force ) {
                     throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error(
                         \Easy_MCP_AI\MCP\Refusal_Text::fit(
@@ -379,7 +454,7 @@ class Update_Post_Blocks extends Base_Tool {
         );
     }
 
-    private function resolve_op_blocks( array $op, $i ) {
+    private function resolve_op_blocks( array $op, $i, $post_type ) {
         $has_content = isset( $op['content'] ) && is_string( $op['content'] ) && '' !== trim( $op['content'] );
         $has_pattern = isset( $op['pattern_slug'] ) && is_string( $op['pattern_slug'] ) && '' !== trim( $op['pattern_slug'] );
 
@@ -391,7 +466,7 @@ class Update_Post_Blocks extends Base_Tool {
         }
 
         if ( $has_content ) {
-            return $this->parse_markup_for_insert( $op['content'], sprintf( 'ops[%d].content', $i ) );
+            return $this->parse_markup_for_insert( $op['content'], sprintf( 'ops[%d].content', $i ), $post_type );
         }
 
         $slug = trim( $op['pattern_slug'] );
@@ -404,7 +479,7 @@ class Update_Post_Blocks extends Base_Tool {
                 sprintf( 'ops[%d]: pattern "%s" is not registered on this site.', $i, $slug ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
         }
-        return $this->parse_markup_for_insert( $pattern['content'], sprintf( 'ops[%d]: pattern "%s"', $i, $slug ) );
+        return $this->parse_markup_for_insert( $pattern['content'], sprintf( 'ops[%d]: pattern "%s"', $i, $slug ), $post_type );
     }
 
     private function names_of( array $blocks ) {

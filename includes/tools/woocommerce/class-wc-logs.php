@@ -396,12 +396,29 @@ class WC_Logs {
         }
         if ( is_string( $value ) ) {
             $inner = self::decode_json( $value );
+            if ( is_string( $inner ) && self::encodes_json_structure( $inner, self::MAX_DEPTH - $depth ) ) {
+                return self::encode_json( self::redact_structure( $inner, '', $depth + 1 ) ) ?? Text_Redactor::MASK;
+            }
             if ( is_array( $inner ) ) {
                 return self::encode_json( self::redact_structure( $inner, '', $depth + 1 ) ) ?? Text_Redactor::MASK;
             }
             return self::redact_text( $value );
         }
         return Text_Redactor::redact_value( $value );
+    }
+
+    private static function encodes_json_structure( string $text, int $layers ): bool {
+        for ( $i = 0; $i < $layers; $i++ ) {
+            $decoded = self::decode_json( $text );
+            if ( is_array( $decoded ) ) {
+                return true;
+            }
+            if ( ! is_string( $decoded ) ) {
+                return false;
+            }
+            $text = $decoded;
+        }
+        return false !== strpbrk( $text, '{[' );
     }
 
     public static function redact_text( string $text ): string {

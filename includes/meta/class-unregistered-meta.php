@@ -18,7 +18,10 @@ final class Unregistered_Meta {
         'tribe_events'      => array( 'The Events Calendar', 'wp_tec_update_event' ),
         'tribe_venue'       => array( 'The Events Calendar', '' ),
         'tribe_organizer'   => array( 'The Events Calendar', '' ),
+        'gp_elements'       => array( 'GP Premium', 'wp_gp_update_element' ),
     );
+
+    const CODE_POST_TYPES = array( 'gp_elements' );
 
     const MSG_EMPTY = 'An empty key was not written: a meta key needs a name.';
 
@@ -38,7 +41,7 @@ final class Unregistered_Meta {
 
     const MSG_ACF = '"%s" is an ACF field, saved by ACF with its own rules: write it with wp_acf_update_fields.';
 
-    const MSG_CORE = '"%s" is WordPress\'s own bookkeeping, which this tool does not write. Set the post\'s own fields instead (featured_media, template).';
+    const MSG_CORE ='"%s" is WordPress\'s own bookkeeping, which this tool does not write. Set the post\'s own fields instead (featured_media, template).';
 
     const MSG_INTEGRATION = '"%1$s" was not written: %2$s keeps more than post meta for this item%3$s.';
 
@@ -216,13 +219,15 @@ final class Unregistered_Meta {
         if ( self::is_acf_field( $key, $post_id ) ) {
             return \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_use( 'wp_acf_update_fields' ) ? sprintf( self::MSG_ACF, $key ) : '';
         }
+        $pods = Pods_Fields::refusal( 'post', $type, $key, false );
+        if ( null !== $pods ) {
+            return $pods;
+        }
         if ( self::is_core_key( $lower ) ) {
             return sprintf( self::MSG_CORE, $key );
         }
         if ( isset( self::INTEGRATION_POST_TYPES[ $type ] ) ) {
-            list( $plugin, $tool ) = self::INTEGRATION_POST_TYPES[ $type ];
-            $use = '' !== $tool && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_use( $tool ) ? '; write it with ' . $tool : '';
-            return sprintf( self::MSG_INTEGRATION, $key, $plugin, $use );
+            return self::item_refusal( $type, $key, $post_id );
         }
         if ( ! post_type_supports( $type, 'custom-fields' ) ) {
             return sprintf( self::MSG_NO_CUSTOM_FIELDS, $key, $type );
@@ -242,6 +247,15 @@ final class Unregistered_Meta {
             return self::case_reason( $key, $row, $value, $context, $hint );
         }
         return null;
+    }
+
+    public static function item_refusal( string $type, string $key, int $post_id ): string {
+        list( $plugin, $tool ) = self::INTEGRATION_POST_TYPES[ $type ];
+        if ( 'gp_elements' === $type && ! \Easy_MCP_AI\Tools\GeneratePress\GP_Elements::tools_write( $key, $post_id ) ) {
+            return sprintf( self::MSG_INTEGRATION, $key, $plugin, '; set it on GP Premium\'s Elements screen' );
+        }
+        $use = '' !== $tool && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_use( $tool ) ? '; write it with ' . $tool : '';
+        return sprintf( self::MSG_INTEGRATION, $key, $plugin, $use );
     }
 
     private static function case_reason( string $key, string $target, $value, array $context, bool $hint ): string {

@@ -18,6 +18,18 @@ final class Elementor_Adapter extends Layout_Adapter {
 
     const V4_TOOL = 'wp_ability_elementor_manage_elements';
 
+    const V4_INSERT_ABILITY = 'elementor/build-composition';
+
+    const V4_INSERT_TOOL = 'wp_ability_elementor_build_composition';
+
+    const ATOMIC_EDITOR = 'e_atomic_elements';
+
+    const ATOMIC_OFF_REASON = 'Elementor’s Atomic Editor is off, and Elementor runs that ability only while it is on (Elementor › Settings › Atomic Editor)';
+
+    const V4_GATE = 'Elementor\\Modules\\Mcp\\Utils\\Mcp_V4_Gate';
+
+    const JSON_TEXT = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+
     const ROLES = array(
         'heading'        => array( 'text' => 'title', 'link' => 'link' ),
         'text-editor'    => array( 'text' => 'editor' ),
@@ -104,7 +116,7 @@ final class Elementor_Adapter extends Layout_Adapter {
     }
 
     public function is_present(): bool {
-        return function_exists( 'did_action' ) && did_action( 'elementor/loaded' ) > 0 && class_exists( '\\Elementor\\Plugin' );
+        return Builder_Presence::of( $this->id() );
     }
 
     public function version(): string {
@@ -166,7 +178,7 @@ final class Elementor_Adapter extends Layout_Adapter {
             $el_type  = isset( $element['elType'] ) ? (string) $element['elType'] : '';
             $type     = 'widget' === $el_type && isset( $element['widgetType'] ) ? (string) $element['widgetType'] : $el_type;
             $settings = isset( $element['settings'] ) && is_array( $element['settings'] ) ? $element['settings'] : array();
-            $atomic   = 0 === strpos( $type, 'e-' ) || self::has_transformables( $settings );
+            $atomic   = self::is_v4_element( $type, $settings );
             $roles    = self::ROLES[ $type ] ?? array();
             $flags    = $atomic ? array( 'atomic' ) : array();
             if ( 'html' === $type ) {
@@ -207,6 +219,10 @@ final class Elementor_Adapter extends Layout_Adapter {
             return array_map( array( __CLASS__, 'plain' ), $value );
         }
         return $value;
+    }
+
+    public static function is_v4_element( string $type, array $settings ): bool {
+        return 0 === strpos( $type, 'e-' ) || self::has_transformables( $settings );
     }
 
     private static function has_transformables( array $settings ): bool {
@@ -286,6 +302,7 @@ final class Elementor_Adapter extends Layout_Adapter {
         $controls = (array) $element->get_controls();
         self::refuse_front_end_controls( $controls );
         $devices = $this->active_devices();
+        $stack   = self::declared_text( $controls );
         $fields  = array();
         foreach ( $controls as $control ) {
             if ( ! is_array( $control ) || self::is_device_copy( $control, $devices ) ) {
@@ -295,7 +312,7 @@ final class Elementor_Adapter extends Layout_Adapter {
             if ( 'all' !== $tab && $on !== $tab ) {
                 continue;
             }
-            $field = self::field( $control, true, $devices );
+            $field = self::field( $control, true, $devices, $stack );
             if ( null !== $field ) {
                 $field['tab'] = $on;
                 $fields[]     = $field;
@@ -377,8 +394,12 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( empty( $control['parent'] ) || ! is_string( $control['parent'] ) || empty( $control['name'] ) || ! is_string( $control['name'] ) ) {
             return false;
         }
+        return self::ends_in_device( $control['name'], $devices );
+    }
+
+    private static function ends_in_device( string $name, array $devices ): bool {
         foreach ( $devices as $device ) {
-            if ( substr( $control['name'], -strlen( '_' . $device ) ) === '_' . $device ) {
+            if ( substr( $name, -strlen( '_' . $device ) ) === '_' . $device ) {
                 return true;
             }
         }
@@ -408,12 +429,13 @@ final class Elementor_Adapter extends Layout_Adapter {
     }
 
     private static function content_fields( array $controls, array $devices ): array {
+        $stack  = self::declared_text( $controls );
         $fields = array();
         foreach ( $controls as $control ) {
             if ( ! is_array( $control ) || 'content' !== ( $control['tab'] ?? 'content' ) ) {
                 continue;
             }
-            $field = self::field( $control, false, $devices );
+            $field = self::field( $control, false, $devices, $stack );
             if ( null !== $field ) {
                 $fields[] = $field;
             }
@@ -421,7 +443,7 @@ final class Elementor_Adapter extends Layout_Adapter {
         return $fields;
     }
 
-    private static function field( $control, bool $lists, array $devices ): ?array {
+    private static function field( $control, bool $lists, array $devices, ?string $stack ): ?array {
         if ( ! is_array( $control ) || empty( $control['name'] ) || empty( $control['type'] ) ) {
             return null;
         }
@@ -440,7 +462,7 @@ final class Elementor_Adapter extends Layout_Adapter {
             $field['responsive'] = true;
             $field['devices']    = array_values( array_diff( is_array( $only ) ? array_map( 'strval', $only ) : $devices, array( 'desktop' ) ) );
         }
-        if ( ! empty( $control['selectors'] ) ) {
+        if ( ! empty( $control['selectors'] ) && ! self::declares_nothing( $control, $stack, $devices ) ) {
             $field['css'] = true;
         }
         if ( ! empty( $control['condition'] ) && is_array( $control['condition'] ) ) {
@@ -469,6 +491,12 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( isset( $control['default'] ) && is_scalar( $control['default'] ) && '' !== $control['default'] ) {
             $field['default'] = $control['default'];
         }
+        if ( 'icons' === $control['type'] && ! empty( $control['fa4compatibility'] ) && is_string( $control['fa4compatibility'] ) ) {
+            $field['legacy'] = $control['fa4compatibility'];
+        }
+        if ( 'icons' === $control['type'] && 'inline' === ( $control['skin'] ?? '' ) && ! empty( $control['exclude_inline_options'] ) && is_array( $control['exclude_inline_options'] ) ) {
+            $field['excludes'] = array_values( array_map( 'strval', $control['exclude_inline_options'] ) );
+        }
         if ( $lists && $repeater && isset( $control['fields'] ) && is_array( $control['fields'] ) ) {
             $field['item_fields'] = self::content_fields( $control['fields'], $devices );
             $min                  = isset( $control['min_items'] ) && is_int( $control['min_items'] ) && $control['min_items'] > 0 ? $control['min_items'] : 0;
@@ -476,8 +504,79 @@ final class Elementor_Adapter extends Layout_Adapter {
             if ( isset( $control['max_items'] ) && is_int( $control['max_items'] ) && $control['max_items'] > 0 ) {
                 $field['max_items'] = $control['max_items'];
             }
+            $defaults = self::default_items( $control );
+            if ( array() !== $defaults ) {
+                $field['default_items'] = $defaults;
+            }
         }
         return $field;
+    }
+
+    private static function declares_nothing( array $control, ?string $stack, array $devices ): bool {
+        $name = (string) $control['name'];
+        if ( null === $stack || false !== has_filter( 'elementor/files/css/selectors' ) || ! is_array( $control['selectors'] ?? null ) ) {
+            return false;
+        }
+        if ( '_id' === $name || wp_json_encode( $name, self::JSON_TEXT ) !== '"' . $name . '"' ) {
+            return false;
+        }
+        if ( self::ends_in_device( $name, $devices ) ) {
+            return false;
+        }
+        foreach ( array( 'device_args', 'unit_selectors_dictionary', 'responsive', 'is_responsive', 'parent' ) as $key ) {
+            if ( array_key_exists( $key, $control ) ) {
+                return false;
+            }
+        }
+        foreach ( $control['selectors'] as $declaration ) {
+            if ( ! is_string( $declaration ) || '' !== trim( $declaration ) ) {
+                return false;
+            }
+        }
+        $type = self::control_type_settings( $control['type'] ?? null );
+        return empty( $type['selectors'] ) && empty( $type['unit_selectors_dictionary'] ) && false === strpos( $stack, $name . '.' );
+    }
+
+    private static function declared_text( array $controls ): ?string {
+        $parts = array();
+        $types = array();
+        foreach ( $controls as $control ) {
+            if ( ! is_array( $control ) ) {
+                continue;
+            }
+            $parts[] = wp_json_encode( $control, self::JSON_TEXT );
+            $types[] = $control['type'] ?? null;
+            foreach ( (array) ( $control['device_args'] ?? array() ) as $args ) {
+                $types[] = is_array( $args ) ? ( $args['type'] ?? null ) : null;
+            }
+        }
+        foreach ( array_unique( array_filter( $types, 'is_string' ) ) as $type ) {
+            $parts[] = wp_json_encode( self::control_type_settings( $type ), self::JSON_TEXT );
+        }
+        if ( in_array( false, $parts, true ) ) {
+            return null;
+        }
+        $text = implode( "\n", $parts );
+        return 1 === preg_match( '/[{|]\s*\d+\./', $text ) ? null : $text;
+    }
+
+    private static function control_type_settings( $type ): array {
+        $manager = class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->controls_manager ) ? \Elementor\Plugin::$instance->controls_manager : null;
+        $object  = is_string( $type ) && is_object( $manager ) && method_exists( $manager, 'get_control' ) ? $manager->get_control( $type ) : null;
+        return is_a( $object, 'Elementor\\Base_Data_Control' ) ? (array) $object->get_settings() : array();
+    }
+
+    private static function default_items( array $control ): array {
+        $default = $control['default'] ?? null;
+        if ( ! is_array( $default ) || array_values( $default ) !== $default ) {
+            return array();
+        }
+        foreach ( $default as $item ) {
+            if ( ! is_array( $item ) ) {
+                return array();
+            }
+        }
+        return $default;
     }
 
     private static function option_keys( array $control ): array {
@@ -529,12 +628,13 @@ final class Elementor_Adapter extends Layout_Adapter {
         }
         $controls = (array) $widget->get_controls();
         $devices  = $this->active_devices();
+        $stack    = self::declared_text( $controls );
         $lists    = array();
         foreach ( $controls as $control ) {
             if ( ! is_array( $control ) || 'content' !== ( $control['tab'] ?? 'content' ) ) {
                 continue;
             }
-            $field = self::field( $control, true, $devices );
+            $field = self::field( $control, true, $devices, $stack );
             if ( null === $field || ! isset( $field['item_fields'] ) ) {
                 continue;
             }
@@ -722,7 +822,7 @@ final class Elementor_Adapter extends Layout_Adapter {
                 }
             }
         }
-        $containers = self::containers_active();
+        $containers = self::feature_active( 'container' );
         $ids        = self::seed_ids( $post, $containers ? 2 : 3 );
         $widget     = array( 'id' => $ids[0] ) + $widget;
         if ( $containers ) {
@@ -1004,10 +1104,13 @@ final class Elementor_Adapter extends Layout_Adapter {
             array( __CLASS__, 'library_image' ),
             array( $this, 'is_nested_widget' ),
             current_user_can( 'unfiltered_html' ),
-            self::containers_active(),
+            self::feature_active( 'container' ),
             null,
             array( $this, 'hidden_fields' ),
-            array( __CLASS__, 'v4_unavailable' )
+            array( __CLASS__, 'v4_unavailable' ),
+            array( __CLASS__, 'icon_libraries' ),
+            array( __CLASS__, 'library_svg' ),
+            array( $this, 'v4_unloaded' )
         );
         $plan   = $editor->plan( $base, $ops );
         if ( array() !== $plan['errors'] ) {
@@ -1204,9 +1307,9 @@ final class Elementor_Adapter extends Layout_Adapter {
         }
     }
 
-    private static function containers_active(): bool {
+    private static function feature_active( string $feature ): bool {
         $experiments = class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->experiments ) ? \Elementor\Plugin::$instance->experiments : null;
-        return is_object( $experiments ) && method_exists( $experiments, 'is_feature_active' ) && (bool) $experiments->is_feature_active( 'container' );
+        return is_object( $experiments ) && method_exists( $experiments, 'is_feature_active' ) && (bool) $experiments->is_feature_active( $feature );
     }
 
     private static function shared_css_id_warnings( array $data, array $results ): array {
@@ -1227,7 +1330,7 @@ final class Elementor_Adapter extends Layout_Adapter {
         $written = array();
         foreach ( $results as $result ) {
             $after = $result['after'];
-            if ( in_array( $result['op'], array( 'set_fields', 'set_text', 'replace_text' ), true ) && ! isset( $result['list'] ) && ( is_array( $after ) ? array_key_exists( '_element_id', $after ) : '_element_id' === $result['field'] ) ) {
+            if ( in_array( $result['op'], array( 'set_fields', 'set_text', 'replace_text', Elementor_Editor::LAYOUT_OP ), true ) && ! isset( $result['list'] ) && ( is_array( $after ) ? array_key_exists( '_element_id', $after ) : '_element_id' === $result['field'] ) ) {
                 $written[] = $result['element'];
             }
             $written = array_merge( $written, $result['created'] ?? array() );
@@ -1368,12 +1471,14 @@ final class Elementor_Adapter extends Layout_Adapter {
         $planned   = self::inventory( $data );
         $kept      = self::inventory( $predicted['stored'] );
         $written   = self::written_fields( $results );
+        $items     = self::item_writes( $results );
         $problems  = array();
         $untouched = array();
+        $lists     = array();
         foreach ( $planned as $id => $entry ) {
             if ( ! isset( $kept[ $id ] ) ) {
                 if ( '' === $entry['parent'] || isset( $kept[ $entry['parent'] ] ) ) {
-                    $problems[] = sprintf( 'Element "%s" (%s) needs a plugin that is not active; Elementor\'s save would remove it. Remove it in the same call to save the page without it, or activate the plugin.', $id, $entry['type'] );
+                    $problems[] = $entry['v4'] ? self::dropped_v4_problem( (string) $id, $entry['type'] ) : sprintf( 'Element "%s" (%s) needs a plugin that is not active; Elementor\'s save would remove it. Remove it in the same call to save the page without it, or activate the plugin.', $id, $entry['type'] );
                 }
                 continue;
             }
@@ -1387,6 +1492,10 @@ final class Elementor_Adapter extends Layout_Adapter {
             }
             foreach ( $differences['fields'] as $field => $path ) {
                 if ( array() !== array_intersect( array( (string) $field, self::ALL_FIELDS ), $written[ $id ] ?? array() ) ) {
+                    if ( isset( $items[ $id ][ $field ] ) && ! in_array( self::ALL_FIELDS, $written[ $id ], true ) ) {
+                        $lists[ $id ][] = (string) $field;
+                        continue;
+                    }
                     $stored     = $kept[ $id ]['leaves'][ $path ] ?? null;
                     $problems[] = sprintf( 'Elementor would not store field "%s" of "%s" as sent; it would store %s.', $field, $id, is_string( $stored ) ? '"' . $stored . '"' : (string) wp_json_encode( $stored ) );
                 } else {
@@ -1400,8 +1509,18 @@ final class Elementor_Adapter extends Layout_Adapter {
         foreach ( self::reordered( $data, $predicted['stored'], array_map( 'strval', array_keys( $planned ) ) ) as $parent ) {
             $problems[] = '' === $parent ? 'Elementor\'s save would reorder the top-level elements.' : sprintf( 'Elementor\'s save would reorder the elements inside "%s".', $parent );
         }
-        if ( array() !== $untouched ) {
-            $untouched = self::every_save_changes( $document, $original, $unfiltered, $untouched, $data, $predicted, $written, $warnings );
+        $rows = array();
+        if ( array() !== $lists ) {
+            $sent  = self::settings_by_id( $data );
+            $saved = self::settings_by_id( $predicted['stored'] );
+            foreach ( $lists as $id => $names ) {
+                foreach ( $names as $list ) {
+                    $problems = array_merge( $problems, self::item_problems( (string) $id, $list, $sent[ $id ][ $list ] ?? null, $saved[ $id ][ $list ] ?? null, $items[ $id ][ $list ], $rows ) );
+                }
+            }
+        }
+        if ( array() !== $untouched || array() !== $rows ) {
+            $untouched = self::every_save_changes( $document, $original, $unfiltered, $untouched, $rows, $data, $predicted, $written, $warnings );
         }
         if ( array() !== $untouched ) {
             $problems[] = self::untouched_problem( $untouched, $kept, $unfiltered );
@@ -1409,9 +1528,12 @@ final class Elementor_Adapter extends Layout_Adapter {
         return $problems;
     }
 
-    private static function every_save_changes( object $document, array $original, bool $unfiltered, array $untouched, array $data, array $predicted, array $written, array &$warnings ): array {
+    private static function every_save_changes( object $document, array $original, bool $unfiltered, array $untouched, array $rows, array $data, array $predicted, array $written, array &$warnings ): array {
         $resaved = self::predicted_save( $document, $original, $unfiltered );
         if ( is_string( $resaved ) ) {
+            foreach ( $rows as $row ) {
+                $untouched[ $row['element'] ][] = self::item_field_name( $row );
+            }
             return $untouched;
         }
         $planned   = self::settings_by_id( $data );
@@ -1442,6 +1564,20 @@ final class Elementor_Adapter extends Layout_Adapter {
                 $untouched[ $id ] = $left;
             }
         }
+        foreach ( $rows as $row ) {
+            $id    = $row['element'];
+            $pick  = static function ( ?array $settings ) use ( $row ): ?array {
+                $item = null === $settings ? null : self::stored_row( $settings, $row['list'], $row['item'] );
+                return null === $item ? null : array_intersect_key( $item, array( $row['field'] => true ) );
+            };
+            $stored = $pick( $kept[ $id ] ?? null );
+            $again  = $pick( $resaved[ $id ] ?? null );
+            if ( null !== $stored && null !== $again && $again === $stored && null !== $pick( $filtered[ $id ] ?? null ) && $pick( $filtered[ $id ] ?? null ) === $pick( $planned[ $id ] ?? null ) ) {
+                $rewritten[] = sprintf( '%s (%s)', $id, self::item_field_name( $row ) );
+            } else {
+                $untouched[ $id ][] = self::item_field_name( $row );
+            }
+        }
         if ( array() !== $removed ) {
             $counts = array();
             foreach ( $removed as $field => $count ) {
@@ -1453,6 +1589,71 @@ final class Elementor_Adapter extends Layout_Adapter {
             $warnings[] = sprintf( 'Elementor\'s save also changes fields this call does not write, in each element\'s own save step, as every save of this page does (Elementor\'s editor included): %s.', implode( ', ', $rewritten ) );
         }
         return $untouched;
+    }
+
+    private static function item_problems( string $id, string $list, $planned, $kept, array $writes, array &$untouched ): array {
+        $sent_ids = self::item_ids( $planned );
+        if ( null === $sent_ids || $sent_ids !== self::item_ids( $kept ) ) {
+            return array( sprintf( 'Elementor\'s save would change which items list "%s" of "%s" holds, or their order.', $list, $id ) );
+        }
+        $sent     = array_values( (array) $planned );
+        $stored   = array_values( (array) $kept );
+        $problems = array();
+        foreach ( $sent_ids as $index => $item ) {
+            $written = $writes[ $item ] ?? array();
+            foreach ( array_keys( $sent[ $index ] + $stored[ $index ] ) as $field ) {
+                if ( array_key_exists( $field, $sent[ $index ] ) && array_key_exists( $field, $stored[ $index ] ) && self::same_field( $sent[ $index ][ $field ], $stored[ $index ][ $field ] ) ) {
+                    continue;
+                }
+                if ( array() === array_intersect( array( (string) $field, self::ALL_FIELDS ), $written ) ) {
+                    $untouched[] = array(
+                        'element' => $id,
+                        'list'    => $list,
+                        'item'    => $item,
+                        'field'   => (string) $field,
+                    );
+                    continue;
+                }
+                $value      = $stored[ $index ][ $field ] ?? null;
+                $problems[] = sprintf( 'Elementor would not store field "%s" of item "%s" in list "%s" of "%s" as sent; it would store %s.', $field, $item, $list, $id, is_string( $value ) ? '"' . $value . '"' : (string) wp_json_encode( $value ) );
+            }
+        }
+        return $problems;
+    }
+
+    private static function same_field( $planned, $stored ): bool {
+        if ( ! is_array( $planned ) || ! is_array( $stored ) ) {
+            return self::same_value( $planned, $stored );
+        }
+        $sent = self::leaves( $planned, '' );
+        $kept = self::leaves( $stored, '' );
+        if ( count( $sent ) !== count( $kept ) ) {
+            return false;
+        }
+        foreach ( $sent as $path => $value ) {
+            if ( ! array_key_exists( $path, $kept ) || ! self::same_value( $value, $kept[ $path ] ) ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function item_ids( $list ): ?array {
+        if ( ! is_array( $list ) ) {
+            return null;
+        }
+        $ids = array();
+        foreach ( $list as $item ) {
+            if ( ! is_array( $item ) || ! isset( $item[ Elementor_Editor::ITEM_ID ] ) || ! is_scalar( $item[ Elementor_Editor::ITEM_ID ] ) ) {
+                return null;
+            }
+            $ids[] = (string) $item[ Elementor_Editor::ITEM_ID ];
+        }
+        return $ids;
+    }
+
+    private static function item_field_name( array $row ): string {
+        return sprintf( '%s item "%s": %s', $row['list'], $row['item'], $row['field'] );
     }
 
     private static function field_values( array $settings, string $field ): array {
@@ -1613,6 +1814,67 @@ final class Elementor_Adapter extends Layout_Adapter {
         return $written;
     }
 
+    private static function item_writes( array $results ): array {
+        $items = array();
+        $whole = array();
+        foreach ( $results as $result ) {
+            $id = (string) $result['element'];
+            if ( ! isset( $result['list'] ) ) {
+                if ( 'set_fields' === $result['op'] && is_array( $result['after'] ) ) {
+                    $whole[ $id ] = array_merge( $whole[ $id ] ?? array(), array_map( 'strval', array_keys( $result['after'] ) ) );
+                }
+                continue;
+            }
+            $list                  = (string) $result['list'];
+            $items[ $id ][ $list ] = $items[ $id ][ $list ] ?? array();
+            $fields                = in_array( $result['op'], Elementor_Editor::SET_OPS, true ) ? array_map( 'strval', array_keys( self::asked( $result ) ) ) : ( 'add_item' === $result['op'] ? array( self::ALL_FIELDS ) : array() );
+            foreach ( array_merge( isset( $result['item'] ) ? array( (string) $result['item'] ) : array(), $result['defaults'] ?? array() ) as $item ) {
+                $items[ $id ][ $list ][ $item ] = array_merge( $items[ $id ][ $list ][ $item ] ?? array(), $fields );
+            }
+        }
+        foreach ( $whole as $id => $fields ) {
+            foreach ( $fields as $field ) {
+                unset( $items[ $id ][ $field ] );
+            }
+        }
+        return $items;
+    }
+
+    private static function dropped_v4_problem( string $id, string $type ): string {
+        list( $cause, $step ) = self::unloaded_v4_cause();
+        return sprintf(
+            'Element "%1$s" (%2$s) is an Elementor V4 element that %3$s; Elementor\'s save would remove it, and this tool does not remove V4 elements. %4$s and repeat the call to keep it, or make the edit in Elementor\'s editor, which does not load the element, and publish the page there to save it without it.',
+            $id,
+            $type,
+            $cause,
+            $step
+        );
+    }
+
+    public static function unloaded_v4_cause(): array {
+        if ( self::feature_active( self::ATOMIC_EDITOR ) ) {
+            return array( 'Elementor does not load now: its plugin is not active, or Elementor\'s Element Manager or one of its experiments switches it off', 'Switch that back on' );
+        }
+        return array( 'Elementor loads only while its Atomic Editor is on, and it is off', 'Turn the Atomic Editor on (Elementor › Settings › Atomic Editor)' );
+    }
+
+    public function v4_unloaded( string $type ): ?array {
+        $widgets = $this->widgets();
+        if ( array() === $widgets || isset( $widgets[ $type ] ) ) {
+            return null;
+        }
+        $manager = null;
+        if ( null !== $this->elements_manager ) {
+            $manager = call_user_func( $this->elements_manager );
+        } elseif ( class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->elements_manager ) ) {
+            $manager = \Elementor\Plugin::$instance->elements_manager;
+        }
+        if ( is_object( $manager ) && method_exists( $manager, 'get_element_types' ) && is_object( $manager->get_element_types( $type ) ) ) {
+            return null;
+        }
+        return self::unloaded_v4_cause();
+    }
+
     private static function inventory( array $elements, string $parent = '' ): array {
         $all = array();
         foreach ( $elements as $element ) {
@@ -1621,10 +1883,13 @@ final class Elementor_Adapter extends Layout_Adapter {
             }
             $id         = (string) $element['id'];
             $el_type    = isset( $element['elType'] ) ? (string) $element['elType'] : '';
+            $type       = 'widget' === $el_type && isset( $element['widgetType'] ) ? (string) $element['widgetType'] : $el_type;
+            $settings   = isset( $element['settings'] ) && is_array( $element['settings'] ) ? $element['settings'] : array();
             $all[ $id ] = array(
-                'type'   => 'widget' === $el_type && isset( $element['widgetType'] ) ? (string) $element['widgetType'] : $el_type,
+                'type'   => $type,
                 'parent' => $parent,
-                'leaves' => self::leaves( isset( $element['settings'] ) && is_array( $element['settings'] ) ? $element['settings'] : array(), '' ),
+                'leaves' => self::leaves( $settings, '' ),
+                'v4'     => self::is_v4_element( $type, $settings ),
             );
             if ( isset( $element['elements'] ) && is_array( $element['elements'] ) ) {
                 $all += self::inventory( $element['elements'], $id );
@@ -1694,17 +1959,81 @@ final class Elementor_Adapter extends Layout_Adapter {
         );
     }
 
-    public static function v4_unavailable(): array {
-        $off = array();
-        if ( ! self::ability_registered( self::V4_ABILITY ) ) {
+    const NATIVE_ICON_LIBRARIES = array(
+        'fa-regular' => array( 'far', 'regular' ),
+        'fa-solid'   => array( 'fas', 'solid' ),
+        'fa-brands'  => array( 'fab', 'brands' ),
+    );
+
+    public static function icon_libraries() {
+        if ( ! class_exists( '\\Elementor\\Icons_Manager' ) || ! is_callable( array( '\\Elementor\\Icons_Manager', 'get_icon_manager_tabs' ) ) ) {
+            return 'Elementor\'s icon manager is not loaded.';
+        }
+        if ( is_callable( array( '\\Elementor\\Icons_Manager', 'is_migration_allowed' ) ) && ! \Elementor\Icons_Manager::is_migration_allowed() ) {
+            return 'Elementor\'s Font Awesome 4 to 5 upgrade has not run on this site, and until it does Elementor\'s own editor changes no icon either. An administrator runs it under Elementor › Tools › Font Awesome Upgrade.';
+        }
+        $native = array();
+        foreach ( self::NATIVE_ICON_LIBRARIES as $name => $library ) {
+            $native[ $name ] = array(
+                'name'          => $name,
+                'prefix'        => 'fa-',
+                'displayPrefix' => $library[0],
+                'fetchJson'     => defined( 'ELEMENTOR_ASSETS_URL' ) ? ELEMENTOR_ASSETS_URL . 'lib/font-awesome/js/' . $library[1] . '.js' : '',
+            );
+        }
+        $native    = apply_filters( 'elementor/icons_manager/native', $native );
+        $tabs      = array_replace( is_array( $native ) ? $native : array(), (array) \Elementor\Icons_Manager::get_icon_manager_tabs() );
+        $libraries = array();
+        foreach ( $tabs as $name => $tab ) {
+            if ( ! is_array( $tab ) || '' === (string) $name ) {
+                continue;
+            }
+            $libraries[ (string) $name ] = array(
+                'prefix'         => isset( $tab['prefix'] ) && is_string( $tab['prefix'] ) ? $tab['prefix'] : '',
+                'display_prefix' => isset( $tab['displayPrefix'] ) && is_string( $tab['displayPrefix'] ) ? $tab['displayPrefix'] : '',
+                'names'          => self::icon_names( isset( $tab['fetchJson'] ) && is_string( $tab['fetchJson'] ) ? $tab['fetchJson'] : '' ),
+            );
+        }
+        return $libraries;
+    }
+
+    private static function icon_names( string $url ): ?array {
+        if ( ! defined( 'ELEMENTOR_ASSETS_URL' ) || ! defined( 'ELEMENTOR_ASSETS_PATH' ) || '' === $url || 0 !== strpos( $url, ELEMENTOR_ASSETS_URL ) ) {
+            return null;
+        }
+        $file = ELEMENTOR_ASSETS_PATH . substr( $url, strlen( ELEMENTOR_ASSETS_URL ) );
+        $json = is_readable( $file ) ? file_get_contents( $file ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a file of Elementor's own assets.
+        $list = is_string( $json ) ? json_decode( $json, true ) : null;
+        if ( ! is_array( $list ) || ! isset( $list['icons'] ) || ! is_array( $list['icons'] ) ) {
+            return null;
+        }
+        return array_values( array_filter( $list['icons'], 'is_string' ) );
+    }
+
+    public static function library_svg( int $attachment_id ): ?array {
+        if ( 'attachment' !== get_post_type( $attachment_id ) || 'image/svg+xml' !== get_post_mime_type( $attachment_id ) || ! current_user_can( 'read_post', $attachment_id ) ) {
+            return null;
+        }
+        $url = esc_url_raw( (string) wp_get_attachment_url( $attachment_id ) );
+        return '' === $url ? null : array( 'id' => $attachment_id, 'url' => $url );
+    }
+
+    public static function v4_unavailable( string $ability = self::V4_ABILITY ): array {
+        $ability = self::V4_INSERT_ABILITY === $ability ? self::V4_INSERT_ABILITY : self::V4_ABILITY;
+        $tool    = self::V4_INSERT_ABILITY === $ability ? self::V4_INSERT_TOOL : self::V4_TOOL;
+        $off     = array();
+        if ( ! self::ability_registered( $ability ) ) {
             $off[] = 'Elementor’s abilities are not registered: they need Elementor 4.3 or later on WordPress 6.9 or later, and a change in Elementor’s code or an error while registering them also stops them (an error is written to the PHP error log)';
         }
+        if ( class_exists( self::V4_GATE ) && method_exists( self::V4_GATE, 'is_available' ) && is_wp_error( call_user_func( array( self::V4_GATE, 'is_available' ), $ability ) ) ) {
+            $off[] = self::ATOMIC_OFF_REASON;
+        }
         $enabled = array_map( 'strval', array_filter( (array) get_option( 'easy_mcp_ai_enabled_abilities', array() ), 'is_scalar' ) );
-        if ( ! in_array( self::V4_ABILITY, $enabled, true ) ) {
-            $off[] = 'Elementor’s abilities are not switched on in Easy MCP AI › Tools';
+        if ( ! in_array( $ability, $enabled, true ) ) {
+            $off[] = self::V4_ABILITY === $ability ? 'Elementor’s abilities are not switched on in Easy MCP AI › Tools' : 'it is not switched on in Easy MCP AI › Tools';
         }
         if ( array() === $off ) {
-            $caller = self::caller_reason( self::V4_TOOL );
+            $caller = self::caller_reason( $tool );
             if ( null !== $caller ) {
                 $off[] = $caller;
             }

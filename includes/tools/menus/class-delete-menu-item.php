@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Menus;
 
+use Easy_MCP_AI\MCP\Wp_Die_Refusal;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Delete_Outcome;
 
@@ -72,7 +73,14 @@ class Delete_Menu_Item extends Base_Tool {
         $request = new \WP_REST_Request( 'DELETE', '/wp/v2/menu-items/' . $item_id );
         $request->set_param( 'force', true );
 
-        $response = rest_do_request( $request );
+        $response = Menu_Write_Stop::existing(
+            static function () use ( $request ) {
+                return rest_do_request( $request );
+            },
+            $this->get_name(),
+            $item_id,
+            'deleting'
+        );
 
         if ( $response->is_error() ) {
             self::throw_rest_error( $response );
@@ -92,7 +100,7 @@ class Delete_Menu_Item extends Base_Tool {
             try {
                 $this->update_menu_item( $child, $plan['items'][ $child ], array( 'parent' => $plan['parent'] ) );
                 $moved[] = $child;
-            } catch ( \RuntimeException $e ) {
+            } catch ( \RuntimeException | Wp_Die_Refusal $e ) {
                 return array_merge(
                     array(
                         'error' => sprintf(
@@ -107,7 +115,7 @@ class Delete_Menu_Item extends Base_Tool {
                         'reparented'     => $moved,
                         'failed'         => array(
                             'id'    => $child,
-                            'error' => $e->getMessage(),
+                            'error' => Menu_Write_Stop::error_text( $e ),
                         ),
                         'not_reparented' => array_slice( $plan['children'], $index + 1 ),
                     )

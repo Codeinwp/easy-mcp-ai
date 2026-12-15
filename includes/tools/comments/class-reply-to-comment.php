@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Comments;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -85,6 +86,16 @@ class Reply_To_Comment extends Base_Tool {
         if ( null !== $refusal ) {
             throw \Easy_MCP_AI\MCP\Detailed_Runtime_Error::for_validation( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        return Hidden_Post_Types::run_for_post(
+            (int) $parent->comment_post_ID,
+            function () use ( $params, $parent, $will_approve, $approve_parent ): array {
+                Hidden_Post_Types::refuse_unreadable_post( (int) $parent->comment_post_ID );
+                return $this->reply( $params, $parent, $will_approve, $approve_parent );
+            }
+        );
+    }
+
+    private function reply( array $params, $parent, bool $will_approve, bool $approve_parent ): array {
         $created  = $this->rest_request( 'POST', '/wp/v2/comments', $params );
         $reply_id = isset( $created['id'] ) ? (int) $created['id'] : 0;
         if ( $reply_id < 1 ) {

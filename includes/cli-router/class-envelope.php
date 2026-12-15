@@ -9,6 +9,8 @@ final class Envelope {
 
     const OUTPUT_MAX_BYTES = 65536;
 
+    private static $output_cap = self::OUTPUT_MAX_BYTES;
+
     const LIST_MAX = 100;
 
     const ITEM_MAX_BYTES = 2048;
@@ -16,8 +18,8 @@ final class Envelope {
     public static function build( Context $ctx, int $exit_code, bool $delegated ): array {
         $stdout    = $ctx->out->stdout();
         $stderr    = $ctx->out->stderr();
-        $output    = self::cut( $stdout, self::OUTPUT_MAX_BYTES );
-        $error     = self::cut( $stderr, self::OUTPUT_MAX_BYTES );
+        $output    = self::cut( $stdout, self::$output_cap );
+        $error     = self::cut( $stderr, self::$output_cap );
         $warnings  = self::cut_list( $ctx->out->warnings() );
         $notes     = self::cut_list( $ctx->notes() );
         $truncated = strlen( $output ) < strlen( $stdout ) || strlen( $error ) < strlen( $stderr ) || $warnings[1] || $notes[1];
@@ -49,6 +51,18 @@ final class Envelope {
             'redacted'         => $ctx->redacted_fields(),
             'notes'            => $notes[0],
         );
+    }
+
+    public static function output_cap(): int {
+        return self::$output_cap;
+    }
+
+    public static function set_output_cap( int $cap ): void {
+        self::$output_cap = max( self::OUTPUT_MAX_BYTES, $cap );
+    }
+
+    public static function for_reply( array $envelope ): array {
+        return \Easy_MCP_AI\MCP\Reply_Fit::long_last( $envelope, array( 'stderr', 'output' ) );
     }
 
     public static function cut( string $text, int $max ): string {

@@ -28,12 +28,12 @@ final class Text_Replacement {
         "'"  => "(?:'|&#0*39;|&#x0*27;|&apos;|\\x{2018}|\\x{2019}|&lsquo;|&rsquo;|&#0*821[67];|&#x0*201[89];)",
     );
 
-    public static function arguments( array $op ) {
+    public static function arguments( array $op, string $name = 'replace_text' ) {
         if ( ! isset( $op['search'] ) || ! is_string( $op['search'] ) || '' === $op['search'] ) {
-            return 'replace_text needs `search`, the exact text to find as stored (HTML included), not empty.';
+            return $name . ' needs `search`, the exact text to find as stored (HTML included), not empty.';
         }
         if ( ! isset( $op['replace'] ) || ! is_string( $op['replace'] ) ) {
-            return 'replace_text needs `replace`, a string ("" removes the text).';
+            return $name . ' needs `replace`, a string ("" removes the text).';
         }
         $expected = self::expected_count( $op );
         if ( is_string( $expected ) ) {
@@ -107,7 +107,7 @@ final class Text_Replacement {
 
     public static function shown( array $results, array $planned ): array {
         foreach ( $results as $index => $result ) {
-            if ( 'replace_text' !== $result['op'] || ! isset( $result['passages'] ) || ! is_array( $result['passages'] ) ) {
+            if ( ! in_array( $result['op'], array( 'replace_text', Elementor_Editor::LAYOUT_OP ), true ) || ! isset( $result['passages'] ) || ! is_array( $result['passages'] ) ) {
                 continue;
             }
             $results[ $index ]['before'] = array_column( $result['passages'], 'before' );
@@ -135,23 +135,35 @@ final class Text_Replacement {
         foreach ( array_keys( $values ) as $field ) {
             $names[] = '"' . $field . '"';
         }
-        $refusal = sprintf( '`search` is not in %s %s of %s exactly as sent, so nothing is replaced.', 1 === count( $names ) ? 'field' : 'fields', implode( ', ', $names ), $where );
+        $refusal  = sprintf( '`search` is not in %s %s of %s exactly as sent, so nothing is replaced.', 1 === count( $names ) ? 'field' : 'fields', implode( ', ', $names ), $where );
+        $labelled = array();
+        foreach ( $values as $field => $stored ) {
+            $labelled[ sprintf( 'field "%s"', $field ) ] = $stored;
+        }
+        $near = self::near_matches( $search, $labelled, null );
+        if ( '' !== $near ) {
+            return sprintf( '%s %s', $refusal, $near );
+        }
+        return sprintf( '%s %s', $refusal, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ? 'Read the stored value with wp_get_page_layout (`element` and `include_settings: true`) and send `search` exactly as stored, HTML included.' : 'Send `search` exactly as stored, HTML included.' );
+    }
+
+    public static function near_matches( string $search, array $values, ?int $budget ): string {
         $near    = array();
         $pattern = self::near_pattern( $search );
-        foreach ( null === $pattern ? array() : $values as $field => $stored ) {
-            if ( '' === $stored || strlen( $stored ) * $pattern['bytes'] > self::NEAR_WORK_MAX ) {
+        $spent   = 0;
+        foreach ( null === $pattern ? array() : $values as $label => $stored ) {
+            $work = strlen( $stored ) * $pattern['bytes'];
+            if ( '' === $stored || $work > self::NEAR_WORK_MAX || ( null !== $budget && $spent + $work > $budget ) ) {
                 continue;
             }
+            $spent += $work;
             $at = 0;
             while ( count( $near ) < self::MAX_PASSAGES && 1 === preg_match( $pattern['pattern'], $stored, $match, PREG_OFFSET_CAPTURE, $at ) ) {
-                $near[] = sprintf( 'field "%s": %s', $field, self::near_quote( $match[0][0] ) );
+                $near[] = sprintf( '%s: %s', $label, self::near_quote( $match[0][0] ) );
                 $at     = $match[0][1] + strlen( $match[0][0] );
             }
         }
-        if ( array() !== $near ) {
-            return sprintf( '%s Stored text that nearly matches, quoted as JSON exactly as stored (send it as `search` if it is the text meant): %s.', $refusal, implode( '; ', $near ) );
-        }
-        return sprintf( '%s %s', $refusal, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ? 'Read the stored value with wp_get_page_layout (`element` and `include_settings: true`) and send `search` exactly as stored, HTML included.' : 'Send `search` exactly as stored, HTML included.' );
+        return array() === $near ? '' : sprintf( 'Stored text that nearly matches, quoted as JSON exactly as stored (send it as `search` if it is the text meant): %s.', implode( '; ', $near ) );
     }
 
     private static function near_pattern( string $search ): ?array {

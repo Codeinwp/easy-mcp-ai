@@ -96,7 +96,7 @@ final class Tool_Policy {
         if ( ! empty( $annotations['readOnlyHint'] ) ) {
             return 'read';
         }
-        return \Easy_MCP_AI\Approvals\Approval_Gate::annotations_destructive( $annotations ) ? 'destructive' : 'write';
+        return \Easy_MCP_AI\Approvals\Approval_Switch::annotations_destructive( $annotations ) ? 'destructive' : 'write';
     }
 
     public static function held_by( string $category, string $policy ): bool {

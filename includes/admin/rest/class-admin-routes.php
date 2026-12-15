@@ -76,6 +76,7 @@ class Admin_Routes {
 
         ( new Feedback_Controller() )->register_routes();
         ( new Rest_Namespaces_Controller() )->register_routes();
+        ( new Provider_Ips_Controller() )->register_routes();
     }
 
     public function tool_groups() {
@@ -165,7 +166,7 @@ class Admin_Routes {
         $tools = 0;
         if ( $this->tool_registry && method_exists( $this->tool_registry, 'get_tools_by_category' ) ) {
             $tools = Dashboard_Controller::count_active_tools(
-                (array) $this->tool_registry->get_tools_by_category(),
+                Dashboard_Controller::registered_names( $this->tool_registry ),
                 \Easy_MCP_AI\Tools\Tool_State::off_names( $this->tool_registry ),
                 (array) \Easy_MCP_AI\Config::get( 'easy_mcp_ai_allowed_tool_patterns', array() )
             );

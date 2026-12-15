@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class History_Diff extends Base_Tool {
     public function get_name() { return 'wp_history_diff'; }
     public function get_description() {
-        return 'Diff two change-history entries (or one entry against current live state if "id_b" is omitted). Returns per-field before/after for keys that differ. Both entries must refer to the same object_type and object_id, or the call fails with an error. Non-admin callers (without the `easy_mcp_ai_view_all_history` capability) can only diff entries they originated. Sensitive fields (e.g. passwords, emails) are shown as the literal string "[REDACTED]" on both sides rather than their real values. When comparing against live state, the current value cannot always be read — the object type may have no live reader, the plugin that owns it may be inactive, or reading it may need a capability the caller lacks. In that case the response carries "live_state": "unreadable" with an empty "diff" and a "note" explaining why: an empty diff there means no comparison was made, NOT that nothing changed. An "explanations" object may also be present: these are notes the log recorded about the entry itself (e.g. why a post\'s previous body text is not recoverable), not fields of the object, so they are reported separately rather than compared. A "not_compared" object may also be present, on either kind of comparison: it maps each field that could not be compared to the reason why — it appears on only ONE side (recorded but not returned by the live reader, present now but never captured, or recorded in only one of the two entries), or a term-assignment entry holds no comparable set (it could not read the set when it was recorded, or an earlier version recorded only the terms an addition named). Those fields were not compared at all, so their absence from "diff" is a limit of the comparison, not evidence that the object did or did not change.';
+        return 'Diff two change-history entries (or one entry against current live state if "id_b" is omitted). Returns per-field before/after for keys that differ. Both entries must refer to the same object_type and object_id, or the call fails with an error. Non-admin callers (without the `easy_mcp_ai_view_all_history` capability) can only diff entries they originated. Sensitive fields (e.g. passwords, emails) are shown as the literal string "[REDACTED]" on both sides rather than their real values. When comparing against live state, the current value cannot always be read — the object type may have no live reader, the plugin that owns it may be inactive, or reading it may need a capability the caller lacks. In that case the response carries "live_state": "unreadable" with an empty "diff" and a "note" explaining why: an empty diff there means no comparison was made, NOT that nothing changed. An "explanations" object may also be present: these are notes the log recorded about the entry itself (e.g. why a post\'s previous body text is not recoverable), not fields of the object, so they are reported separately rather than compared. A "not_compared" object may also be present, on either kind of comparison: it maps each field that could not be compared to the reason why — it appears on only ONE side (recorded but not returned by the live reader, present now but never captured, or recorded in only one of the two entries), or a term-assignment entry holds no comparable set (it could not read the set when it was recorded, or an earlier version recorded only the terms an addition named). Those fields were not compared at all, so their absence from "diff" is a limit of the comparison, not evidence that the object did or did not change. Stored body text (`post_content` of a post, media or raw `db_row` posts entry, a product\'s `description`, a page builder\'s layout meta such as `_elementor_data`) is compared only when the caller can edit the post now; otherwise it is left out and "post_content_withheld" says why.';
     }
     public function get_category() { return 'history'; }
     public function get_required_capability() { return 'read'; }
@@ -52,6 +52,8 @@ class History_Diff extends Base_Tool {
         $a_after   = ! empty( $row_a['after_value'] ) ? json_decode( $row_a['after_value'], true ) : array();
         $a_unknown = $this->term_set_unknown( $row_a, 'older' );
 
+        $withheld = History_Get::withhold_body( $row_a, $a_after, $can_view_all );
+
         $explanations = $this->take_explanations( $a_after, (string) $row_a['object_type'] );
 
         if ( isset( $args['id_b'] ) ) {
@@ -69,6 +71,7 @@ class History_Diff extends Base_Tool {
             }
             $b_after   = ! empty( $row_b['after_value'] ) ? json_decode( $row_b['after_value'], true ) : array();
             $b_unknown = $this->term_set_unknown( $row_b, 'newer' );
+            $withheld  = History_Get::withhold_body( $row_b, $b_after, $can_view_all ) || $withheld;
             $b_label   = (int) $row_b['id'];
         } else {
             $b_unknown = null;
@@ -90,13 +93,17 @@ class History_Diff extends Base_Tool {
                 if ( $explanations ) {
                     $out['explanations'] = $explanations;
                 }
+                if ( $withheld ) {
+                    $out['post_content_withheld'] = History_Get::withheld_reason();
+                }
                 return $out;
             }
             if ( is_array( $b_after ) ) {
                 $redacted = \Easy_MCP_AI\History\Change_Redactor::redact( $b_after );
                 $b_after  = $redacted['value'];
             }
-            $b_label = 'live';
+            $withheld = History_Get::withhold_body( $row_a, $b_after, $can_view_all ) || $withheld;
+            $b_label  = 'live';
         }
 
         $explanations = array_merge( $explanations, $this->take_explanations( $b_after, (string) $row_a['object_type'] ) );
@@ -148,6 +155,9 @@ class History_Diff extends Base_Tool {
         }
         if ( $explanations ) {
             $out['explanations'] = $explanations;
+        }
+        if ( $withheld ) {
+            $out['post_content_withheld'] = History_Get::withheld_reason();
         }
         return $out;
     }

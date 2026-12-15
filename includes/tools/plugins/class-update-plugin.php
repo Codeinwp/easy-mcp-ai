@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Plugins;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Lifecycle_Guard;
+use Easy_MCP_AI\Tools\Upgrader_Download_Storage;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -78,10 +79,14 @@ class Update_Plugin extends Base_Tool {
 
         $skin     = new \WP_Ajax_Upgrader_Skin();
         $upgrader = new \Plugin_Upgrader( $skin );
-        $result   = $this->run_bulk_upgrade( $upgrader, $plugin, $offer );
-        self::refuse_ignored_offer( $offer, $result, $plugin, (string) $version );
-
-        $item = $this->interpret_upgrade_result( $result, $skin, $upgrader, $plugin, 'Plugin update failed.' );
+        $item     = Upgrader_Download_Storage::run(
+            function () use ( $upgrader, $plugin, $offer, $version, $skin ) {
+                $result = $this->run_bulk_upgrade( $upgrader, $plugin, $offer );
+                self::refuse_ignored_offer( $offer, $result, $plugin, (string) $version );
+                return $this->interpret_upgrade_result( $result, $skin, $upgrader, $plugin, 'Plugin update failed.' );
+            },
+            'the plugin was not updated'
+        );
 
         return array(
             'plugin'         => $plugin,

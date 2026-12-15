@@ -36,9 +36,14 @@ final class Tool_Directories {
         'contact-form-7'      => 'contact-form-7',
         'smart-slider-3'      => 'smart-slider',
         'wpforms'             => 'wpforms',
+        'fluentform'          => 'fluentform',
+        'forminator'          => 'forminator',
         'loco-translate'      => 'loco-translate',
+        'translatepress'      => 'translatepress',
         'wp-mail-smtp'        => 'wp-mail-smtp',
+        'custom-post-type-ui' => 'custom-post-type-ui',
         'wordfence'           => 'wordfence',
+        'pods'                => 'pods',
         'buddypress'          => 'buddypress',
         'yoast-seo'           => 'seo/yoast',
         'rank-math'           => 'seo/rank-math',
@@ -54,6 +59,10 @@ final class Tool_Directories {
     const BUILDERS = 'builders';
 
     const TRANSLATIONS = 'translations';
+
+    const OCEANWP = 'oceanwp';
+
+    const GENERATEPRESS = 'generatepress';
 
     const TEMPLATES = 'templates';
 
@@ -85,6 +94,9 @@ final class Tool_Directories {
         'Easy_MCP_AI\\Tools\\Media\\Edit_Media_Image'         => array( 'wp_edit_media_image', array( 'image_editor' ) ),
         'Easy_MCP_AI\\Tools\\Media\\Regenerate_Media_Sizes'   => array( 'wp_regenerate_media_sizes', array( 'image_editor' ) ),
         'Easy_MCP_AI\\Tools\\Builders\\Update_Page_Layout'    => array( 'wp_update_page_layout', array( 'builder_version' ) ),
+        'Easy_MCP_AI\\Tools\\Builders\\Get_Elementor_Addon_Modules'    => array( 'wp_get_elementor_addon_modules', array( 'elementor_addon' ) ),
+        'Easy_MCP_AI\\Tools\\Builders\\Update_Elementor_Addon_Modules' => array( 'wp_update_elementor_addon_modules', array( 'elementor_addon' ) ),
+        'Easy_MCP_AI\\Tools\\Builders\\List_Elementor_Addon_Templates' => array( 'wp_list_elementor_addon_templates', array( 'elementor_addon' ) ),
         'Easy_MCP_AI\\Tools\\BuddyPress\\List_Groups'          => array( 'wp_bp_list_groups', array( 'bp_groups' ) ),
         'Easy_MCP_AI\\Tools\\BuddyPress\\Get_Group'            => array( 'wp_bp_get_group', array( 'bp_groups' ) ),
         'Easy_MCP_AI\\Tools\\BuddyPress\\List_Group_Members'   => array( 'wp_bp_list_group_members', array( 'bp_groups' ) ),
@@ -118,6 +130,8 @@ final class Tool_Directories {
         'Easy_MCP_AI\\Tools\\Loco_Translate\\List_Files'          => array( 'wp_loco_list_files', array( 'loco_classes' ) ),
         'Easy_MCP_AI\\Tools\\Loco_Translate\\Get_Translations'    => array( 'wp_loco_get_translations', array( 'loco_classes' ) ),
         'Easy_MCP_AI\\Tools\\Loco_Translate\\Update_Translations' => array( 'wp_loco_update_translations', array( 'loco_classes', 'loco_tested_version' ) ),
+        'Easy_MCP_AI\\Tools\\TranslatePress\\List_Strings'        => array( 'wp_translatepress_list_strings', array( 'translatepress_classes' ) ),
+        'Easy_MCP_AI\\Tools\\TranslatePress\\Update_Translations' => array( 'wp_translatepress_update_translations', array( 'translatepress_classes', 'translatepress_tested_version' ) ),
         'Easy_MCP_AI\\Tools\\Site_Kit\\GSC_Query_Performance' => array( 'wp_sitekit_gsc_query_performance', array( 'sitekit_connection' ) ),
         'Easy_MCP_AI\\Tools\\Redirection\\Create_Redirect'    => array( 'wp_redirection_create_redirect', array( 'redirection_groups' ) ),
         'Easy_MCP_AI\\Tools\\WooCommerce\\List_Shipping_Zones'    => array( 'wp_wc_list_shipping_zones', array( 'wc_shipping' ) ),
@@ -148,11 +162,11 @@ final class Tool_Directories {
     );
 
     public static function enabled(): array {
-        return array_values( array_unique( array_merge( self::ALWAYS_ON, self::templates(), self::external_data(), self::plugin_groups(), self::builders(), self::translations() ) ) );
+        return array_values( array_unique( array_merge( self::ALWAYS_ON, self::templates(), self::external_data(), self::plugin_groups(), self::builders(), self::translations(), self::oceanwp(), self::generatepress() ) ) );
     }
 
     public static function all(): array {
-        return array_values( array_unique( array_merge( self::ALWAYS_ON, array( self::TEMPLATES ), self::EXTERNAL_DATA, array_values( self::PLUGIN_GROUPS ), array( self::BUILDERS, self::TRANSLATIONS ) ) ) );
+        return array_values( array_unique( array_merge( self::ALWAYS_ON, array( self::TEMPLATES ), self::EXTERNAL_DATA, array_values( self::PLUGIN_GROUPS ), array( self::BUILDERS, self::TRANSLATIONS, self::OCEANWP, self::GENERATEPRESS ) ) ) );
     }
 
     public static function external_data(): array {
@@ -198,6 +212,9 @@ final class Tool_Directories {
             if ( in_array( $dir, self::PLUGIN_GROUPS, true ) && ! in_array( $dir, self::plugin_groups(), true ) ) {
                 return null;
             }
+            if ( self::BUILDERS === $dir && array() === self::builders() ) {
+                return null;
+            }
             return self::first_lacking( $gated[1] );
         }
         return null;
@@ -205,17 +222,45 @@ final class Tool_Directories {
 
     public static function hidden_tool( string $tool_name ): ?Base_Tool {
         if ( null !== self::missing_requirement( $tool_name ) ) {
-            $class = array_search( $tool_name, self::TEMPLATE_TOOLS, true );
-            foreach ( self::PREREQUISITE_GATED as $gated_class => $gated ) {
-                if ( $gated[0] === $tool_name ) {
-                    $class = $gated_class;
-                }
-            }
-            return false === $class ? null : new $class();
+            $class = self::gated_class( $tool_name );
+            return null === $class ? null : new $class();
         }
+        $catalogue = self::inactive_catalogue( $tool_name );
+        return null === $catalogue ? null : $catalogue->get_tool( $tool_name );
+    }
+
+    public static function hidden_tool_record( string $tool_name ): ?array {
+        if ( null !== self::missing_requirement( $tool_name ) ) {
+            $class = self::gated_class( $tool_name );
+            return null === $class ? null : Tool_Registry::record_of_class( $class );
+        }
+        $catalogue = self::inactive_catalogue( $tool_name );
+        return null === $catalogue ? null : $catalogue->get_tool_record( $tool_name );
+    }
+
+    public static function hidden_tool_access( string $tool_name ): ?array {
+        if ( null !== self::missing_requirement( $tool_name ) ) {
+            $class = self::gated_class( $tool_name );
+            return null === $class ? null : Tool_Registry::access_of_class( $class );
+        }
+        $catalogue = self::inactive_catalogue( $tool_name );
+        return null === $catalogue ? null : $catalogue->get_tool_access( $tool_name );
+    }
+
+    private static function gated_class( string $tool_name ): ?string {
+        $class = array_search( $tool_name, self::TEMPLATE_TOOLS, true );
+        foreach ( self::PREREQUISITE_GATED as $gated_class => $gated ) {
+            if ( $gated[0] === $tool_name ) {
+                $class = $gated_class;
+            }
+        }
+        return false === $class ? null : $class;
+    }
+
+    private static function inactive_catalogue( string $tool_name ): ?Tool_Registry {
         foreach ( self::inactive_groups() as $slug => $group ) {
             if ( in_array( $tool_name, array_column( $group['tools'], 'name' ), true ) ) {
-                return self::catalogue( self::PLUGIN_GROUPS[ $slug ] )->get_tool( $tool_name );
+                return self::catalogue( self::PLUGIN_GROUPS[ $slug ] );
             }
         }
         return null;
@@ -236,24 +281,27 @@ final class Tool_Directories {
         return $registry;
     }
 
-    public static function hidden_tools(): array {
-        $hidden = array();
-        foreach ( array_merge( array_values( self::TEMPLATE_TOOLS ), array_column( self::PREREQUISITE_GATED, 0 ) ) as $name ) {
-            $tool = self::hidden_tool( $name );
-            if ( null !== $tool ) {
-                $hidden[ $name ] = $tool;
-            }
-        }
+    public static function hidden_tool_records(): array {
+        $inactive = array();
         foreach ( self::inactive_groups() as $slug => $group ) {
             $registry = self::catalogue( self::PLUGIN_GROUPS[ $slug ] );
             foreach ( array_column( $group['tools'], 'name' ) as $name ) {
-                $tool = $registry->get_tool( $name );
-                if ( $tool instanceof Base_Tool ) {
-                    $hidden[ $name ] = $tool;
+                $record = $registry->get_tool_record( $name );
+                if ( null !== $record ) {
+                    $inactive[ $name ] = $record;
                 }
             }
         }
-        return $hidden;
+        $hidden = array();
+        $gated  = array_combine( array_keys( self::PREREQUISITE_GATED ), array_column( self::PREREQUISITE_GATED, 0 ) );
+        foreach ( array_merge( self::TEMPLATE_TOOLS, $gated ) as $class => $name ) {
+            if ( null !== self::missing_requirement( $name ) ) {
+                $hidden[ $name ] = Tool_Registry::record_of_class( $class );
+            } elseif ( isset( $inactive[ $name ] ) ) {
+                $hidden[ $name ] = $inactive[ $name ];
+            }
+        }
+        return $hidden + $inactive;
     }
 
     public static function is_prerequisite_gated( string $class ): bool {
@@ -304,6 +352,8 @@ final class Tool_Directories {
                 return false === Image_Editor_State::available();
             case 'builder_version':
                 return \Easy_MCP_AI\Builders\Builder_Registry::any_present() && ! \Easy_MCP_AI\Builders\Builder_Registry::any_writes_here();
+            case 'elementor_addon':
+                return array() === \Easy_MCP_AI\Builders\Addons\Elementor_Addon_Packs::active();
             case 'bp_groups':
                 return Integration_State::buddypress_component_off( 'groups' );
             case 'bp_messages':
@@ -330,6 +380,10 @@ final class Tool_Directories {
                 return function_exists( 'loco_plugin_version' ) && null !== \Easy_MCP_AI\Loco\Loco_Catalogue::missing_class();
             case 'loco_tested_version':
                 return function_exists( 'loco_plugin_version' ) && ! \Easy_MCP_AI\Loco\Loco_Catalogue::writes_here();
+            case 'translatepress_classes':
+                return \Easy_MCP_AI\TranslatePress\TranslatePress_Store::is_active() && null !== \Easy_MCP_AI\TranslatePress\TranslatePress_Store::missing();
+            case 'translatepress_tested_version':
+                return \Easy_MCP_AI\TranslatePress\TranslatePress_Store::is_active() && ! \Easy_MCP_AI\TranslatePress\TranslatePress_Store::writes_here();
             case 'sitekit_connection':
                 return Integration_State::sitekit_never_connected();
             case 'redirection_groups':
@@ -364,6 +418,14 @@ final class Tool_Directories {
         return null === \Easy_MCP_AI\Multilingual\Translation_Registry::active() ? array() : array( self::TRANSLATIONS );
     }
 
+    public static function oceanwp(): array {
+        return function_exists( 'ocean_post_setting_data' ) && \Easy_MCP_AI\Tools\OceanWP\Ocean_Extra::present() ? array( self::OCEANWP ) : array();
+    }
+
+    public static function generatepress(): array {
+        return class_exists( 'GeneratePress_Elements_Helper', false ) && \Easy_MCP_AI\Tools\GeneratePress\GP_Elements::present() ? array( self::GENERATEPRESS ) : array();
+    }
+
     public static function plugin_groups(): array {
         $dirs_on = array();
         foreach ( self::saved_groups() as $group_slug => $group ) {
@@ -384,10 +446,19 @@ final class Tool_Directories {
     }
 
     private static function saved_groups(): array {
+        $slugs = array();
+        foreach ( (array) \get_option( 'easy_mcp_ai_enabled_plugin_groups', array() ) as $group_slug ) {
+            if ( is_string( $group_slug ) && isset( self::PLUGIN_GROUPS[ $group_slug ] ) ) {
+                $slugs[] = $group_slug;
+            }
+        }
+        if ( array() === $slugs ) {
+            return array();
+        }
         $manifest = array_column( Plugin_Integration_Registry::get_groups(), null, 'slug' );
         $saved    = array();
-        foreach ( (array) \get_option( 'easy_mcp_ai_enabled_plugin_groups', array() ) as $group_slug ) {
-            if ( is_string( $group_slug ) && isset( self::PLUGIN_GROUPS[ $group_slug ], $manifest[ $group_slug ] ) ) {
+        foreach ( $slugs as $group_slug ) {
+            if ( isset( $manifest[ $group_slug ] ) ) {
                 $saved[ $group_slug ] = $manifest[ $group_slug ];
             }
         }
@@ -400,11 +471,11 @@ final class Tool_Directories {
     }
 
     public static function relative_dir( string $file, string $root ): ?string {
-        $file = \wp_normalize_path( $file );
-        $root = rtrim( \wp_normalize_path( $root ), '/' ) . '/';
-        if ( 0 !== strpos( $file, $root ) ) {
-            return null;
+        $dir  = \wp_normalize_path( dirname( str_replace( '\\', '/', $file ) ) );
+        $root = rtrim( \wp_normalize_path( $root ), '/' );
+        if ( $dir === $root ) {
+            return '.';
         }
-        return dirname( substr( $file, strlen( $root ) ) );
+        return 0 === strpos( $dir, $root . '/' ) ? substr( $dir, strlen( $root ) + 1 ) : null;
     }
 }

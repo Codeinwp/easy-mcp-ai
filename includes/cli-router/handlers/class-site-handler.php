@@ -114,6 +114,9 @@ class Site_Handler extends Command_Handler {
     public function preflight_delete( Invocation $inv, Context $ctx ): void {
         $this->preflight_multisite( $inv, $ctx );
         $blog = $this->resolve_delete( $inv, $ctx );
+        if ( ! Read_Value::flag( $inv->assoc, 'keep-tables' ) ) {
+            $this->refuse_theme_posts( $ctx, 'Deleting the site', (int) $blog->blog_id );
+        }
         Confirm::ask( $inv, $ctx, "Are you sure you want to delete the '" . $this->trailingslashit( (string) $blog->siteurl ) . "' site?" );
     }
 
@@ -127,7 +130,20 @@ class Site_Handler extends Command_Handler {
             }
             $ctx->require_cap( $cap );
         }
+        $this->refuse_theme_posts( $ctx, 'Emptying the site', 0 );
         Confirm::ask( $inv, $ctx, self::empty_question( $this->site_url() ) );
+    }
+
+    private function refuse_theme_posts( Context $ctx, string $doing, int $blog_id ): void {
+        $refusal = $this->theme_post_refusal( $doing, $blog_id );
+        if ( null !== $refusal ) {
+            $ctx->out->error( $refusal );
+        }
+    }
+
+    protected function theme_post_refusal( string $doing, int $blog_id ): ?string {
+        $refusal = \Easy_MCP_AI\Tools\Theme_Posts::raw_write_refusal_on( $blog_id, $doing );
+        return null === $refusal ? null : trim( $refusal->getMessage() . ' ' . $refusal->get_details() );
     }
 
     public function empty_caps(): array {
@@ -635,10 +651,13 @@ class Site_Handler extends Command_Handler {
         $site_url = $this->trailingslashit( (string) $blog->siteurl );
 
         Confirm::ask( $inv, $ctx, "Are you sure you want to delete the '{$site_url}' site?" );
+        $drop = ! Read_Value::flag( $inv->assoc, 'keep-tables' );
+        if ( $drop ) {
+            $this->refuse_theme_posts( $ctx, 'Deleting the site', (int) $blog->blog_id );
+        }
 
         $ctx->not_captured( self::NOT_CAPTURED_DELETE );
         $blog_id = (int) $blog->blog_id;
-        $drop    = ! Read_Value::flag( $inv->assoc, 'keep-tables' );
         $drops = $drop && ! $this->drop_falls_back( $blog_id, $blog );
         $tables_before = $drops ? $this->site_tables_remain( $blog_id ) : null;
         $did_delete = $this->wpmu_delete_blog( $blog_id, $drop );
@@ -731,6 +750,7 @@ class Site_Handler extends Command_Handler {
 
     public function empty_( Invocation $inv, Context $ctx ): void {
         Confirm::ask( $inv, $ctx, self::empty_question( $this->site_url() ) );
+        $this->refuse_theme_posts( $ctx, 'Emptying the site', 0 );
 
         $ctx->not_captured( self::NOT_CAPTURED_EMPTY );
         $emptied = 0;
@@ -1118,7 +1138,15 @@ class Site_Handler extends Command_Handler {
         if ( ! function_exists( 'wpmu_delete_blog' ) ) {
             require_once ABSPATH . 'wp-admin/includes/ms.php';
         }
-        return \wpmu_delete_blog( $blog_id, $drop );
+        $depth = \Easy_MCP_AI\Tools\Theme_Posts::switch_depth();
+        try {
+            return \wpmu_delete_blog( $blog_id, $drop );
+        } catch ( \Throwable $e ) {
+            while ( \Easy_MCP_AI\Tools\Theme_Posts::switch_depth() > $depth ) {
+                \restore_current_blog();
+            }
+            throw $e;
+        }
     }
 
     protected function get_site( int $blog_id ): ?object {

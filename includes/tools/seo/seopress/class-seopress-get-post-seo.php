@@ -58,6 +58,9 @@ class Seopress_Get_Post_Seo extends Base_Tool {
 		if ( ! get_post( $post_id ) ) {
 			throw new \RuntimeException( 'Post not found.' );
 		}
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			throw new \RuntimeException( sprintf( 'Sorry, you are not allowed to edit post %d, so its stored SEOPress values cannot be read.', $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
 
 		$get = static function ( $key ) use ( $post_id ) {
 			$v = get_post_meta( $post_id, $key, true );

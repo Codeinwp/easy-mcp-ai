@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Posts;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Theme_Posts;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -79,6 +80,10 @@ class Add_Post_Terms extends Base_Tool {
         $this->refuse_missing_post( $post_id );
         if ( ! current_user_can( 'edit_post', $post_id ) ) {
             throw new \RuntimeException( 'You do not have permission to edit this post.' );
+        }
+        $theme = Theme_Posts::refusal( $post_id, (string) get_post_type( $post_id ), 'changing its terms' );
+        if ( null !== $theme ) {
+            throw $theme;
         }
 
         $taxonomy = sanitize_key( (string) $arguments['taxonomy'] );

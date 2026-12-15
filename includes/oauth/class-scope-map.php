@@ -11,11 +11,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Scope_Map {
 
     const SCOPE_MAP = array(
-        'mcp:posts:read'         => array( 'wp_get_post', 'wp_list_posts', 'wp_get_page', 'wp_list_pages', 'wp_list_revisions', 'wp_get_revision', 'wp_get_post_meta', 'wp_get_post_types', 'wp_get_post_statuses', 'wp_count_posts', 'wp_get_post_full', 'wp_get_post_blocks', 'wp_find_in_post', 'wp_find_in_site', 'wp_create_preview_link', 'wp_get_page_layout', 'wp_list_layout_elements', 'wp_list_languages', 'wp_get_translations', 'blocks_execute', 'blocks_schema_get', 'atomic_wind_context', 'blocks_get', 'blocks_list_posts' ),
-        'mcp:posts:write'        => array( 'wp_create_post', 'wp_update_post', 'wp_delete_post', 'wp_create_page', 'wp_update_page', 'wp_delete_page', 'wp_delete_revision', 'wp_restore_revision', 'wp_update_post_meta', 'wp_delete_post_meta', 'wp_get_post_statuses', 'wp_add_post_terms', 'wp_replace_in_post', 'wp_update_post_blocks', 'wp_duplicate_post', 'wp_republish_post', 'wp_update_page_layout', 'wp_link_translations', 'blocks_publish', 'blocks_edit' ),
+        'mcp:posts:read'         => array( 'wp_get_post', 'wp_list_posts', 'wp_get_page', 'wp_list_pages', 'wp_list_revisions', 'wp_get_revision', 'wp_get_post_meta', 'wp_get_post_types', 'wp_get_post_statuses', 'wp_count_posts', 'wp_get_post_full', 'wp_get_post_blocks', 'wp_find_in_post', 'wp_find_in_site', 'wp_create_preview_link', 'wp_get_page_layout', 'wp_list_layout_elements', 'wp_list_elementor_addon_templates', 'wp_oceanwp_get_page_settings', 'wp_list_languages', 'wp_get_translations', 'blocks_execute', 'blocks_schema_get', 'atomic_wind_context', 'blocks_get', 'blocks_list_posts' ),
+        'mcp:posts:write'        => array( 'wp_create_post', 'wp_update_post', 'wp_delete_post', 'wp_create_page', 'wp_update_page', 'wp_delete_page', 'wp_delete_revision', 'wp_restore_revision', 'wp_update_post_meta', 'wp_delete_post_meta', 'wp_get_post_statuses', 'wp_add_post_terms', 'wp_replace_in_post', 'wp_update_post_blocks', 'wp_duplicate_post', 'wp_republish_post', 'wp_update_page_layout', 'wp_oceanwp_update_page_settings', 'wp_link_translations', 'blocks_publish', 'blocks_edit' ),
         'mcp:cpt:read'           => array( 'wp_list_cpt_items', 'wp_get_cpt_item' ),
         'mcp:cpt:write'          => array( 'wp_create_cpt_item', 'wp_update_cpt_item', 'wp_delete_cpt_item' ),
-        'mcp:media:read'         => array( 'wp_get_media', 'wp_list_media', 'wp_count_media' ),
+        'mcp:media:read'         => array( 'wp_get_media', 'wp_list_media', 'wp_count_media', 'wp_audit_media_sizes', 'wp_list_media_files' ),
         'mcp:media:write'        => array( 'wp_upload_media', 'wp_update_media', 'wp_delete_media', 'wp_upload_media_from_url', 'wp_edit_media_image', 'wp_regenerate_media_sizes' ),
         'mcp:taxonomies:read'    => array( 'wp_get_category', 'wp_list_categories', 'wp_get_tag', 'wp_list_tags', 'wp_get_taxonomies', 'wp_count_terms', 'wp_get_term', 'wp_list_terms' ),
         'mcp:taxonomies:write'   => array( 'wp_create_category', 'wp_update_category', 'wp_delete_category', 'wp_create_tag', 'wp_update_tag', 'wp_delete_tag', 'wp_create_term', 'wp_update_term', 'wp_delete_term' ),
@@ -37,8 +37,8 @@ class Scope_Map {
         'mcp:menus:write'        => array( 'wp_create_menu', 'wp_update_menu', 'wp_delete_menu', 'wp_create_menu_item', 'wp_update_menu_item', 'wp_delete_menu_item', 'wp_reorder_menu_items' ),
         'mcp:blocks:read'        => array( 'wp_get_block', 'wp_list_blocks', 'wp_list_patterns', 'wp_get_template', 'wp_list_templates', 'wp_get_global_styles', 'wp_get_active_theme', 'wp_list_themes', 'wp_list_block_types', 'blocks_site_styles' ),
         'mcp:blocks:write'       => array( 'wp_create_block', 'wp_update_block', 'wp_delete_block' ),
-        'mcp:appearance:read'    => array( 'wp_get_theme_mods', 'wp_get_custom_css' ),
-        'mcp:appearance:write'   => array( 'wp_update_template', 'wp_update_global_styles', 'wp_update_theme_mod', 'wp_delete_theme_mod', 'wp_update_custom_css' ),
+        'mcp:appearance:read'    => array( 'wp_get_theme_mods', 'wp_get_custom_css', 'wp_oceanwp_get_modules', 'wp_gp_list_elements', 'wp_gp_get_element' ),
+        'mcp:appearance:write'   => array( 'wp_update_template', 'wp_update_global_styles', 'wp_update_theme_mod', 'wp_delete_theme_mod', 'wp_update_custom_css', 'wp_oceanwp_update_modules', 'wp_gp_create_element', 'wp_gp_update_element' ),
         'mcp:widgets:read'       => array( 'wp_list_sidebars', 'wp_list_widgets', 'wp_get_widget', 'wp_list_widget_types' ),
         'mcp:widgets:write'      => array( 'wp_create_widget', 'wp_update_widget', 'wp_delete_widget' ),
         'mcp:plugins:read'       => array( 'wp_list_plugins', 'wp_list_plugin_updates' ),
@@ -47,8 +47,8 @@ class Scope_Map {
         'mcp:themes:read'        => array( 'wp_list_themes', 'wp_get_active_theme' ),
         'mcp:themes:write'       => array( 'wp_switch_theme', 'wp_update_theme' ),
         'mcp:theme_files:write'  => array( 'wp_install_theme', 'wp_delete_theme' ),
-        'mcp:settings:read'      => array( 'wp_get_site_settings' ),
-        'mcp:settings:write'     => array( 'wp_update_site_settings' ),
+        'mcp:settings:read'      => array( 'wp_get_site_settings', 'wp_get_elementor_addon_modules' ),
+        'mcp:settings:write'     => array( 'wp_update_site_settings', 'wp_update_elementor_addon_modules' ),
         'mcp:woocommerce:read'   => array( 'wp_wc_get_product', 'wp_wc_list_products', 'wp_wc_get_order', 'wp_wc_list_orders', 'wp_wc_get_customer', 'wp_wc_list_customers', 'wp_wc_list_coupons', 'wp_wc_get_coupon', 'wp_wc_list_order_notes', 'wp_wc_list_order_refunds', 'wp_wc_list_payment_gateways', 'wp_wc_list_shipping_methods', 'wp_wc_list_shipping_zones', 'wp_wc_list_tax_rates', 'wp_wc_list_webhooks', 'wp_wc_list_product_categories', 'wp_wc_list_product_variations', 'wp_wc_get_product_variation', 'wp_wc_list_product_attributes', 'wp_wc_report_sales', 'wp_wc_report_orders', 'wp_wc_report_products', 'wp_wc_report_customers', 'wp_wc_report_top_sellers', 'wp_wc_list_logs', 'wp_wc_get_log', 'wp_wc_get_store_settings', 'wp_wc_list_countries', 'wp_wc_list_shipping_classes', 'wp_wc_list_tax_classes' ),
         'mcp:woocommerce:write'  => array( 'wp_wc_create_product', 'wp_wc_update_product', 'wp_wc_delete_product', 'wp_wc_create_order', 'wp_wc_update_order', 'wp_wc_create_order_note', 'wp_wc_create_customer', 'wp_wc_update_customer', 'wp_wc_delete_customer', 'wp_wc_create_coupon', 'wp_wc_update_coupon', 'wp_wc_delete_coupon', 'wp_wc_create_product_variation', 'wp_wc_update_product_variation', 'wp_wc_delete_product_variation', 'wp_wc_batch_update_products', 'wp_wc_batch_update_orders', 'wp_wc_batch_update_variations', 'wp_wc_create_product_attribute', 'wp_wc_set_product_attributes' ),
         'mcp:wc_webhooks:write'  => array( 'wp_wc_create_webhook', 'wp_wc_update_webhook', 'wp_wc_delete_webhook' ),
@@ -70,11 +70,21 @@ class Scope_Map {
         'mcp:smartslider:read'   => array( 'wp_smartslider_list_sliders', 'wp_smartslider_get_slider', 'wp_smartslider_get_slide' ),
         'mcp:smartslider:write'  => array( 'wp_smartslider_update_slide', 'wp_smartslider_reorder_slides', 'wp_smartslider_duplicate_slide', 'wp_smartslider_delete_slide' ),
         'mcp:wpforms:write'      => array( 'wp_wpforms_delete_field', 'wp_wpforms_move_field', 'wp_wpforms_delete_form', 'wp_wpforms_restore_form' ),
+        'mcp:fluentform:read'    => array( 'wp_fluentform_get_form_fields', 'wp_fluentform_get_form_settings' ),
+        'mcp:fluentform:write'   => array( 'wp_fluentform_update_field', 'wp_fluentform_add_field', 'wp_fluentform_delete_field', 'wp_fluentform_move_field', 'wp_fluentform_update_form_settings' ),
+        'mcp:forminator:read'    => array( 'wp_forminator_list_forms', 'wp_forminator_get_form' ),
+        'mcp:forminator:write'   => array( 'wp_forminator_add_field', 'wp_forminator_update_field', 'wp_forminator_move_field', 'wp_forminator_delete_field' ),
         'mcp:loco:read'          => array( 'wp_loco_list_files', 'wp_loco_get_translations' ),
         'mcp:loco:write'         => array( 'wp_loco_update_translations' ),
+        'mcp:translatepress:read'  => array( 'wp_translatepress_list_strings' ),
+        'mcp:translatepress:write' => array( 'wp_translatepress_update_translations' ),
+        'mcp:cptui:read'         => array( 'wp_cptui_list_definitions', 'wp_cptui_get_post_type', 'wp_cptui_get_taxonomy' ),
+        'mcp:cptui:write'        => array( 'wp_cptui_create_post_type', 'wp_cptui_update_post_type', 'wp_cptui_delete_post_type', 'wp_cptui_create_taxonomy', 'wp_cptui_update_taxonomy', 'wp_cptui_delete_taxonomy' ),
         'mcp:mailsmtp:read'      => array( 'wp_mailsmtp_get_settings' ),
         'mcp:mailsmtp:write'     => array( 'wp_mailsmtp_update_settings' ),
         'mcp:wordfence:read'     => array( 'wp_wordfence_get_scan_issues', 'wp_wordfence_get_live_traffic' ),
+        'mcp:pods:read'          => array( 'wp_pods_list_pods', 'wp_pods_get_pod', 'wp_pods_list_items', 'wp_pods_get_item', 'wp_pods_get_field_values' ),
+        'mcp:pods:write'         => array( 'wp_pods_create_pod', 'wp_pods_update_pod', 'wp_pods_delete_pod', 'wp_pods_create_group', 'wp_pods_update_group', 'wp_pods_delete_group', 'wp_pods_create_field', 'wp_pods_update_field', 'wp_pods_delete_field', 'wp_pods_create_item', 'wp_pods_update_item', 'wp_pods_delete_item', 'wp_pods_update_field_values' ),
         'mcp:yoast:read'         => array( 'wp_yoast_get_post_seo', 'wp_yoast_get_head', 'wp_yoast_get_term_seo', 'wp_yoast_get_settings' ),
         'mcp:yoast:write'        => array( 'wp_yoast_update_post_seo', 'wp_yoast_update_term_seo', 'wp_yoast_update_settings' ),
         'mcp:aioseo:read'        => array( 'wp_aioseo_get_post_seo', 'wp_aioseo_get_breadcrumb', 'wp_aioseo_get_search_appearance' ),
@@ -176,9 +186,14 @@ class Scope_Map {
         'cf7'         => 'Contact Form 7',
         'smartslider' => 'Smart Slider 3',
         'wpforms'     => 'WPForms',
+        'fluentform'  => 'Fluent Forms',
+        'forminator'  => 'Forminator',
         'loco'        => 'Loco Translate',
+        'translatepress' => 'TranslatePress',
         'mailsmtp'    => 'WP Mail SMTP',
         'wordfence'   => 'Wordfence Security',
+        'pods'        => 'Pods',
+        'cptui'       => 'Custom Post Type UI',
         'yoast'       => 'Yoast SEO',
         'aioseo'      => 'All in One SEO',
         'rankmath'    => 'Rank Math SEO',
@@ -208,9 +223,14 @@ class Scope_Map {
         'cf7'         => array( 'WPCF7_ContactForm' ),
         'smartslider' => array( 'Nextend\\SmartSlider3\\SmartSlider3Info' ),
         'wpforms'     => array( 'WPForms_Form_Handler' ),
+        'fluentform'  => array( 'FluentForm\\App\\Modules\\MCP\\MCPInit' ),
+        'forminator'  => array( 'Forminator_API' ),
         'loco'        => array( 'Loco_package_Plugin' ),
+        'translatepress' => array( 'TRP_Translate_Press' ),
         'mailsmtp'    => array( 'WPMailSMTP\\Options' ),
+        'cptui'       => array(),
         'wordfence'   => array( 'wordfence' ),
+        'pods'        => array( 'PodsAPI' ),
         'yoast'       => array( 'WPSEO_Options' ),
         'aioseo'      => array( 'AIOSEO\\Plugin\\AIOSEO' ),
         'rankmath'    => array( 'RankMath' ),
@@ -242,6 +262,9 @@ class Scope_Map {
         }
         if ( 'divi' === $slug ) {
             return \function_exists( \Easy_MCP_AI\Meta\Providers\Divi_Meta_Provider::DETECT_FUNCTION );
+        }
+        if ( 'cptui' === $slug ) {
+            return \function_exists( 'cptui_get_post_type_data' );
         }
         if ( ! isset( self::PLUGIN_DETECTION_CLASSES[ $slug ] ) ) {
             return false;
@@ -311,75 +334,24 @@ class Scope_Map {
             $scopes[] = $cat;
         }
 
-        if ( ! empty( self::get_cached_abilities() ) ) {
-            $scopes[] = 'mcp:abilities';
+        if ( array() !== Ability_Scopes::abilities() ) {
+            $scopes[] = Ability_Scopes::ALL;
         }
 
         return array_values( array_unique( $scopes ) );
     }
 
-    private static function get_cached_abilities(): array {
-        return function_exists( 'wp_get_abilities' ) ? \Easy_MCP_AI\Tools\Excluded_Abilities::without( (array) \wp_get_abilities() ) : array();
-    }
-
     public static function get_dynamic_ability_scopes(): array {
-        $abilities = self::get_cached_abilities();
-        if ( empty( $abilities ) ) {
-            return array();
-        }
-
-        $prefixes = array();
-        foreach ( $abilities as $ability ) {
-            $name = is_object( $ability ) && method_exists( $ability, 'get_name' )
-                ? $ability->get_name()
-                : (string) ( is_string( $ability ) ? $ability : '' );
-            if ( '' === $name ) {
-                continue;
-            }
-            $parts  = explode( '/', $name, 2 );
-            $prefix = count( $parts ) > 1
-                ? Dynamic_Tool_Registrar::normalize_identifier( $parts[0] )
-                : 'core';
-            if ( '' === $prefix ) {
-                continue;
-            }
-            $prefixes[ $prefix ] = true;
-        }
-
-        $scopes = array( 'mcp:abilities' );
-        foreach ( array_keys( $prefixes ) as $prefix ) {
-            $scopes[] = "mcp:abilities:{$prefix}";
-        }
-        return $scopes;
-    }
-
-    private static function resolve_prefix_ability_tools( string $normalized_prefix ): array {
-        $tools = array();
-        foreach ( self::get_cached_abilities() as $ability ) {
-            $name = is_object( $ability ) && method_exists( $ability, 'get_name' )
-                ? $ability->get_name()
-                : (string) ( is_string( $ability ) ? $ability : '' );
-            if ( '' === $name ) {
-                continue;
-            }
-            $parts = explode( '/', $name, 2 );
-            $ability_normalized_prefix = ( count( $parts ) > 1 )
-                ? Dynamic_Tool_Registrar::normalize_identifier( $parts[0] )
-                : 'core';
-            if ( $ability_normalized_prefix === $normalized_prefix ) {
-                $tools[] = Dynamic_Tool_Registrar::build_tool_name( $name );
-            }
-        }
-        return $tools;
+        return Ability_Scopes::registered();
     }
 
     public static function resolve_allowed_tools( string $scope ): array {
         $scope_parts    = array_filter( array_map( 'trim', explode( ' ', $scope ) ) );
         $scope_parts    = self::apply_legacy_scope_upgrades( array_values( $scope_parts ) );
-        $tools           = array();
         $has_read_scope  = false;
         $has_write_scope = false;
         $privileged_tools = Privileged_Groups::tools_for_scopes( $scope_parts );
+        $tools            = Ability_Scopes::tools_for( $scope_parts );
 
         foreach ( $scope_parts as $part ) {
             if ( Privileged_Groups::is_privileged_scope( $part ) ) {
@@ -389,16 +361,7 @@ class Scope_Map {
                 return array_values( array_unique( array_merge( array( '*' ), $privileged_tools ) ) );
             }
 
-            if ( 'mcp:abilities' === $part ) {
-                $tools[] = 'wp_ability_*';
-                continue;
-            }
-
-            if ( 0 === strpos( $part, 'mcp:abilities:' ) ) {
-                $prefix = Dynamic_Tool_Registrar::normalize_identifier( substr( $part, strlen( 'mcp:abilities:' ) ) );
-                if ( '' !== $prefix ) {
-                    $tools = array_merge( $tools, self::resolve_prefix_ability_tools( $prefix ) );
-                }
+            if ( Ability_Scopes::is_ability_scope( $part ) ) {
                 continue;
             }
 
@@ -439,10 +402,9 @@ class Scope_Map {
 
     public static function expand_category_scopes( array $scopes ): array {
         $result = array();
-        foreach ( $scopes as $scope ) {
-            $scope  = (string) $scope;
+        foreach ( Ability_Scopes::expand( $scopes ) as $scope ) {
             $leaves = array();
-            if ( 'mcp' !== $scope && ! isset( self::SCOPE_MAP[ $scope ] ) && 0 !== strpos( $scope, 'mcp:abilities' ) && ! Privileged_Groups::is_privileged_scope( $scope ) ) {
+            if ( 'mcp' !== $scope && ! isset( self::SCOPE_MAP[ $scope ] ) && ! Ability_Scopes::is_ability_scope( $scope ) && ! Privileged_Groups::is_privileged_scope( $scope ) ) {
                 foreach ( array_keys( self::SCOPE_MAP ) as $leaf ) {
                     if ( 0 === strpos( $leaf, $scope . ':' ) ) {
                         $leaves[] = $leaf;
@@ -466,6 +428,36 @@ class Scope_Map {
             }
         }
         return $scopes;
+    }
+
+    public static function read_level_scopes(): array {
+        return array_merge( self::get_read_scopes(), Ability_Scopes::read_leaves() );
+    }
+
+    public static function holds( array $held, string $scope ): bool {
+        return in_array( $scope, $held, true ) || Ability_Scopes::holds( $held, $scope );
+    }
+
+    public static function missing( array $wanted, array $held ): array {
+        $missing = array();
+        foreach ( $wanted as $scope ) {
+            if ( ! self::holds( $held, (string) $scope ) ) {
+                $missing[] = (string) $scope;
+            }
+        }
+        return $missing;
+    }
+
+    public static function valid_among( array $scopes ): array {
+        $registered = self::get_all_scopes();
+        $valid      = array();
+        foreach ( $scopes as $scope ) {
+            $scope = (string) $scope;
+            if ( in_array( $scope, $registered, true ) || Ability_Scopes::is_valid( $scope ) ) {
+                $valid[] = $scope;
+            }
+        }
+        return $valid;
     }
 
     public static function get_default_scope(): string {
@@ -525,10 +517,9 @@ class Scope_Map {
         return isset( $scopes[ $tool_name ] ) ? $scopes[ $tool_name ] : null;
     }
 
-    public static function scopes_for_tools( array $tool_names ): array {
-        $leaves    = self::leaf_index();
-        $abilities = null;
-        $out       = array();
+    public static function scopes_for_tools( array $tool_names, ?array &$abilities = null ): array {
+        $leaves = self::leaf_index();
+        $out    = array();
         foreach ( $tool_names as $name ) {
             $name = (string) $name;
             if ( Privileged_Groups::is_privileged_tool( $name ) ) {
@@ -551,11 +542,9 @@ class Scope_Map {
                 continue;
             }
             if ( 0 === strpos( $name, 'wp_ability_' ) ) {
-                if ( null === $abilities ) {
-                    $abilities = self::ability_tool_prefixes();
-                }
+                $abilities = $abilities ?? Ability_Scopes::leaves_by_tool();
                 if ( isset( $abilities[ $name ] ) ) {
-                    $out[ $name ] = 'mcp:abilities:' . $abilities[ $name ];
+                    $out[ $name ] = $abilities[ $name ];
                 }
             }
         }
@@ -587,24 +576,6 @@ class Scope_Map {
         return array_map( static function ( $entry ) {
             return $entry['leaf'];
         }, $best );
-    }
-
-    private static function ability_tool_prefixes(): array {
-        $out = array();
-        foreach ( self::get_cached_abilities() as $ability ) {
-            $name = is_object( $ability ) && method_exists( $ability, 'get_name' )
-                ? $ability->get_name()
-                : (string) ( is_string( $ability ) ? $ability : '' );
-            if ( '' === $name ) {
-                continue;
-            }
-            $parts  = explode( '/', $name, 2 );
-            $prefix = count( $parts ) > 1 ? Dynamic_Tool_Registrar::normalize_identifier( $parts[0] ) : 'core';
-            if ( '' !== $prefix ) {
-                $out[ Dynamic_Tool_Registrar::build_tool_name( $name ) ] = $prefix;
-            }
-        }
-        return $out;
     }
 
     private const DEFAULT_OFF_CATEGORIES = array( 'settings', 'plugins', 'themes', 'appearance', 'widgets', 'wc_webhooks', 'wc_store', 'user_create', 'user_update', 'user_delete', 'history', 'audit', 'site_health', 'core_update', 'plugin_files', 'theme_files', 'cli', 'rest_delete', 'mail' );
@@ -652,9 +623,14 @@ class Scope_Map {
             'cf7'          => 'Contact Form 7',
             'smartslider'  => 'Smart Slider 3',
             'wpforms'      => 'WPForms',
+            'fluentform'   => 'Fluent Forms',
+            'forminator'   => 'Forminator',
             'loco'         => 'Loco Translate',
+            'translatepress' => 'TranslatePress',
             'mailsmtp'     => 'WP Mail SMTP',
             'wordfence'    => 'Wordfence Security',
+            'pods'         => 'Pods',
+            'cptui'        => 'Custom Post Type UI',
             'yoast'        => __( 'Yoast SEO', 'easy-mcp-ai' ),
             'aioseo'       => __( 'All in One SEO', 'easy-mcp-ai' ),
             'rankmath'     => __( 'Rank Math SEO', 'easy-mcp-ai' ),
@@ -712,9 +688,14 @@ class Scope_Map {
             'cf7'          => __( 'Write can change where form emails go', 'easy-mcp-ai' ),
             'smartslider'  => __( 'Write can delete slides; Smart Slider keeps no trash for them', 'easy-mcp-ai' ),
             'wpforms'      => __( 'Write can delete fields and forms', 'easy-mcp-ai' ),
+            'fluentform'   => __( 'Write can delete fields and change the message after submitting', 'easy-mcp-ai' ),
+            'forminator'   => __( 'Write can delete fields and change what forms ask visitors', 'easy-mcp-ai' ),
             'loco'         => __( 'Write changes the text plugins and themes show', 'easy-mcp-ai' ),
+            'translatepress' => __( 'Write changes what visitors read in each language', 'easy-mcp-ai' ),
             'mailsmtp'     => __( 'Write can change where the site\'s email is sent from and stop it', 'easy-mcp-ai' ),
+            'cptui'        => __( 'Write can add, change and remove post types and taxonomies', 'easy-mcp-ai' ),
             'wordfence'    => __( 'Visitors\' IP addresses, login names and the URLs they asked for', 'easy-mcp-ai' ),
+            'pods'         => __( 'Write can delete content types, fields and their values', 'easy-mcp-ai' ),
             'yoast'        => __( 'Write also changes site-wide SEO settings', 'easy-mcp-ai' ),
             'squirrly'     => __( 'Write changes the site-wide JSON-LD identity', 'easy-mcp-ai' ),
             'dfs'          => __( 'Paid lookups, billed to your DataForSEO account', 'easy-mcp-ai' ),
@@ -769,25 +750,24 @@ class Scope_Map {
     }
 
     private static function ability_categories(): array {
-        $abilities = self::get_cached_abilities();
-        if ( empty( $abilities ) ) {
-            return array();
-        }
+        $leaves     = Ability_Scopes::rows();
         $categories = array();
-        foreach ( self::ability_prefixes( (array) $abilities ) as $norm_prefix => $display_label ) {
+        foreach ( self::ability_prefixes( Ability_Scopes::abilities() ) as $norm_prefix => $display_label ) {
             $categories[] = array(
                 'slug'            => "abilities_{$norm_prefix}",
                 /* translators: %s: the plugin behind an ability prefix (e.g. "Core", "WPForms", "All in One SEO (AIOSEO): aioseo-posts") */
                 'label'           => sprintf( __( 'Abilities — %s', 'easy-mcp-ai' ), $display_label ),
                 'note'            => 'core' === $norm_prefix
                     ? __( 'WordPress’s own abilities, and any without a plugin prefix', 'easy-mcp-ai' )
-                    : __( 'Can include abilities that change data', 'easy-mcp-ai' ),
-                'read_scope'      => "mcp:abilities:{$norm_prefix}",
-                'write_scope'     => '',
+                    : __( 'Read or Write as the plugin declares each ability', 'easy-mcp-ai' ),
+                'read_scope'      => $leaves[ $norm_prefix ][ Ability_Scopes::READ ],
+                'write_scope'     => $leaves[ $norm_prefix ][ Ability_Scopes::WRITE ],
                 'default_read'    => false,
                 'default_write'   => false,
                 'plugin_required' => null,
                 'is_ability'      => true,
+                'plugin'          => (string) $norm_prefix,
+                'plugin_label'    => (string) $display_label,
             );
         }
         return $categories;

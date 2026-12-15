@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Posts;
 
+use Easy_MCP_AI\MCP\Reply_Fit;
 use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
@@ -58,7 +59,7 @@ class Get_Post extends Base_Tool {
 
         $data = $this->rest_request( 'GET', '/wp/v2/posts/' . $post_id, array( 'context' => 'edit' ) );
 
-        return array_merge(
+        $post = array_merge(
             array(
                 'id'             => $data['id'],
                 'title'          => $data['title']['raw'],
@@ -80,5 +81,6 @@ class Get_Post extends Base_Tool {
             ),
             self::rest_meta_without_layout( (int) $data['id'], is_array( $data['meta'] ?? null ) ? $data['meta'] : array(), 'posts' )
         ) + Translation_Read::fields_for( $post_id ) + Content_Hash::of_post( $post_id, false );
+        return Reply_Fit::long_last( $post, array( 'content' ) );
     }
 }

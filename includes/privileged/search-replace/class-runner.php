@@ -645,8 +645,12 @@ final class Runner {
         return false;
     }
 
+    private static function reaches_plugin_name( string $name ): bool {
+        return false !== strpos( \Easy_MCP_AI\Ascii::lower( $name ), self::PLUGIN_MARK ) || 1 === preg_match( '/[^\x20-\x7E]/', $name );
+    }
+
     private function write_cell( bool $dry_run, string $name, array $column, array $key, string $new ): ?string {
-        if ( in_array( $column['name'], self::NAME_COLUMNS, true ) && false !== strpos( $new, self::PLUGIN_MARK ) ) {
+        if ( in_array( $column['name'], self::NAME_COLUMNS, true ) && self::reaches_plugin_name( $new ) ) {
             return 'protected';
         }
         if ( self::too_long( $new, $column ) ) {
@@ -929,13 +933,14 @@ final class Runner {
             $json = \wp_json_encode( $value, Server::RESULT_JSON_FLAGS );
             return is_string( $json ) ? strlen( $json ) : 0;
         };
-        $total = $size( $out );
+        $budget = \Easy_MCP_AI\MCP\Reply_Limit::budget( self::RESULT_BUDGET );
+        $total  = $size( $out );
         foreach ( array( 'log', 'checked' ) as $list ) {
-            while ( $total > self::RESULT_BUDGET && ! empty( $out[ $list ] ) ) {
+            while ( $total > $budget && ! empty( $out[ $list ] ) ) {
                 $dropped = array_pop( $out[ $list ] );
                 ++$out[ $list . '_more' ];
                 $total -= $size( $dropped ) + 1;
-                if ( $total <= self::RESULT_BUDGET ) {
+                if ( $total <= $budget ) {
                     $total = $size( $out );
                 }
             }

@@ -110,10 +110,12 @@ final class Scope_Availability {
     }
 
     public static function refused_titles( array $categories, ?\Easy_MCP_AI\Tools\Tool_Registry $registry = null ): array {
-        $titles = array();
+        $registry = $registry ?? self::registry();
+        $titles   = array();
         foreach ( self::rows( $categories, $registry ) as $tools ) {
-            foreach ( array_filter( $tools, array( __CLASS__, 'is_refused' ) ) as $name => $tool ) {
-                $titles[ $name ] = $tool['title'];
+            foreach ( array_keys( array_filter( $tools, array( __CLASS__, 'is_refused' ) ) ) as $name ) {
+                $tool            = $registry ? $registry->get_tool( $name ) : null;
+                $titles[ $name ] = $tool ? (string) $tool->get_title() : '';
             }
         }
         $titles = array_values( $titles );
@@ -198,13 +200,16 @@ final class Scope_Availability {
                 }
                 $scopes[ $scope ] = array();
                 foreach ( Scope_Map::SCOPE_MAP[ $scope ] as $name ) {
-                    $tool = $registry->get_tool( $name );
-                    if ( ! $tool || $tool instanceof \Easy_MCP_AI\Tools\Privileged_Tool || ! Tool_State::is_enabled( $tool ) || ! Server::matches_tool_patterns( $name, $patterns ) || null !== Server::required_tool_off( $registry, $tool ) ) {
+                    $record = $registry->get_tool_record( $name );
+                    if ( null === $record || $record['privileged'] || ! Tool_State::record_enabled( $record ) || ! Server::matches_tool_patterns( $name, $patterns ) ) {
+                        continue;
+                    }
+                    $access = $registry->get_tool_access( $name );
+                    if ( null === $access || null !== Server::required_tools_off( $registry, $access['requires'] ) ) {
                         continue;
                     }
                     $scopes[ $scope ][ $name ] = array(
-                        'cap'   => (string) Server::effective_required_capability( $tool->get_category(), $tool->get_required_capability() ),
-                        'title' => (string) $tool->get_title(),
+                        'cap' => (string) Server::effective_required_capability( $record['category'], $access['capability'] ),
                     );
                 }
             }

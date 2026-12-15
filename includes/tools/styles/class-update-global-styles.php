@@ -93,14 +93,6 @@ class Update_Global_Styles extends Base_Tool {
         return $details;
     }
 
-    private static function stored_global_styles_id(): ?int {
-        if ( ! class_exists( 'WP_Theme_JSON_Resolver' ) || ! method_exists( 'WP_Theme_JSON_Resolver', 'get_user_data_from_wp_global_styles' ) ) {
-            return null;
-        }
-        $post = \WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( wp_get_theme(), false );
-        return is_array( $post ) && ! empty( $post['ID'] ) ? (int) $post['ID'] : 0;
-    }
-
     public function execute( array $arguments ) {
         $has_styles    = isset( $arguments['styles'] );
         $has_settings  = isset( $arguments['settings'] );

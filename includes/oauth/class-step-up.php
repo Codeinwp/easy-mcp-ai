@@ -27,8 +27,7 @@ final class Step_Up {
         if ( ! is_array( $stored ) ) {
             return array();
         }
-        $registered = array_diff( Scope_Map::get_all_scopes(), array( 'mcp' ) );
-        return array_values( array_intersect( self::clean( $stored ), $registered ) );
+        return Scope_Map::valid_among( self::clean( $stored ) );
     }
 
     public static function clear( int $wp_user_id, string $client_id ): void {

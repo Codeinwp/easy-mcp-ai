@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Media;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 use Easy_MCP_AI\Tools\CPT\List_CPT_Items;
+use Easy_MCP_AI\Tools\CPT\Raw_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -257,12 +258,12 @@ class List_Media extends Base_Tool {
                 'terms'      => $this->item_taxonomy_terms( $item, $taxonomies ),
             );
             if ( $raw ) {
-                $row['raw'] = List_CPT_Items::raw_row( $item['id'] );
+                $row['raw'] = Raw_Post::row( $item['id'] );
             }
             $result[] = $row;
         }
 
-        return List_CPT_Items::with_raw_redacted(
+        return Raw_Post::with_redacted(
             array_merge(
                 array( 'media' => $result ),
                 $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $media ) )

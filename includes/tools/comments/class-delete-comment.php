@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Comments;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Delete_Outcome;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -61,7 +62,18 @@ class Delete_Comment extends Base_Tool {
             return '';
         }
         $id = isset( $arguments['comment_id'] ) ? (int) $arguments['comment_id'] : 0;
-        $comment = $id > 0 ? $this->peek( '/wp/v2/comments/' . $id, 'id,author_name,post,status' ) : null;
+        $comment = $id > 0 ? Hidden_Post_Types::run_for_comment(
+            $id,
+            function () use ( $id ) {
+                $comment = \get_comment( $id );
+                try {
+                    Hidden_Post_Types::refuse_unreadable_post( is_object( $comment ) ? (int) $comment->comment_post_ID : 0 );
+                } catch ( \RuntimeException $e ) {
+                    return null;
+                }
+                return $this->peek( '/wp/v2/comments/' . $id, 'id,author_name,post,status' );
+            }
+        ) : null;
         if ( ! $comment ) {
             return '';
         }

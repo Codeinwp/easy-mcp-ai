@@ -92,9 +92,10 @@ class Check_Tool_Visibility {
             return '';
         }
         return ' ' . sprintf(
-            /* translators: %s: comma-separated token names. */
-            __( 'The tool counts of %s leave out LearnPress, Elementor, Breakdance or LatePoint abilities, which this plugin registers only on its own requests.', 'easy-mcp-ai' ),
-            implode( ', ', $tokens )
+            /* translators: 1: comma-separated token names, 2: comma-separated plugin names. */
+            __( 'The tool counts of %1$s leave out the abilities of %2$s, which this plugin registers only on its own requests.', 'easy-mcp-ai' ),
+            implode( ', ', $tokens ),
+            implode( ', ', \Easy_MCP_AI\Compat\Vendor_Abilities::vendors() )
         );
     }
 
@@ -103,9 +104,10 @@ class Check_Tool_Visibility {
             return '';
         }
         return ' ' . sprintf(
-            /* translators: %s: comma-separated token names, patterns, categories or tool names. */
-            __( 'Not checked on this page: %s. The answer depends on LearnPress, Elementor, Breakdance or LatePoint abilities, which this plugin registers only on its own requests. Run the diagnostics again from the Easy MCP AI dashboard to check them.', 'easy-mcp-ai' ),
-            implode( ', ', $items )
+            /* translators: 1: comma-separated token names, patterns, categories or tool names, 2: comma-separated plugin names. */
+            __( 'Not checked on this page: %1$s. The answer depends on the abilities of %2$s, which this plugin registers only on its own requests. Run the diagnostics again from the Easy MCP AI dashboard to check them.', 'easy-mcp-ai' ),
+            implode( ', ', $items ),
+            implode( ', ', \Easy_MCP_AI\Compat\Vendor_Abilities::vendors() )
         );
     }
 
@@ -544,9 +546,10 @@ class Check_Tool_Visibility {
             : '';
 
         $unseen = array() === $not_checked ? '' : ' ' . sprintf(
-            /* translators: %s: comma-separated OAuth client names. */
-            __( 'Not checked on this page: %s. Their permissions name LearnPress, Elementor, Breakdance or LatePoint abilities, which this plugin registers only on its own requests, so what they reach shows only there.', 'easy-mcp-ai' ),
-            implode( ', ', $not_checked )
+            /* translators: 1: comma-separated OAuth client names, 2: comma-separated plugin names. */
+            __( 'Not checked on this page: %1$s. Their permissions name abilities of %2$s, which this plugin registers only on its own requests, so what they reach shows only there.', 'easy-mcp-ai' ),
+            implode( ', ', $not_checked ),
+            implode( ', ', \Easy_MCP_AI\Compat\Vendor_Abilities::vendors() )
         );
         $evidence = array(
             'empty_grants' => $empty,
@@ -618,7 +621,7 @@ class Check_Tool_Visibility {
                 Diagnostic_Result::TIER_INFO,
                 $label,
                 sprintf(
-                    /* translators: 1: number of abilities, 2: comma-separated plugin names (LearnPress, Elementor, Breakdance, LatePoint), 3: comma-separated ability slugs, 4: what to do next. */
+                    /* translators: 1: number of abilities, 2: comma-separated plugin names, 3: comma-separated ability slugs, 4: what to do next. */
                     \_n(
                         '%1$d ability from %2$s is switched on but could not be checked here, because it is registered only on requests this plugin serves: %3$s. %4$s',
                         '%1$d abilities from %2$s are switched on but could not be checked here, because they are registered only on requests this plugin serves: %3$s. %4$s',
@@ -837,11 +840,12 @@ class Check_Tool_Visibility {
             if ( '' === $name ) {
                 continue;
             }
-            $tool = method_exists( $registry, 'get_tool' ) ? $registry->get_tool( $name ) : null;
+            $record = method_exists( $registry, 'get_tool' ) ? \Easy_MCP_AI\Tools\Tool_Registry::record_from( $registry, $name ) : null;
+            $access = null === $record ? null : \Easy_MCP_AI\Tools\Tool_Registry::access_from( $registry, $name );
             $defs[] = array(
                 'name'       => $name,
-                'category'   => ( $tool && method_exists( $tool, 'get_category' ) ) ? $tool->get_category() : '',
-                'capability' => ( $tool && method_exists( $tool, 'get_required_capability' ) ) ? $tool->get_required_capability() : '',
+                'category'   => null === $record ? '' : $record['category'],
+                'capability' => null === $access ? '' : $access['capability'],
                 'schema'     => ( isset( $definition['inputSchema'] ) && is_array( $definition['inputSchema'] ) ) ? $definition['inputSchema'] : null,
             );
         }

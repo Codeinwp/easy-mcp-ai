@@ -749,6 +749,7 @@ class Check_Conflicts {
 
     const OWN_REST_AUTH_CLASSES = array(
         'Easy_MCP_AI\\MCP\\Rest_Auth_Override',
+        'Easy_MCP_AI\\Plugin',
     );
 
     private static function benign_rest_auth_classes() {

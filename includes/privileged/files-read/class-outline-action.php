@@ -40,7 +40,7 @@ final class Outline_Action extends Action {
     }
 
     private static function fit_outline( array $outline ): array {
-        $budget = self::RESPONSE_BUDGET - 1024;
+        $budget = self::response_budget() - 1024;
         while ( strlen( self::json( $outline ) ) > $budget ) {
             $longest = '';
             $size    = 0;

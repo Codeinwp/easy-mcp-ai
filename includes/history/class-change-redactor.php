@@ -270,6 +270,6 @@ class Change_Redactor {
         if ( preg_match( self::$address_flat_pattern, $lc ) ) {
             return true;
         }
-        return (bool) preg_match( self::$pattern_keys, $lc );
+        return (bool) preg_match( self::$pattern_keys, $lc ) || \Easy_MCP_AI\Credential_Names::is_server_or_service_key( (string) $key );
     }
 }

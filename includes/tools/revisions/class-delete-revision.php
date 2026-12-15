@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Revisions;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Delete_Outcome;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -56,8 +57,17 @@ class Delete_Revision extends Base_Tool {
         $this->validate_required( $arguments, array( 'post_id', 'revision_id' ) );
 
         $post_id     = $this->parse_required_id( $arguments['post_id'], 'post_id' );
-        $rest_base   = $this->resolve_post_rest_base( $post_id );
         $revision_id = $this->parse_required_id( $arguments['revision_id'], 'revision_id' );
+        return Hidden_Post_Types::run_for_post(
+            $post_id,
+            function () use ( $post_id, $revision_id ): array {
+                return $this->delete_revision( $post_id, $revision_id );
+            }
+        );
+    }
+
+    private function delete_revision( int $post_id, int $revision_id ): array {
+        $route = $this->post_rest_route( $post_id ) . '/revisions/' . $revision_id;
 
         $revision = get_post( $revision_id );
         if ( $revision && 'revision' === $revision->post_type && (int) $revision->post_parent === $post_id
@@ -65,11 +75,7 @@ class Delete_Revision extends Base_Tool {
             throw new \RuntimeException( 'WordPress core blocks deleting single revisions for every user, admins included; no role or setting change helps. Cap revisions with WP_POST_REVISIONS; to go back, use wp_restore_revision.' );
         }
 
-        $this->rest_request(
-            'DELETE',
-            '/wp/v2/' . $rest_base . '/' . $post_id . '/revisions/' . $revision_id,
-            array( 'force' => true )
-        );
+        $this->rest_request( 'DELETE', $route, array( 'force' => true ) );
         Delete_Outcome::require_post_gone( $revision_id, 'revision ' . $revision_id );
 
         return array(

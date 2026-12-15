@@ -28,6 +28,12 @@ class Find_In_Site extends Base_Tool {
 
     const REPLY_BUDGET = 49152;
 
+    const REPLY_NEAR = 65536;
+
+    private static function location_budget(): int {
+        return intdiv( \Easy_MCP_AI\MCP\Reply_Limit::budget( self::REPLY_NEAR ) * 3, 4 );
+    }
+
     const MAX_VALUE_BYTES = Text_Matcher::MAX_SUBJECT_BYTES;
 
     const BATCH = 20;
@@ -352,7 +358,7 @@ class Find_In_Site extends Base_Tool {
                     return true;
                 }
                 $resume = $from;
-                if ( count( $locations ) >= self::MAX_LOCATIONS || $spent > self::REPLY_BUDGET || $this->elapsed( $started ) > self::TIME_BUDGET ) {
+                if ( count( $locations ) >= self::MAX_LOCATIONS || $spent > self::location_budget() || $this->elapsed( $started ) > self::TIME_BUDGET ) {
                     return true;
                 }
             }
@@ -365,7 +371,7 @@ class Find_In_Site extends Base_Tool {
         foreach ( $found as $location ) {
             $cost += strlen( (string) wp_json_encode( $location, self::JSON_FLAGS ) );
         }
-        $full = count( $locations ) + count( $found ) > self::MAX_LOCATIONS || $spent + $cost > self::REPLY_BUDGET;
+        $full = count( $locations ) + count( $found ) > self::MAX_LOCATIONS || $spent + $cost > self::location_budget();
         if ( $full && array() !== $locations ) {
             return false;
         }
@@ -603,7 +609,7 @@ class Find_In_Site extends Base_Tool {
         $bytes = 0;
         foreach ( $found as $n => $location ) {
             $bytes += strlen( (string) wp_json_encode( $location, self::JSON_FLAGS ) );
-            if ( $n >= self::MAX_ROW_LOCATIONS || $bytes > self::REPLY_BUDGET ) {
+            if ( $n >= self::MAX_ROW_LOCATIONS || $bytes > self::location_budget() ) {
                 break;
             }
             $kept[] = $location;

@@ -92,14 +92,11 @@ class Authorization_Endpoint {
         $scope_list = array_values( array_filter( array_map( 'trim', explode( ' ', $requested_scope ) ) ) );
         $scope_list = Scope_Map::apply_legacy_scope_upgrades( $scope_list );
 
-        $valid_scopes = Scope_Map::get_all_scopes();
-        foreach ( $scope_list as $s ) {
-            if ( 'mcp' !== $s && ! in_array( $s, $valid_scopes, true ) ) {
-                return $this->error_response(
-                    new \WP_Error( 'invalid_scope', __( 'Unknown scope requested.', 'easy-mcp-ai' ) ),
-                    $params
-                );
-            }
+        if ( array() !== array_diff( $scope_list, Scope_Map::valid_among( $scope_list ) ) ) {
+            return $this->error_response(
+                new \WP_Error( 'invalid_scope', __( 'Unknown scope requested.', 'easy-mcp-ai' ) ),
+                $params
+            );
         }
 
         $stored = array( 'client_id' => Client_Metadata::storage_id( $params['client_id'] ) ) + $params;
@@ -118,18 +115,17 @@ class Authorization_Endpoint {
         if ( $consent ) {
             $consented_scopes = array_filter( array_map( 'trim', explode( ' ', $consent->scope ) ) );
             $full_consent     = in_array( 'mcp', $consented_scopes, true );
-            $is_subset = $open_request
-                ? array() !== $consented_scopes
-                : ( empty( array_diff( $scope_list, $consented_scopes ) ) || $full_consent );
+            $answer    = $open_request ? null : self::answered_by_consent( $scope_list, $consented_scopes );
+            $is_subset = $open_request ? array() !== $consented_scopes : ( null !== $answer || $full_consent );
             $step_up       = Step_Up::pending( $user->ID, $stored['client_id'] );
             $consented_now = Scope_Map::expand_category_scopes( Scope_Map::apply_legacy_scope_upgrades( array_values( $consented_scopes ) ) );
-            $step_up_new   = $full_consent ? array() : array_values( array_diff( $step_up, $consented_now ) );
+            $step_up_new   = $full_consent ? array() : Scope_Map::missing( $step_up, $consented_now );
 
             if ( $is_subset && array() === $step_up_new ) {
                 if ( $open_request ) {
                     $grant_list = Scope_Map::apply_legacy_scope_upgrades( array_values( $consented_scopes ) );
                 } else {
-                    $grant_list = in_array( 'mcp', $scope_list, true ) ? $scope_list : array_values( array_unique( array_merge( $scope_list, $step_up ) ) );
+                    $grant_list = in_array( 'mcp', $scope_list, true ) ? $scope_list : array_values( array_unique( array_merge( $answer ?? $scope_list, $step_up ) ) );
                 }
                 $grant_scope = implode( ' ', $grant_list );
 
@@ -143,6 +139,10 @@ class Authorization_Endpoint {
                     $params['scope'] = $requested_scope;
                 } else {
                     \Easy_MCP_AI\Usage\Connect_Counters::reached( 'consent' );
+                    $grant_scope = Grant_Scope_Filter::apply( $grant_scope, (string) $stored['client_id'], (int) $user->ID, Grant_Scope_Filter::REMEMBERED );
+                    if ( '' === $grant_scope ) {
+                        return $this->handle_filtered_to_nothing( $params );
+                    }
                     $code = $this->mint_authorization_code( $stored, $user->ID, $grant_scope );
                     if ( null === $code ) {
                         return $this->redirect_with_error( $params, 'server_error', __( 'Failed to issue authorization code.', 'easy-mcp-ai' ), 'code_issue_failed' );
@@ -307,12 +307,27 @@ class Authorization_Endpoint {
         );
     }
 
+    private function handle_filtered_to_nothing( array $params ) {
+        return $this->redirect_with_error(
+            $params,
+            'access_denied',
+            __( 'This site does not allow this app any of the permissions selected, so nothing was granted.', 'easy-mcp-ai' ),
+            'grant_filter_refused'
+        );
+    }
+
     private function handle_approve_action( \WP_REST_Request $request, array $params, \WP_User $user ) {
         $scope_string = self::resolve_granted_scope( $params['scope'], self::submitted_scopes( $request->get_param( 'access_level' ), $request->get_param( 'scopes' ), (string) $params['scope'] ) );
 
         if ( '' === $scope_string ) {
             Step_Up::clear( $user->ID, Client_Metadata::storage_id( $params['client_id'] ) );
             return $this->handle_approved_without_scopes( $params );
+        }
+
+        $scope_string = Grant_Scope_Filter::apply( $scope_string, Client_Metadata::storage_id( $params['client_id'] ), (int) $user->ID, Grant_Scope_Filter::APPROVAL );
+        if ( '' === $scope_string ) {
+            Step_Up::clear( $user->ID, Client_Metadata::storage_id( $params['client_id'] ) );
+            return $this->handle_filtered_to_nothing( $params );
         }
 
         $role_limit = Role_Limit::for_level( $user, $request->get_param( 'access_level' ), $request->get_param( 'role_limit' ) );
@@ -347,7 +362,7 @@ class Authorization_Endpoint {
     public static function submitted_scopes( $access_level, $submitted_scopes, string $requested_scope = '' ) {
         switch ( is_string( $access_level ) ? $access_level : '' ) {
             case 'read':
-                return Scope_Map::get_read_scopes();
+                return Scope_Map::read_level_scopes();
             case 'full':
                 return array( 'mcp' );
             case 'role':
@@ -378,17 +393,24 @@ class Authorization_Endpoint {
             return 'mcp';
         }
 
-        $valid_submitted = array_values( array_intersect( $submitted, $all_scopes ) );
+        $valid_submitted = array_values( array_diff( Scope_Map::valid_among( $submitted ), array( 'mcp' ) ) );
 
         if ( ! empty( $requested_scope_list ) && ! $client_requested_mcp ) {
-            $valid_submitted = array_values( array_intersect( $valid_submitted, $requested_scope_list ) );
+            $valid_submitted = array_values(
+                array_filter(
+                    $valid_submitted,
+                    static function ( string $scope ) use ( $requested_scope_list ): bool {
+                        return Scope_Map::holds( $requested_scope_list, $scope );
+                    }
+                )
+            );
         }
 
         if ( ! empty( $valid_submitted ) && empty( array_diff( $all_scopes, $valid_submitted ) ) ) {
             return 'mcp';
         }
 
-        return implode( ' ', $valid_submitted );
+        return implode( ' ', Ability_Scopes::without_covered( array_values( array_unique( $valid_submitted ) ) ) );
     }
 
     public static function sign_scope( string $client_id, string $scope ): string {
@@ -639,6 +661,18 @@ class Authorization_Endpoint {
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; name is prefixed by $wpdb->prefix (trusted); admin-side single-row lookup does not warrant object cache.
         return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE wp_user_id = %d AND client_id = %s LIMIT 1", $user_id, $client_id ) );
+    }
+
+    private static function answered_by_consent( array $wanted, array $held ): ?array {
+        $answer = array();
+        foreach ( $wanted as $scope ) {
+            $parts = Scope_Map::holds( $held, $scope ) ? array( $scope ) : Ability_Scopes::expand( array( $scope ) );
+            if ( array() !== Scope_Map::missing( $parts, $held ) ) {
+                return null;
+            }
+            $answer = array_merge( $answer, $parts );
+        }
+        return array_values( array_unique( $answer ) );
     }
 
     public static function store_consent( int $user_id, string $client_id, string $scope, ?array $role_limit = null, ?string $ends_at = null ): int {

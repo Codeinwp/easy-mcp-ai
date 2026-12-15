@@ -22,6 +22,7 @@ class Media_Handler extends Command_Handler {
 
     const OVER_CAP      = "wp_cli_run runs at most %d items in one 'wp %s' command, and this one has %d. Run it for explicit attachment IDs in smaller groups.";
     const NOT_EDITABLE  = 'Sorry, you are not allowed to change %s: wp_cli_run needs the edit_post capability for that attachment.';
+    const NOT_OWN_FILE  = 'The file of %s is not in this site\'s uploads folder, so wp_cli_run writes nothing for it: the command saves image files in that file\'s folder.';
     const NOT_FOUND_IDS = 'No %1$s attachment has ID %2$s, so wp_cli_run leaves it out.';
 
     public function preflight_regenerate( Invocation $inv, Context $ctx ): void {
@@ -206,8 +207,13 @@ class Media_Handler extends Command_Handler {
         $original_meta = $this->attachment_metadata( $id );
 
         if ( $options['delete_unknown'] ) {
-            $this->delete_unknown_image_sizes( $id, $fullsizepath, $original_meta );
+            $all_deleted = $this->delete_unknown_image_sizes( $ctx, $id, $fullsizepath, $original_meta );
             $ctx->mark_changed();
+            if ( ! $all_deleted ) {
+                $ctx->out->log( "$progress Couldn't delete unknown image sizes for $att_desc." );
+                ++$errors;
+                return;
+            }
             $ctx->out->log( "$progress Deleted unknown image sizes for $att_desc." );
             ++$successes;
             return;
@@ -230,7 +236,7 @@ class Media_Handler extends Command_Handler {
 
         $site_icon = $this->is_site_icon( $id );
 
-        if ( $options['only_missing'] && ! $image_sizes && ! $is_pdf && ! $site_icon && $this->missing_subsizes( $id ) ) {
+        if ( $options['only_missing'] && ! $image_sizes && ! $is_pdf && ! $site_icon && ! self::has_size_without_file_name( $original_meta ) && $this->missing_subsizes( $id ) ) {
             $error = $this->update_subsizes( $id );
             $ctx->mark_changed();
             if ( null !== $error ) {
@@ -293,7 +299,7 @@ class Media_Handler extends Command_Handler {
 
         $metadata = self::with_sizes( $metadata );
 
-        if ( ! $skip_delete && $this->remove_old_images( $metadata, $fullsizepath, $image_sizes ) ) {
+        if ( ! $skip_delete && $this->remove_old_images( $ctx, $att_id, $metadata, $fullsizepath, $image_sizes ) ) {
             $ctx->mark_changed();
         }
 
@@ -336,7 +342,10 @@ class Media_Handler extends Command_Handler {
 
         $dir_path = dirname( $fullsizepath ) . '/';
         foreach ( $meta_sizes as $size_info ) {
-            $intermediate_path = $dir_path . $size_info['file'];
+            $intermediate_path = self::sub_size_path( $dir_path, $size_info['file'] ?? null );
+            if ( null === $intermediate_path ) {
+                return true;
+            }
             if ( $intermediate_path === $fullsizepath ) {
                 continue;
             }
@@ -347,7 +356,7 @@ class Media_Handler extends Command_Handler {
         return false;
     }
 
-    private function remove_old_images( array $metadata, string $fullsizepath, array $image_sizes ): bool {
+    private function remove_old_images( Context $ctx, int $att_id, array $metadata, string $fullsizepath, array $image_sizes ): bool {
         if ( empty( $metadata['sizes'] ) ) {
             return false;
         }
@@ -360,16 +369,39 @@ class Media_Handler extends Command_Handler {
         $dir_path = dirname( $fullsizepath ) . '/';
         $deleted  = false;
         foreach ( $metadata['sizes'] as $size_info ) {
-            $intermediate_path = $dir_path . $size_info['file'];
-            if ( $intermediate_path === $fullsizepath ) {
+            $intermediate_path = self::sub_size_path( $dir_path, $size_info['file'] ?? null );
+            if ( null === $intermediate_path || $intermediate_path === $fullsizepath ) {
                 continue;
             }
-            if ( $this->file_exists( $intermediate_path ) ) {
-                $this->delete_file( $intermediate_path );
+            if ( $this->file_exists( $intermediate_path ) && $this->delete_or_warn( $ctx, $att_id, $intermediate_path ) ) {
                 $deleted = true;
             }
         }
         return $deleted;
+    }
+
+    private function delete_or_warn( Context $ctx, int $att_id, string $path ): bool {
+        $kept = $this->delete_file( $path );
+        if ( null !== $kept ) {
+            $ctx->out->warning( sprintf( 'Could not delete %s: %s. (ID %d)', \wp_basename( $path ), $kept, $att_id ) );
+        }
+        return null === $kept;
+    }
+
+    private static function has_size_without_file_name( $metadata ): bool {
+        foreach ( self::with_sizes( $metadata )['sizes'] as $size_info ) {
+            if ( null === self::sub_size_path( '', $size_info['file'] ?? null ) ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function sub_size_path( string $dir_path, $file ): ?string {
+        if ( ! is_string( $file ) || in_array( $file, array( '', '.', '..' ), true ) || \wp_basename( $file ) !== $file ) {
+            return null;
+        }
+        return $dir_path . $file;
     }
 
     private static function image_sizes_differ( array $image_sizes, array $meta_sizes ): bool {
@@ -406,10 +438,11 @@ class Media_Handler extends Command_Handler {
         return $regenerated_sizes;
     }
 
-    private function delete_unknown_image_sizes( int $id, string $fullsizepath, $original_meta ): void {
+    private function delete_unknown_image_sizes( Context $ctx, int $id, string $fullsizepath, $original_meta ): bool {
         $image_sizes     = array_keys( $this->registered_subsizes() );
         $dir_path        = dirname( $fullsizepath ) . '/';
         $sizes_to_delete = array();
+        $all_deleted     = true;
 
         if ( is_array( $original_meta ) && isset( $original_meta['sizes'] ) ) {
             foreach ( $original_meta['sizes'] as $size_name => $size_meta ) {
@@ -417,12 +450,13 @@ class Media_Handler extends Command_Handler {
                     continue;
                 }
                 if ( ! in_array( $size_name, $image_sizes, true ) ) {
-                    $intermediate_path = $dir_path . $size_meta['file'];
-                    if ( $intermediate_path === $fullsizepath ) {
+                    $intermediate_path = self::sub_size_path( $dir_path, $size_meta['file'] ?? null );
+                    if ( null === $intermediate_path || $intermediate_path === $fullsizepath ) {
                         continue;
                     }
-                    if ( $this->file_exists( $intermediate_path ) ) {
-                        $this->delete_file( $intermediate_path );
+                    if ( $this->file_exists( $intermediate_path ) && ! $this->delete_or_warn( $ctx, $id, $intermediate_path ) ) {
+                        $all_deleted = false;
+                        continue;
                     }
                     $sizes_to_delete[] = $size_name;
                 }
@@ -433,6 +467,7 @@ class Media_Handler extends Command_Handler {
         }
 
         $this->update_metadata( $id, $original_meta );
+        return $all_deleted;
     }
 
     public function fix_orientation( Invocation $inv, Context $ctx ): void {
@@ -623,7 +658,15 @@ class Media_Handler extends Command_Handler {
             $ctx->out->warning( "Can't find {$att_desc}." );
             return null;
         }
+        if ( ! $this->in_own_uploads( $id, (string) $path ) ) {
+            $ctx->out->warning( sprintf( self::NOT_OWN_FILE, $att_desc ) );
+            return null;
+        }
         return (string) $path;
+    }
+
+    protected function in_own_uploads( int $id, string $path ): bool {
+        return \Easy_MCP_AI\Tools\Media\Own_Uploads::holds_files_of( $id, $path );
     }
 
     private static function metadata_error( array $metadata, bool $is_pdf, bool $image_sizes ): ?string {
@@ -757,15 +800,18 @@ class Media_Handler extends Command_Handler {
         );
     }
 
-    protected function delete_file( string $path ): void {
-        $this->call(
+    protected function delete_file( string $path ): ?string {
+        $kept = $this->call(
             __FUNCTION__,
             array( $path ),
             static function () use ( $path ) {
-                \wp_delete_file( $path );
-                return null;
+                if ( ! \Easy_MCP_AI\Tools\Media\Own_Uploads::holds( $path ) ) {
+                    return 'it is not in this site\'s uploads folder';
+                }
+                return \Easy_MCP_AI\Tools\Media\Own_Uploads::delete_file( $path ) ? null : 'the file could not be removed';
             }
         );
+        return null === $kept ? null : (string) $kept;
     }
 
     protected function mime_type( int $id ): string {

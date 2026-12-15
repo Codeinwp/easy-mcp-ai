@@ -3,6 +3,7 @@
 namespace Easy_MCP_AI\Skills;
 
 use Easy_MCP_AI\Config;
+use Easy_MCP_AI\Feed_Request;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -20,7 +21,7 @@ final class Skill_Sync {
 
     const BASE_URL_FILTER = 'easy_mcp_ai_skills_base_url';
 
-    const TIMEOUT = 10;
+    const AGENT = 'EasyMCPAI-Skills';
 
     const MIN_INTERVAL = 72000;
 
@@ -53,7 +54,7 @@ final class Skill_Sync {
         }
 
         $base = self::base_url();
-        $sig  = self::fetch( $base . '/v1/release.sig', Skill_Trust::SIGNATURE_MAX_BYTES );
+        $sig  = Feed_Request::get( $base . '/v1/release.sig', Skill_Trust::SIGNATURE_MAX_BYTES, self::AGENT );
         if ( ! $sig['ok'] ) {
             return self::finish( $sig['error'], array( $sig['detail'] ) );
         }
@@ -66,7 +67,7 @@ final class Skill_Sync {
             return self::finish( 'up_to_date' );
         }
 
-        $body = self::fetch( $base . '/v1/releases/' . $file['serial'] . '/release.json', Skill_Trust::RELEASE_MAX_BYTES );
+        $body = Feed_Request::get( $base . '/v1/releases/' . $file['serial'] . '/release.json', Skill_Trust::RELEASE_MAX_BYTES, self::AGENT );
         if ( ! $body['ok'] ) {
             return self::finish( $body['error'], array( $body['detail'] ) );
         }
@@ -164,46 +165,6 @@ final class Skill_Sync {
             return self::BASE_URL;
         }
         return rtrim( $url, '/' );
-    }
-
-    private static function fetch( string $url, int $limit ): array {
-        $response = \wp_safe_remote_get(
-            $url,
-            array(
-                'timeout'             => self::TIMEOUT,
-                'redirection'         => 0,
-                'limit_response_size' => $limit + 1,
-                'user-agent'          => 'EasyMCPAI-Skills/' . ( defined( 'EASY_MCP_AI_VERSION' ) ? EASY_MCP_AI_VERSION : '0' ),
-                'headers'             => array( 'Accept' => 'application/json' ),
-            )
-        );
-        if ( \is_wp_error( $response ) ) {
-            return array(
-                'ok'     => false,
-                'error'  => 'fetch_failed',
-                'detail' => (string) $response->get_error_code(),
-            );
-        }
-        $code = (int) \wp_remote_retrieve_response_code( $response );
-        if ( 200 !== $code ) {
-            return array(
-                'ok'     => false,
-                'error'  => 'http_' . $code,
-                'detail' => '',
-            );
-        }
-        $body = (string) \wp_remote_retrieve_body( $response );
-        if ( strlen( $body ) > $limit ) {
-            return array(
-                'ok'     => false,
-                'error'  => 'too_large',
-                'detail' => '',
-            );
-        }
-        return array(
-            'ok'   => true,
-            'body' => $body,
-        );
     }
 
     private static function finish( string $result, array $reasons = array(), array $fields = array() ): string {

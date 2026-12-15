@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\CPT;
 
 use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
@@ -81,7 +82,7 @@ class Create_CPT_Item extends Base_Tool {
                 ),
                 'content'   => array(
                     'type'        => 'string',
-                    'description' => 'The content for the item.',
+                    'description' => 'The content for the item.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'    => array(
                     'type'        => 'string',
@@ -201,6 +202,7 @@ class Create_CPT_Item extends Base_Tool {
         $taxonomy  = self::take_new_status( $params, $post_type );
         $meta_sent = $this->apply_checked_fields( $arguments, $params, $post_type, $post_type_object );
         self::refuse_future_without_date( $params );
+        $vendor_blocks = $this->settle_vendor_blocks( $params );
 
         if ( '' === $taxonomy ) {
             $this->maybe_force_draft( $params );
@@ -231,7 +233,7 @@ class Create_CPT_Item extends Base_Tool {
             $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', $post_type ) );
         }
 
-        $result += $translation->finish( (int) $data['id'] );
+        $result += $vendor_blocks + $translation->finish( (int) $data['id'] );
         Stored_Post_Fields::refuse_unstored( (int) $data['id'], $post_type, Stored_Post_Fields::expected( $params, false ), 'created', $result );
         return $result;
     }
@@ -249,6 +251,7 @@ class Create_CPT_Item extends Base_Tool {
         $sent                                 = $this->validate_rest_route_segment( $arguments['rest_base'], 'rest_base' );
         $rest_base                            = $this->resolve_post_type_rest_base( $sent, 'rest_base' );
         list( $post_type, $post_type_object ) = self::custom_post_type_for( $rest_base, $sent );
+        $this->refuse_switched_off_dedicated_tool( $rest_base );
         return array( $rest_base, $post_type, $post_type_object );
     }
 
@@ -496,21 +499,9 @@ class Create_CPT_Item extends Base_Tool {
         throw new \InvalidArgumentException( sprintf( 'Invalid %1$s: must be a whole number, got: %2$s', $label, (string) wp_json_encode( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }
 
-    public static function rest_taxonomies( string $post_type ): array {
-        $map = array();
-        foreach ( (array) get_object_taxonomies( $post_type, 'objects' ) as $key => $tax ) {
-            if ( ! is_object( $tax ) || empty( $tax->show_in_rest ) ) {
-                continue;
-            }
-            $slug         = ! empty( $tax->name ) ? (string) $tax->name : (string) $key;
-            $map[ $slug ] = ! empty( $tax->rest_base ) ? (string) $tax->rest_base : $slug;
-        }
-        return $map;
-    }
-
     public static function tax_input_params( $value, string $post_type, array $params ): array {
         $value = self::tax_input_object( $value );
-        $map   = self::rest_taxonomies( $post_type );
+        $map   = Rest_Taxonomies::bases( $post_type );
         $out   = array();
         foreach ( $value as $taxonomy => $ids ) {
             $taxonomy = (string) $taxonomy;

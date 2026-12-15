@@ -107,16 +107,17 @@ class Access_Presets {
         }
         $tools = array();
         foreach ( (array) $registry->get_all_tool_names() as $name ) {
-            $tool = $registry->get_tool( $name );
-            if ( ! $tool ) {
+            $record = \Easy_MCP_AI\Tools\Tool_Registry::record_from( $registry, (string) $name );
+            $access = null === $record ? null : \Easy_MCP_AI\Tools\Tool_Registry::access_from( $registry, (string) $name );
+            if ( null === $record || null === $access ) {
                 continue;
             }
-            if ( $tool instanceof \Easy_MCP_AI\Tools\Privileged_Tool ) {
+            if ( $record['privileged'] ) {
                 continue;
             }
-            $cap = (string) $tool->get_required_capability();
+            $cap = (string) $access['capability'];
             if ( class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) ) {
-                $cap = (string) \Easy_MCP_AI\MCP\Server::effective_required_capability( $tool->get_category(), $cap );
+                $cap = (string) \Easy_MCP_AI\MCP\Server::effective_required_capability( $record['category'], $cap );
             }
             if ( '' === $cap || $wp_role->has_cap( $cap ) ) {
                 $tools[] = (string) $name;

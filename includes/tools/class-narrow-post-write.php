@@ -88,7 +88,27 @@ final class Narrow_Post_Write {
         return is_array( $callback ) && isset( $callback[0], $callback[1] ) && is_object( $callback[0] ) && get_class( $callback[0] ) === get_class( $controller ) && 'update_item' === $callback[1];
     }
 
+    public static function meta_preview( string $route, array $meta, int $post_id ): ?array {
+        $request = new \WP_REST_Request( 'POST', $route );
+        $request->set_param( 'meta', $meta );
+        $controller = self::controller( $request, $post_id );
+        $checks     = null === $controller ? null : self::meta_checks( $controller, $request, $post_id );
+        if ( null === $checks ) {
+            return null;
+        }
+        $refusal = $checks->refusal( $meta, $post_id );
+        return array(
+            'refusal' => $refusal,
+            'kept'    => null === $refusal ? $checks->kept( $meta, $post_id ) : array(),
+        );
+    }
+
     private static function meta_refusal( \WP_REST_Posts_Controller $controller, \WP_REST_Request $request, int $post_id ): ?\WP_Error {
+        $checks = self::meta_checks( $controller, $request, $post_id );
+        return null === $checks ? null : $checks->refusal( $request['meta'], $post_id );
+    }
+
+    private static function meta_checks( \WP_REST_Posts_Controller $controller, \WP_REST_Request $request, int $post_id ) {
         if ( ! isset( $request['meta'] ) || ! is_array( $request['meta'] ) || empty( $controller->get_item_schema()['properties']['meta'] ) ) {
             return null;
         }
@@ -98,10 +118,9 @@ final class Narrow_Post_Write {
         if ( ! is_object( $handler ) || 'WP_REST_Post_Meta_Fields' !== get_class( $handler ) ) {
             return null;
         }
-        $checks = new class( (string) get_post_type( $post_id ) ) extends \WP_REST_Post_Meta_Fields {
+        return new class( (string) get_post_type( $post_id ) ) extends \WP_REST_Post_Meta_Fields {
             use Narrow_Meta_Checks;
         };
-        return $checks->refusal( $request['meta'], $post_id );
     }
 
     private static function changes_no_column( $prepared, int $post_id ): bool {
@@ -138,9 +157,8 @@ final class Narrow_Post_Write {
         if ( ! $controller instanceof \WP_REST_Posts_Controller ) {
             return null;
         }
-        $namespace = is_string( $type->rest_namespace ) && '' !== $type->rest_namespace ? $type->rest_namespace : 'wp/v2';
-        $base      = is_string( $type->rest_base ) && '' !== $type->rest_base ? $type->rest_base : $type->name;
-        if ( untrailingslashit( $request->get_route() ) !== '/' . $namespace . '/' . $base . '/' . $post_id ) {
+        $base = is_string( $type->rest_base ) && '' !== $type->rest_base ? $type->rest_base : $type->name;
+        if ( untrailingslashit( $request->get_route() ) !== '/' . Post_Type_Rest_Base::namespace_of( $type ) . '/' . $base . '/' . $post_id ) {
             return null;
         }
         return $controller;

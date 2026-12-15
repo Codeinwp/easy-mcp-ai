@@ -14,7 +14,7 @@ class Update_Custom_Css extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Changes the active theme\'s Additional CSS through the Customizer\'s own checks. `mode`: `replace` (default) overwrites it all, `append` adds to the end. Only the active theme\'s CSS can be changed (read any theme\'s with wp_get_custom_css). CSS containing part of a `</style>` tag is refused and nothing is saved. Requires the edit_css capability (on multisite, super admins only). Every save keeps a revision. Returns { changed, stylesheet, mode, post_id, revision_id, length }; `changed` is false when WordPress stored the same CSS (and a preprocessor plugin\'s source) as before. `dry_run: true` runs the same checks and saves nothing: { dry_run: true, saved: false, stylesheet, mode, post_id, changed, length }, where `changed` says whether saving would change the CSS and `length` is that of the CSS it would save.';
+        return 'Changes the active theme\'s Additional CSS through the Customizer\'s own checks. `mode`: `replace` (default) overwrites it all, `append` adds to the end. Only the active theme\'s CSS can be changed (read any theme\'s with wp_get_custom_css). CSS containing part of a `</style>` tag is refused and nothing is saved. Requires the edit_css capability (on multisite, super admins only). Every save keeps a revision. Returns { changed, stylesheet, mode, post_id, revision_id, length, also_changed? }; `changed` is false when WordPress stored the same CSS (and a preprocessor plugin\'s source) as before. `also_changed` lists the options and theme mods the theme\'s or a plugin\'s save code changed during the save (names and actions only); it is absent when there were none. `dry_run: true` runs the same checks and saves nothing: { dry_run: true, saved: false, stylesheet, mode, post_id, changed, length }, where `changed` says whether saving would change the CSS and `length` is that of the CSS it would save.';
     }
 
     public function get_category() {
@@ -23,6 +23,13 @@ class Update_Custom_Css extends Base_Tool {
 
     public function get_required_capability() {
         return 'edit_css';
+    }
+
+    public static function assert_can_edit(): void {
+        if ( ! current_user_can( 'edit_css' ) ) {
+            throw new \RuntimeException( 'You do not have permission to edit Additional CSS: it needs the "edit_css" capability, held only by an account that may post unfiltered HTML (on multisite, a super admin).' );
+        }
+        Customizer_Settings::assert_can_customize();
     }
 
     public function get_annotations() {
@@ -116,8 +123,20 @@ class Update_Custom_Css extends Base_Tool {
 
         $dry_run = self::boolean_arg( $arguments, 'dry_run', false, 'Nothing was changed.' );
 
-        Customizer_Settings::assert_can_customize();
+        self::assert_can_edit();
 
+        $watch = $dry_run ? null : Customizer_Side_Changes::watch();
+        try {
+            $result = self::save( $css, $mode, $active, $dry_run );
+        } finally {
+            if ( null !== $watch ) {
+                $watch->stop();
+            }
+        }
+        return null === $watch ? $result : $watch->add_to( $result );
+    }
+
+    private static function save( string $css, string $mode, string $active, bool $dry_run ): array {
         return Customizer_Settings::with_manager(
             static function ( $manager ) use ( $css, $mode, $active, $dry_run ) {
                 $id      = sprintf( 'custom_css[%s]', $active );

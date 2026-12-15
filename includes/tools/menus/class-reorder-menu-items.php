@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Menus;
 
+use Easy_MCP_AI\MCP\Wp_Die_Refusal;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 
@@ -111,8 +112,8 @@ class Reorder_Menu_Items extends Base_Tool {
                     )
                 );
                 $applied[] = $row['id'];
-            } catch ( \RuntimeException $e ) {
-                return $this->partial_failure_report( $menu_id, $applied, $row['id'], $e->getMessage(), array_slice( $writes, $index + 1 ) );
+            } catch ( \RuntimeException | Wp_Die_Refusal $e ) {
+                return $this->partial_failure_report( $menu_id, $applied, $row['id'], Menu_Write_Stop::error_text( $e ), array_slice( $writes, $index + 1 ) );
             }
         }
 

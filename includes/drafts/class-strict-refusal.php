@@ -50,11 +50,10 @@ final class Strict_Refusal extends Detailed_Runtime_Error {
         if ( null === $next ) {
             $post = $post_id > 0 ? \get_post( $post_id ) : null;
             $live = is_object( $post ) && isset( $post->post_status ) && Strict_Ceiling::is_live_status( (string) $post->post_status );
-            $copyable = is_object( $post ) && ! isset( Duplicate_Post::REFUSED_TYPES[ (string) ( $post->post_type ?? '' ) ] );
-            if ( $live && ! $copyable ) {
-                $next = sprintf( 'A person changes post %d in WordPress.', $post_id );
-            } elseif ( $live ) {
+            if ( $live && Duplicate_Post::copies_type( (string) ( $post->post_type ?? '' ) ) ) {
                 $next = sprintf( 'Copy post %d with wp_duplicate_post and edit the copy.', $post_id );
+            } elseif ( $live ) {
+                $next = sprintf( 'A person changes post %d in WordPress.', $post_id );
             } else {
                 $next = 'Keep it a draft; a person publishes it.';
             }

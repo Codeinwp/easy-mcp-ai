@@ -78,15 +78,18 @@ final class Meta_Key_Fold {
     }
 
     private static function ascii_equal( string $a, string $b, array $rules ): bool {
+        return self::by_rules( $a, $rules ) === self::by_rules( $b, $rules );
+    }
+
+    public static function column_fold( string $key, string $table ): string {
+        return self::by_rules( $key, self::ascii_rules( $table ) );
+    }
+
+    private static function by_rules( string $key, array $rules ): string {
         if ( $rules['pad'] ) {
-            $a = rtrim( $a, ' ' );
-            $b = rtrim( $b, ' ' );
+            $key = rtrim( $key, ' ' );
         }
-        if ( $rules['case'] ) {
-            $a = \Easy_MCP_AI\Ascii::lower( $a );
-            $b = \Easy_MCP_AI\Ascii::lower( $b );
-        }
-        return $a === $b;
+        return $rules['case'] ? \Easy_MCP_AI\Ascii::lower( $key ) : $key;
     }
 
     private static function ascii_rules( string $table ): array {

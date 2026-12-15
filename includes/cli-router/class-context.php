@@ -9,6 +9,8 @@ final class Context {
 
     const SELF_CALL = 'wp_cli_run does not call itself here: only a command its route splits into parts runs wp_cli_run, for its own part, and a part cannot split again. Run the commands one at a time.';
 
+    const STOPPED_NOTE = '%1$s was stopped by wp_die() or wp_send_json() before it finished. %2$s';
+
     const UNPLANNED = 'wp_cli_run stopped before calling %1$s: the preview a person approved listed %2$s, and an approval covers only the calls its preview showed. What this command reads changed after the preview was made (an earlier call of the same command can do that). Nothing after this point ran; run the command again to see and approve what is left.';
 
     public $out;
@@ -76,6 +78,12 @@ final class Context {
         $delegated = self::delegated( is_array( $dispatched['response'] ?? null ) ? $dispatched['response'] : array(), $audit_id, $kind );
         if ( ! $delegated['ok'] && ( $dispatched['rows_written'] ?? 0 ) > 0 ) {
             $this->mark_changed();
+        }
+        if ( ! $delegated['ok'] && ! empty( $dispatched['stopped'] ) ) {
+            $this->mark_changed();
+            if ( null !== $delegated['details'] && '' !== trim( $delegated['details'] ) ) {
+                $this->note( sprintf( self::STOPPED_NOTE, $tool, $delegated['details'] ) );
+            }
         }
         return $delegated;
     }

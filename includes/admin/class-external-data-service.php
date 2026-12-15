@@ -270,13 +270,14 @@ class External_Data_Service {
         $registry->auto_discover( true, array( $key ) );
         $rows = array();
         foreach ( (array) ( $registry->get_tools_by_category()[ $key ] ?? array() ) as $definition ) {
-            $tool = $registry->get_tool( $definition['name'] );
-            $cap  = $tool && method_exists( $tool, 'get_required_capability' ) ? (string) $tool->get_required_capability() : '';
+            $record = $registry->get_tool_record( $definition['name'] );
+            $access = $registry->get_tool_access( $definition['name'] );
+            $cap    = null === $access ? '' : (string) $access['capability'];
             if ( class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) ) {
                 $cap = (string) \Easy_MCP_AI\MCP\Server::effective_required_capability( $key, $cap );
             }
             $definition['required_capability'] = $cap;
-            $definition['disabled_by_default'] = $tool instanceof \Easy_MCP_AI\Tools\Base_Tool && $tool->is_disabled_by_default();
+            $definition['disabled_by_default'] = null !== $record && $record['default_off'];
             $rows[]                            = $definition;
         }
         return $rows;

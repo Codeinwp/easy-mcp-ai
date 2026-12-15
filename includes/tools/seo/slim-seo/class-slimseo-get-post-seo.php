@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 class Slimseo_Get_Post_Seo extends Base_Tool {
 
@@ -54,9 +55,14 @@ class Slimseo_Get_Post_Seo extends Base_Tool {
 		}
 
 		$post_id = $this->parse_required_id( $arguments['post_id'] ?? null, 'post_id' );
-		$base    = $this->resolve_post_rest_base( $post_id );
 
-		$data = $this->rest_request( 'GET', '/wp/v2/' . $base . '/' . $post_id, array( '_fields' => 'meta.slim_seo' ) );
+		$data = Hidden_Post_Types::run_for_post(
+			$post_id,
+			function () use ( $post_id ) {
+				Hidden_Post_Types::refuse_unreadable_post( $post_id );
+				return $this->rest_request( 'GET', $this->post_rest_route( $post_id ), array( '_fields' => 'meta.slim_seo' ) );
+			}
+		);
 
 		return array(
 			'post_id'  => $post_id,

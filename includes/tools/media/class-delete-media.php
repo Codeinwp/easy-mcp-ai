@@ -80,10 +80,16 @@ class Delete_Media extends Base_Tool {
         $data    = $this->rest_request( 'DELETE', '/wp/v2/media/' . $media_id, array( 'force' => $force ) );
         $outcome = Delete_Outcome::of_post( $data, $media_id, 'media item ' . $media_id );
 
-        return array(
+        $result = array(
             'deleted' => true,
             'status'  => $outcome['status'],
             'id'      => $outcome['item']['id'] ?? null,
         );
+        $kept = class_exists( Attachment_Delete_Guard::class, false ) ? Attachment_Delete_Guard::kept( $media_id ) : array();
+        if ( array() !== $kept ) {
+            $result['files_kept'] = $kept;
+            $result['notice']     = 'The media item was deleted. ' . count( $kept ) . ' file(s) its stored data named outside this site\'s uploads folder were left in place: ' . implode( ', ', $kept ) . '.';
+        }
+        return $result;
     }
 }

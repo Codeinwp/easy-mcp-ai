@@ -619,9 +619,13 @@ trait Package_Source {
         add_filter( 'upgrader_source_selection', $rename, 10, 3 );
         add_filter( 'upgrader_source_selection', $inspect, 999, 3 );
         try {
-            list( $result, $printed ) = $this->without_output(
-                static function () use ( $upgrader, $package, $force ) {
-                    return $upgrader->install( $package['path'], array( 'overwrite_package' => $force ) );
+            list( $result, $printed ) = ( new Upgrader_Download_Storage() )->watch(
+                function () use ( $upgrader, $package, $force ) {
+                    return $this->without_output(
+                        static function () use ( $upgrader, $package, $force ) {
+                            return $upgrader->install( $package['path'], array( 'overwrite_package' => $force ) );
+                        }
+                    );
                 }
             );
         } finally {

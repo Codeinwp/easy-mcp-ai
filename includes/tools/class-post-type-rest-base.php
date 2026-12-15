@@ -59,9 +59,10 @@ final class Post_Type_Rest_Base {
             $found['reason'] = self::NOT_REST;
             return $found;
         }
-        $found['namespace'] = self::text( $object, 'rest_namespace', 'wp/v2' );
+        $found['namespace'] = self::namespace_of( $object );
         if ( 'wp/v2' !== $found['namespace'] ) {
-            $found['reason'] = self::FOREIGN_NAMESPACE;
+            $found['namespace'] = '' !== $found['namespace'] ? $found['namespace'] : self::text( $object, 'rest_namespace', 'wp/v2' );
+            $found['reason']    = self::FOREIGN_NAMESPACE;
             return $found;
         }
         $found['base'] = self::text( $object, 'rest_base', $post_type );
@@ -108,6 +109,10 @@ final class Post_Type_Rest_Base {
             && 'WP_REST_Posts_Controller' === ( new \ReflectionMethod( $controller, 'get_post' ) )->getDeclaringClass()->getName();
     }
 
+    public static function namespace_of( object $object ): string {
+        return trim( self::text( $object, 'rest_namespace', 'wp/v2' ), '/' );
+    }
+
     public static function route_namespace( string $base ): string {
         return null === self::served_type( $base ) && null !== Hidden_Post_Types::open_type( $base ) ? Hidden_Post_Types::POST_TYPE_NAMESPACE : 'wp/v2';
     }
@@ -136,7 +141,7 @@ final class Post_Type_Rest_Base {
     private static function wp_v2_types(): array {
         $types = array();
         foreach ( (array) \get_post_types( array( 'show_in_rest' => true ), 'objects' ) as $key => $object ) {
-            if ( ! is_object( $object ) || empty( $object->show_in_rest ) || 'wp/v2' !== self::text( $object, 'rest_namespace', 'wp/v2' ) || ! self::registers_routes( $object ) ) {
+            if ( ! is_object( $object ) || empty( $object->show_in_rest ) || 'wp/v2' !== self::namespace_of( $object ) || ! self::registers_routes( $object ) ) {
                 continue;
             }
             $types[ isset( $object->name ) ? (string) $object->name : (string) $key ] = $object;

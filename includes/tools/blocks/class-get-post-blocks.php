@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Tools\Blocks;
 
+use Easy_MCP_AI\MCP\Reply_Fit;
+use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
 
@@ -12,12 +14,14 @@ class Get_Post_Blocks extends Base_Tool {
 
     use Block_Tree;
 
+    const REPLY_SPARE = 2048;
+
     public function get_name() {
         return 'wp_get_post_blocks';
     }
 
     public function get_description() {
-        return 'Returns the Gutenberg block tree of a post, page or custom post type item as structured data instead of raw markup — read this before editing blocks with `wp_update_post_blocks`. Required: `post_id`. Optional: `post_type` (REST base, default `posts`; e.g. `pages`), `depth` (levels to expand, default 2, max 10), `path` (dot-joined zero-based indexes such as `0.2.1`; returns only that subtree). Paths count addressable blocks only: named blocks and non-empty classic HTML (reported as `core/freeform`); the whitespace gaps between blocks are skipped, so three paragraphs are `0`, `1`, `2`. Returns { post_id, block_count (root blocks), blocks: [{ path, name, attrs, inner_html_preview (first 160 chars of the block\'s own HTML), children_count, children | has_children }], content_sha256, content_bytes } — `children` is present within `depth`, beyond it `has_children` is set instead. Reads the raw content with edit context, so the same `edit_post` check as the editor applies. For synced patterns (wp_block posts) use `wp_get_block`.' . Content_Hash::DESCRIPTION;
+        return 'Returns the Gutenberg block tree of a post, page or custom post type item as structured data instead of raw markup — read this before editing blocks with `wp_update_post_blocks`. Required: `post_id`. Optional: `post_type` (REST base, default `posts`; e.g. `pages`), `depth` (levels to expand, default 2, max 10), `path` (dot-joined zero-based indexes such as `0.2.1`; returns only that subtree). Paths count addressable blocks only: named blocks and non-empty classic HTML (reported as `core/freeform`); the whitespace gaps between blocks are skipped, so three paragraphs are `0`, `1`, `2`. Returns { post_id, block_count (root blocks), blocks: [{ path, name, attrs, inner_html_preview (first 160 chars of the block\'s own HTML), children_count, children | has_children }], content_sha256, content_bytes } — `children` is present within `depth`, beyond it `has_children` is set instead. A tree too long for one reply is expanded to fewer levels than asked, and the reply then begins with `partial`, which says how many. Reads the raw content with edit context, so the same `edit_post` check as the editor applies. For synced patterns (wp_block posts) use `wp_get_block`.' . Content_Hash::DESCRIPTION;
     }
 
     public function get_category() {
@@ -95,24 +99,44 @@ class Get_Post_Blocks extends Base_Tool {
         );
         $block_count = count( $this->addressable_indexes( $root_blocks ) );
 
-        if ( empty( $segments ) ) {
-            $blocks = $this->build_block_tree( $root_blocks, array(), 1, $depth );
-        } else {
+        $siblings = $root_blocks;
+        $parent   = array();
+        if ( ! empty( $segments ) ) {
             $path_label = implode( '.', $segments );
             $container  = &$this->resolve_container( $root, $segments, $path_label );
             $raw        = $this->raw_index_at( $container['innerBlocks'], end( $segments ), $path_label, count( $segments ) - 1 );
-            $parent     = array_slice( $segments, 0, -1 );
-            $subtree = $this->build_block_tree( array( $container['innerBlocks'][ $raw ] ), $parent, 1, $depth );
-            $subtree[0]['path'] = $path_label;
-            $this->rebase_child_paths( $subtree[0], $path_label );
-            $blocks = $subtree;
+            $siblings = array( $container['innerBlocks'][ $raw ] );
+            $parent   = array_slice( $segments, 0, -1 );
         }
 
-        return array(
-            'post_id'     => (int) $data['id'],
-            'block_count' => $block_count,
-            'blocks'      => $blocks,
-        ) + Content_Hash::of_post( $post_id, false );
+        $hash = Content_Hash::of_post( $post_id, false );
+        $fewest = min( $depth, empty( $segments ) ? 1 : 2 );
+        $levels = $depth + 1;
+        do {
+            --$levels;
+            $blocks = $this->build_block_tree( $siblings, $parent, 1, $levels );
+            if ( ! empty( $segments ) ) {
+                $blocks[0]['path'] = $path_label;
+                $this->rebase_child_paths( $blocks[0], $path_label );
+            }
+            $result = array(
+                'post_id'     => (int) $data['id'],
+                'block_count' => $block_count,
+                'blocks'      => $blocks,
+            ) + $hash;
+        } while ( $levels > $fewest && ! Reply_Fit::result_fits( $result, self::REPLY_SPARE ) );
+
+        if ( $levels < $depth ) {
+            $result = array(
+                'partial' => sprintf(
+                    'The tree to depth %1$d is too long for one reply (the reply limit is %2$s bytes), so only %3$d of its levels are expanded here. A block with `has_children` true has children that are not shown: read them with `path` set to that block\'s path.',
+                    $depth,
+                    number_format( Reply_Limit::bytes() ),
+                    $levels
+                ),
+            ) + $result;
+        }
+        return $result;
     }
 
     private function rebase_child_paths( array &$item, $prefix ) {

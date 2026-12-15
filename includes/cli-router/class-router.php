@@ -99,12 +99,18 @@ final class Router {
     }
 
     private static function writes( string $name ): bool {
-        $tool = self::tool( $name );
-        if ( ! is_object( $tool ) || ! method_exists( $tool, 'get_annotations' ) ) {
-            return true;
+        $annotations = self::annotations( $name );
+        return null === $annotations || empty( $annotations['readOnlyHint'] );
+    }
+
+    private static function annotations( string $name ): ?array {
+        if ( null === self::$tool_resolver && class_exists( '\\Easy_MCP_AI\\Plugin', false ) && method_exists( '\\Easy_MCP_AI\\Plugin', 'instance' ) ) {
+            $registry = \Easy_MCP_AI\Plugin::instance()->get_tool_registry();
+            $record   = is_object( $registry ) && method_exists( $registry, 'get_tool' ) ? \Easy_MCP_AI\Tools\Tool_Registry::record_from( $registry, $name ) : null;
+            return null === $record ? null : $record['annotations'];
         }
-        $annotations = (array) $tool->get_annotations();
-        return empty( $annotations['readOnlyHint'] );
+        $tool = self::tool( $name );
+        return is_object( $tool ) && method_exists( $tool, 'get_annotations' ) ? (array) $tool->get_annotations() : null;
     }
 
     private static function plan_pauses( array $plan ): bool {
@@ -192,6 +198,9 @@ final class Router {
         $command = isset( $tool_arguments['command'] ) && is_string( $tool_arguments['command'] ) ? $tool_arguments['command'] : '';
         $c       = self::classify( $command );
         $part = self::in_split_frame();
+        if ( 0 === self::$depth ) {
+            Envelope::set_output_cap( \Easy_MCP_AI\MCP\Reply_Limit::collect( Envelope::OUTPUT_MAX_BYTES ) );
+        }
         ++self::$depth;
         try {
             self::start( $c, $ctx );
@@ -209,6 +218,9 @@ final class Router {
             return self::finish( $c, $ctx, $exit, $envelope );
         } finally {
             --self::$depth;
+            if ( 0 === self::$depth ) {
+                Envelope::set_output_cap( Envelope::OUTPUT_MAX_BYTES );
+            }
         }
     }
 
@@ -262,6 +274,7 @@ final class Router {
         self::$cache         = array();
         self::$tool_resolver = null;
         self::$depth         = 0;
+        Envelope::set_output_cap( Envelope::OUTPUT_MAX_BYTES );
         self::$split_frames  = array();
         self::$part_depth    = 0;
         self::$part_handoff  = null;

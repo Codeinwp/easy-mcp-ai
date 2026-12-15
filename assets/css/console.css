@@ -905,6 +905,133 @@ body.emcp-page {
 	margin-top: 2px;
 }
 
+/* The Single abilities row (GitHub #1284): a field that opens a list of
+   every switched-on ability, grouped by plugin, each a box of its own with
+   whether its plugin declares it a read or a write. The picked ones sit
+   above the field. */
+.emcp-picker {
+	margin-top: 8px;
+	border: 1px solid var(--emcp-border);
+	border-radius: var(--emcp-radius);
+	background: var(--emcp-white);
+}
+
+.emcp-picker__field {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: var(--emcp-control-md);
+	padding: 0 10px;
+	font-size: var(--emcp-text-md);
+	color: var(--emcp-fg-muted);
+	cursor: pointer;
+	list-style: none;
+}
+
+.emcp-picker__field::-webkit-details-marker {
+	display: none;
+}
+
+.emcp-picker__field::after {
+	content: "\25BE";
+}
+
+.emcp-picker[open] > .emcp-picker__field {
+	border-bottom: 1px solid var(--emcp-border-subtle);
+}
+
+.emcp-picker__panel {
+	max-height: 280px;
+	padding: 10px;
+	overflow-y: auto;
+}
+
+.emcp-picker__search {
+	margin-bottom: 8px;
+}
+
+.emcp-picker__group {
+	display: grid;
+	gap: 6px;
+	margin: 0 0 10px;
+	padding: 0;
+	border: 0;
+}
+
+.emcp-picker__group legend {
+	margin-bottom: 6px;
+	padding: 0;
+	font-size: var(--emcp-text-xs);
+	font-weight: 600;
+	color: var(--emcp-fg-muted);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.emcp-picker__option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--emcp-text-sm);
+	cursor: pointer;
+}
+
+.emcp-picker__option .emcp-flag {
+	margin-inline-start: 0;
+}
+
+/* Shown by the script while the plugin's own box already grants the ability. */
+.emcp-picker__covered {
+	display: none;
+	font-size: var(--emcp-text-xs);
+	color: var(--emcp-fg-muted);
+}
+
+.emcp-picker__option input[data-covered] ~ .emcp-picker__covered {
+	display: inline;
+}
+
+.emcp-picker__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+.emcp-picker__chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 4px 2px 10px;
+	border-radius: var(--emcp-radius-pill);
+	background: var(--emcp-sunken);
+	font-size: var(--emcp-text-sm);
+}
+
+.emcp-picker__remove {
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--emcp-fg-muted);
+	font-size: var(--emcp-text-md);
+	line-height: 1;
+	cursor: pointer;
+}
+
+.emcp-picker__remove:hover,
+.emcp-picker__remove:focus-visible {
+	background: var(--emcp-border);
+	color: var(--emcp-fg);
+}
+
+.emcp-flag--kind {
+	background: var(--emcp-sunken);
+	color: var(--emcp-fg-muted);
+}
+
 /* ── disclosure ─────────────────────────────────────────────────────── */
 
 .emcp-details > summary {

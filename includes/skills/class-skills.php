@@ -118,7 +118,7 @@ final class Skills {
         }
         if ( null !== self::$registry ) {
             foreach ( $skill['tools'] as $tool ) {
-                if ( null === self::$registry->get_tool( $tool ) ) {
+                if ( ! is_string( $tool ) || ! self::$registry->has_tool( $tool ) ) {
                     return false;
                 }
             }

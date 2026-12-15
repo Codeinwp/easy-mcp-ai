@@ -2,6 +2,9 @@
 
 namespace Easy_MCP_AI\Cloud;
 
+use Easy_MCP_AI\Tools\Streamed_Download;
+use Easy_MCP_AI\Tools\Upgrader_Download_Storage;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -99,8 +102,21 @@ final class Otter_Requirement {
         $request = new \WP_REST_Request( 'POST', '/wp/v2/plugins' );
         $request->set_param( 'slug', self::SLUG );
         $request->set_param( 'status', 'active' );
-        $response = \rest_do_request( $request );
-        return $response->is_error() ? $response->as_error() : null;
+        $storage  = new Upgrader_Download_Storage();
+        $response = $storage->watch(
+            static function () use ( $request ) {
+                return \rest_do_request( $request );
+            }
+        );
+        if ( ! $response->is_error() ) {
+            return null;
+        }
+        $error = $response->as_error();
+        if ( $storage->caused( $error ) ) {
+            $refusal = Streamed_Download::refusal( 'Otter Blocks was not installed' );
+            return new \WP_Error( Upgrader_Download_Storage::ERROR_CODE, $refusal->getMessage() . ' ' . $refusal->get_details(), array( 'status' => 500 ) );
+        }
+        return $error;
     }
 
     private static function has_blocks( string $namespace ): bool {

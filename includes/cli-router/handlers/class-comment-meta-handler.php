@@ -133,6 +133,11 @@ class Comment_Meta_Handler extends Meta_Command {
         parent::delete( $inv, $ctx );
     }
 
+    protected function pods_object( $object_id ): ?array {
+        unset( $object_id );
+        return array( 'comment', 'comment' );
+    }
+
     protected function check_object_id( $object_id, string $subcommand ) {
         $out = $this->ctx->out;
         $raw = is_scalar( $object_id ) ? (string) $object_id : '';

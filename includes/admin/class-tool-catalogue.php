@@ -88,8 +88,26 @@ class Tool_Catalogue {
         if ( ! method_exists( $this->tool_registry, 'get_tool' ) ) {
             return '';
         }
-        $tool = $this->tool_registry->get_tool( $name );
-        return $tool && method_exists( $tool, 'get_required_capability' ) ? (string) $tool->get_required_capability() : '';
+        return (string) ( \Easy_MCP_AI\Tools\Tool_Registry::access_from( $this->tool_registry, (string) $name )['capability'] ?? '' );
+    }
+
+    private function is_registered( string $name ): bool {
+        return null !== \Easy_MCP_AI\Tools\Tool_Registry::record_from( $this->tool_registry, $name );
+    }
+
+    private function tool_facts( string $name, \Easy_MCP_AI\Tools\Tool_Registry $metadata ): ?array {
+        foreach ( array( $this->tool_registry, $metadata ) as $holder ) {
+            $record = \Easy_MCP_AI\Tools\Tool_Registry::record_from( $holder, $name );
+            $access = null === $record ? null : \Easy_MCP_AI\Tools\Tool_Registry::access_from( $holder, $name );
+            if ( null !== $record && null !== $access ) {
+                return array(
+                    'record'     => $record,
+                    'capability' => (string) $access['capability'],
+                    'holder'     => $holder,
+                );
+            }
+        }
+        return null;
     }
 
     private static function access_of( array $definition ) {
@@ -305,7 +323,7 @@ class Tool_Catalogue {
         if ( null !== $integration ) {
             return $integration['name'];
         }
-        return \Easy_MCP_AI\Compat\Vendor_Abilities::vendor_of( $prefix ) ?? ucfirst( $prefix );
+        return \Easy_MCP_AI\Compat\Vendor_Abilities::vendor_of( $prefix ) ?? Plugin_Integration_Registry::ABILITY_VENDORS[ $prefix ] ?? ucfirst( $prefix );
     }
 
     private function metadata_registry() {
@@ -315,7 +333,7 @@ class Tool_Catalogue {
             array( \Easy_MCP_AI\Tools\Tool_Directories::TEMPLATES ),
             array_values( \Easy_MCP_AI\Tools\Tool_Directories::PLUGIN_GROUPS ),
             \Easy_MCP_AI\Tools\Tool_Directories::EXTERNAL_DATA,
-            array( \Easy_MCP_AI\Tools\Tool_Directories::BUILDERS, \Easy_MCP_AI\Tools\Tool_Directories::TRANSLATIONS )
+            array( \Easy_MCP_AI\Tools\Tool_Directories::BUILDERS, \Easy_MCP_AI\Tools\Tool_Directories::TRANSLATIONS, \Easy_MCP_AI\Tools\Tool_Directories::OCEANWP, \Easy_MCP_AI\Tools\Tool_Directories::GENERATEPRESS )
         ) );
         return $registry;
     }
@@ -365,14 +383,13 @@ class Tool_Catalogue {
             if ( isset( $rows[ $name ] ) ) {
                 continue;
             }
-            $tool = $metadata->get_tool( $name );
-            $group = $tool->get_category();
+            $group = (string) ( $metadata->get_tool_record( $name )['category'] ?? '' );
             $external = in_array( $group, External_Data_Service::PROVIDERS, true );
-            $rows[ $name ] = array_merge( $this->detail( $definition, $external ? 'external' : 'core', (bool) $this->tool_registry->get_tool( $name ) ), array(
+            $rows[ $name ] = array_merge( $this->detail( $definition, $external ? 'external' : 'core', $this->is_registered( $name ) ), array(
                 'section' => $external ? 'external' : 'core',
                 'group' => $group,
                 'groupLabel' => External_Data_Service::LABELS[ $group ] ?? ( Tool_Groups::CORE_CATEGORY_LABELS[ $group ] ?? ucfirst( $group ) ),
-                'available' => $external ? $this->external_service()->is_configured( $group ) : (bool) $this->tool_registry->get_tool( $name ),
+                'available' => $external ? $this->external_service()->is_configured( $group ) : $this->is_registered( $name ),
                 'status' => $external ? 'not_configured' : 'not_active',
             ) );
         }
@@ -389,19 +406,21 @@ class Tool_Catalogue {
         }
         list( $ability_hints, $ability_defaults ) = $this->ability_facts();
         $categories = array();
+        $facts      = array();
         foreach ( $rows as $name => &$item ) {
-            $tool = $this->tool_registry->get_tool( $name ) ?: $metadata->get_tool( $name );
-            if ( $tool ) {
-                $annotations = $tool->get_annotations();
-                $item['requiredCapability'] = (string) $tool->get_required_capability();
-                $item['category'] = \Easy_MCP_AI\Tools\Tool_Policy::category( $annotations, $tool->get_category() );
+            $facts[ $name ] = $this->tool_facts( (string) $name, $metadata );
+            if ( $facts[ $name ] ) {
+                $record      = $facts[ $name ]['record'];
+                $annotations = $record['annotations'];
+                $item['requiredCapability'] = $facts[ $name ]['capability'];
+                $item['category'] = \Easy_MCP_AI\Tools\Tool_Policy::category( $annotations, $record['category'] );
                 $item['access'] = ! empty( $annotations['readOnlyHint'] ) ? 'read' : 'write';
-                $item['reachesCloud'] = \Easy_MCP_AI\Cloud\Cloud_Tools::CATEGORY === $tool->get_category() && ! empty( $annotations['openWorldHint'] );
-                $item['recommended'] = array( 'enabled' => $ability_defaults[ $name ] ?? ! $tool->is_disabled_by_default(), 'requireApproval' => 'read' !== $item['category'] && \Easy_MCP_AI\Approvals\Approval_Gate::is_destructive_by_annotation( $tool ) );
+                $item['reachesCloud'] = \Easy_MCP_AI\Cloud\Cloud_Tools::CATEGORY === $record['category'] && ! empty( $annotations['openWorldHint'] );
+                $item['recommended'] = array( 'enabled' => $ability_defaults[ $name ] ?? ! $record['default_off'], 'requireApproval' => 'read' !== $item['category'] && \Easy_MCP_AI\Approvals\Approval_Switch::annotations_destructive( $annotations ) );
             } else {
                 $hints = $ability_hints[ $name ] ?? null;
                 $item['category'] = self::ability_category( $hints, $item['access'] );
-                $item['recommended'] = array( 'enabled' => $ability_defaults[ $name ] ?? false, 'requireApproval' => $hints && 'read' !== $item['category'] && \Easy_MCP_AI\Approvals\Approval_Gate::annotations_destructive( $hints ) );
+                $item['recommended'] = array( 'enabled' => $ability_defaults[ $name ] ?? false, 'requireApproval' => $hints && 'read' !== $item['category'] && \Easy_MCP_AI\Approvals\Approval_Switch::annotations_destructive( $hints ) );
                 $item['requireApproval'] = \Easy_MCP_AI\Tools\Tool_Policy::approval_choice( $name ) ?? false;
             }
             $item['source'] = in_array( $item['section'], array( 'plugins', 'abilities' ), true ) ? 'abilities' : $item['section'];
@@ -412,10 +431,10 @@ class Tool_Catalogue {
         $patterns = $this->allowed_patterns();
         $approval_lock = self::approval_lock();
         foreach ( $rows as $name => &$item ) {
-            $tool = $this->tool_registry->get_tool( $name ) ?: $metadata->get_tool( $name );
+            $tool = $facts[ $name ];
             $choice = \Easy_MCP_AI\Tools\Tool_Policy::enabled_choice( $name );
-            $enabled = $tool ? \Easy_MCP_AI\Tools\Tool_State::is_enabled( $tool ) : $item['enabled'];
-            if ( $tool && ! $this->tool_registry->get_tool( $name ) ) {
+            $enabled = $tool ? \Easy_MCP_AI\Tools\Tool_State::record_enabled( $tool['record'] ) : $item['enabled'];
+            if ( $tool && $tool['holder'] !== $this->tool_registry ) {
                 $enabled = false;
             }
             if ( null === $choice && ! $item['enabled'] ) {
@@ -425,15 +444,15 @@ class Tool_Catalogue {
                 $enabled = false;
             }
             $item['enabled'] = $item['available'] && $enabled && \Easy_MCP_AI\MCP\Server::matches_tool_patterns( $name, $patterns );
-            $registered    = $item['enabled'] ? $this->tool_registry->get_tool( $name ) : null;
-            $needed        = $registered ? \Easy_MCP_AI\MCP\Server::required_tool_off( $this->tool_registry, $registered ) : null;
+            $access        = $item['enabled'] ? \Easy_MCP_AI\Tools\Tool_Registry::access_from( $this->tool_registry, (string) $name ) : null;
+            $needed        = $access ? \Easy_MCP_AI\MCP\Server::required_tools_off( $this->tool_registry, $access['requires'] ) : null;
             $item['needs'] = $needed ? $needed['tool'] : null;
             $approval_choice = \Easy_MCP_AI\Tools\Tool_Policy::approval_choice( $name );
-            if ( $tool && null !== $approval_choice && ! \Easy_MCP_AI\Approvals\Approval_Gate::settings_deployed() ) {
+            if ( $tool && null !== $approval_choice && ! \Easy_MCP_AI\Approvals\Approval_Switch::settings_deployed() ) {
                 $item['requireApproval'] = (bool) \apply_filters( 'easy_mcp_ai_requires_approval', $approval_choice, $name, array(), 'explicit' );
             } elseif ( $tool ) {
-                $item['requireApproval'] = \Easy_MCP_AI\Approvals\Approval_Gate::requires_approval( $tool, array() );
-            } elseif ( isset( $state['choices'][ $name ]['requireApproval'] ) && ! \Easy_MCP_AI\Approvals\Approval_Gate::settings_deployed() ) {
+                $item['requireApproval'] = \Easy_MCP_AI\Approvals\Approval_Switch::enabled() && \Easy_MCP_AI\Approvals\Approval_Gate::requires_approval( $tool['holder']->get_tool( $name ), array() );
+            } elseif ( isset( $state['choices'][ $name ]['requireApproval'] ) && ! \Easy_MCP_AI\Approvals\Approval_Switch::settings_deployed() ) {
                 $item['requireApproval'] = (bool) \apply_filters( 'easy_mcp_ai_requires_approval', $state['choices'][ $name ]['requireApproval'], $name, array(), 'explicit' );
             }
             $item['unavailableReason'] = $item['available'] ? null : self::unavailable_reason( $name, (string) $item['status'] );
@@ -592,7 +611,7 @@ class Tool_Catalogue {
     }
 
     public static function approval_lock() {
-        if ( ! \Easy_MCP_AI\Approvals\Approval_Gate::settings_deployed() ) {
+        if ( ! \Easy_MCP_AI\Approvals\Approval_Switch::settings_deployed() ) {
             return null;
         }
         foreach ( array( 'approval_required', 'approval_always', 'approval_never' ) as $setting ) {
@@ -851,16 +870,16 @@ class Tool_Catalogue {
             if ( ! array_key_exists( 'enabled', $changed ) ) {
                 continue;
             }
-            $tool = $this->tool_registry->get_tool( $name );
+            $tool = \Easy_MCP_AI\Tools\Tool_Registry::record_from( $this->tool_registry, $name );
             if ( ! $tool && $changed['enabled'] ) {
                 if ( null === $fresh ) {
                     $fresh = new \Easy_MCP_AI\Tools\Tool_Registry();
                     $fresh->auto_discover();
                     ( new \Easy_MCP_AI\Tools\Dynamic_Tool_Registrar() )->register_to( $fresh );
                 }
-                $tool = $fresh->get_tool( $name );
+                $tool = $fresh->get_tool_record( $name );
             }
-            $state_on = $tool && \Easy_MCP_AI\Tools\Tool_State::is_enabled( $tool );
+            $state_on = $tool && \Easy_MCP_AI\Tools\Tool_State::record_enabled( $tool );
             $on = $state_on && \Easy_MCP_AI\MCP\Server::matches_tool_patterns( $name, $patterns );
             if ( $on !== $changed['enabled'] && ( $tool || $changed['enabled'] ) ) {
                 $failed[] = $name;
@@ -1024,8 +1043,8 @@ class Tool_Catalogue {
         }
         $defaults = array();
         foreach ( $names as $name ) {
-            $tool              = is_object( $registry ) && method_exists( $registry, 'get_tool' ) ? $registry->get_tool( $name ) : null;
-            $defaults[ $name ] = $tool instanceof \Easy_MCP_AI\Tools\Base_Tool && $tool->is_disabled_by_default();
+            $record            = is_object( $registry ) && method_exists( $registry, 'get_tool' ) ? \Easy_MCP_AI\Tools\Tool_Registry::record_from( $registry, (string) $name ) : null;
+            $defaults[ $name ] = null !== $record && $record['default_off'];
         }
         return $defaults;
     }

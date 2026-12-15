@@ -19,6 +19,8 @@ class Plugin {
 
     private $rest_build_deferred = false;
 
+    private $pending_routes = array();
+
     public static function instance() {
         if ( null === self::$instance ) {
             self::$instance = new self();
@@ -37,6 +39,8 @@ class Plugin {
         \add_action( 'init', array( __CLASS__, 'maybe_register_preview_link' ) );
         \add_action( 'setup_theme', array( __CLASS__, 'maybe_autoload_customizer' ), 0 );
         \add_action( 'parse_request', array( $this, 'handle_root_fallback' ), 1 );
+        \add_action( 'rest_api_init', array( $this, 'guard_rest_output' ), PHP_INT_MIN );
+        \add_filter( 'rest_authentication_errors', array( $this, 'guard_rest_output' ), PHP_INT_MIN );
         \add_action( 'update_option_permalink_structure', array( $this, 'remove_plain_routes_after_permalink_change' ), 10, 2 );
         \add_action( 'easy_mcp_ai_cleanup_audit_log', array( $this, 'cleanup_audit_log' ) );
         \add_action( 'easy_mcp_ai_cleanup_oauth', array( $this, 'cleanup_oauth_storage' ) );
@@ -46,7 +50,8 @@ class Plugin {
         \add_action( 'easy_mcp_ai_cleanup_approvals', array( __CLASS__, 'cleanup_approvals' ) );
         \add_action( 'easy_mcp_ai_cleanup_approvals', array( Media_Upload\Upload_Sessions::class, 'daily_sweep' ) );
         \add_action( 'easy_mcp_ai_skills_sync', array( __CLASS__, 'run_skills_sync' ) );
-        \add_action( OAuth\Client_Metadata_Support::HOOK, array( __CLASS__, 'run_oauth_cimd_probe' ) );
+        \add_action( 'easy_mcp_ai_provider_ips_fetch', array( __CLASS__, 'run_provider_ips_sync' ) );
+        \add_action( 'easy_mcp_ai_oauth_cimd_probe', array( __CLASS__, 'run_oauth_cimd_probe' ) );
         \add_action( 'easy_mcp_ai_task_tick', array( $this, 'run_task_tick' ), 10, 1 );
         \add_action( 'easy_mcp_ai_search_replace_tick', array( __CLASS__, 'run_search_replace_tick' ), 10, 1 );
         \add_action( 'plugins_loaded', array( 'Easy_MCP_AI\Activator', 'maybe_upgrade' ) );
@@ -61,6 +66,12 @@ class Plugin {
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'load_latepoint_abilities' ), PHP_INT_MIN );
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_latepoint_category' ), 1000 );
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_latepoint_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_fluentform_category' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_fluentform_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_formidable_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_sureforms_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_spectra_blocks_categories' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_spectra_blocks_abilities' ), 1000 );
         if ( defined( 'WP_CLI' ) && WP_CLI ) {
             Privileged\Privileged_Admin::register_cli();
         }
@@ -154,12 +165,6 @@ class Plugin {
             $body   = $response;
         }
 
-        while ( ob_get_level() > 0 ) {
-            if ( ! ob_end_clean() ) {
-                break;
-            }
-        }
-
         if ( ! headers_sent() ) {
             \status_header( $status );
             header( 'Content-Type: application/json; charset=utf-8' );
@@ -167,6 +172,8 @@ class Plugin {
             header( 'Cache-Control: no-store' );
             header( 'Pragma: no-cache' );
         }
+
+        self::drop_held_output( 'OAuth discovery' );
         echo \wp_json_encode( $body ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON-encoded.
         exit;
     }
@@ -302,16 +309,12 @@ class Plugin {
         $page   = new \Easy_MCP_AI\Approvals\Approval_Page( $gate );
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- verified inside Approval_Page::handle() for the decision POST.
         $out = $page->handle( $method, isset( $_GET ) ? \wp_unslash( $_GET ) : array(), isset( $_POST ) ? \wp_unslash( $_POST ) : array() );
-        while ( ob_get_level() > 0 ) {
-            if ( ! ob_end_clean() ) {
-                break;
-            }
-        }
         if ( ! headers_sent() ) {
             \nocache_headers();
             \status_header( (int) $out['status'] );
             if ( ! empty( $out['location'] ) ) {
                 header( 'Location: ' . $out['location'] );
+                self::drop_held_output( 'approval' );
                 exit;
             }
             header( 'Content-Type: text/html; charset=utf-8' );
@@ -320,6 +323,7 @@ class Plugin {
             header( 'X-Content-Type-Options: nosniff' );
             header( 'Referrer-Policy: no-referrer' );
         }
+        self::drop_held_output( 'approval' );
         echo $out['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Approval_Page escapes every value it interpolates.
         exit;
     }
@@ -431,6 +435,15 @@ class Plugin {
         OAuth\Root_Fallback::dispatch( $wp );
     }
 
+    public function guard_rest_output( $passed ) {
+        $global = isset( $GLOBALS['wp'] ) && $GLOBALS['wp'] instanceof \WP ? $GLOBALS['wp'] : null;
+        $route  = null !== $global && isset( $global->query_vars['rest_route'] ) && is_string( $global->query_vars['rest_route'] ) ? $global->query_vars['rest_route'] : '';
+        if ( defined( 'REST_REQUEST' ) && REST_REQUEST && '' !== $route && Compat\Vendor_Abilities::is_our_rest_route( rtrim( $route, '/\\' ) ) ) {
+            MCP\Output_Guard::on_serve();
+        }
+        return $passed;
+    }
+
     private function handle_oauth_authorize( string $flow = 'authorize', string $iss_mode = 'site' ) {
         Cache\Page_Cache_Opt_Out::apply_to_direct_response();
 
@@ -450,14 +463,19 @@ class Plugin {
         $endpoint = ( 'device' === $flow ) ? new OAuth\Device_Verification() : new OAuth\Authorization_Endpoint( $iss_mode );
         $response = 'POST' === $method ? $endpoint->handle_post( $request ) : $endpoint->handle_get( $request );
 
+        $this->send_authorize_response( $response );
+        exit;
+    }
+
+    private static function drop_held_output( string $what ): void {
+        if ( class_exists( MCP\Output_Guard::class, false ) ) {
+            MCP\Output_Guard::before_own_reply( $what );
+        }
         while ( ob_get_level() > 0 ) {
             if ( ! ob_end_clean() ) {
                 break;
             }
         }
-
-        $this->send_authorize_response( $response );
-        exit;
     }
 
     private function send_authorize_response( $response ) {
@@ -474,6 +492,7 @@ class Plugin {
                 header( "Content-Security-Policy: frame-ancestors 'none'" );
                 header( 'X-Content-Type-Options: nosniff' );
             }
+            self::drop_held_output( 'OAuth sign-in' );
             $code    = \esc_html( $response->get_error_code() );
             $message = \esc_html( $response->get_error_message() );
             $title   = \esc_html__( 'Authorization Error', 'easy-mcp-ai' );
@@ -521,6 +540,10 @@ class Plugin {
         }
 
         $data = $response->get_data();
+        if ( null !== $data && '' === $content_type && $can_send_headers ) {
+            header( 'Content-Type: application/json; charset=utf-8' );
+        }
+        self::drop_held_output( 'OAuth sign-in' );
         if ( null === $data ) {
             return;
         }
@@ -530,16 +553,14 @@ class Plugin {
             return;
         }
 
-        if ( '' === $content_type && $can_send_headers ) {
-            header( 'Content-Type: application/json; charset=utf-8' );
-        }
         echo \wp_json_encode( $data ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded.
     }
 
     public function register_rest_routes() {
         Rest_Header_Names::register();
-        $route = isset( $GLOBALS['wp'] ) && is_object( $GLOBALS['wp'] ) && isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? (string) $GLOBALS['wp']->query_vars['rest_route'] : '';
+        $route = self::requested_rest_route();
         if ( Compat\Vendor_Abilities::is_our_rest_route( $route ) ) {
+            Memory_Failures::watch();
             Compat\Vendor_Abilities::serve();
             Loco\Loco_Access::serve();
         }
@@ -553,6 +574,10 @@ class Plugin {
             return;
         }
         $this->build_rest_infrastructure( false );
+    }
+
+    private static function requested_rest_route(): string {
+        return isset( $GLOBALS['wp'] ) && is_object( $GLOBALS['wp'] ) && isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? (string) $GLOBALS['wp']->query_vars['rest_route'] : '';
     }
 
     private static function upgrade_rest_schemas(): void {
@@ -574,9 +599,69 @@ class Plugin {
         $this->resource_registry = new Resources\Resource_Registry();
         $this->server            = new MCP\Server( $this->tool_registry, $this->resource_registry, $this->token_manager );
 
-        $read_abilities = $this->register_tools( $this->tool_registry, $deferred );
+        $route = $GLOBALS['wp']->query_vars['rest_route'] ?? '';
+        if ( preg_match( '#^/?easy-mcp-ai/v1/mcp(?:/|$)#', (string) $route ) ) {
+            $this->tool_registry->discover_mcp();
+            $read_abilities = $this->register_ability_tools( $this->tool_registry, $deferred );
+        } else {
+            $read_abilities = $this->register_tools( $this->tool_registry, $deferred );
+        }
         $this->register_resources();
 
+        $this->server->before_first_tool_call(
+            static function (): void {
+                self::wire_change_history();
+            }
+        );
+
+        $transport = new MCP\Transport( $this->server, $this->token_manager );
+        $transport->register_routes();
+
+        MCP\Rest_Auth_Override::register();
+
+        $oauth = self::oauth_enabled();
+        if ( $oauth ) {
+            OAuth\OAuth_Schema::maybe_upgrade();
+        }
+
+        $families = array(
+            'shared'  => function () use ( $oauth ): void {
+                Media_Upload\Upload_Route::register();
+                ( new Cloud\Cloud_Proof_Route() )->register_routes();
+                if ( $oauth ) {
+                    ( new OAuth\OAuth_Routes() )->register_routes();
+                }
+            },
+            'profile' => function (): void {
+                ( new Admin\Rest\Self_Service_Routes( $this->token_manager, $this->tool_registry ) )->register();
+            },
+            'admin'   => function (): void {
+                ( new Admin\Rest\Admin_Routes(
+                    $this->tool_registry,
+                    function (): Tools\Tool_Registry {
+                        return $this->lazy_tool_registry();
+                    }
+                ) )->register();
+            },
+        );
+        $named = $deferred ? null : self::route_family( self::requested_rest_route(), defined( 'REST_REQUEST' ) && REST_REQUEST );
+        foreach ( $families as $family => $register ) {
+            if ( null === $named || $family === $named ) {
+                $register();
+            } else {
+                $this->pending_routes[ $family ] = $register;
+            }
+        }
+        if ( array() !== $this->pending_routes ) {
+            \add_filter( 'rest_pre_dispatch', array( $this, 'register_for_inner_request' ), 0, 3 );
+        }
+
+        if ( null !== $read_abilities ) {
+            $read_abilities();
+        }
+    }
+
+    private static function wire_change_history(): void {
         if ( \Easy_MCP_AI\Config::get( 'easy_mcp_ai_change_log_enabled', true ) ) {
             $change_recorder = new \Easy_MCP_AI\History\Change_Recorder(
                 new \Easy_MCP_AI\History\Change_Log_Repository()
@@ -593,35 +678,42 @@ class Plugin {
                 ) )->register();
             }
         }
+    }
 
-        $transport = new MCP\Transport( $this->server, $this->token_manager );
-        $transport->register_routes();
+    public static function serves_mcp_endpoint( string $route, bool $rest_request ): bool {
+        return $rest_request && 1 === preg_match( '#^/?' . preg_quote( MCP\Transport::NAMESPACE_V1 . MCP\Transport::ROUTE, '#' ) . '(/[^/]+)?$#i', \untrailingslashit( $route ) );
+    }
 
-        Media_Upload\Upload_Route::register();
-
-        MCP\Rest_Auth_Override::register();
-
-        ( new Cloud\Cloud_Proof_Route() )->register_routes();
-
-        if ( self::oauth_enabled() ) {
-            OAuth\OAuth_Schema::maybe_upgrade();
-
-            $oauth_routes = new OAuth\OAuth_Routes();
-            $oauth_routes->register_routes();
+    public static function route_family( string $route, bool $rest_request ): ?string {
+        if ( self::serves_mcp_endpoint( $route, $rest_request ) ) {
+            return 'mcp';
         }
+        if ( ! $rest_request || 1 !== preg_match( '#^/?easy-mcp-ai(-admin|-profile|)/v1/.#i', \untrailingslashit( $route ), $found ) ) {
+            return null;
+        }
+        return array(
+            ''         => 'shared',
+            '-admin'   => 'admin',
+            '-profile' => 'profile',
+        )[ strtolower( $found[1] ) ];
+    }
 
-        ( new Admin\Rest\Self_Service_Routes( $this->token_manager, $this->tool_registry ) )->register();
-
-        ( new Admin\Rest\Admin_Routes(
-            $this->tool_registry,
-            function (): Tools\Tool_Registry {
-                return $this->lazy_tool_registry();
+    public function register_for_inner_request( $result, $server, $request ) {
+        $route = $request instanceof \WP_REST_Request ? (string) $request->get_route() : null;
+        if ( null === $route || self::serves_another_rest_route( $route, true ) ) {
+            return $result;
+        }
+        $named = self::route_family( $route, true );
+        foreach ( $this->pending_routes as $family => $register ) {
+            if ( null === $named || $family === $named ) {
+                unset( $this->pending_routes[ $family ] );
+                $register();
             }
-        ) )->register();
-
-        if ( null !== $read_abilities ) {
-            $read_abilities();
         }
+        if ( array() === $this->pending_routes ) {
+            \remove_filter( 'rest_pre_dispatch', array( $this, 'register_for_inner_request' ), 0 );
+        }
+        return $result;
     }
 
     public static function serves_another_rest_route( string $route, bool $rest_request ): bool {
@@ -694,6 +786,10 @@ class Plugin {
 
     public static function run_skills_sync(): void {
         \Easy_MCP_AI\Skills\Skill_Sync::run();
+    }
+
+    public static function run_provider_ips_sync(): void {
+        \Easy_MCP_AI\Provider_IPs\Sync::run();
     }
 
     public static function run_oauth_cimd_probe(): void {
@@ -973,38 +1069,88 @@ class Plugin {
 
     public static function settle_vendor_ability_ticks(): void {
         $pass = \get_option( 'easy_mcp_ai_vendor_ability_ticks_settled' );
-        if ( ( is_int( $pass ) || ( is_string( $pass ) && ctype_digit( $pass ) ) ) && 2 <= (int) $pass ) {
+        if ( ( is_int( $pass ) || ( is_string( $pass ) && ctype_digit( $pass ) ) ) && 6 <= (int) $pass ) {
             return;
         }
         Compat\Vendor_Abilities::settle_ticks();
     }
 
     public static function register_learnpress_category(): void {
-        Compat\Learnpress_Abilities::register_category();
+        if ( Compat\Vendor_Abilities::may_register( 'learnpress' ) ) {
+            Compat\Learnpress_Abilities::register_category();
+        }
     }
 
     public static function register_learnpress_abilities(): void {
-        Compat\Learnpress_Abilities::register_abilities();
+        if ( Compat\Vendor_Abilities::may_register( 'learnpress' ) ) {
+            Compat\Learnpress_Abilities::register_abilities();
+        }
     }
 
     public static function register_elementor_abilities(): void {
-        Compat\Elementor_Abilities::register_abilities();
+        if ( Compat\Vendor_Abilities::may_register( 'elementor' ) ) {
+            Compat\Elementor_Abilities::register_abilities();
+        }
     }
 
     public static function register_breakdance_abilities(): void {
-        Compat\Breakdance_Abilities::register_abilities();
+        if ( Compat\Vendor_Abilities::may_register( 'breakdance' ) ) {
+            Compat\Breakdance_Abilities::register_abilities();
+        }
     }
 
     public static function load_latepoint_abilities(): void {
-        Compat\Latepoint_Abilities::load();
+        if ( Compat\Vendor_Abilities::may_register( 'latepoint_file' ) ) {
+            Compat\Latepoint_Abilities::load();
+        }
     }
 
     public static function register_latepoint_category(): void {
-        Compat\Latepoint_Abilities::register_category();
+        if ( Compat\Vendor_Abilities::may_register( 'latepoint' ) ) {
+            Compat\Latepoint_Abilities::register_category();
+        }
     }
 
     public static function register_latepoint_abilities(): void {
-        Compat\Latepoint_Abilities::register_abilities();
+        if ( Compat\Vendor_Abilities::may_register( 'latepoint' ) ) {
+            Compat\Latepoint_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_fluentform_category(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'fluentform' ) ) {
+            Compat\Fluentform_Abilities::register_category();
+        }
+    }
+
+    public static function register_fluentform_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'fluentform' ) ) {
+            Compat\Fluentform_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_formidable_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'formidable' ) ) {
+            Compat\Formidable_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_sureforms_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'sureforms' ) ) {
+            Compat\Sureforms_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_spectra_blocks_categories(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'spectra_blocks' ) ) {
+            Compat\Spectra_Blocks_Abilities::register_categories();
+        }
+    }
+
+    public static function register_spectra_blocks_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'spectra_blocks' ) ) {
+            Compat\Spectra_Blocks_Abilities::register_abilities();
+        }
     }
 
     public static function map_privileged_meta_cap( $caps, $cap, $user_id ) {

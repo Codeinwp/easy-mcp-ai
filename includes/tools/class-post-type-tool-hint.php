@@ -94,6 +94,15 @@ final class Post_Type_Tool_Hint {
         return null;
     }
 
+    public static function tool_for( object $post, string $verb, bool $reachable = true ): ?array {
+        foreach ( self::candidates( $post, $verb ) as $candidate ) {
+            if ( ! $reachable || self::may_reach( $candidate[0] ) ) {
+                return $candidate;
+            }
+        }
+        return null;
+    }
+
     public static function no_route( string $value ): string {
         if ( self::may_use( 'wp_get_post_types' ) ) {
             return sprintf( 'Pass a rest_base or post type slug from wp_get_post_types: no route answers this request at /wp/v2/%s', $value );
@@ -154,13 +163,19 @@ final class Post_Type_Tool_Hint {
     private static function revision_route_exists( object $revision, string $verb ): bool {
         $parent = isset( $revision->post_parent ) ? \get_post( (int) $revision->post_parent ) : null;
         $object = is_object( $parent ) ? \get_post_type_object( (string) $parent->post_type ) : null;
+        if ( ! is_object( $object ) ) {
+            return false;
+        }
+        if ( empty( $object->show_in_rest ) ) {
+            return Hidden_Post_Types::reaches_revisions( (string) $parent->post_type, $object );
+        }
         $server = \function_exists( 'rest_get_server' ) ? \rest_get_server() : null;
-        if ( empty( $object->show_in_rest ) || ! is_object( $server ) ) {
+        if ( ! is_object( $server ) ) {
             return false;
         }
         $base = ! empty( $object->rest_base ) ? (string) $object->rest_base : (string) $parent->post_type;
         try {
-            Route_Gate::resolve( $server, 'delete' === $verb ? 'DELETE' : 'GET', sprintf( '/wp/v2/%s/%d/revisions/%d', $base, (int) $parent->ID, (int) $revision->ID ) );
+            Route_Gate::resolve( $server, 'delete' === $verb ? 'DELETE' : 'GET', sprintf( '/%s/%s/%d/revisions/%d', Post_Type_Rest_Base::namespace_of( $object ), $base, (int) $parent->ID, (int) $revision->ID ) );
         } catch ( \RuntimeException $e ) {
             return false;
         }

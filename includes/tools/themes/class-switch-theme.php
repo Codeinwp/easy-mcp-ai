@@ -47,6 +47,40 @@ class Switch_Theme extends Base_Tool {
         );
     }
 
+    public function describe( array $arguments ) {
+        try {
+            $stylesheet = $this->parse_stylesheet( $arguments );
+            $theme      = wp_get_theme( $stylesheet );
+            $this->assert_activatable( $theme, $stylesheet );
+        } catch ( \Throwable $e ) {
+            return parent::describe( $arguments );
+        }
+        $parent = $theme->parent();
+        if ( ! $parent ) {
+            return sprintf(
+                /* translators: 1: quoted theme name and version, 2: theme folder name */
+                __( 'Switch the active theme to %1$s (%2$s).', 'easy-mcp-ai' ),
+                self::theme_label( $theme ),
+                $theme->get_stylesheet()
+            );
+        }
+        return sprintf(
+            /* translators: 1: quoted theme name and version, 2: theme folder name, 3: quoted parent theme name and version, 4: parent theme folder name */
+            __( 'Switch the active theme to %1$s (%2$s), a child theme of %3$s (%4$s).', 'easy-mcp-ai' ),
+            self::theme_label( $theme ),
+            $theme->get_stylesheet(),
+            self::theme_label( $parent ),
+            $parent->get_stylesheet()
+        );
+    }
+
+    private static function theme_label( $theme ): string {
+        $name    = (string) $theme->get( 'Name' );
+        $version = (string) $theme->get( 'Version' );
+        $label   = '"' . ( '' !== $name ? $name : $theme->get_stylesheet() ) . '"';
+        return '' !== $version ? $label . ' ' . $version : $label;
+    }
+
     public function execute( array $arguments ) {
         $stylesheet = $this->parse_stylesheet( $arguments );
         $theme      = wp_get_theme( $stylesheet );

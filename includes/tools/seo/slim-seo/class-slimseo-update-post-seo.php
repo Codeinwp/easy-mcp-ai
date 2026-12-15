@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
 class Slimseo_Update_Post_Seo extends Base_Tool {
 
@@ -15,7 +16,7 @@ class Slimseo_Update_Post_Seo extends Base_Tool {
 	}
 
 	public function get_description() {
-		return 'Updates the Slim SEO metadata for a post or page (title, description, facebook_image, twitter_image, canonical, noindex) via the WordPress core REST API. Slim SEO stores all fields in a single object, so this tool reads the current values and merges your changes over them — fields you omit are preserved. Only the SEO fields are written: the post itself is not saved (its modified date and revisions stay as they are); send `resave: true` to save the whole post too.';
+		return 'Updates the Slim SEO metadata for a post or page (title, description, facebook_image, twitter_image, canonical, noindex) via the WordPress core REST API. Slim SEO stores all fields in a single object, so this tool reads the stored values and merges your changes over them — fields you omit stay as stored, unset ones included (a template-rendered title is not saved in their place). Only the SEO fields are written: the post itself is not saved (its modified date and revisions stay as they are); send `resave: true` to save the whole post too.';
 	}
 
 	public function get_category() {
@@ -92,10 +93,23 @@ class Slimseo_Update_Post_Seo extends Base_Tool {
 			}
 		}
 
-		$base = $this->resolve_post_rest_base( $post_id );
+		$merged = Hidden_Post_Types::run_for_post(
+			$post_id,
+			function () use ( $arguments, $post_id, $urls ): array {
+				return $this->write( $arguments, $post_id, $urls );
+			}
+		);
 
-		$current = $this->rest_request( 'GET', '/wp/v2/' . $base . '/' . $post_id, array( '_fields' => 'meta.slim_seo' ) );
-		$merged  = $current['meta']['slim_seo'] ?? array();
+		return array(
+			'post_id'  => $post_id,
+			'slim_seo' => $merged,
+		);
+	}
+
+	private function write( array $arguments, int $post_id, array $urls ): array {
+		$route = $this->post_rest_route( $post_id );
+
+		$merged = get_post_meta( $post_id, 'slim_seo', true );
 		if ( ! is_array( $merged ) ) {
 			$merged = array();
 		}
@@ -113,11 +127,8 @@ class Slimseo_Update_Post_Seo extends Base_Tool {
 			$merged['noindex'] = (bool) $arguments['noindex'];
 		}
 
-		$this->rest_post_update( 'POST', '/wp/v2/' . $base . '/' . $post_id, array( 'meta' => array( 'slim_seo' => $merged ) ), null, $post_id, ! empty( $arguments['resave'] ) );
+		$this->rest_post_update( 'POST', $route, array( 'meta' => array( 'slim_seo' => $merged ) ), null, $post_id, ! empty( $arguments['resave'] ) );
 
-		return array(
-			'post_id'  => $post_id,
-			'slim_seo' => $merged,
-		);
+		return $merged;
 	}
 }

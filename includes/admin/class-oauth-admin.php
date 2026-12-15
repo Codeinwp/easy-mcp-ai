@@ -195,9 +195,7 @@ class OAuth_Admin {
             return false;
         }
 
-        $valid_scopes = \Easy_MCP_AI\OAuth\Scope_Map::get_all_scopes();
-
-        $clean_scopes = array_values( array_intersect( $scopes, $valid_scopes ) );
+        $clean_scopes = \Easy_MCP_AI\OAuth\Scope_Map::valid_among( $scopes );
         $new_scope    = implode( ' ', $clean_scopes );
 
         global $wpdb;
