@@ -61,7 +61,56 @@ class Blocker_Copy {
                     $copy = array(
                         __( 'Your server adds a trailing slash to /.well-known/', 'easy-mcp-ai' ),
                         __( 'your server adds a trailing slash to /.well-known/', 'easy-mcp-ai' ),
-                        __( 'The two sign-in documents at your domain root are redirected to a trailing slash, so a client that does not follow redirects can’t sign in.', 'easy-mcp-ai' ),
+                        sprintf(
+                            /* translators: %s: comma-separated document name(s). */
+                            __( 'At your domain root, %s is redirected to a trailing slash, so a client that does not follow redirects can’t sign in.', 'easy-mcp-ai' ),
+                            implode( ', ', (array) $evidence['trailing_slash'] )
+                        ),
+                        $r->fix(),
+                    );
+                    break;
+                }
+                if ( array() !== array_filter( array_intersect_key( $evidence, array_flip( array_diff( Check_Discovery::REPLY_CAUSES, array( 'redirected' ) ) ) ) ) ) {
+                    $copy = array(
+                        __( 'Clients can’t read your sign-in documents', 'easy-mcp-ai' ),
+                        __( 'clients can’t read your sign-in documents', 'easy-mcp-ai' ),
+                        sprintf(
+                            /* translators: %s: comma-separated document name(s). */
+                            __( 'At your domain root, the replies for %s aren’t documents a client can read, so connecting fails at the first step.', 'easy-mcp-ai' ),
+                            self::a10_names( $evidence, array_merge( Check_Discovery::REPLY_CAUSES, array( 'answered', 'silent' ) ) )
+                        ),
+                        $r->fix(),
+                    );
+                    break;
+                }
+                if ( ! empty( $evidence['answered'] ) ) {
+                    $copy = array(
+                        __( 'Something other than WordPress answers /.well-known/', 'easy-mcp-ai' ),
+                        __( 'something other than WordPress answers /.well-known/', 'easy-mcp-ai' ),
+                        sprintf(
+                            isset( $evidence['workaround'] ) && 'off' === $evidence['workaround']
+                                /* translators: %s: comma-separated document name(s). */
+                                ? __( 'Clients can’t read %s at your domain root, and this plugin’s workaround for blocked hosts is switched off on this site.', 'easy-mcp-ai' )
+                                /* translators: %s: comma-separated document name(s). */
+                                : __( 'Clients can’t read %s at your domain root, so connecting fails at the first step.', 'easy-mcp-ai' ),
+                            self::a10_names( $evidence, array( 'answered', 'silent' ) )
+                        ),
+                        $r->fix(),
+                    );
+                    break;
+                }
+                if ( ! empty( $evidence['silent'] ) ) {
+                    $copy = array(
+                        __( 'Your sign-in documents get no reply', 'easy-mcp-ai' ),
+                        __( 'your sign-in documents get no reply', 'easy-mcp-ai' ),
+                        sprintf(
+                            isset( $evidence['workaround'] ) && 'off' === $evidence['workaround']
+                                /* translators: %s: comma-separated document name(s). */
+                                ? __( 'At your domain root, %s got no reply, and this plugin’s workaround for blocked hosts is switched off on this site.', 'easy-mcp-ai' )
+                                /* translators: %s: comma-separated document name(s). */
+                                : __( 'At your domain root, %s got no reply, so connecting fails at the first step.', 'easy-mcp-ai' ),
+                            self::a10_names( $evidence, array( 'silent' ) )
+                        ),
                         $r->fix(),
                     );
                     break;
@@ -77,8 +126,8 @@ class Blocker_Copy {
                         __( 'Your host intercepts /.well-known/', 'easy-mcp-ai' ),
                         __( 'your host intercepts /.well-known/', 'easy-mcp-ai' ),
                         isset( $evidence['workaround'] ) && 'off' === $evidence['workaround']
-                            ? __( 'Clients can’t read the two sign-in documents at your domain root, and this plugin’s workaround for blocked hosts is switched off on this site.', 'easy-mcp-ai' )
-                            : __( 'Clients can’t read the two sign-in documents at your domain root, so connecting fails at the first step.', 'easy-mcp-ai' ),
+                            ? __( 'Clients can’t read your sign-in documents at your domain root, and this plugin’s workaround for blocked hosts is switched off on this site.', 'easy-mcp-ai' )
+                            : __( 'Clients can’t read your sign-in documents at your domain root, so connecting fails at the first step.', 'easy-mcp-ai' ),
                         __( 'Ask your host to let /.well-known/ reach WordPress, or at least the two addresses starting /.well-known/oauth-. If they won’t, they can place both documents in /.well-known/ as ordinary files, copied from the /wp-json/ address. Full instructions at easymcpai.com/well-known.', 'easy-mcp-ai' ),
                     );
                 break;
@@ -218,5 +267,23 @@ class Blocker_Copy {
         }
 
         return array( $title, $title, $short, $fix );
+    }
+
+    private static function a10_names( array $evidence, array $kinds ): string {
+        $names = array();
+        foreach ( $kinds as $kind ) {
+            if ( 'redirected' !== $kind && isset( $evidence[ $kind ] ) && is_array( $evidence[ $kind ] ) ) {
+                $names = array_merge( $names, $evidence[ $kind ] );
+            }
+        }
+        $redirected = isset( $evidence['redirected'] ) && is_array( $evidence['redirected'] ) ? $evidence['redirected'] : array();
+        $named      = array();
+        foreach ( array_unique( array_merge( $names, $redirected ) ) as $name ) {
+            $named[] = in_array( $name, $redirected, true )
+                /* translators: %s: the name of a discovery document, e.g. oauth-authorization-server. */
+                ? sprintf( __( '%s (redirected to the address with a slash added)', 'easy-mcp-ai' ), $name )
+                : (string) $name;
+        }
+        return implode( ', ', $named );
     }
 }

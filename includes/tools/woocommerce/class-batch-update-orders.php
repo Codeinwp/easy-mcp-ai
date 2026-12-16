@@ -67,6 +67,7 @@ class Batch_Update_Orders extends Base_Tool {
     }
 
     public function precheck( array $arguments ): void {
+        $this->refuse_switched_off_action( 'POST', '/wc/v3/orders/batch', self::batch_items_of( $arguments ) );
         if ( class_exists( 'WooCommerce' ) && ! empty( $arguments['create'] ) && is_array( $arguments['create'] ) ) {
             $this->refuse_unknown_created_lines( $arguments['create'] );
         }
@@ -101,13 +102,14 @@ class Batch_Update_Orders extends Base_Tool {
             if ( count( $arguments['delete'] ) > $soft_cap ) {
                 throw new \InvalidArgumentException( sprintf( 'delete exceeds the %d-item soft cap. Use the easy_mcp_ai_wc_batch_soft_cap filter to raise the limit.', $soft_cap ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
-            $body['delete'] = array_map( 'absint', $arguments['delete'] );
+            $body['delete'] = self::whole_number_list( $arguments['delete'], 'delete', 'the ID of an order (1 or more)', 1 );
         }
 
         if ( empty( $body ) ) {
             throw new \InvalidArgumentException( 'At least one of `create`, `update`, or `delete` must be provided and non-empty.' );
         }
         WC_Meta_Data::refuse_in_batch( $arguments, true );
+        $this->refuse_switched_off_action( 'POST', '/wc/v3/orders/batch', $body );
 
         wp_raise_memory_limit( 'admin' );
         if ( function_exists( 'set_time_limit' ) ) {

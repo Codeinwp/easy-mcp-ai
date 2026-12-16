@@ -79,11 +79,21 @@ class Create_Widget extends Base_Tool {
             throw new \InvalidArgumentException( sprintf( 'Unknown widget type "%s". Call wp_list_widget_types for the registered id_base values.', $id_base ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
+        return Widget_Layout_Lock::hold(
+            $this->get_name(),
+            function () use ( $sidebar, $id_base, $position, $settings ): array {
+                return $this->add( $sidebar, $id_base, $position, $settings );
+            }
+        );
+    }
+
+    private function add( string $sidebar, string $id_base, ?int $position, array $settings ): array {
         $current = $this->sidebar_widget_ids( $sidebar );
         if ( null !== $position && $position < count( $current ) ) {
             $this->refuse_switched_off_route( 'PUT', '/wp/v2/sidebars/{id}' );
         }
 
+        Widget_Layout_Lock::keep();
         $data = $this->rest_request(
             'POST',
             '/wp/v2/widgets',

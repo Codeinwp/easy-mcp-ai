@@ -69,6 +69,10 @@ class Batch_Update_Variations extends Base_Tool {
         );
     }
 
+    public function precheck( array $arguments ): void {
+        $this->refuse_switched_off_action( 'POST', '/wc/v3/products/{product_id}/variations/batch', self::batch_items_of( $arguments ) );
+    }
+
     public function throttle_units( array $arguments ) {
         return self::count_items( $arguments, array( 'create', 'update', 'delete' ) );
     }
@@ -107,13 +111,15 @@ class Batch_Update_Variations extends Base_Tool {
             if ( count( $arguments['delete'] ) > $soft_cap ) {
                 throw new \InvalidArgumentException( sprintf( 'delete exceeds the %d-item soft cap. Use the easy_mcp_ai_wc_batch_soft_cap filter to raise the limit.', $soft_cap ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
-            $body['delete'] = array_map( 'absint', $arguments['delete'] );
+            $body['delete'] = self::whole_number_list( $arguments['delete'], 'delete', 'the ID of a variation (1 or more)', 1 );
         }
 
         if ( empty( $body ) ) {
             throw new \InvalidArgumentException( 'At least one of `create`, `update`, or `delete` must be provided and non-empty.' );
         }
         WC_Meta_Data::refuse_in_batch( $arguments, false );
+        $this->refuse_builder_owned_product_writes( array_merge( $body['create'] ?? array(), $body['update'] ?? array() ) );
+        $this->refuse_switched_off_action( 'POST', '/wc/v3/products/{product_id}/variations/batch', $body );
 
         wp_raise_memory_limit( 'admin' );
         if ( function_exists( 'set_time_limit' ) ) {

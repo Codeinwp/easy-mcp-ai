@@ -6,6 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
 class Rankmath_Update_Redirect extends Base_Tool {
 
@@ -61,7 +62,7 @@ class Rankmath_Update_Redirect extends Base_Tool {
 	public function execute( array $arguments ) {
 		$this->require_rank_math_redirects();
 
-		$id      = $this->parse_required_id( $arguments['id'] ?? null, 'id' );
+		$id      = $this->parse_redirect_id( $arguments['id'] ?? null, 'id' );
 		$current = $this->require_redirect( $id );
 		$sent    = array_values(
 			array_filter(
@@ -73,6 +74,9 @@ class Rankmath_Update_Redirect extends Base_Tool {
 		);
 		if ( array() === $sent ) {
 			throw new \InvalidArgumentException( 'Nothing to update: send at least one of ' . implode( ', ', self::FIELDS ) . '.' );
+		}
+		if ( 0 === $id ) {
+			return $this->update_status_of_zero( $current, $sent, $arguments );
 		}
 
 		$data  = $this->merged( $current, $arguments );
@@ -103,6 +107,32 @@ class Rankmath_Update_Redirect extends Base_Tool {
 		return array(
 			'updated'        => true,
 			'changed_fields' => $changed,
+			'redirect'       => $stored,
+		);
+	}
+
+	private function update_status_of_zero( array $current, array $sent, array $arguments ): array {
+		if ( array( 'status' ) !== $sent ) {
+			$delete = Post_Type_Tool_Hint::may_reach( 'wp_rm_delete_redirects' ) ? ' with wp_rm_delete_redirects' : '';
+			throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error( 'Rank Math can change only the status of redirect 0: its save would add a new redirect instead. Nothing was changed.', 'To change its target, code or sources, delete it' . $delete . ' and create it again. Rank Math reads a redirect without an id as a new one (DB::update_iff()) and refuses to update id 0 (DB::update()).' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+		$this->refuse_unless_one_of( 'status', $arguments['status'], array( 'active', 'inactive' ), $arguments['status'], 'active or inactive' );
+		$before = self::normalise( $current );
+		if ( $before['status'] === $arguments['status'] ) {
+			return array(
+				'updated'        => false,
+				'changed_fields' => array(),
+				'redirect'       => $before,
+			);
+		}
+		\RankMath\Redirections\DB::change_status( array( 0 ), $arguments['status'] );
+		$stored = self::normalise( $this->require_redirect( 0 ) );
+		if ( $stored['status'] !== $arguments['status'] ) {
+			throw new \RuntimeException( 'Rank Math did not store the change to status.' );
+		}
+		return array(
+			'updated'        => true,
+			'changed_fields' => array( 'status' ),
 			'redirect'       => $stored,
 		);
 	}

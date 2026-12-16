@@ -144,7 +144,7 @@ class Create_Order extends Base_Tool {
         );
 
         if ( isset( $arguments['customer_id'] ) ) {
-            $params['customer_id'] = absint( $arguments['customer_id'] );
+            $params['customer_id'] = self::optional_id_arg( $arguments['customer_id'], 'customer_id', 'the ID of a customer, or 0 for a guest' );
         }
         if ( isset( $arguments['billing'] ) ) {
             $params['billing'] = $this->parse_json_param( $arguments['billing'], 'billing' );

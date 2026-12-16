@@ -8,6 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 abstract class Shortcode_Adapter extends Layout_Adapter {
 
+    const BRACKET = '/\\[|\\\\u005b|&#0*91(?![0-9])|&#x0*5b(?![0-9a-f])|&(?:lbrack|lsqb);|%5b/i';
+
     private $save_filter;
 
     public function __construct( ?callable $save_filter = null ) {
@@ -85,6 +87,13 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
     public function link_view( string $tag, string $field, array $decoded ) {
         unset( $tag );
         return $decoded[ $field ] ?? null;
+    }
+
+    public function content_holds_layout( object $post ): bool {
+        if ( ! parent::content_holds_layout( $post ) ) {
+            return false;
+        }
+        return 0 !== preg_match( self::BRACKET, $this->source( $post ) );
     }
 
     public function layout_items( string $source ): array {

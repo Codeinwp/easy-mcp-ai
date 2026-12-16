@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\CPT;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Delete_Outcome;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
+use Easy_MCP_AI\Tools\Media\Delete_Media;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -69,9 +70,12 @@ class Delete_CPT_Item extends Base_Tool {
                 $this->refuse_switched_off_dedicated_tool( $this->precheck_post_type_route( $arguments, 'rest_base', '', 'item_id', 'DELETE' ) );
             }
         );
-        self::boolean_arg( $arguments, 'force', false, 'Nothing was deleted.' );
+        $force   = self::boolean_arg( $arguments, 'force', false, 'Nothing was deleted.' );
         $item_id = $arguments['item_id'] ?? null;
-        if ( is_int( $item_id ) || ( is_string( $item_id ) && ctype_digit( $item_id ) ) ) {
+        if ( is_int( $item_id ) || ( is_string( $item_id ) && ctype_digit( $item_id ) && self::integer_text_fits( $item_id ) ) ) {
+            if ( ! $force && is_string( $arguments['rest_base'] ?? null ) && $this->serves_media( $arguments['rest_base'] ) ) {
+                Delete_Media::refuse_without_trash( (int) $item_id );
+            }
             Hidden_Post_Types::run_for(
                 $arguments['rest_base'] ?? null,
                 static function () use ( $arguments, $item_id ): void {
@@ -99,6 +103,9 @@ class Delete_CPT_Item extends Base_Tool {
         $this->refuse_other_post_type_base( $item_id, $rest_base, 'rest_base' );
         $force     = self::boolean_arg( $arguments, 'force', false, 'Nothing was deleted.' );
         Elementor_Templates::refuse_kit_delete( $rest_base, $item_id );
+        if ( ! $force && $this->serves_media( $rest_base ) ) {
+            Delete_Media::refuse_without_trash( $item_id );
+        }
 
         $request = new \WP_REST_Request( 'DELETE', self::post_type_route( $rest_base, $item_id, 'DELETE' ) );
         if ( isset( $arguments['force'] ) ) {
@@ -126,5 +133,14 @@ class Delete_CPT_Item extends Base_Tool {
             'status'  => $outcome['status'],
             'id'      => $outcome['item']['id'] ?? null,
         );
+    }
+
+    private function serves_media( string $rest_base ): bool {
+        try {
+            $served = \Easy_MCP_AI\Tools\Post_Type_Rest_Base::served_type( $this->resolve_post_type_rest_base( $rest_base, 'rest_base' ) );
+        } catch ( \InvalidArgumentException $e ) {
+            return false;
+        }
+        return null !== $served && 'attachment' === $served[0];
     }
 }

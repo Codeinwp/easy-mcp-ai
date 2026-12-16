@@ -34,7 +34,7 @@ trait Store_Setup {
         if ( is_int( $value ) && $value >= 0 ) {
             return $value;
         }
-        if ( is_string( $value ) && ctype_digit( $value ) ) {
+        if ( is_string( $value ) && ctype_digit( $value ) && self::integer_text_fits( $value ) ) {
             return (int) $value;
         }
         if ( is_float( $value ) && $value >= 0 && floor( $value ) === $value && $value <= 2147483647 ) {

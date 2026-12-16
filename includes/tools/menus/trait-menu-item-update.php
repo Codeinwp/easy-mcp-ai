@@ -10,6 +10,7 @@ trait Menu_Item_Update {
 
     protected function update_menu_item( int $id, array $item, array $params ) {
         $lent    = Menu_Item_Stored_Fields::lend( $item, $params );
+        $order   = Menu_Item_Stored_Fields::stored_order( $id );
         $request = self::build_rest_request( 'POST', '/wp/v2/menu-items/' . $id, $params + $lent, array( 'id' ) );
         $writes  = new Menu_Item_Meta_Writes();
         $data    = Menu_Write_Stop::existing(
@@ -30,7 +31,7 @@ trait Menu_Item_Update {
             $id,
             'saving'
         );
-        $mismatch = Menu_Item_Stored_Fields::save_mismatch( $id, $params, $writes );
+        $mismatch = Menu_Item_Stored_Fields::save_mismatch( $id, $params + array( 'menu_order' => $order ), $writes );
         if ( null !== $mismatch ) {
             throw new \RuntimeException( sprintf( 'WordPress answered the save of menu item %1$d, but %2$s.', $id, $mismatch ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }

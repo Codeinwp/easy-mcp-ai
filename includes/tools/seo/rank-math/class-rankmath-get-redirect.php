@@ -43,7 +43,7 @@ class Rankmath_Get_Redirect extends Base_Tool {
 
 	public function execute( array $arguments ) {
 		$this->require_rank_math_redirects();
-		$id = $this->parse_required_id( $arguments['id'] ?? null, 'id' );
+		$id = $this->parse_redirect_id( $arguments['id'] ?? null, 'id' );
 		return array( 'redirect' => self::normalise( $this->require_redirect( $id ) ) );
 	}
 }

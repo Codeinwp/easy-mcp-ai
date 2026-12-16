@@ -84,6 +84,15 @@ class Update_Widget extends Base_Tool {
         $settings = $has_instance ? $this->instance_argument( $arguments['instance'] ) : null;
         $sidebar  = $has_sidebar ? $this->validate_rest_route_segment( $arguments['sidebar'], 'sidebar' ) : null;
 
+        return Widget_Layout_Lock::hold(
+            $this->get_name(),
+            function () use ( $widget_id, $has_instance, $settings, $sidebar, $position ): array {
+                return $this->update( $widget_id, $has_instance, $settings, $sidebar, $position );
+            }
+        );
+    }
+
+    private function update( string $widget_id, bool $has_instance, ?array $settings, ?string $sidebar, ?int $position ): array {
         $shaped = $this->current_widget( $widget_id, $has_instance );
         $result = $this->save_changes( $widget_id, $shaped, $settings, $sidebar );
         if ( null !== $sidebar && $sidebar !== $shaped['sidebar'] ) {
@@ -127,6 +136,7 @@ class Update_Widget extends Base_Tool {
             return $shaped;
         }
         $put = function () use ( $widget_id, $params ) {
+            Widget_Layout_Lock::keep();
             return $this->rest_request( 'PUT', '/wp/v2/widgets/' . $widget_id, $params, 'id,id_base,sidebar,rendered,instance' );
         };
         $data = null !== $settings ? Widget_Key_Keeper::during( $widget_id, $settings, Widget_Key_Keeper::as_json_body( $merged ), $put ) : $put();

@@ -62,6 +62,11 @@ class Get_Easy_Mcp_Diagnostics extends Base_Tool {
                 Diagnostics::register_core_checks( $this->live_tool_registry() );
             }
             $results = Diagnostics::run( true );
+        } elseif ( Diagnostics::from_earlier_version() ) {
+            if ( ! Diagnostics::has_registered_checks() ) {
+                Diagnostics::register_core_checks( $this->live_tool_registry() );
+            }
+            $results = Diagnostics::maybe_run();
         } else {
             $results = Diagnostics::cached();
         }

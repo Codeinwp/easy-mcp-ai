@@ -159,7 +159,7 @@ class Token_Endpoint {
         }
 
         if ( '' === $resource ) {
-            $resource = rest_url( self::NAMESPACE_V1 . '/mcp' );
+            $resource = empty( $row->resource ) ? rest_url( self::NAMESPACE_V1 . '/mcp' ) : $row->resource;
         }
         if ( ! empty( $row->resource ) && ! self::resource_matches( $resource, $row->resource ) ) {
             return $this->token_error( 'invalid_target', __( 'Resource parameter does not match the authorized resource.', 'easy-mcp-ai' ) );
@@ -220,6 +220,9 @@ class Token_Endpoint {
     }
 
     private function scope_backed_by_consent( string $grant_type, $grant ) {
+        if ( ! \Easy_MCP_AI\Auth\Connect_Policy::owner_may_use( (int) $grant->wp_user_id, \Easy_MCP_AI\Auth\Connect_Policy::OAUTH_GRANT_CHANNELS ) ) {
+            return $this->ineligible_refusal();
+        }
         $consent = self::live_consent( (int) $grant->wp_user_id, (string) $grant->client_id );
         if ( false === $consent ) {
             return $this->grant_unreadable();
@@ -324,6 +327,10 @@ class Token_Endpoint {
 
     private static function consent_ended( $consent ): bool {
         return Grant_End::has_ended( isset( $consent->ends_at ) ? $consent->ends_at : null, time() );
+    }
+
+    private function ineligible_refusal(): \WP_REST_Response {
+        return $this->token_error( 'invalid_grant', __( 'The account this grant acts as may no longer connect AI clients to this site.', 'easy-mcp-ai' ) );
     }
 
     private function grant_unreadable(): \WP_REST_Response {
@@ -442,7 +449,7 @@ class Token_Endpoint {
         }
 
         if ( '' === $resource ) {
-            $resource = rest_url( self::NAMESPACE_V1 . '/mcp' );
+            $resource = empty( $code_row->resource ) ? rest_url( self::NAMESPACE_V1 . '/mcp' ) : $code_row->resource;
         }
         if ( ! empty( $code_row->resource ) && ! self::resource_matches( $resource, $code_row->resource ) ) {
             return $this->token_error( 'invalid_target', __( 'Resource parameter does not match the authorized resource.', 'easy-mcp-ai' ) );
@@ -578,8 +585,7 @@ class Token_Endpoint {
             $resource = rest_url( self::NAMESPACE_V1 . '/mcp' );
         }
 
-        $expected_resource = rest_url( self::NAMESPACE_V1 . '/mcp' );
-        if ( ! self::resource_matches( $resource, $expected_resource ) ) {
+        if ( ! self::is_this_server( $resource ) ) {
             return $this->token_error( 'invalid_grant', __( 'Resource mismatch.', 'easy-mcp-ai' ) );
         }
 
@@ -605,6 +611,9 @@ class Token_Endpoint {
         }
         if ( OAuth_Token_Manager::REFRESH_GRANT_ENDED === $result ) {
             return $this->consent_refusal( 'refresh_token', 'ended' );
+        }
+        if ( OAuth_Token_Manager::REFRESH_INELIGIBLE === $result ) {
+            return $this->ineligible_refusal();
         }
         if ( false === $result ) {
             return $this->token_error( 'invalid_grant', __( 'Refresh token is invalid, expired, or revoked.', 'easy-mcp-ai' ) );
@@ -885,6 +894,22 @@ class Token_Endpoint {
         $a = self::canonicalize_resource_uri( $candidate );
         $b = self::canonicalize_resource_uri( $expected );
         return '' !== $a && $a === $b;
+    }
+
+    public static function is_this_server( string $candidate ): bool {
+        if ( self::resource_matches( $candidate, rest_url( self::NAMESPACE_V1 . '/mcp' ) ) ) {
+            return true;
+        }
+        foreach ( self::own_resource_uris() as $own ) {
+            if ( self::resource_matches( $candidate, $own ) ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static function own_resource_uris(): array {
+        return \Easy_MCP_AI\Multilingual\Translation_Registry::every_language_form( rest_url( self::NAMESPACE_V1 . '/mcp' ) );
     }
 
     public static function canonicalize_resource_uri( string $uri ): string {

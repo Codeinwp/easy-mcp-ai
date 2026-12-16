@@ -278,10 +278,15 @@ abstract class Base_Tool {
         return array( 'resourceUri' => 'ui://easy-mcp-ai/approval' );
     }
 
+    public static function integer_text_fits( string $text ): bool {
+        $normalized = (string) preg_replace( '/^(-?)0+(?=[0-9])/', '$1', $text );
+        return '-0' === $normalized || (string) (int) $normalized === $normalized;
+    }
+
     protected function parse_required_id( $value, string $label = 'ID' ): int {
         if ( is_int( $value ) ) {
             $id = $value;
-        } elseif ( is_string( $value ) && '' !== $value && ctype_digit( $value ) ) {
+        } elseif ( is_string( $value ) && '' !== $value && ctype_digit( $value ) && self::integer_text_fits( $value ) ) {
             $id = (int) $value;
         } else {
             throw new \InvalidArgumentException( sprintf( "Invalid %s: must be a positive integer, got: %s", $label, json_encode( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -290,6 +295,32 @@ abstract class Base_Tool {
             throw new \InvalidArgumentException( sprintf( 'Invalid %s: must be a positive integer.', $label ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return $id;
+    }
+
+    protected static function whole_number_arg( $value, string $name, string $what, int $min = PHP_INT_MIN ): int {
+        if ( ! \Easy_MCP_AI\Tools\Posts\Update_Post::is_whole_number( $value ) || (int) $value < $min ) {
+            throw new \InvalidArgumentException( \Easy_MCP_AI\MCP\Refusal_Text::fit( '%2$s must be %3$s; got %1$s. Nothing was changed.', array( \Easy_MCP_AI\Tools\Posts\Update_Post::shown( $value ), $name, $what ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        return (int) $value;
+    }
+
+    protected static function optional_id_arg( $value, string $name, string $what ): int {
+        return self::is_empty_arg( $value ) ? 0 : self::whole_number_arg( $value, $name, $what, 0 );
+    }
+
+    protected static function is_empty_arg( $value ): bool {
+        return null === $value || false === $value || array() === $value || ( is_string( $value ) && '' === trim( $value ) );
+    }
+
+    protected static function whole_number_list( $value, string $name, string $what, int $min = PHP_INT_MIN ): array {
+        if ( ! is_array( $value ) ) {
+            throw new \InvalidArgumentException( \Easy_MCP_AI\MCP\Refusal_Text::fit( '%2$s must be a list; got %1$s. Nothing was changed.', array( \Easy_MCP_AI\Tools\Posts\Update_Post::shown( $value ), $name ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        $ids = array();
+        foreach ( array_values( $value ) as $index => $item ) {
+            $ids[] = self::whole_number_arg( $item, sprintf( '%s[%d]', $name, $index ), $what, $min );
+        }
+        return $ids;
     }
 
     protected function normalize_counts( $counts ) {
@@ -506,6 +537,11 @@ abstract class Base_Tool {
         $this->throw_switched_off( \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::route_refusal( $method, $route ) );
     }
 
+    protected function refuse_switched_off_action( string $method, string $pattern, array $body ): void {
+        $tools = \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::tools_for_action( $method, $pattern, $body, array(), $body );
+        $this->throw_switched_off( \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::refusal( array_values( array_unique( $tools ) ) ) );
+    }
+
     protected function refuse_switched_off_post_type_route( string $method, string $base, bool $item ): void {
         $this->refuse_switched_off_route( $method, '/' . Post_Type_Rest_Base::route_namespace( $base ) . '/' . $base . ( $item ? '/{id}' : '' ) );
     }
@@ -660,26 +696,31 @@ abstract class Base_Tool {
         if ( ! is_object( $post ) || ! current_user_can( 'edit_post', $post_id ) ) {
             return;
         }
-        $adapter = \Easy_MCP_AI\Builders\Builder_Registry::for_post( $post );
-        if ( null === $adapter ) {
-            return;
-        }
-        $refusal = '';
-        if ( $content && ! $adapter->renders_post_content( $post ) && ! $adapter->released_by( $meta ) ) {
-            $refusal = sprintf( 'Post %d is built with %s, which shows its own layout, not the post content, so this content edit would not appear.', $post_id, $adapter->label() );
-        } else {
-            $layout = self::split_layout_meta( $meta, $adapter->layout_meta_keys() )[1];
-            if ( array() !== $layout ) {
-                $refusal = sprintf( 'Post %d is built with %s: writing %s directly leaves the page showing its old layout.', $post_id, $adapter->label(), implode( ', ', $layout ) );
+        $adapter = \Easy_MCP_AI\Builders\Builder_Registry::any_present() ? \Easy_MCP_AI\Builders\Builder_Registry::for_post( $post ) : null;
+        if ( null !== $adapter && $content && ! $adapter->renders_post_content( $post ) ) {
+            if ( ! $adapter->released_by( $meta ) ) {
+                $refusal = sprintf( 'Post %d is built with %s, which shows its own layout, not the post content, so this content edit would not appear.', $post_id, $adapter->label() );
+                if ( Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) ) {
+                    $refusal .= ' Edit the layout with wp_update_page_layout.';
+                }
+                throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
+            \Easy_MCP_AI\MCP\Html_Loss_Guard::released( $post_id );
         }
-        if ( '' === $refusal ) {
+        $refusal = array() === $meta ? null : \Easy_MCP_AI\Builders\Builder_Registry::layout_write_refusal( $post, $meta );
+        if ( null !== $refusal ) {
+            throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+    }
+
+    protected static function refuse_new_post_layout_meta( $meta ): void {
+        if ( ! is_array( $meta ) || array() === $meta ) {
             return;
         }
-        if ( Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) ) {
-            $refusal .= ' Edit the layout with wp_update_page_layout.';
+        $refusal = \Easy_MCP_AI\Builders\Builder_Registry::layout_write_refusal( null, $meta );
+        if ( null !== $refusal ) {
+            throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }
 
     protected function settle_vendor_blocks( array &$params, int $post_id = 0 ): array {
@@ -751,11 +792,11 @@ abstract class Base_Tool {
 
     protected function refuse_builder_owned_product_writes( array $items ): void {
         foreach ( $items as $item ) {
-            $product_id = is_array( $item ) && isset( $item['id'] ) && is_scalar( $item['id'] ) ? (int) $item['id'] : 0;
-            if ( $product_id <= 0 ) {
+            if ( ! is_array( $item ) ) {
                 continue;
             }
-            $meta = array();
+            $product_id = isset( $item['id'] ) && is_scalar( $item['id'] ) ? (int) $item['id'] : 0;
+            $meta       = array();
             foreach ( isset( $item['meta_data'] ) && is_array( $item['meta_data'] ) ? $item['meta_data'] : array() as $entry ) {
                 if ( ! is_array( $entry ) ) {
                     continue;
@@ -763,12 +804,16 @@ abstract class Base_Tool {
                 if ( isset( $entry['key'] ) && is_scalar( $entry['key'] ) ) {
                     $meta[ (string) $entry['key'] ] = $entry['value'] ?? null;
                 }
-                $row = isset( $entry['id'] ) && is_scalar( $entry['id'] ) && (int) $entry['id'] > 0 ? get_metadata_by_mid( 'post', (int) $entry['id'] ) : false;
+                $row = $product_id > 0 && isset( $entry['id'] ) && is_scalar( $entry['id'] ) && (int) $entry['id'] > 0 ? get_metadata_by_mid( 'post', (int) $entry['id'] ) : false;
                 if ( is_object( $row ) && isset( $row->meta_key, $row->post_id ) && (int) $row->post_id === $product_id ) {
                     $meta[ (string) $row->meta_key ] = $entry['value'] ?? null;
                 }
             }
-            $this->refuse_builder_owned_write( $product_id, array_key_exists( 'description', $item ), $meta );
+            if ( $product_id > 0 ) {
+                $this->refuse_builder_owned_write( $product_id, array_key_exists( 'description', $item ), $meta );
+            } else {
+                self::refuse_new_post_layout_meta( $meta );
+            }
         }
     }
 

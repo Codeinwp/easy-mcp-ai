@@ -97,6 +97,9 @@ final class Menu_Item_Stored_Fields {
             $prepared->{$argument} = (string) $post->{$column};
             $kept[ $column ]       = (string) $post->{$column};
         }
+        if ( ! isset( $request['menu_order'] ) ) {
+            $kept['menu_order'] = (string) $post->menu_order;
+        }
         self::$kept[ (int) $post->ID ] = $kept;
         foreach ( self::LINK_FIELDS as $param => list( $argument, $meta_key ) ) {
             if ( isset( $sent[ $param ] ) ) {
@@ -176,6 +179,11 @@ final class Menu_Item_Stored_Fields {
 
     private static function gone( int $id ): ?string {
         return null === self::stored_post( $id ) ? 'it is no longer stored' : null;
+    }
+
+    public static function stored_order( int $id ): ?int {
+        $post = self::stored_post( $id );
+        return null === $post ? null : (int) $post->menu_order;
     }
 
     private static function stored_post( int $id ) {

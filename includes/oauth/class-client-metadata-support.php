@@ -36,6 +36,7 @@ final class Client_Metadata_Support {
         'refuser' => '',
         'excerpt' => '',
         'control' => '',
+        'rules'   => 0,
     );
 
     public static function switched_on(): bool {
@@ -119,7 +120,7 @@ final class Client_Metadata_Support {
             $passed          = $passed && '' === $outcome;
         }
         $passed  = $passed && array() !== $results;
-        $sign_in = $passed ? Client_Metadata_Reach::check( (string) array_key_first( $results ) ) : self::SIGN_IN_NOT_RUN;
+        $sign_in = $passed ? Client_Metadata_Reach::check( (string) array_key_first( $results ) ) + array( 'rules' => Client_Metadata_Reach::REFUSER_RULES ) : self::SIGN_IN_NOT_RUN;
 
         $tested_at = time();
         self::change(
@@ -209,12 +210,14 @@ final class Client_Metadata_Support {
             return self::SIGN_IN_NOT_RUN;
         }
         $control = $raw['control'] ?? '';
+        $rules   = isset( $raw['rules'] ) && is_int( $raw['rules'] ) ? $raw['rules'] : 0;
         return array(
             'outcome' => $raw['outcome'],
             'status'  => isset( $raw['status'] ) && is_int( $raw['status'] ) ? $raw['status'] : 0,
-            'refuser' => isset( $raw['refuser'] ) && is_string( $raw['refuser'] ) ? $raw['refuser'] : '',
+            'refuser' => Client_Metadata_Reach::REFUSER_RULES === $rules && isset( $raw['refuser'] ) && is_string( $raw['refuser'] ) ? $raw['refuser'] : '',
             'excerpt' => isset( $raw['excerpt'] ) && is_string( $raw['excerpt'] ) ? $raw['excerpt'] : '',
             'control' => in_array( $control, Client_Metadata_Reach::OUTCOMES, true ) ? $control : '',
+            'rules'   => $rules,
         );
     }
 

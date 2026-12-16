@@ -247,7 +247,7 @@ final class Output_Guard {
     }
 
     private static function log( int $bytes, string $namespace ): void {
-        if ( $bytes > 0 ) {
+        if ( $bytes > 0 && function_exists( 'error_log' ) ) {
             error_log( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- the one trace of dropped output; neither the bytes nor the address are logged.
                 sprintf( 'Easy MCP AI: discarded %d bytes printed before the reply to an %s request; another plugin, the theme or a tool printed them.', $bytes, $namespace )
             );

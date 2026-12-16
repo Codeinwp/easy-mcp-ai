@@ -60,6 +60,81 @@ final class Builder_Registry {
         return null;
     }
 
+    public static function layout_write_refusal( ?object $post, array $meta ): ?string {
+        $owner = null === $post ? null : self::for_post( $post );
+        foreach ( self::layout_writers( array_keys( $meta ) ) as $adapter ) {
+            $keys = array_map( array( self::class, 'table_key' ), $adapter->layout_meta_keys() );
+            $hit  = array();
+            $sets = array();
+            foreach ( $meta as $key => $value ) {
+                if ( in_array( self::table_key( (string) $key ), $keys, true ) ) {
+                    $hit[] = (string) $key;
+                    if ( null !== $value ) {
+                        $sets[] = (string) $key;
+                    }
+                }
+            }
+            if ( $adapter === $owner && array() !== $hit ) {
+                $refusal = sprintf( 'Post %d is built with %s: writing %s directly leaves the page showing its old layout.', (int) $post->ID, $adapter->label(), implode( ', ', $hit ) );
+                return $refusal . self::layout_pointer( $adapter, $post );
+            }
+            if ( $adapter !== $owner && array() !== $sets && ! \current_user_can( 'unfiltered_html' ) ) {
+                return \Easy_MCP_AI\MCP\Refusal_Text::fit( 'Nothing was changed: %2$s renders %1$s on %3$s unfiltered, and %4$s.', array( implode( ', ', $sets ), $adapter->label(), null === $post ? 'a new post' : 'post ' . (int) $post->ID, \Easy_MCP_AI\Html_Loss::short_reason() ) );
+            }
+        }
+        return null;
+    }
+
+    private static function layout_writers( array $keys ): array {
+        if ( null !== self::$adapters ) {
+            return self::$adapters;
+        }
+        $sent = array_map(
+            static function ( $key ): string {
+                return self::table_key( (string) $key );
+            },
+            $keys
+        );
+        $ids  = Builder_Presence::ids();
+        foreach ( Builder_Presence::LAYOUT_KEYS as $id => $layout ) {
+            if ( ! in_array( $id, $ids, true ) && array() !== array_intersect( array_map( array( self::class, 'table_key' ), $layout ), $sent ) ) {
+                $ids[] = $id;
+            }
+        }
+        return array_map( array( self::class, 'adapter' ), $ids );
+    }
+
+    private static function layout_pointer( Layout_Adapter $adapter, object $post ): string {
+        $nodes = $adapter->nodes( $post );
+        $route = $adapter->vendor_route( $post, $nodes );
+        $route = null !== $route && 'atomic' === ( $route['elements'] ?? null ) && is_string( $route['tool'] ?? null ) ? $route['tool'] : null;
+        $tools = array();
+        if ( null === $route || array() === $nodes || self::has_unrouted( $nodes ) ) {
+            $tools[] = 'wp_update_page_layout';
+        }
+        if ( null !== $route ) {
+            $tools[] = $route;
+        }
+        $tools = array_values( array_filter( $tools, array( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::class, 'may_reach' ) ) );
+        if ( array() === $tools ) {
+            return '';
+        }
+        return 1 === count( $tools ) ? sprintf( ' Edit the layout with %s.', $tools[0] ) : sprintf( ' Edit the layout with %s, and its V4 elements with %s.', $tools[0], $tools[1] );
+    }
+
+    private static function has_unrouted( array $nodes ): bool {
+        foreach ( $nodes as $node ) {
+            if ( ! in_array( 'atomic', $node['flags'], true ) || self::has_unrouted( $node['children'] ) ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function table_key( string $key ): string {
+        return strtolower( rtrim( \wp_unslash( $key ), ' ' ) );
+    }
+
     public static function get( string $id ): ?Layout_Adapter {
         foreach ( self::present() as $adapter ) {
             if ( $adapter->id() === $id ) {

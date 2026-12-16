@@ -92,7 +92,7 @@ class Create_CPT_Item extends Base_Tool {
                 ),
                 'excerpt'   => array(
                     'type'        => 'string',
-                    'description' => 'The excerpt for the item. HTML is accepted and sanitized by WordPress per the calling user\'s capability.',
+                    'description' => 'The excerpt for the item. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
                 ),
                 'slug'      => array(
                     'type'        => 'string',
@@ -306,6 +306,7 @@ class Create_CPT_Item extends Base_Tool {
             Update_Post::refuse_unusable_featured_media( (int) $params['featured_media'] );
         }
         \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', $post_type );
+        self::refuse_new_post_layout_meta( $params['meta'] ?? array() );
         if ( isset( $arguments['tax_input'] ) ) {
             $params += self::tax_input_params( $arguments['tax_input'], $post_type, $params );
         }
@@ -493,7 +494,7 @@ class Create_CPT_Item extends Base_Tool {
         if ( is_float( $value ) && floor( $value ) === $value && abs( $value ) < PHP_INT_MAX ) {
             return (int) $value;
         }
-        if ( is_string( $value ) && preg_match( '/^-?\d+\z/', $value ) ) {
+        if ( is_string( $value ) && preg_match( '/^-?\d+\z/', $value ) && self::integer_text_fits( $value ) ) {
             return (int) $value;
         }
         throw new \InvalidArgumentException( sprintf( 'Invalid %1$s: must be a whole number, got: %2$s', $label, (string) wp_json_encode( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped

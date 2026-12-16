@@ -4,7 +4,7 @@ Tags: mcp, claude, chatgpt, wordpress-mcp, connector
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.7.0
+Stable tag: 2.7.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,6 +32,8 @@ Easy MCP AI connects Claude to WordPress from the Claude web app, desktop app, C
 1. In WordPress, open **Easy MCP AI → Dashboard** and click **Connect to Claude**, or copy your MCP server URL and follow the steps below.
 2. In Claude, go to **Plugins**, click **+ Add**, then **Add custom connector**. Paste your MCP server URL, then click **Continue** (if shown) and **Add**.
 3. Sign in to WordPress, choose what the AI may read or change, and click **Approve**.
+
+Claude's custom connectors connect from Anthropic's servers, which reach sites only on HTTPS port 443, so the MCP server URL must use HTTPS on the standard port. At another port, or over plain HTTP, connect from a client that runs on your computer, such as Claude Code.
 
 For Claude Code, run the command shown on the dashboard, then use `/mcp` in Claude Code to sign in. At a plain-HTTP address other than `localhost`, `127.0.0.1` or `::1`, Claude Code cannot sign in through the browser, so follow the steps the dashboard shows there instead: an API key on a local site, HTTPS on a public one. See the [Claude integration guides](https://easymcpai.com/integrations/claude-ai).
 
@@ -160,7 +162,7 @@ The server runs inside WordPress, with no hosted relay in between. Token records
 
 = Can you connect Claude to WordPress with Easy MCP AI? =
 
-Yes. Easy MCP AI is the MCP server that Claude connects to. Install Easy MCP AI and copy your MCP server URL from **Easy MCP AI → Dashboard**. Add it as a custom connector under **Plugins** in Claude Desktop or the web app, sign in to WordPress and approve access. The [integration guides](https://easymcpai.com/integrations) show each step.
+Yes. Easy MCP AI is the MCP server that Claude connects to. Install Easy MCP AI and copy your MCP server URL from **Easy MCP AI → Dashboard**. Add it as a custom connector under **Plugins** in Claude Desktop or the web app (the URL must use HTTPS on port 443), sign in to WordPress and approve access. The [integration guides](https://easymcpai.com/integrations) show each step.
 
 = How do I use Claude Code with WordPress? =
 
@@ -245,73 +247,26 @@ Flexible SSL sends requests to your server over plain HTTP, so the OAuth sign-in
 
 == Changelog ==
 
-= 2.7.0 =
-- Added Astra settings editing through the theme-mod tools.
-- Added layout-wide text replace for Elementor pages.
-- Added tools to read and change Essential Addons switches and templates.
-- Added Fluent Forms tools for forms, fields, notifications and entries.
-- Added SureForms form and entry tools for AI clients.
-- Added Premium Addons, Happy Addons, Xpro and Piotnet to the Elementor add-on tools.
-- Added ElementsKit widgets, modules and templates to the Elementor add-on tools.
-- Added OceanWP page layout and Ocean Extra module tools.
-- Added Custom Post Type UI tools to list, create, edit and delete definitions.
-- Added Pods tools that manage pods, fields and items.
-- Added media file listing to find orphaned uploads.
-- Added separate Read and Write scopes for each plugins abilities.
-- Added guidance asking agents to show live changes before applying them.
-- Added Forminator tools to list forms and manage fields.
-- Added GeneratePress settings and GP Premium Elements tools.
-- Added TranslatePress tools that list strings and update translations.
-- Added paging for long tool replies with wp_read_result.
-- Added Happy Addons, Xpro Addons and Piotnet Addons to the Elementor add-on tools.
-- Added Qi Addons and Unlimited Elements to the Elementor add-on tools.
-- Added Element Pack, PowerPack and HT Mega to the Elementor add-on tools.
-- Added Spectra blocks, popups and global styles support.
-- Added support for editing Elementor icon fields in layouts.
-- Added automatic Claude and ChatGPT access option for IP whitelists.
-- Added daily signed feed of Claude and ChatGPT server addresses.
-- Fixed Slim SEO updates storing unedited titles and descriptions.
-- Fixed Elementor class tools refusing administrators before any wp-admin visit.
-- Fixed first Customizer save replacing Astra settings on fresh sites.
-- Fixed paused approval text to explain that the card runs the call.
-- Fixed comment, revision and SEO tools on hidden post types.
-- Fixed approving comments on post types hidden from the REST API.
-- Fixed BetterLinks link search returning oversized replies
-- Fixed populating Elementor repeater lists on newly inserted widgets.
-- Fixed read-only tool calls creating global styles or navigation posts.
-- Fixed comment, revision and SEO tools for post types hidden from the REST API.
-- Fixed approvals failing after the app renewed its sign-in token.
-- Fixed comments, revisions and SEO fields on hidden post types
-- Fixed Ninja Forms field edits showing outdated data in forms.
-- Fixed stopped menu writes naming the saved item to prevent duplicates.
-- Fixed generic writes reporting success for Contact Form 7 forms they never saved.
-- Fixed generic post tools overwriting Events Manager events and locations.
-- Fixed unapproved code snippet and contact form saves through REST writes.
-- Fixed Formidable Forms tools missing unless its AI access was on.
-- Fixed CartFlows funnel, step and checkout tools for agents.
-- Fixed meta tools reporting success on Pods-managed fields.
-- Fixed GenerateBlocks blocks saving without styles in AI content tools
-- Fixed publishing Elementor pages again after staging new edits.
-- Fixed carousel text fields rejecting HTML links as CSS values.
-- Fixed widget updates dropping stored third-party widget settings.
-- Fixed core downloads naming site storage when the disk is full.
-- Fixed the default property dropdown showing the wrong saved property.
-- Fixed revision restores breaking forms for accounts without full permissions.
-- Fixed contradictory recovery advice blocking classic Elementor page edits.
-- Fixed post revision and SEO tools failing for custom REST namespaces.
-- Fixed the Claude setup guide to open the Plugins page.
-- Fixed saving Elementor repeater edits next to a deleted icon.
-- Fixed re-sent snippet activation reporting success while snippet stayed inactive.
-- Fixed generic REST tools ignoring switched-off plugin tools.
-- Fixed connect snippets exposing API tokens in command arguments.
-- Fixed provider address list fetching from the dashboard feed.
-- Fixed the Cursor connection showing the old name instead of Grok Build
-- Fixed dashboard and tool list errors on sites with low memory.
-- Fixed tool list failures as the built-in tool catalogue grows.
-- Fixed reliability issues in MCP replies, proxy detection and abilities.
-- Fixed text replacement and block edits on builder pages and templates.
-- Fixed privacy and approval details, and added an image size audit.
-- Updated dependencies
+= 2.7.1 =
+- Fixed several permission checks on scripts, markup and posts a caller cannot read.
+- Fixed several sign-in, API key, connection access and admin screen issues.
+- Fixed several cases where AI edits could save wrong values or lose content.
+- Fixed forwarded REST requests bypassing switched-off tools.
+- Fixed the sign-in diagnostic naming a firewall for ordinary redirects.
+- Fixed overlapping widget moves undoing each others completed removals.
+- Fixed reading and deleting Rank Math and Redirection redirects with ID zero.
+- Fixed wp_replace_in_post refusing plain-HTML posts flagged as WPBakery layouts.
+- Fixed tool loading failing on hosts that disable a PHP function.
+- Fixed repeated schema transformation warnings from flooding PHP error logs.- Fixed several permission checks on scripts, markup and posts a caller cannot read.
+- Fixed several sign-in, API key, connection access and admin screen issues.
+- Fixed several cases where AI edits could save wrong values or lose content.
+- Fixed forwarded REST requests bypassing switched-off tools.
+- Fixed the sign-in diagnostic naming a firewall for ordinary redirects.
+- Fixed overlapping widget moves undoing each others completed removals.
+- Fixed reading and deleting Rank Math and Redirection redirects with ID zero.
+- Fixed wp_replace_in_post refusing plain-HTML posts flagged as WPBakery layouts.
+- Fixed tool loading failing on hosts that disable a PHP function.
+- Fixed repeated schema transformation warnings from flooding PHP error logs.
 
 [See changelog for all versions](https://easymcpai.com/changelog).
 

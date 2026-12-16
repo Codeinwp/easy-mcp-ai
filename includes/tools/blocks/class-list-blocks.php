@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Blocks;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\CPT\List_CPT_Items;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -82,7 +83,7 @@ class List_Blocks extends Base_Tool {
             $request->set_param( 'search', sanitize_text_field( $arguments['search'] ) );
         }
 
-        $response = rest_do_request( $request );
+        $response = List_CPT_Items::dispatch( $request, 'wp_block', array() );
 
         if ( $response->is_error() ) {
             $error = $response->as_error();
@@ -99,6 +100,9 @@ class List_Blocks extends Base_Tool {
 
         $result = array();
         foreach ( $blocks as $block ) {
+            if ( ! List_CPT_Items::may_list_in_context( 'edit', $block['id'] ) ) {
+                continue;
+            }
             $result[] = array(
                 'id'      => $block['id'],
                 'title'   => $block['title']['raw'] ?? wp_strip_all_tags( $block['title']['rendered'] ?? '' ),

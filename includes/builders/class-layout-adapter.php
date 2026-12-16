@@ -20,6 +20,10 @@ abstract class Layout_Adapter {
 
     abstract public function owns( object $post ): bool;
 
+    public function content_holds_layout( object $post ): bool {
+        return array() === $this->layout_meta_keys() && $this->owns( $post );
+    }
+
     abstract public function nodes( object $post ): array;
 
     abstract public function source( object $post ): string;

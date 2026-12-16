@@ -20,7 +20,7 @@ class Create_Page extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Creates a new WordPress page. Required: `title` (unless `allow_empty_title` is true and `content` or `excerpt` is given). Optional: `content` (HTML/Gutenberg blocks; sanitized by WordPress per the calling user capability), `status` (default draft; publish/draft/pending/private/future or a custom status registered on this site; use "future" with `date` or `date_gmt` to schedule), `date` (ISO 8601, site time) or `date_gmt` (UTC) — never both, `excerpt`, `parent` (parent page ID — 0 = top-level; pages support hierarchical nesting), `template` (theme template file slug), `menu_order` (integer, for ordering), `slug`, `author` (user ID), `featured_media` (attachment ID), `comment_status` (open/closed), `ping_status` (open/closed), `password` (protects the content and excerpt), `tax_input` ({ taxonomy slug: [term IDs] } for taxonomies registered on pages and shown in the REST API — core registers none; every term must exist in that taxonomy), `allow_empty_title` (boolean, default false). If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), `status` is silently overridden to `draft` regardless of the value supplied. Optional `meta` (object of meta key-value pairs; only REST-registered keys persist, including the SEO keys of enabled plugin integrations, and dropped keys are reported back as `meta_ignored` with a `notice`). Returns { id, title, status, link }.' . Translation_Write::description();
+        return 'Creates a new WordPress page. Required: `title` (unless `allow_empty_title` is true and `content` or `excerpt` is given). Optional: `content` (HTML/Gutenberg blocks; markup WordPress would remove for the calling user is refused), `status` (default draft; publish/draft/pending/private/future or a custom status registered on this site; use "future" with `date` or `date_gmt` to schedule), `date` (ISO 8601, site time) or `date_gmt` (UTC) — never both, `excerpt`, `parent` (parent page ID — 0 = top-level; pages support hierarchical nesting), `template` (theme template file slug), `menu_order` (integer, for ordering), `slug`, `author` (user ID), `featured_media` (attachment ID), `comment_status` (open/closed), `ping_status` (open/closed), `password` (protects the content and excerpt), `tax_input` ({ taxonomy slug: [term IDs] } for taxonomies registered on pages and shown in the REST API — core registers none; every term must exist in that taxonomy), `allow_empty_title` (boolean, default false). If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), `status` is silently overridden to `draft` regardless of the value supplied. Optional `meta` (object of meta key-value pairs; only REST-registered keys persist, including the SEO keys of enabled plugin integrations, and dropped keys are reported back as `meta_ignored` with a `notice`). Returns { id, title, status, link }.' . Translation_Write::description();
     }
 
     public function get_category() {
@@ -54,7 +54,7 @@ class Create_Page extends Base_Tool {
                 ),
                 'content'    => array(
                     'type'        => 'string',
-                    'description' => 'The content for the page. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
+                    'description' => 'The content for the page. HTML is allowed; markup WordPress would remove for your account (a script, an iframe) is refused, naming it.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'     => array(
                     'type'        => 'string',
@@ -96,7 +96,7 @@ class Create_Page extends Base_Tool {
                 ),
                 'excerpt'    => array(
                     'type'        => 'string',
-                    'description' => 'Page excerpt. HTML is accepted and sanitized by WordPress per the calling user\'s capability.',
+                    'description' => 'Page excerpt. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
                 ),
                 'author'     => array(
                     'type'        => 'integer',
@@ -158,6 +158,7 @@ class Create_Page extends Base_Tool {
 
         $meta_sent = $this->apply_meta_argument( $arguments, $params );
         \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', 'page' );
+        self::refuse_new_post_layout_meta( $params['meta'] ?? array() );
 
         if ( isset( $arguments['tax_input'] ) ) {
             $params += Create_CPT_Item::tax_input_params( $arguments['tax_input'], 'page', $params );
@@ -222,15 +223,15 @@ class Create_Page extends Base_Tool {
         }
 
         if ( isset( $arguments['parent'] ) ) {
-            $params['parent'] = absint( $arguments['parent'] );
+            $params['parent'] = self::optional_id_arg( $arguments['parent'], 'parent', 'the ID of a page, or 0 for the top level' );
         }
 
         if ( isset( $arguments['template'] ) ) {
             $params['template'] = sanitize_text_field( $arguments['template'] );
         }
 
-        if ( isset( $arguments['menu_order'] ) ) {
-            $params['menu_order'] = intval( $arguments['menu_order'] );
+        if ( isset( $arguments['menu_order'] ) && ! self::is_empty_arg( $arguments['menu_order'] ) ) {
+            $params['menu_order'] = self::whole_number_arg( $arguments['menu_order'], 'menu_order', 'a whole number (the page\'s order, such as 0, 1 or -1)' );
         }
         return $params;
     }
@@ -249,8 +250,9 @@ class Create_Page extends Base_Tool {
             $params['excerpt'] = $arguments['excerpt'];
         }
 
-        if ( isset( $arguments['author'] ) ) {
-            $params['author'] = absint( $arguments['author'] );
+        $author = isset( $arguments['author'] ) ? self::optional_id_arg( $arguments['author'], 'author', 'the ID of a user' ) : 0;
+        if ( $author > 0 ) {
+            $params['author'] = $author;
         }
 
         if ( isset( $arguments['featured_media'] ) ) {

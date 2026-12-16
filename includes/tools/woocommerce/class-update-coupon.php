@@ -134,7 +134,7 @@ class Update_Coupon extends Base_Tool {
             $params['date_expires'] = sanitize_text_field( $arguments['date_expires'] );
         }
         if ( isset( $arguments['usage_limit'] ) ) {
-            $params['usage_limit'] = absint( $arguments['usage_limit'] );
+            $params['usage_limit'] = self::optional_id_arg( $arguments['usage_limit'], 'usage_limit', 'a whole number of 0 or more (0 for no limit)' );
         }
         if ( isset( $arguments['minimum_amount'] ) ) {
             $params['minimum_amount'] = sanitize_text_field( $arguments['minimum_amount'] );
@@ -152,7 +152,7 @@ class Update_Coupon extends Base_Tool {
             $params['exclude_sale_items'] = (bool) $arguments['exclude_sale_items'];
         }
         if ( isset( $arguments['usage_limit_per_user'] ) ) {
-            $params['usage_limit_per_user'] = absint( $arguments['usage_limit_per_user'] );
+            $params['usage_limit_per_user'] = self::optional_id_arg( $arguments['usage_limit_per_user'], 'usage_limit_per_user', 'a whole number of 0 or more (0 for no limit)' );
         }
         if ( isset( $arguments['product_ids'] ) && is_array( $arguments['product_ids'] ) ) {
             $params['product_ids'] = $this->product_ids_param( $arguments['product_ids'], 'product_ids' );

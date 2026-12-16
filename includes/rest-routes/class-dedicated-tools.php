@@ -856,11 +856,11 @@ final class Dedicated_Tools {
         '/wp/v2/template-parts/{id}/autosaves' => 'wp_template_part',
     );
 
-    public static function refusal( array $tools ): ?string {
+    public static function refusal( array $tools, string $subject = 'This call' ): ?string {
         foreach ( $tools as $tool ) {
             $status = \Easy_MCP_AI\MCP\Server::current_call_switched_off( $tool );
             if ( null !== $status ) {
-                return sprintf( 'This call does what the %1$s tool does, and %1$s %2$s', $tool, \Easy_MCP_AI\MCP\Tool_Status::predicate( $status ) );
+                return sprintf( '%1$s does what the %2$s tool does, and %2$s %3$s', $subject, $tool, \Easy_MCP_AI\MCP\Tool_Status::predicate( $status ) );
             }
         }
         return null;
@@ -1261,7 +1261,7 @@ final class Dedicated_Tools {
                 continue;
             }
             $id = is_scalar( $value ) ? intval( trim( \sanitize_text_field( (string) $value ) ), 10 ) : 0;
-            if ( $id < 1 || ( null !== $found && $id !== $found ) ) {
+            if ( $id < 0 || ( null !== $found && $id !== $found ) ) {
                 return false;
             }
             $found = $id;

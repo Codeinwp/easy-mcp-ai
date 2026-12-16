@@ -12,6 +12,12 @@ class Check_Discovery {
 
     const MAX_BODY_BYTES = 262144;
 
+    const CACHE_HIT_HEADERS = array( 'cf-cache-status', 'x-cache', 'x-cache-status', 'x-litespeed-cache', 'x-proxy-cache' );
+
+    const TEMPORARY_STATUSES = array( 429, 503 );
+
+    const REPLY_CAUSES = array( 'wrapped', 'outdated', 'cached', 'slash', 'temporary', 'redirected' );
+
     public static function run() {
         try {
             $mirrors = array();
@@ -38,15 +44,20 @@ class Check_Discovery {
             return array( self::unknown( __( 'The discovery test could not run on this site.', 'easy-mcp-ai' ) ) );
         }
 
-        $result   = self::evaluate( $mirrors, $roots, $slashed );
-        $mcp_path = null;
+        $result      = self::evaluate( $mirrors, $roots, $slashed );
+        $mcp_path    = null;
+        $mcp_replies = array();
         if ( true === self::root_blocked_verdict( $result ) ) {
             try {
                 $probes = array();
                 foreach ( self::mcp_path_urls() as $name => $url ) {
                     $probes[ $name ] = self::probe( $url );
                 }
-                $mcp_path = self::mcp_path_verdict( $probes, \rest_url( 'easy-mcp-ai/v1/mcp' ) );
+                $failed   = self::mcp_path_failures( $probes, \rest_url( 'easy-mcp-ai/v1/mcp' ) );
+                $mcp_path = array() === $failed;
+                if ( ! $mcp_path ) {
+                    $mcp_replies = self::reply_kinds( $failed, $probes );
+                }
             } catch ( \Throwable $e ) {
                 $mcp_path = null;
             }
@@ -58,13 +69,14 @@ class Check_Discovery {
                 \Easy_MCP_AI\OAuth\Root_Fallback::mode(),
                 \Easy_MCP_AI\OAuth\Root_Fallback::is_armed(),
                 $mcp_path,
-                '' === (string) \get_option( 'permalink_structure' )
+                '' === (string) \get_option( 'permalink_structure' ),
+                $mcp_replies
             );
         }
         return array( $result );
     }
 
-    public static function with_workaround( Diagnostic_Result $result, $mode, $armed, $mcp_path, $plain ) {
+    public static function with_workaround( Diagnostic_Result $result, $mode, $armed, $mcp_path, $plain, array $mcp_replies = array() ) {
         $evidence = (array) $result->evidence();
         if ( Diagnostic_Result::STATUS_FAIL !== $result->status() || ! isset( $evidence['reason'] ) || 'blocked' !== $evidence['reason'] ) {
             return $result;
@@ -86,17 +98,65 @@ class Check_Discovery {
             return $result;
         }
 
+        $mcp_wrapped  = $mcp_path ? array() : ( $mcp_replies['wrapped'] ?? array() );
+        $mcp_outdated = $mcp_path ? array() : array_values( array_diff( $mcp_replies['outdated'] ?? array(), $mcp_replies['cached'] ?? array() ) );
+        $mcp_cached   = $mcp_path ? array() : ( $mcp_replies['cached'] ?? array() );
+        list( $refusal_detail, $refusal_steps, $refusal_evidence ) = $mcp_path ? array( '', array(), array() ) : self::mcp_refusal_notes( $mcp_replies );
+        if ( array() !== array_filter( array_intersect_key( $evidence, array_flip( self::REPLY_CAUSES ) ) ) || array() !== array_merge( $mcp_wrapped, $mcp_outdated, $mcp_cached ) ) {
+            $evidence['workaround'] = $mcp_path ? 'mcp_path' : 'root';
+            $detail                 = $result->detail();
+            $mcp_steps              = array();
+            if ( array() !== array_merge( $mcp_wrapped, $mcp_outdated, $mcp_cached ) ) {
+                $evidence['mcp_path_replies'] = array_filter( array( 'wrapped' => $mcp_wrapped, 'outdated' => $mcp_outdated, 'cached' => $mcp_cached ) );
+                /* translators: %s: comma-separated document name(s). */
+                $detail .= ' ' . sprintf( __( 'Under this site\'s AI connection address, %s did not come back as clients can use it either.', 'easy-mcp-ai' ), implode( ', ', array_unique( array_merge( $mcp_wrapped, $mcp_outdated, $mcp_cached ) ) ) );
+                if ( array() !== $mcp_wrapped ) {
+                    /* translators: %s: comma-separated document name(s). */
+                    $detail .= ' ' . sprintf( __( 'This site\'s own code answered with %s there, but other text was printed around it.', 'easy-mcp-ai' ), implode( ', ', $mcp_wrapped ) );
+                    if ( empty( $evidence['wrapped'] ) ) {
+                        $mcp_steps[] = self::wrapped_step();
+                    }
+                }
+                if ( array() !== $mcp_outdated ) {
+                    /* translators: %s: comma-separated document name(s). */
+                    $detail .= ' ' . sprintf( __( 'This site answered with %s there, but that copy names a different address from the one this check expects.', 'easy-mcp-ai' ), implode( ', ', $mcp_outdated ) );
+                }
+                if ( array() !== $mcp_cached ) {
+                    /* translators: %s: comma-separated document name(s). */
+                    $detail     .= ' ' . sprintf( __( 'The reply for %s there came from a cache.', 'easy-mcp-ai' ), implode( ', ', $mcp_cached ) );
+                    $mcp_steps[] = __( 'Purge your page cache or CDN, and exclude this site\'s AI connection address and the addresses under it from it.', 'easy-mcp-ai' );
+                }
+            }
+            return Diagnostic_Result::warn(
+                'a10',
+                Diagnostic_Result::TIER_WARNING,
+                $result->label(),
+                $detail . $refusal_detail . ' ' . ( $mcp_path
+                    ? __( 'Meanwhile this plugin points AI clients at copies served under this site\'s /wp-json/ address, and ChatGPT and Claude connect through them.', 'easy-mcp-ai' )
+                    : __( 'Meanwhile Claude and most other clients should connect through this plugin\'s workaround at the site root; ChatGPT and Codex cannot until this is fixed.', 'easy-mcp-ai' ) ),
+                implode( ' ', array_merge( $mcp_steps, $refusal_steps, array( $result->fix() ) ) ),
+                $refusal_evidence + $evidence
+            );
+        }
+
         if ( ! empty( $evidence['trailing_slash'] ) ) {
             $evidence['workaround'] = $mcp_path ? 'mcp_path' : 'root';
             return Diagnostic_Result::warn(
                 'a10',
                 Diagnostic_Result::TIER_WARNING,
                 $result->label(),
-                __( 'Your server redirects the sign-in addresses at your domain root to the same address with a slash added. This site answers there, so a client that follows the redirect connects, and this plugin points AI clients at copies that need no redirect. A client that only looks at the domain root and does not follow redirects can still fail.', 'easy-mcp-ai' ),
-                self::slash_fix(),
-                $evidence
+                sprintf(
+                    /* translators: %s: comma-separated document name(s). */
+                    __( 'Your server redirects the address of %s at your domain root to the same address with a slash added. This site answers there, so a client that follows the redirect connects, and this plugin points AI clients at copies that need no redirect. A client that only looks at the domain root and does not follow redirects can still fail.', 'easy-mcp-ai' ),
+                    implode( ', ', (array) $evidence['trailing_slash'] )
+                ) . $refusal_detail,
+                implode( ' ', array_merge( $refusal_steps, array( self::slash_fix() ) ) ),
+                $refusal_evidence + $evidence
             );
         }
+
+        $answered = ! empty( $evidence['answered'] );
+        $silent   = ! empty( $evidence['silent'] );
 
         if ( $mcp_path ) {
             $evidence['workaround'] = 'mcp_path';
@@ -104,21 +164,81 @@ class Check_Discovery {
                 'a10',
                 Diagnostic_Result::TIER_WARNING,
                 $result->label(),
-                __( 'Your host intercepts /.well-known/, and this plugin is working around it. The sign-in documents at your domain root never reach WordPress, so this plugin points AI clients at copies served under this site\'s /wp-json/ address instead; ChatGPT and Claude connect through them. A client that only looks at the domain root can still fail.', 'easy-mcp-ai' ),
-                __( 'Nothing is needed for ChatGPT or Claude. To make every client work, ask your host to let /.well-known/ reach WordPress, or at least the two addresses starting /.well-known/oauth-. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' ),
+                ( $silent || $answered
+                    ? __( 'Clients cannot read every sign-in document at your domain root, and this plugin is working around it: it points AI clients at copies served under this site\'s /wp-json/ address instead; ChatGPT and Claude connect through them. A client that only looks at the domain root can still fail.', 'easy-mcp-ai' ) . self::root_reply_notes( $evidence )
+                    : __( 'Your host intercepts /.well-known/, and this plugin is working around it. The sign-in documents at your domain root never reach WordPress, so this plugin points AI clients at copies served under this site\'s /wp-json/ address instead; ChatGPT and Claude connect through them. A client that only looks at the domain root can still fail.', 'easy-mcp-ai' ) ),
+                $answered
+                    ? __( 'Nothing is needed for ChatGPT or Claude. To make every client work, first purge your page cache or CDN and exclude the addresses starting /.well-known/oauth- from it, then run these checks again; if they still fail, ask your host to let /.well-known/ reach WordPress, or at least the two addresses starting /.well-known/oauth-. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' )
+                    : __( 'Nothing is needed for ChatGPT or Claude. To make every client work, ask your host to let /.well-known/ reach WordPress, or at least the two addresses starting /.well-known/oauth-. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' ),
                 $evidence
             );
         }
 
         $evidence['workaround'] = 'root';
+        $host_fix               = ( $answered ? self::answered_purge_step() . ' ' : '' )
+            . __( 'Ask your host to let /.well-known/ reach WordPress. A rule that refuses every path containing /. (common in nginx configurations) blocks it too. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' );
+        $roots = self::root_reply_notes( $evidence );
         return Diagnostic_Result::warn(
             'a10',
             Diagnostic_Result::TIER_WARNING,
             $result->label(),
-            __( 'Your host blocks /.well-known/, and ChatGPT and Codex can\'t connect. The host refuses that path at your domain root and under this site\'s AI connection address, so the sign-in documents never reach WordPress. Claude and most other clients should still connect through this plugin\'s workaround at the site root; ChatGPT and Codex look for the documents only at addresses your host refuses.', 'easy-mcp-ai' ),
-            __( 'Ask your host to let /.well-known/ reach WordPress. A rule that refuses every path containing /. (common in nginx configurations) blocks it too. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' ),
-            $evidence
+            __( 'ChatGPT and Codex can\'t connect: they read the sign-in documents only at your domain root and under this site\'s AI connection address, and at neither address did every document come back.', 'easy-mcp-ai' ) . $roots . $refusal_detail . ' '
+            . __( 'Claude and most other clients should still connect through this plugin\'s workaround at the site root.', 'easy-mcp-ai' ),
+            implode( ' ', array_merge( empty( $mcp_replies['temporary'] ) ? array() : array( self::temporary_step() ), array( $host_fix ) ) ),
+            $refusal_evidence + $evidence
         );
+    }
+
+    private static function redirects( array $probes ): int {
+        $count = 0;
+        foreach ( $probes as $probe ) {
+            if ( is_array( $probe ) && (int) $probe['status'] >= 300 && (int) $probe['status'] < 400 ) {
+                ++$count;
+            }
+        }
+        return $count;
+    }
+
+    private static function root_reply_notes( array $evidence ): string {
+        $notes = '';
+        if ( ! empty( $evidence['answered'] ) ) {
+            /* translators: %s: comma-separated document name(s). */
+            $notes .= ' ' . sprintf( __( 'At your domain root, something other than this site\'s own code answered for %s: usually a rule of your host\'s server, or a page cache that does not say it answered.', 'easy-mcp-ai' ), implode( ', ', (array) $evidence['answered'] ) );
+        }
+        if ( ! empty( $evidence['silent'] ) ) {
+            /* translators: %s: comma-separated document name(s). */
+            $notes .= ' ' . sprintf( __( 'At your domain root, the request for %s got no reply; a firewall rule, a timeout or a DNS problem on that address are the usual causes.', 'easy-mcp-ai' ), implode( ', ', (array) $evidence['silent'] ) );
+        }
+        return $notes;
+    }
+
+    private static function mcp_refusal_notes( array $mcp_replies ): array {
+        $detail   = '';
+        $steps    = array();
+        $evidence = array();
+        $answered = $mcp_replies['answered'] ?? array();
+        $silent   = $mcp_replies['silent'] ?? array();
+        $paused   = $mcp_replies['temporary'] ?? array();
+        if ( array() !== $answered ) {
+            $evidence['mcp_path_refused'] = $answered;
+            /* translators: %s: comma-separated document name(s). */
+            $detail .= ' ' . sprintf( __( 'Under this site\'s AI connection address, %s did not reach this site\'s own code: something refused that path, usually a rule of your host\'s server.', 'easy-mcp-ai' ), implode( ', ', $answered ) );
+        }
+        if ( array() !== $silent ) {
+            $evidence['mcp_path_silent'] = $silent;
+            /* translators: %s: comma-separated document name(s). */
+            $detail .= ' ' . sprintf( __( 'Under this site\'s AI connection address, the request for %s got no reply; a firewall rule, a timeout or a DNS problem on that address are the usual causes.', 'easy-mcp-ai' ), implode( ', ', $silent ) );
+        }
+        if ( array() !== $paused ) {
+            $evidence['mcp_path_temporary'] = $paused;
+            /* translators: %s: comma-separated document name(s). */
+            $detail .= ' ' . sprintf( __( 'Under this site\'s AI connection address, the request for %s was refused for now (HTTP 429 or 503): a rate limit or maintenance mode, which a plugin inside WordPress can send as well.', 'easy-mcp-ai' ), implode( ', ', $paused ) );
+            $steps[] = self::temporary_step();
+        }
+        if ( array() !== array_merge( $answered, $silent ) ) {
+            $steps[] = __( 'Ask your host to let /.well-known/ reach WordPress under this site\'s AI connection address too. A rule that refuses every path containing /. (common in nginx configurations) blocks it. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' );
+        }
+        return array( $detail, $steps, $evidence );
     }
 
     public static function mcp_path_urls() {
@@ -130,23 +250,25 @@ class Check_Discovery {
     }
 
     public static function mcp_path_verdict( array $probes, $mcp_url ) {
+        return array() === self::mcp_path_failures( $probes, $mcp_url );
+    }
+
+    public static function mcp_path_failures( array $probes, $mcp_url ): array {
+        $failed = array();
         foreach ( array_keys( self::mcp_path_urls() ) as $name ) {
             $probe = isset( $probes[ $name ] ) ? $probes[ $name ] : null;
-            if ( ! is_array( $probe ) || 200 !== (int) $probe['status'] ) {
-                return false;
+            $data  = is_array( $probe ) && 200 === (int) $probe['status'] ? json_decode( (string) $probe['body'], true ) : null;
+            $named = null;
+            if ( is_array( $data ) ) {
+                $named = 'oauth-protected-resource' === $name
+                    ? ( isset( $data['authorization_servers'] ) ? $data['authorization_servers'] : null )
+                    : ( isset( $data['issuer'] ) ? array( $data['issuer'] ) : null );
             }
-            $data = json_decode( (string) $probe['body'], true );
-            if ( ! is_array( $data ) ) {
-                return false;
-            }
-            $named = 'oauth-protected-resource' === $name
-                ? ( isset( $data['authorization_servers'] ) ? $data['authorization_servers'] : null )
-                : ( isset( $data['issuer'] ) ? array( $data['issuer'] ) : null );
             if ( array( (string) $mcp_url ) !== $named ) {
-                return false;
+                $failed[] = $name;
             }
         }
-        return true;
+        return $failed;
     }
 
     public static function root_blocked_verdict( Diagnostic_Result $result ): ?bool {
@@ -328,16 +450,42 @@ class Check_Discovery {
         }
 
         if ( 0 === $measured ) {
-            $redirected = false;
-            $scanned = array_merge( array_values( (array) $mirrors ), array_values( (array) $roots ) );
-            foreach ( $scanned as $result ) {
-                if ( is_array( $result ) && (int) $result['status'] >= 300 && (int) $result['status'] < 400 ) {
-                    $redirected = true;
-                    break;
+            $root_urls   = self::root_urls();
+            $slash_roots = array();
+            $other_roots = array();
+            foreach ( (array) $roots as $name => $probe ) {
+                if ( isset( $root_urls[ $name ] ) && self::is_trailing_slash_redirect( $probe, $root_urls[ $name ] ) ) {
+                    $slash_roots[] = $name;
+                } else {
+                    $other_roots[] = $probe;
                 }
             }
+            $scanned      = array_merge( array_values( (array) $mirrors ), $other_roots );
+            $redirected   = self::redirects( $scanned );
+            $mirrors_sent = self::redirects( array_values( (array) $mirrors ) ) > 0;
+            $roots_sent   = self::redirects( $other_roots ) > 0;
 
-            if ( $redirected ) {
+            if ( array() !== $slash_roots || ( $redirected > 0 && $redirected < count( $scanned ) ) ) {
+                $sentences = array();
+                if ( $mirrors_sent && $roots_sent ) {
+                    $sentences[] = __( 'Some test requests, both under this site\'s /wp-json/ address and at your domain root, were redirected to another address.', 'easy-mcp-ai' );
+                } elseif ( $mirrors_sent ) {
+                    $sentences[] = __( 'The test requests under this site\'s /wp-json/ address were redirected to another address.', 'easy-mcp-ai' );
+                } elseif ( $roots_sent ) {
+                    $sentences[] = __( 'Test requests at your domain root were redirected to another address.', 'easy-mcp-ai' );
+                }
+                if ( array() !== $slash_roots ) {
+                    /* translators: %s: comma-separated document name(s). */
+                    $sentences[] = sprintf( __( 'At your domain root, the address of %s is redirected to the same address with a slash added: a rule of your server or of a redirect or SEO plugin, not a wrong site address.', 'easy-mcp-ai' ), implode( ', ', $slash_roots ) );
+                }
+                $sentences[] = __( 'This site\'s own copy of the sign-in documents could not be fetched, so nothing was compared.', 'easy-mcp-ai' );
+                if ( $roots_sent ) {
+                    $sentences[] = __( 'If the address in Settings → General does not match the one the server serves (http:// where the server forces https://, or the bare domain where it adds www), correct it there, then run these checks again.', 'easy-mcp-ai' );
+                }
+                return self::unknown( implode( ' ', $sentences ), $evidence );
+            }
+
+            if ( $redirected > 0 ) {
                 return self::unknown(
                     __( 'This site\'s own address redirects somewhere else, so nothing could be checked. Every test request was sent away rather than answered. The usual cause is the address in Settings → General not matching the one the server actually serves — http:// where the server forces https://, or the bare domain where it adds www. Correct it there, or ask your host which address is the real one, then run these checks again.', 'easy-mcp-ai' ),
                     $evidence
@@ -367,30 +515,37 @@ class Check_Discovery {
 
         if ( ! empty( $blocked ) ) {
             $evidence['reason'] = 'blocked';
-            $slash_only = true;
-            foreach ( $blocked as $name ) {
-                if ( ! self::slash_form_is_current( $slashed[ $name ] ?? null, $mirrors[ $name ] ?? null ) ) {
-                    $slash_only = false;
-                    break;
-                }
-            }
-            if ( $slash_only ) {
+            $causes = self::reply_kinds( $blocked, $roots, $slashed, $mirrors );
+            if ( count( $causes['slash'] ) === count( $blocked ) ) {
                 $evidence['trailing_slash'] = array_values( $blocked );
                 return Diagnostic_Result::fail(
                     'a10',
                     Diagnostic_Result::TIER_BLOCKER,
                     $label,
-                    self::slash_detail() . $partial,
+                    self::slash_detail( $evidence['trailing_slash'] ) . $partial,
                     self::slash_fix(),
                     $evidence
                 );
             }
+            if ( array() !== array_merge( $causes['wrapped'], $causes['outdated'], $causes['cached'], $causes['slash'], $causes['temporary'], $causes['redirected'] ) ) {
+                $evidence += array_filter( array_intersect_key( $causes, array_flip( array_merge( self::REPLY_CAUSES, array( 'answered', 'silent' ) ) ) ) );
+                return Diagnostic_Result::fail(
+                    'a10',
+                    Diagnostic_Result::TIER_BLOCKER,
+                    $label,
+                    self::reply_detail( $causes ) . $partial,
+                    self::reply_fix( $causes ),
+                    $evidence
+                );
+            }
+            $evidence += array_filter( array_intersect_key( $causes, array_flip( array( 'answered', 'silent' ) ) ) );
             return Diagnostic_Result::fail(
                 'a10',
                 Diagnostic_Result::TIER_BLOCKER,
                 $label,
                 self::blocked_detail( $blocked, $roots ) . $partial,
-                __( 'Ask your host to let /.well-known/ reach WordPress, or at least the two addresses starting /.well-known/oauth-. This is a rule on their side; the plugin cannot move these addresses, because the standards AI clients follow define them as sitting at your domain root. If your host will not change it, they can instead place the two documents in the .well-known folder of your site as ordinary files — copy each one from the /wp-json/ address that still works. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' ),
+                ( empty( $causes['answered'] ) ? '' : self::answered_purge_step() . ' ' )
+                . __( 'Ask your host to let /.well-known/ reach WordPress, or at least the two addresses starting /.well-known/oauth-. The plugin cannot move these addresses, because the standards AI clients follow define them as sitting at your domain root. If your host will not change it, they can instead place the two documents in the .well-known folder of your site as ordinary files — copy each one from the /wp-json/ address that still works. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' ),
                 $evidence
             );
         }
@@ -520,8 +675,134 @@ class Check_Discovery {
         return $x === $y;
     }
 
-    private static function slash_detail(): string {
-        return __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Your server redirects those addresses to the same address with a slash added. This site answers there, so a client that follows the redirect connects, but a client that does not follow redirects cannot begin.', 'easy-mcp-ai' );
+    public static function reply_kinds( array $blocked, array $roots, array $slashed = array(), array $mirrors = array() ): array {
+        $kinds = array(
+            'slash'    => array(),
+            'wrapped'  => array(),
+            'outdated' => array(),
+            'cached'   => array(),
+            'temporary'  => array(),
+            'answered'   => array(),
+            'silent'     => array(),
+            'redirected' => array(),
+        );
+        foreach ( $blocked as $name ) {
+            if ( self::slash_form_is_current( $slashed[ $name ] ?? null, $mirrors[ $name ] ?? null ) ) {
+                $kinds['slash'][] = $name;
+                continue;
+            }
+            $redirected = array_key_exists( $name, $slashed );
+            if ( $redirected ) {
+                $kinds['redirected'][] = $name;
+            }
+            $reply = $redirected ? $slashed[ $name ] : ( $roots[ $name ] ?? null );
+            if ( ! is_array( $reply ) ) {
+                $kinds['silent'][] = $name;
+                continue;
+            }
+            $explained = false;
+            if ( self::is_wrapped_document( $reply ) ) {
+                $kinds['wrapped'][] = $name;
+                $explained          = true;
+            } elseif ( self::looks_like_our_document( $reply ) ) {
+                $kinds['outdated'][] = $name;
+                $explained           = true;
+            } elseif ( in_array( (int) $reply['status'], self::TEMPORARY_STATUSES, true ) ) {
+                $kinds['temporary'][] = $name;
+                $explained            = true;
+            }
+            if ( ! empty( $reply['cache_hit'] ) ) {
+                $kinds['cached'][] = $name;
+            } elseif ( ! $explained ) {
+                $kinds['answered'][] = $name;
+            }
+        }
+        return $kinds;
+    }
+
+    private static function is_wrapped_document( array $result ): bool {
+        $body  = (string) $result['body'];
+        $start = strpos( $body, '{' );
+        $end   = strrpos( $body, '}' );
+        if ( 200 !== (int) $result['status'] || false === $start || false === $end || self::looks_like_our_document( $result ) ) {
+            return false;
+        }
+        return self::looks_like_our_document( array( 'body' => substr( $body, $start, $end - $start + 1 ) ) + $result );
+    }
+
+    private static function reply_detail( array $causes ): string {
+        $sentences = array(
+            /* translators: %s: comma-separated document name(s). */
+            'wrapped'  => __( 'This site\'s own code answered with %s, but other text was printed around it, so a client cannot read it.', 'easy-mcp-ai' ),
+            /* translators: %s: comma-separated document name(s). */
+            'outdated' => __( 'The address of %s answers with a saved copy that no longer matches this site.', 'easy-mcp-ai' ),
+            /* translators: %s: comma-separated document name(s). */
+            'cached'   => __( 'The reply for %s came from a cache, so it may be one saved before this address worked, rather than what this site answers now.', 'easy-mcp-ai' ),
+            /* translators: %s: comma-separated document name(s). */
+            'slash'    => __( 'Your server redirects the address of %s to the same address with a slash added; this site answers there, but a client that does not follow redirects cannot read it.', 'easy-mcp-ai' ),
+            /* translators: %s: comma-separated document name(s). */
+            'answered' => __( 'Something other than this site\'s own code answered for %s: a rule of your host\'s server, or a page cache that does not say it answered.', 'easy-mcp-ai' ),
+            /* translators: %s: comma-separated document name(s). */
+            'silent'     => __( 'The request for %s got no reply at all; a firewall rule, a timeout or a DNS problem on that address are the usual causes.', 'easy-mcp-ai' ),
+            /* translators: %s: comma-separated document name(s). */
+            'temporary'  => __( 'The request for %s was refused for now (HTTP 429 or 503): a rate limit or maintenance mode, which a plugin inside WordPress can send as well.', 'easy-mcp-ai' ),
+            /* translators: %s: comma-separated document name(s). */
+            'redirected' => __( 'Your server redirects the address of %s to the same address with a slash added, and what is described here is the reply there.', 'easy-mcp-ai' ),
+        );
+        $detail = __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. The reply there is not a document a client can read.', 'easy-mcp-ai' );
+        foreach ( $sentences as $kind => $sentence ) {
+            if ( ! empty( $causes[ $kind ] ) ) {
+                $detail .= ' ' . sprintf( $sentence, implode( ', ', $causes[ $kind ] ) );
+            }
+        }
+        return $detail;
+    }
+
+    private static function reply_fix( array $causes ): string {
+        $steps = array();
+        if ( ! empty( $causes['wrapped'] ) ) {
+            $steps[] = self::wrapped_step();
+        }
+        if ( ! empty( $causes['outdated'] ) ) {
+            $steps[] = __( 'Replace the out-of-date copy: open the matching /wp-json/easy-mcp-ai/v1/discovery/ address on this site, which always shows the current version, and save it over the saved file, or remove the file so WordPress answers.', 'easy-mcp-ai' );
+        }
+        if ( ! empty( $causes['cached'] ) || ! empty( $causes['answered'] ) ) {
+            $steps[] = self::purge_step();
+        }
+        if ( ! empty( $causes['temporary'] ) ) {
+            $steps[] = self::temporary_step();
+        }
+        if ( ! empty( $causes['slash'] ) || ! empty( $causes['redirected'] ) ) {
+            $steps[] = __( 'Exclude /.well-known/ from the rule that adds a trailing slash to addresses; the rule is in your server configuration, in .htaccess, or in a redirect or SEO plugin.', 'easy-mcp-ai' );
+        }
+        $steps[] = ( empty( $causes['cached'] ) && empty( $causes['answered'] ) && empty( $causes['silent'] ) )
+            ? __( 'Then run these checks again.', 'easy-mcp-ai' )
+            : __( 'Then run these checks again. If an address still fails, ask your host to let /.well-known/ reach WordPress. Full instructions: https://easymcpai.com/well-known', 'easy-mcp-ai' );
+        return implode( ' ', $steps );
+    }
+
+    private static function temporary_step(): string {
+        return __( 'If a security plugin, your CDN or your host limits requests or has maintenance mode on, let these addresses through or wait until it ends.', 'easy-mcp-ai' );
+    }
+
+    private static function wrapped_step(): string {
+        return __( 'Find what printed the extra text into the reply; the text around the document usually names it. A PHP notice, warning or deprecation message stops being printed when WP_DEBUG_DISPLAY is false in wp-config.php (or display_errors is off); a plugin or theme printing its own output needs updating or reporting to its author.', 'easy-mcp-ai' );
+    }
+
+    private static function answered_purge_step(): string {
+        return __( 'If you use a page cache or CDN, purge it and exclude the addresses starting /.well-known/oauth- from it, then run these checks again. If they still fail:', 'easy-mcp-ai' );
+    }
+
+    private static function purge_step(): string {
+        return __( 'Purge your page cache or CDN, and exclude the addresses starting /.well-known/oauth- from it.', 'easy-mcp-ai' );
+    }
+
+    private static function slash_detail( array $names ): string {
+        return sprintf(
+            /* translators: %s: comma-separated document name(s). */
+            __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Your server redirects the address of %s to the same address with a slash added. This site answers there, so a client that follows the redirect connects, but a client that does not follow redirects cannot begin.', 'easy-mcp-ai' ),
+            implode( ', ', $names )
+        );
     }
 
     private static function slash_fix(): string {
@@ -529,27 +810,37 @@ class Check_Discovery {
     }
 
     public static function blocked_detail( array $blocked, array $roots = array() ) {
-        $answered = false;
+        $answered = array();
+        $silent   = array();
         foreach ( $blocked as $name ) {
             if ( isset( $roots[ $name ] ) && is_array( $roots[ $name ] ) ) {
-                $answered = true;
-                break;
+                $answered[] = $name;
+            } else {
+                $silent[] = $name;
             }
         }
 
-        $intro = $answered
-            ? __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Something in front of WordPress is answering for them instead, so the request never reaches this site\'s own code. The same documents are served correctly on a different address, which is how this was measured — so nothing is wrong with the plugin or with WordPress.', 'easy-mcp-ai' )
-            : __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Those requests got no reply at all, so a client cannot begin. The same documents are served correctly on a different address, which is how this was measured — so nothing is wrong with the plugin or with WordPress. A firewall rule, a timeout or a DNS problem on that address are the usual causes.', 'easy-mcp-ai' );
-
-        if ( count( $blocked ) > 1 ) {
-            return $intro . ' ' . __( 'Both documents are affected, so connecting will fail at the first step.', 'easy-mcp-ai' );
+        if ( array() !== $answered && array() !== $silent ) {
+            return __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Neither reached this site\'s own code, so connecting will fail at the first step. The same documents are served correctly on a different address, which is how this was measured — so nothing is wrong with the plugin or with WordPress.', 'easy-mcp-ai' )
+                . self::root_reply_notes( array( 'answered' => $answered, 'silent' => $silent ) );
         }
 
-        return $intro . ' ' . sprintf(
-            /* translators: %s: the name of the blocked discovery document, e.g. oauth-authorization-server. */
-            __( 'One document is affected: %s.', 'easy-mcp-ai' ),
-            $blocked[0]
-        );
+        if ( 1 === count( $blocked ) ) {
+            return sprintf(
+                array() !== $answered
+                    /* translators: %s: the name of the blocked discovery document, e.g. oauth-authorization-server. */
+                    ? __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Something other than this site\'s own code answered for %s: usually a rule of your host\'s server, or a page cache that does not say it answered. The same document is served correctly on a different address, which is how this was measured — so nothing is wrong with the plugin or with WordPress.', 'easy-mcp-ai' )
+                    /* translators: %s: the name of the blocked discovery document, e.g. oauth-authorization-server. */
+                    : __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. The request for %s got no reply at all, so a client cannot begin. The same document is served correctly on a different address, which is how this was measured — so nothing is wrong with the plugin or with WordPress. A firewall rule, a timeout or a DNS problem on that address are the usual causes.', 'easy-mcp-ai' ),
+                $blocked[0]
+            );
+        }
+
+        $intro = array() !== $answered
+            ? __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Something other than this site\'s own code is answering for them: usually a rule of your host\'s server, or a page cache that does not say it answered. The same documents are served correctly on a different address, which is how this was measured — so nothing is wrong with the plugin or with WordPress.', 'easy-mcp-ai' )
+            : __( 'Before an AI client can sign in, it has to read two small documents from this site\'s address. Those requests got no reply at all, so a client cannot begin. The same documents are served correctly on a different address, which is how this was measured — so nothing is wrong with the plugin or with WordPress. A firewall rule, a timeout or a DNS problem on that address are the usual causes.', 'easy-mcp-ai' );
+
+        return $intro . ' ' . __( 'Both documents are affected, so connecting will fail at the first step.', 'easy-mcp-ai' );
     }
 
     private static function probe( $url ): ?array {
@@ -572,11 +863,25 @@ class Check_Discovery {
         }
 
         return array(
-            'status'   => (int) \wp_remote_retrieve_response_code( $response ),
-            'type'     => (string) \wp_remote_retrieve_header( $response, 'content-type' ),
-            'body'     => (string) \wp_remote_retrieve_body( $response ),
-            'location' => (string) \wp_remote_retrieve_header( $response, 'location' ),
+            'status'    => (int) \wp_remote_retrieve_response_code( $response ),
+            'type'      => (string) \wp_remote_retrieve_header( $response, 'content-type' ),
+            'body'      => (string) \wp_remote_retrieve_body( $response ),
+            'location'  => (string) \wp_remote_retrieve_header( $response, 'location' ),
+            'cache_hit' => self::is_cache_hit( $response ),
         );
+    }
+
+    private static function is_cache_hit( array $response ): bool {
+        foreach ( self::CACHE_HIT_HEADERS as $header ) {
+            $value = \wp_remote_retrieve_header( $response, $header );
+            $words = preg_split( '/[\s,;]+/', strtoupper( is_array( $value ) ? implode( ',', $value ) : (string) $value ) );
+            foreach ( (array) $words as $word ) {
+                if ( 'HIT' === $word || 'REFRESHHIT' === $word || '_HIT' === substr( $word, -4 ) ) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static function label() {

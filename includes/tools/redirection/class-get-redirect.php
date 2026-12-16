@@ -44,7 +44,7 @@ class Get_Redirect extends Base_Tool {
     public function execute( array $arguments ) {
         $this->require_redirection();
         $this->validate_required( $arguments, array( 'id' ) );
-        $id = $this->parse_required_id( $arguments['id'], 'id' );
+        $id = $this->parse_redirect_id( $arguments['id'], 'id' );
 
         return array( 'redirect' => self::normalize_redirect( $this->require_redirect( $id ) ) );
     }

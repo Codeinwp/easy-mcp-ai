@@ -56,7 +56,7 @@ class App_Page {
     }
 
     private function is_app_hook( $hook ) {
-        return in_array( (string) $hook, $this->hooks, true );
+        return is_string( $hook ) && in_array( $hook, $this->hooks, true );
     }
 
     public function body_class( $classes ) {

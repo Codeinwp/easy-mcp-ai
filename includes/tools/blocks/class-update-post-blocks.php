@@ -102,6 +102,7 @@ class Update_Post_Blocks extends Base_Tool {
                     'description' => 'When true, validate and apply the ops in memory and report the outcome without saving.',
                     'default'     => false,
                 ),
+                Content_Hash::EXPECTED => Content_Hash::expected_property(),
             ),
             'required'   => array( 'post_id', 'ops' ),
         );
@@ -138,10 +139,22 @@ class Update_Post_Blocks extends Base_Tool {
         }
 
         $this->refuse_builder_owned_write( $post_id, true );
-        if ( ! $dry_run ) {
-            $this->refuse_switched_off_post_type_route( 'POST', $post_type, true );
+        if ( $dry_run ) {
+            Content_Hash::refuse_if_changed( $post_id, $arguments );
+            return $this->edit( $post_id, $post_type, $ops, $arguments );
         }
+        $this->refuse_switched_off_post_type_route( 'POST', $post_type, true );
+        return Content_Hash::while_unchanged(
+            $post_id,
+            $arguments,
+            function () use ( $post_id, $post_type, $ops, $arguments ) {
+                return $this->edit( $post_id, $post_type, $ops, $arguments );
+            }
+        );
+    }
 
+    private function edit( int $post_id, string $post_type, array $ops, array $arguments ): array {
+        $dry_run = self::is_dry_run( $arguments );
         $route = self::post_type_route( $post_type, $post_id, ...self::sent_methods( $arguments ) );
         $data  = $this->rest_request( 'GET', $route, array( 'context' => 'edit' ) );
         if ( ! isset( $data['content']['raw'] ) ) {

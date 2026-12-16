@@ -182,7 +182,7 @@ class Create_Menu_Item extends Base_Tool {
         }
         foreach ( array( 'object_id', 'parent' ) as $field ) {
             if ( isset( $arguments[ $field ] ) ) {
-                $params[ $field ] = absint( $arguments[ $field ] );
+                $params[ $field ] = self::optional_id_arg( $arguments[ $field ], $field, 'an ID, or 0 for none' );
             }
         }
         return $params;
@@ -213,7 +213,7 @@ class Create_Menu_Item extends Base_Tool {
         if ( is_int( $value ) && $value >= 0 ) {
             return $value;
         }
-        if ( is_string( $value ) && ctype_digit( $value ) ) {
+        if ( is_string( $value ) && ctype_digit( $value ) && self::integer_text_fits( $value ) ) {
             return (int) $value;
         }
         if ( is_float( $value ) && $value >= 0 && $value < PHP_INT_MAX && floor( $value ) === $value ) {

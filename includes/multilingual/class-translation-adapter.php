@@ -43,6 +43,11 @@ abstract class Translation_Adapter {
         return null;
     }
 
+    public function url_in( string $url, string $code ): string {
+        unset( $url, $code );
+        return '';
+    }
+
     public function codes(): array {
         return array_column( $this->languages(), 'code' );
     }

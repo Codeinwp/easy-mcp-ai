@@ -120,9 +120,12 @@ class Server {
 
     private $in_flight = array();
 
+    private $fault_rows = array();
+
     private $writes_to_mark = 0;
 
     public function finalise_interrupted_calls() {
+        $last_error = error_get_last();
         if ( class_exists( '\\Easy_MCP_AI\\Compat\\Compat_Registry' ) ) {
             \Easy_MCP_AI\Compat\Compat_Registry::release( 0 );
         }
@@ -139,14 +142,22 @@ class Server {
         foreach ( $unfinished as $audit_id ) {
             $this->update_audit_status( (int) $audit_id, 'error' );
         }
-        if ( ! class_exists( '\\Easy_MCP_AI\\History\\Change_Context' ) || ! \Easy_MCP_AI\History\Change_Context::is_active() ) {
+        if ( class_exists( '\\Easy_MCP_AI\\History\\Change_Context' ) && \Easy_MCP_AI\History\Change_Context::is_active() ) {
+            try {
+                \do_action( 'easy_mcp_ai_change_context_disarming' );
+            } catch ( \Throwable $ignored ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+            } finally {
+                \Easy_MCP_AI\History\Change_Context::clear();
+            }
+        }
+        $fatal = class_exists( Fault_Report::class, false ) ? Fault_Report::last_fatal( $last_error ) : '';
+        if ( '' === $fatal ) {
             return;
         }
-        try {
-            \do_action( 'easy_mcp_ai_change_context_disarming' );
-        } catch ( \Throwable $ignored ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
-        } finally {
-            \Easy_MCP_AI\History\Change_Context::clear();
+        foreach ( $unfinished as $audit_id ) {
+            if ( isset( $this->fault_rows[ (int) $audit_id ] ) ) {
+                $this->note_audit_error( (int) $audit_id, array( 'content' => array( array( 'type' => 'text', 'text' => 'The request ended during the call.' ) ) ), $fatal );
+            }
         }
     }
 
@@ -1146,6 +1157,7 @@ class Server {
     private function handle_tools_call( $id, $params, $token_id, ?array $allowed_tools = null, ?array $sent_arguments = null ): array {
         $sent_nothing = null !== $sent_arguments ? array() === $sent_arguments : self::params_sent_nothing( $params );
         $this->prepare_first_tool_call();
+        Hidden_Credentials::open();
         Inner_Request_Method::open();
         Status_Field_Guard::open();
         \Easy_MCP_AI\Meta\Pods_Meta_Guard::open();
@@ -1168,6 +1180,7 @@ class Server {
             \Easy_MCP_AI\Meta\Pods_Meta_Guard::close();
             Status_Field_Guard::close();
             Inner_Request_Method::close();
+            Hidden_Credentials::close();
         }
     }
 
@@ -1488,6 +1501,10 @@ class Server {
         $em_armed           = false;
         $attachment_guard_armed = false;
         $theme_armed        = false;
+        $html_loss_armed    = false;
+        $baseline_armed     = false;
+        $fault_entered      = false;
+        $fault_cause        = '';
         $stack_entered      = false;
         $hook_arguments     = array();
         $call_context       = array();
@@ -1541,6 +1558,20 @@ class Server {
             if ( ! $strict_reads || ( class_exists( \Easy_MCP_AI\Tools\Theme_Posts::class, false ) && \Easy_MCP_AI\Tools\Theme_Posts::armed() ) ) {
                 \Easy_MCP_AI\Tools\Theme_Posts::arm( ! $strict_reads );
                 $theme_armed = true;
+            }
+            if ( ! $strict_reads ) {
+                Html_Loss_Guard::arm();
+                $html_loss_armed = true;
+                \Easy_MCP_AI\History\Revision_Baseline::arm();
+                $baseline_armed = true;
+                $fault_masked = $this->masked_values_of( $tool_name, $arguments );
+                Fault_Report::enter(
+                    static function ( string $text ) use ( $fault_masked ): string {
+                        return self::written_over( $text, $fault_masked );
+                    }
+                );
+                $fault_entered = true;
+                $this->fault_rows[ (int) $audit_id ] = true;
             }
             self::$active_call = array(
                 'server'        => $this,
@@ -1613,11 +1644,20 @@ class Server {
             if ( null !== $theme_refusal ) {
                 throw $theme_refusal;
             }
+            $html_loss_refusal = $html_loss_armed && ! $composite ? Html_Loss_Guard::refused() : null;
+            if ( null !== $html_loss_refusal ) {
+                throw $html_loss_refusal;
+            }
             $final_status = 'success';
             $file_block   = null;
             if ( $result instanceof File_Result ) {
                 $file_block = $result->content_block();
                 $result     = $result->get_data();
+            }
+            $revision_warning = $baseline_armed ? implode( ' ', \Easy_MCP_AI\History\Revision_Baseline::warnings() ) : '';
+            if ( '' !== $revision_warning && is_array( $result ) && array() !== $result && ! wp_is_numeric_array( $result ) && ! ( method_exists( $tool, 'get_output_schema' ) && null !== $tool->get_output_schema() ) ) {
+                $result           = array( 'revision_warning' => $revision_warning ) + $result;
+                $revision_warning = '';
             }
             if ( is_array( $result ) && isset( $result['error'] ) && is_string( $result['error'] ) && '' !== trim( $result['error'] ) ) {
                 $result['error'] = self::sanitize_error_message( self::written_over( $result['error'], $this->masked_values_of( $tool_name, $arguments ) ) );
@@ -1648,6 +1688,9 @@ class Server {
             if ( null !== $file_block ) {
                 $response['content'][] = $file_block;
             }
+            if ( '' !== $revision_warning ) {
+                $response['content'][] = array( 'type' => 'text', 'text' => $revision_warning );
+            }
             $structured_content = $has_structured ? self::structured_content( $structured_value ) : null;
             if ( null !== $structured_content ) {
                 $response['structuredContent'] = $structured_content;
@@ -1664,15 +1707,25 @@ class Server {
             }
             $stopped          = $e instanceof Wp_Die_Refusal;
             $approval_outcome = self::error_result( $e, $this->masked_values_of( $tool_name, $arguments ) );
+            $fault_origin = Fault_Report::origin( $e );
+            if ( null !== $fault_origin ) {
+                $fault_cause      = Fault_Report::cause_of( $fault_origin, self::written_over( $fault_origin->getMessage(), $this->masked_values_of( $tool_name, $arguments ) ) );
+                $approval_outcome = self::with_fault( $approval_outcome, $fault_cause, null !== $exec_started && ! $strict_reads );
+            }
             return JSON_RPC::success_response( $id, $approval_outcome );
         } catch ( \Error $e ) {
             $final_status = 'error';
             if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
                 error_log( sprintf( 'WP MCP Server tool error [%s]: %s in %s:%d', $tool_name, $e->getMessage(), $e->getFile(), $e->getLine() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional debug logging
             }
-            $approval_outcome = array(
-                'content' => array( array( 'type' => 'text', 'text' => 'Tool execution failed. Check server error logs for details.' ) ),
-                'isError' => true,
+            $fault_cause      = Fault_Report::cause_of( $e, self::written_over( $e->getMessage(), $this->masked_values_of( $tool_name, $arguments ) ) );
+            $approval_outcome = self::with_fault(
+                array(
+                    'content' => array( array( 'type' => 'text', 'text' => Fault_Report::may_see_cause() ? 'Tool execution failed.' : 'Tool execution failed. Check server error logs for details.' ) ),
+                    'isError' => true,
+                ),
+                $fault_cause,
+                null !== $exec_started && ! $strict_reads
             );
             return JSON_RPC::success_response( $id, $approval_outcome );
         } finally {
@@ -1696,6 +1749,16 @@ class Server {
             if ( $theme_armed ) {
                 \Easy_MCP_AI\Tools\Theme_Posts::release();
             }
+            if ( $html_loss_armed ) {
+                Html_Loss_Guard::release();
+            }
+            if ( $baseline_armed ) {
+                \Easy_MCP_AI\History\Revision_Baseline::release();
+            }
+            if ( $fault_entered ) {
+                Fault_Report::leave();
+                unset( $this->fault_rows[ (int) $audit_id ] );
+            }
             if ( null !== $compat_mark ) {
                 \Easy_MCP_AI\Compat\Compat_Registry::release( $compat_mark );
             }
@@ -1712,7 +1775,7 @@ class Server {
             try {
                 $this->update_audit_status( $audit_id, null === $final_status ? 'error' : $final_status, $duration_ms );
                 if ( 'error' === $final_status ) {
-                    $this->note_audit_error( $audit_id, $approval_outcome );
+                    $this->note_audit_error( $audit_id, $approval_outcome, $fault_cause );
                 }
                 array_pop( $this->in_flight );
                 if ( $approval_row ) {
@@ -1908,11 +1971,14 @@ class Server {
         return $this->within_rate_limit( self::count_rate_hit( 'easy_mcp_ai_priv_rate_' . $principal ), $limit, self::PRIVILEGED_RATE_LIMIT_MESSAGE );
     }
 
-    private function note_audit_error( ?int $audit_id, ?array $outcome ): void {
+    private function note_audit_error( ?int $audit_id, ?array $outcome, string $cause = '' ): void {
         if ( ! $this->audit_log_enabled || ! $audit_id || null === $outcome || ! isset( $outcome['content'][0]['text'] ) || ! is_string( $outcome['content'][0]['text'] ) ) {
             return;
         }
         $text = $outcome['content'][0]['text'];
+        if ( '' !== $cause && false === strpos( $text, $cause ) ) {
+            $text .= ' ' . $cause;
+        }
         if ( class_exists( '\\Easy_MCP_AI\\Text_Redactor' ) ) {
             $text = \Easy_MCP_AI\Text_Redactor::redact( $text );
         }
@@ -2182,6 +2248,20 @@ class Server {
             return JSON_RPC::error_response( $id, Error_Codes::FORBIDDEN, $message );
         }
         return $this->policy_refusal( $id, $message );
+    }
+
+    private static function with_fault( array $outcome, string $cause, bool $writes ): array {
+        $parts = array();
+        if ( Fault_Report::may_see_cause() ) {
+            $parts[] = 'Cause: ' . $cause;
+        }
+        if ( $writes ) {
+            $parts[] = Fault_Report::ADVICE;
+        }
+        if ( array() !== $parts ) {
+            $outcome['content'][] = array( 'type' => 'text', 'text' => implode( ' ', $parts ) );
+        }
+        return $outcome;
     }
 
     private static function error_result( \Exception $e, array $masked = array() ): array {

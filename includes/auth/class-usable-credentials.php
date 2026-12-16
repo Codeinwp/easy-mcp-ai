@@ -49,6 +49,9 @@ final class Usable_Credentials {
         if ( ! self::user_exists( (int) ( $row['wp_user_id'] ?? 0 ) ) ) {
             return 'user_deleted';
         }
+        if ( ! Connect_Policy::owner_may_use( (int) $row['wp_user_id'], Token_Manager::issuing_channels( $row ) ) ) {
+            return 'owner_ineligible';
+        }
         if ( ! Token_Manager::key_is_held( $row ) ) {
             return 'key_removed';
         }
@@ -99,7 +102,7 @@ final class Usable_Credentials {
         $usable = array();
         foreach ( $rows as $row ) {
             $key = self::pair_key( $row['client_id'], $row['wp_user_id'] );
-            if ( $row['foreign'] || ! isset( $approved[ $key ] ) || ! self::user_exists( (int) $row['wp_user_id'] ) ) {
+            if ( $row['foreign'] || ! isset( $approved[ $key ] ) || ! Connect_Policy::owner_may_use( (int) $row['wp_user_id'], Connect_Policy::OAUTH_GRANT_CHANNELS ) ) {
                 continue;
             }
             $refreshable = ! empty( $refresh_finds[ $row['client_id'] ] ) && OAuth_Token_Manager::refresh_is_live( $row, $now );

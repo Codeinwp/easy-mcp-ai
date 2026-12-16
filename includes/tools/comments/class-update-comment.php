@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Update_Comment extends Base_Tool {
 
     use Comment_Moderation;
+    use Comment_Markup_Approval;
 
     const CLEARABLE_STRINGS = array( 'author_name', 'author_email', 'author_url' );
 
@@ -53,7 +54,7 @@ class Update_Comment extends Base_Tool {
                 ),
                 'content'    => array(
                     'type'        => 'string',
-                    'description' => 'The new content for the comment. HTML is allowed and will be sanitized.',
+                    'description' => 'The new content for the comment. HTML is allowed; WordPress removes what your account may not post.',
                 ),
                 'status'     => array(
                     'type'        => 'string',
@@ -176,7 +177,7 @@ class Update_Comment extends Base_Tool {
     private function with_content_and_status( array $arguments, array $fields, ?string $action ): array {
         $params = $fields;
         if ( isset( $arguments['content'] ) ) {
-            $params['content'] = wp_kses_post( $arguments['content'] );
+            $params['content'] = $arguments['content'];
         }
 
         if ( null !== $action ) {

@@ -117,7 +117,7 @@ class Create_Term extends Base_Tool {
             $params['description'] = wp_kses_post( (string) $arguments['description'] );
         }
         if ( isset( $arguments['parent'] ) ) {
-            $params['parent'] = absint( $arguments['parent'] );
+            $params['parent'] = self::optional_id_arg( $arguments['parent'], 'parent', 'the ID of a term, or 0 for none' );
         }
         return $params;
     }

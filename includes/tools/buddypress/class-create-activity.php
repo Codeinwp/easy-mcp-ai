@@ -90,8 +90,9 @@ class Create_Activity extends Base_Tool {
             'component' => sanitize_text_field( $arguments['component'] ?? 'activity' ),
         );
 
-        if ( isset( $arguments['primary_item_id'] ) && absint( $arguments['primary_item_id'] ) > 0 ) {
-            $params['primary_item_id'] = absint( $arguments['primary_item_id'] );
+        $primary = isset( $arguments['primary_item_id'] ) ? self::optional_id_arg( $arguments['primary_item_id'], 'primary_item_id', 'an item ID, or 0 for none' ) : 0;
+        if ( $primary > 0 ) {
+            $params['primary_item_id'] = $primary;
         }
         if ( $secondary > 0 ) {
             $params['secondary_item_id'] = $secondary;
@@ -116,7 +117,7 @@ class Create_Activity extends Base_Tool {
     }
 
     private static function secondary_item_id( array $arguments ): int {
-        return isset( $arguments['secondary_item_id'] ) ? absint( $arguments['secondary_item_id'] ) : 0;
+        return isset( $arguments['secondary_item_id'] ) ? self::optional_id_arg( $arguments['secondary_item_id'], 'secondary_item_id', 'an item ID, or 0 for none' ) : 0;
     }
 
     private static function refuse_dropped_arguments( array $arguments ): void {

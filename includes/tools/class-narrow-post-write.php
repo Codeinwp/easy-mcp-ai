@@ -54,16 +54,23 @@ final class Narrow_Post_Write {
             $stopped = true;
             return new \WP_Error( self::STOPPED, 'Stopped before the post save.' );
         };
-        $hook = 'rest_pre_insert_' . $post_type;
+        $menu_order = 'nav_menu_item' === $post_type && ! isset( $request['menu_order'] ) ? Menus\Menu_Item_Stored_Fields::stored_order( $post_id ) : null;
+        $hook       = 'rest_pre_insert_' . $post_type;
         add_filter( $hook, $stop, PHP_INT_MAX, 2 );
         try {
-            $response = rest_do_request( $request );
+            $response = 'nav_menu_item' === $post_type
+                ? Menus\Menu_Item_Stored_Fields::around(
+                    static function () use ( $request ) {
+                        return rest_do_request( $request );
+                    }
+                )
+                : rest_do_request( $request );
         } finally {
             remove_filter( $hook, $stop, PHP_INT_MAX );
         }
 
         if ( ! $stopped ) {
-            return array( 'response' => $response, 'wrote' => false );
+            return array( 'response' => self::menu_order_kept( $response, $post_id, $menu_order ), 'wrote' => false );
         }
 
         Status_Field_Guard::give_back( $request );
@@ -72,6 +79,22 @@ final class Narrow_Post_Write {
             return array( 'response' => rest_convert_error_to_response( $written ), 'wrote' => true );
         }
         return array( 'response' => $writer->respond( $request, $post_id ), 'wrote' => true );
+    }
+
+    private static function menu_order_kept( \WP_REST_Response $response, int $post_id, ?int $menu_order ): \WP_REST_Response {
+        if ( null === $menu_order || $response->is_error() ) {
+            return $response;
+        }
+        try {
+            $mismatch = Menus\Menu_Item_Stored_Fields::position_mismatch( $post_id, array( 'menu_order' => $menu_order ) );
+        } catch ( \RuntimeException $e ) {
+            $mismatch = 'its menu_order could not be read back';
+        }
+        if ( null === $mismatch ) {
+            return $response;
+        }
+        $read_it = Post_Type_Tool_Hint::may_reach( 'wp_list_menu_items' ) ? 'Read the item again with wp_list_menu_items before retrying.' : 'Read the item again before retrying.';
+        return rest_convert_error_to_response( new \WP_Error( 'easy_mcp_ai_menu_order_not_kept', sprintf( 'WordPress saved menu item %1$d, but %2$s. %3$s', $post_id, $mismatch, $read_it ), array( 'status' => 500 ) ) );
     }
 
     private static function served_by( \WP_REST_Request $request, \WP_REST_Posts_Controller $controller ): bool {

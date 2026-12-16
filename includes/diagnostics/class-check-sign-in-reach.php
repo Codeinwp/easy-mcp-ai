@@ -89,18 +89,28 @@ class Check_Sign_In_Reach {
         if ( '' === $sign_in['refuser'] ) {
             /* translators: 1: HTTP status code; 2: date and time of the test, in UTC; 3: the start of the answer, quoted, or nothing. */
             $text = __( 'A sign-in request carrying a web address got HTTP %1$d instead of the sign-in page (tested %2$s%3$s), so the newer sign-in is off and AI clients use the older one.', 'easy-mcp-ai' );
-            return sprintf( $text, $sign_in['status'], $tested, $page ) . ( 'reached' === $sign_in['control'] ? ' ' . __( 'The same request with an older-style client ID got through.', 'easy-mcp-ai' ) : '' );
+            return sprintf( $text, $sign_in['status'], $tested, $page ) . ( 'reached' === $sign_in['control'] ? ' ' . __( 'The same request with an older-style client ID got through.', 'easy-mcp-ai' ) : self::silent_control( $sign_in ) );
         }
         /* translators: %s: name of a firewall, e.g. ModSecurity or Cloudflare. */
         $who = sprintf( __( 'Your server\'s %s firewall', 'easy-mcp-ai' ), $sign_in['refuser'] );
         if ( 'reached' === $sign_in['control'] ) {
             /* translators: 1: who refused; 2: HTTP status code; 3: date and time of the test, in UTC; 4: the start of the refusal page, quoted, or nothing. */
             $text = __( '%1$s refuses a web address in a sign-in request (HTTP %2$d, tested %3$s%4$s), and lets the same request through with an older-style client ID. This site has switched to the older sign-in, which it allows, so AI clients still connect.', 'easy-mcp-ai' );
+        } elseif ( 'refused' === $sign_in['control'] ) {
+            /* translators: 1: who refused; 2: HTTP status code; 3: date and time of the test, in UTC; 4: the start of the refusal page, quoted, or nothing. */
+            $text = __( '%1$s refused a sign-in request carrying a web address (HTTP %2$d, tested %3$s%4$s), and the same request with an older-style client ID was refused as well. The newer sign-in is off. If AI clients cannot sign in either, find what refused the second request too.', 'easy-mcp-ai' );
         } else {
             /* translators: 1: who refused; 2: HTTP status code; 3: date and time of the test, in UTC; 4: the start of the refusal page, quoted, or nothing. */
-            $text = __( '%1$s refused every sign-in request this site sent itself (HTTP %2$d, tested %3$s%4$s), including one with an older-style client ID. The newer sign-in is off. If AI clients cannot sign in either, the same rule is stopping them.', 'easy-mcp-ai' );
+            $text = __( '%1$s refused a sign-in request carrying a web address (HTTP %2$d, tested %3$s%4$s), so the newer sign-in is off and AI clients use the older one.', 'easy-mcp-ai' );
+            return sprintf( $text, $who, $sign_in['status'], $tested, $page ) . self::silent_control( $sign_in );
         }
         return sprintf( $text, $who, $sign_in['status'], $tested, $page );
+    }
+
+    private static function silent_control( array $sign_in ): string {
+        return 'unreachable' === $sign_in['control']
+            ? ' ' . __( 'The same request with an older-style client ID got no reply, so this test could not tell whether the older sign-in gets through.', 'easy-mcp-ai' )
+            : '';
     }
 
     private static function refused_fix( array $sign_in, string $path ): string {

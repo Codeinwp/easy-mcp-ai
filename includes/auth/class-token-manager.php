@@ -108,21 +108,62 @@ class Token_Manager {
     }
 
     public static function stash_new_token( array $result ) {
-        \update_user_meta( \get_current_user_id(), '_easy_mcp_ai_new_token_' . \get_current_blog_id() . '_' . $result['id'], array(
-            'token' => $result['raw_token'], 'expires' => time() + 60,
+        $user_id  = \get_current_user_id();
+        $token_id = (int) $result['id'];
+        $sealed   = self::seal_handoff( (string) $result['raw_token'], $user_id, $token_id );
+        if ( null === $sealed ) {
+            return;
+        }
+        \update_user_meta( $user_id, self::handoff_key( $token_id ), array(
+            'sealed' => $sealed, 'expires' => time() + 60,
         ) );
     }
 
     public static function new_token_waiting( $token_id ): bool {
-        $stored = \get_user_meta( \get_current_user_id(), '_easy_mcp_ai_new_token_' . \get_current_blog_id() . '_' . (int) $token_id, true );
-        return is_array( $stored ) && ! empty( $stored['token'] ) && isset( $stored['expires'] ) && $stored['expires'] >= time();
+        $stored = \get_user_meta( \get_current_user_id(), self::handoff_key( (int) $token_id ), true );
+        return is_array( $stored ) && ! empty( $stored['sealed'] ) && isset( $stored['expires'] ) && $stored['expires'] >= time();
     }
 
     public static function take_new_token( $token_id ) {
-        $key = '_easy_mcp_ai_new_token_' . \get_current_blog_id() . '_' . (int) $token_id;
-        $stored = \get_user_meta( \get_current_user_id(), $key, true );
-        if ( ! $stored || ! \delete_user_meta( \get_current_user_id(), $key, $stored ) ) { return false; }
-        return is_array( $stored ) && ! empty( $stored['token'] ) && isset( $stored['expires'] ) && $stored['expires'] >= time() ? $stored['token'] : false;
+        $user_id = \get_current_user_id();
+        $key     = self::handoff_key( (int) $token_id );
+        $stored  = \get_user_meta( $user_id, $key, true );
+        if ( ! $stored || ! \delete_user_meta( $user_id, $key, $stored ) ) { return false; }
+        if ( ! is_array( $stored ) || empty( $stored['sealed'] ) || ! isset( $stored['expires'] ) || $stored['expires'] < time() ) {
+            return false;
+        }
+        $raw = self::open_handoff( (string) $stored['sealed'], $user_id, (int) $token_id );
+        return null === $raw ? false : $raw;
+    }
+
+    private static function handoff_key( int $token_id ): string {
+        return '_easy_mcp_ai_new_token_' . \get_current_blog_id() . '_' . $token_id;
+    }
+
+    private static function handoff_cipher_key( int $user_id, int $token_id ): string {
+        return hash_hmac( 'sha256', 'easy-mcp-ai-key-handoff|' . \get_current_blog_id() . '|' . $user_id . '|' . $token_id, \wp_salt( 'auth' ), true );
+    }
+
+    private static function seal_handoff( string $raw, int $user_id, int $token_id ): ?string {
+        try {
+            $nonce = random_bytes( SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
+            return base64_encode( $nonce . sodium_crypto_secretbox( $raw, $nonce, self::handoff_cipher_key( $user_id, $token_id ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Ciphertext encoding for storage in user meta.
+        } catch ( \Throwable $e ) {
+            return null;
+        }
+    }
+
+    private static function open_handoff( string $sealed, int $user_id, int $token_id ): ?string {
+        $bytes = base64_decode( $sealed, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Decodes the ciphertext seal_handoff() stored.
+        if ( ! is_string( $bytes ) || strlen( $bytes ) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ) {
+            return null;
+        }
+        try {
+            $raw = sodium_crypto_secretbox_open( substr( $bytes, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), substr( $bytes, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), self::handoff_cipher_key( $user_id, $token_id ) );
+        } catch ( \Throwable $e ) {
+            return null;
+        }
+        return is_string( $raw ) ? $raw : null;
     }
 
     public function validate_token( $raw_token ) {
@@ -165,6 +206,13 @@ class Token_Manager {
 
     public static function key_is_live( array $row, int $now ): bool {
         return empty( $row['expires_at'] ) || ! ( strtotime( $row['expires_at'] . ' UTC' ) < $now );
+    }
+
+    public static function issuing_channels( array $row ): array {
+        if ( ! empty( $row['created_by'] ) && (int) $row['created_by'] === (int) $row['wp_user_id'] ) {
+            return array( Connect_Policy::CHANNEL_SELF_KEY, Connect_Policy::CHANNEL_ADMIN_KEY );
+        }
+        return array( Connect_Policy::CHANNEL_ADMIN_KEY );
     }
 
     public static function key_id_of( array $row ): string {

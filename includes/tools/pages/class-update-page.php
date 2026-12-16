@@ -60,7 +60,7 @@ class Update_Page extends Base_Tool {
                 ),
                 'content'    => array(
                     'type'        => 'string',
-                    'description' => 'The new content for the page. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
+                    'description' => 'The new content for the page. HTML is allowed; markup WordPress would remove for your account (a script, an iframe) is refused, naming it.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'     => array(
                     'type'        => 'string',
@@ -109,7 +109,7 @@ class Update_Page extends Base_Tool {
                 ),
                 'excerpt'    => array(
                     'type'        => 'string',
-                    'description' => 'Page excerpt. HTML is accepted and sanitized by WordPress per the calling user\'s capability.',
+                    'description' => 'Page excerpt. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
                 ),
                 'author'     => array(
                     'type'        => 'integer',
@@ -134,6 +134,7 @@ class Update_Page extends Base_Tool {
                     'description' => 'Meta key-value pairs to set. Only keys registered for the REST API persist, including the SEO keys of enabled plugin integrations (Rank Math, Yoast, SEOPress, The SEO Framework — see wp_update_post_meta for the list on this site); dropped keys are reported back as meta_ignored.',
                 ),
                 'resave'         => self::resave_property( 'meta, the featured image or the template' ),
+                Content_Hash::EXPECTED => Content_Hash::expected_property(),
             ),
             'required'   => array( 'page_id' ),
         );
@@ -177,7 +178,11 @@ class Update_Page extends Base_Tool {
 
         $echoed = Update_Post::echoed_fields( $params, self::ECHOED_FIELDS );
         $fields = implode( ',', array_merge( array( 'id', 'title', 'status', 'modified', 'link' ), $echoed, $meta_sent ? array( 'meta' ) : array() ) );
-        list( $data, $unstored ) = $translation->alone( $params, $arguments )
+        $alone = $translation->alone( $params, $arguments );
+        if ( $alone ) {
+            Content_Hash::refuse_if_changed( $page_id, $arguments );
+        }
+        list( $data, $unstored ) = $alone
             ? array( $this->rest_request( 'GET', '/wp/v2/pages/' . $page_id, array( 'context' => 'edit' ), $fields ), array() )
             : $this->with_meta_watched(
                 $params,
@@ -185,7 +190,13 @@ class Update_Page extends Base_Tool {
                 'page',
                 $page_id,
                 function () use ( $page_id, $params, $fields, $arguments ) {
-                    return $this->rest_post_update( 'PUT', '/wp/v2/pages/' . $page_id, $params, $fields, $page_id, ! empty( $arguments['resave'] ) );
+                    return Content_Hash::while_unchanged(
+                        $page_id,
+                        $arguments,
+                        function () use ( $page_id, $params, $fields, $arguments ) {
+                            return $this->rest_post_update( 'PUT', '/wp/v2/pages/' . $page_id, $params, $fields, $page_id, ! empty( $arguments['resave'] ) );
+                        }
+                    );
                 }
             );
 
@@ -252,8 +263,9 @@ class Update_Page extends Base_Tool {
             $params['excerpt'] = $arguments['excerpt'];
         }
 
-        if ( isset( $arguments['author'] ) ) {
-            $params['author'] = absint( $arguments['author'] );
+        $author = isset( $arguments['author'] ) ? self::optional_id_arg( $arguments['author'], 'author', 'the ID of a user' ) : 0;
+        if ( $author > 0 ) {
+            $params['author'] = $author;
         }
 
         if ( isset( $arguments['featured_media'] ) ) {

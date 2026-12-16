@@ -17,6 +17,11 @@ final class Builder_Presence {
         'flatsome'   => Flatsome_Adapter::class,
     );
 
+    const LAYOUT_KEYS = array(
+        'elementor'  => array( '_elementor_data' ),
+        'breakdance' => array( '_breakdance_data' ),
+    );
+
     public static function of( string $id ): bool {
         switch ( $id ) {
             case 'elementor':

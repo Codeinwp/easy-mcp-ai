@@ -88,7 +88,7 @@ class Device_Authorization {
         $resource     = is_string( $resource_raw ) && '' !== $resource_raw
             ? esc_url_raw( $resource_raw )
             : rest_url( self::NAMESPACE_V1 . '/mcp' );
-        if ( ! Token_Endpoint::resource_matches( $resource, rest_url( self::NAMESPACE_V1 . '/mcp' ) ) ) {
+        if ( ! Token_Endpoint::is_this_server( $resource ) ) {
             return self::device_error( 'invalid_target', __( 'Resource parameter does not match this server.', 'easy-mcp-ai' ) );
         }
 

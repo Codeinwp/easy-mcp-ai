@@ -10,6 +10,7 @@ use Easy_MCP_AI\Cli_Router\Read_Value;
 use Easy_MCP_AI\Cli_Router\Self_Protection;
 use Easy_MCP_AI\Cli_Router\Values;
 use Easy_MCP_AI\Database_Read;
+use Easy_MCP_AI\Tools\Widgets\Widget_Layout_Lock;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -82,6 +83,10 @@ class Option_Handler extends Command_Handler {
     const FALSE_CHANGED  = 'WordPress answered that the %1$s was not written, but its stored row changed during the call: a plugin or theme on this site may have written it. %2$s';
     const FALSE_UNREAD   = 'WordPress answered that the %1$s was not written, but a database error stopped its row being read back, so whether it changed is not known. %2$s';
 
+    const WRITE_MARKUP = 'Nothing was changed: the %1$s would store %2$s unfiltered, and %3$s. Send the value without that markup.';
+
+    const WRITE_MARKUP_WHY = 'WordPress would remove %1$s from content you save, because %2$s. An option is stored without that filter, so a widget or theme would print it as sent.';
+
     const NOT_RECORDED = "Option '%s': change history does not record this option under the site's capture settings.";
     const RAW_SQL      = 'Raw SQL: change history records this database write only while database capture is on.';
 
@@ -153,6 +158,11 @@ class Option_Handler extends Command_Handler {
         $key  = (string) $this->arg( $inv, 0 );
         $this->guard( $key, true, $ctx );
         $this->guard_member( $inv, $ctx );
+        if ( $this->in_widget_lock( array( $key ), function () use ( $inv, $ctx ): void {
+            $this->add( $inv, $ctx );
+        } ) ) {
+            return;
+        }
 
         $value = Read_Value::from_arg_or_stdin( $ctx->out, $args, 1 );
         $value = Read_Value::read( $ctx->out, $value, $inv->assoc );
@@ -163,9 +173,11 @@ class Option_Handler extends Command_Handler {
             $autoload = 'yes';
         }
 
+        self::refuse_markup( $ctx, $value, $this->get_option( $key ), "option '{$key}'" );
         $this->note_recording( $key, $ctx );
         $named  = "Option: {$key}";
         $before = $this->stored_row_before( $ctx, $key, 'option', $named );
+        $this->keep_widget_lock( $key, $ctx );
         if ( ! $this->add_option( $key, $value, $autoload ) ) {
             $this->refuse_false_write( $ctx, $key, $before, 'option', $named );
             $ctx->out->error( "Could not add option '{$key}'. Does it already exist?" );
@@ -183,6 +195,11 @@ class Option_Handler extends Command_Handler {
         $key  = (string) $this->arg( $inv, 0 );
         $this->guard( $key, true, $ctx );
         $this->guard_member( $inv, $ctx );
+        if ( $this->in_widget_lock( array( $key ), function () use ( $inv, $ctx ): void {
+            $this->update( $inv, $ctx );
+        } ) ) {
+            return;
+        }
 
         $value = Read_Value::from_arg_or_stdin( $ctx->out, $args, 1 );
         $value = Read_Value::read( $ctx->out, $value, $inv->assoc );
@@ -218,6 +235,7 @@ class Option_Handler extends Command_Handler {
             $this->write_autoload( $key, $autoload, $ctx );
             return;
         }
+        self::refuse_markup( $ctx, $value, $current, "option '{$key}'" );
         if ( $this->update_option( $key, $value, $autoload ) ) {
             $row = $this->stored_row( $key );
             self::refuse_unstored( $ctx, self::write_refusal( $row, $before, $this->written_value( $key, $value, $current ) ), 'option', $named );
@@ -238,6 +256,11 @@ class Option_Handler extends Command_Handler {
         $key    = (string) $args[1];
         $this->guard( $key, true, $ctx );
         $this->guard_member( $inv, $ctx );
+        if ( $this->in_widget_lock( array( $key ), function () use ( $inv, $ctx ): void {
+            $this->patch( $inv, $ctx );
+        } ) ) {
+            return;
+        }
         $key_path = Meta_Command::key_path( array_slice( $args, 2 ) );
 
         if ( 'delete' === $action ) {
@@ -277,6 +300,7 @@ class Option_Handler extends Command_Handler {
             $ctx->out->success( "Value passed for '{$key}' option is unchanged." );
             return;
         }
+        self::refuse_markup( $ctx, $patched_value, $current, "option '{$key}'" );
         if ( $this->update_option( $key, $patched_value, null ) ) {
             self::refuse_unstored( $ctx, self::path_refusal( $this->stored_row( $key ), $before, $action, $key_path, $this->written_value( $key, $patched_value, $current ) ), 'option', $named );
             $ctx->mark_changed();
@@ -284,6 +308,33 @@ class Option_Handler extends Command_Handler {
         } else {
             $this->refuse_false_write( $ctx, $key, $before, 'option', $named );
             $ctx->out->error( "Could not update option '{$key}'." );
+        }
+    }
+
+    private function in_widget_lock( array $keys, callable $again ): bool {
+        if ( Widget_Layout_Lock::holding() || array() === array_filter( $keys, array( Widget_Layout_Lock::class, 'is_layout_option' ) ) ) {
+            return false;
+        }
+        Widget_Layout_Lock::hold(
+            'wp_cli_run',
+            static function () use ( $keys, $again ): void {
+                foreach ( $keys as $key ) {
+                    \wp_cache_delete( trim( $key ), 'options' );
+                }
+                $again();
+            }
+        );
+        return true;
+    }
+
+    private function keep_widget_lock( string $key, Context $ctx ): void {
+        if ( ! Widget_Layout_Lock::holding() || ! Widget_Layout_Lock::is_layout_option( $key ) ) {
+            return;
+        }
+        try {
+            Widget_Layout_Lock::keep();
+        } catch ( \RuntimeException $e ) {
+            $ctx->out->error( $e->getMessage() );
         }
     }
 
@@ -296,9 +347,15 @@ class Option_Handler extends Command_Handler {
             $this->guard( $arg, true, $ctx );
         }
         $this->guard_member( $inv, $ctx );
+        if ( $this->in_widget_lock( array_map( 'strval', array_values( $inv->args ) ), function () use ( $inv, $ctx ): void {
+            $this->delete( $inv, $ctx );
+        } ) ) {
+            return;
+        }
         foreach ( array_values( $inv->args ) as $arg ) {
             $arg = (string) $arg;
             $this->note_recording( $arg, $ctx );
+            $this->keep_widget_lock( $arg, $ctx );
             if ( ! $this->delete_option( $arg ) ) {
                 $ctx->out->warning( "Could not delete '{$arg}' option. Does it exist?" );
                 $missing[] = $arg;
@@ -991,6 +1048,18 @@ class Option_Handler extends Command_Handler {
             return null;
         }
         return array( $changed ? self::PATH_OTHER : self::WRITE_STOPPED, $changed );
+    }
+
+    public static function refuse_markup( Context $ctx, $value, $stored, string $named ): void {
+        if ( \current_user_can( 'unfiltered_html' ) ) {
+            return;
+        }
+        $lost = \Easy_MCP_AI\Html_Loss::introduced( $value, $stored );
+        if ( array() !== $lost ) {
+            $listed = \Easy_MCP_AI\Html_Loss::listed( $lost );
+            $ctx->out->err( sprintf( self::WRITE_MARKUP_WHY, $listed, \Easy_MCP_AI\Html_Loss::reason() ) . "\n" );
+            $ctx->out->error( \Easy_MCP_AI\MCP\Refusal_Text::fit( self::WRITE_MARKUP, array( $named, $listed, \Easy_MCP_AI\Html_Loss::short_reason() ), 1 ) );
+        }
     }
 
     public static function refuse_unstored( Context $ctx, ?array $refusal, string $noun, string $named ): void {

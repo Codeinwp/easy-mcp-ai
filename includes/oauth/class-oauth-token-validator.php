@@ -67,7 +67,7 @@ class OAuth_Token_Validator {
             ? $token_data['resource']
             : $canonical_uri;
 
-        if ( ! Token_Endpoint::resource_matches( $token_resource, $canonical_uri ) ) {
+        if ( ! Token_Endpoint::is_this_server( $token_resource ) ) {
             return new \WP_Error(
                 self::ERROR_INVALID_AUDIENCE,
                 __( 'Token audience does not match this MCP server.', 'easy-mcp-ai' ),
@@ -85,6 +85,14 @@ class OAuth_Token_Validator {
             return new \WP_Error(
                 'invalid_token',
                 __( 'Token is invalid, expired, or revoked.', 'easy-mcp-ai' ),
+                array( 'status' => 401 )
+            );
+        }
+
+        if ( ! \Easy_MCP_AI\Auth\Connect_Policy::owner_may_use( (int) $token_data['wp_user_id'], \Easy_MCP_AI\Auth\Connect_Policy::OAUTH_GRANT_CHANNELS ) ) {
+            return new \WP_Error(
+                'invalid_token',
+                __( 'The account this token acts as may no longer connect AI clients to this site.', 'easy-mcp-ai' ),
                 array( 'status' => 401 )
             );
         }

@@ -71,7 +71,7 @@ class Upload_Media_From_Url extends Base_Tool {
                 ),
                 'caption'  => array(
                     'type'        => 'string',
-                    'description' => 'Optional caption (stored as post_excerpt). HTML is kept as far as WordPress allows it for your account.',
+                    'description' => 'Optional caption (stored as post_excerpt). HTML WordPress would remove for your account (a script, an iframe, an event handler) is refused, naming it, before the download.',
                 ),
                 'post_id'        => array(
                     'type'        => 'integer',
@@ -79,7 +79,7 @@ class Upload_Media_From_Url extends Base_Tool {
                 ),
                 'description'    => array(
                     'type'        => 'string',
-                    'description' => 'Optional attachment description (the Description field, stored as post_content). WordPress filters HTML as it does for this user in the media editor.',
+                    'description' => 'Optional attachment description (the Description field, stored as post_content). HTML WordPress would remove for your account is refused, naming it, before the download.',
                 ),
                 'slug'           => array(
                     'type'        => 'string',
@@ -108,6 +108,7 @@ class Upload_Media_From_Url extends Base_Tool {
         $source = $this->resolve_source( $arguments );
 
         self::refuse_non_text_fields( $arguments );
+        self::refuse_filtered_fields( $arguments );
         $slug           = $this->parse_slug( $arguments );
         $featured       = $this->featured_image_target( $arguments );
         $parent_post_id = self::attachable_parent( $arguments );
@@ -196,6 +197,16 @@ class Upload_Media_From_Url extends Base_Tool {
                 throw new \InvalidArgumentException( sprintf( '%s must be text. Nothing was imported.', $field ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
         }
+    }
+
+    private static function refuse_filtered_fields( array $arguments ): void {
+        $fields = array();
+        foreach ( array( 'caption' => 'post_excerpt', 'description' => 'post_content' ) as $argument => $field ) {
+            if ( isset( $arguments[ $argument ] ) ) {
+                $fields[ $field ] = (string) $arguments[ $argument ];
+            }
+        }
+        \Easy_MCP_AI\MCP\Html_Loss_Guard::refuse_attachment_fields( $fields );
     }
 
     private function resolve_filename( array $arguments, string $filename_hint, bool $handoff, string $url, string $mime_hint = '' ): string {
@@ -328,10 +339,7 @@ class Upload_Media_From_Url extends Base_Tool {
     }
 
     private static function attachable_parent( array $arguments ): int {
-        $parent_post_id = isset( $arguments['post_id'] ) ? (int) $arguments['post_id'] : 0;
-        if ( $parent_post_id < 0 ) {
-            $parent_post_id = 0;
-        }
+        $parent_post_id = isset( $arguments['post_id'] ) ? self::optional_id_arg( $arguments['post_id'], 'post_id', 'the ID of a post, or 0 for none' ) : 0;
         if ( $parent_post_id > 0 && ! get_post( $parent_post_id ) ) {
             throw new \InvalidArgumentException(
                 sprintf( 'Post %d not found, so nothing can be attached to it. Nothing was imported.', $parent_post_id ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped

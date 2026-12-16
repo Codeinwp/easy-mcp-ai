@@ -5,6 +5,7 @@ use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\CPT\Id_Tiebreak;
 use Easy_MCP_AI\Tools\CPT\Raw_Post;
+use Easy_MCP_AI\Tools\CPT\Readable_Rows;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -566,11 +567,14 @@ class List_Posts extends Base_Tool {
             }
             return Id_Tiebreak::mark( $args );
         };
+        $readable = Readable_Rows::filter( 'edit' === $request->get_param( 'context' ) ? 'edit' : 'view' );
         add_filter( 'rest_post_query', $filter, 10, 2 );
         add_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX, 2 );
+        add_filter( 'posts_clauses_request', $readable, PHP_INT_MAX, 2 );
         try {
             return rest_do_request( $request );
         } finally {
+            remove_filter( 'posts_clauses_request', $readable, PHP_INT_MAX );
             remove_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX );
             remove_filter( 'rest_post_query', $filter, 10 );
         }
@@ -580,7 +584,7 @@ class List_Posts extends Base_Tool {
         $caps = self::post_caps();
         self::refuse_protected_meta_filter( $keys, $caps );
         foreach ( self::queried_statuses( $params ) as $status ) {
-            foreach ( self::caps_to_read_others_in( (string) $status, $caps ) as $needed ) {
+            foreach ( Readable_Rows::capabilities_to_read_others_in( (string) $status, $caps['edit_others'], $caps['read_private'], $caps['edit_publish'] ) as $needed ) {
                 if ( ! current_user_can( $needed ) ) {
                     throw new \RuntimeException( sprintf( 'Meta filter with status %s refused: it can match other authors\' posts you cannot read, and the total would reveal their meta values (needs %s).', $status, $needed ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
                 }
@@ -625,20 +629,6 @@ class List_Posts extends Base_Tool {
                 throw new \RuntimeException( sprintf( 'Meta filter on protected key "%s" refused: protected meta is shown only to users who can edit the post, and this query can match posts you cannot edit (needs %s, %s and %s).', $key, $caps['edit_others'], $caps['edit_publish'], $caps['edit_private'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
         }
-    }
-
-    private static function caps_to_read_others_in( string $status, array $caps ): array {
-        $object = function_exists( 'get_post_status_object' ) ? get_post_status_object( $status ) : null;
-        if ( 'publish' === $status || ( is_object( $object ) && ! empty( $object->public ) ) ) {
-            return array();
-        }
-        if ( 'any' === $status ) {
-            return array( $caps['edit_others'], $caps['read_private'] );
-        }
-        if ( 'private' === $status || ( is_object( $object ) && ! empty( $object->private ) ) ) {
-            return array( $caps['read_private'] );
-        }
-        return array( $caps['edit_others'] );
     }
 
     private function refuse_unstored_meta_key( string $key, string $label ): void {

@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Create_Comment extends Base_Tool {
 
     use Comment_Moderation;
+    use Comment_Markup_Approval;
 
     const PASSTHROUGH_STRINGS = array( 'author_url', 'author_ip', 'author_user_agent', 'date', 'date_gmt' );
 
@@ -49,7 +50,7 @@ class Create_Comment extends Base_Tool {
                 ),
                 'content'      => array(
                     'type'        => 'string',
-                    'description' => 'The content for the comment. HTML is allowed and will be sanitized.',
+                    'description' => 'The content for the comment. HTML is allowed; WordPress removes what your account may not post.',
                 ),
                 'author_name'  => array(
                     'type'        => 'string',
@@ -114,14 +115,14 @@ class Create_Comment extends Base_Tool {
             }
         }
 
-        $post_id = absint( $arguments['post'] );
+        $post_id = self::whole_number_arg( $arguments['post'], 'post', 'the ID of a post', 0 );
         if ( $post_id > 0 ) {
             $this->refuse_missing_post( $post_id );
         }
 
         $params = array(
             'post'    => $post_id,
-            'content' => wp_kses_post( $arguments['content'] ),
+            'content' => $arguments['content'],
         );
 
         if ( ! empty( $arguments['author_name'] ) ) {

@@ -76,7 +76,7 @@ class Delete_Redirects extends Base_Tool {
         $ids   = $this->parse_ids( $arguments );
         $items = $this->existing( $ids );
         if ( ! empty( $items['missing'] ) ) {
-            throw new \InvalidArgumentException( sprintf( 'No redirect with id %s. Nothing was deleted. List redirects with wp_redirection_list_redirects.', implode( ', ', $items['missing'] ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw new \InvalidArgumentException( sprintf( 'No redirect with id %s. Nothing was deleted.%s', implode( ', ', $items['missing'] ), self::list_redirects_hint() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
         $this->rest_request( 'POST', self::$redirection_ns . '/bulk/redirect/delete', array( 'items' => $ids ) );
@@ -115,7 +115,7 @@ class Delete_Redirects extends Base_Tool {
         }
         $ids = array();
         foreach ( $arguments['redirect_ids'] as $value ) {
-            $ids[] = $this->parse_required_id( $value, 'redirect_ids item' );
+            $ids[] = $this->parse_redirect_id( $value, 'redirect_ids item' );
         }
         $ids = array_values( array_unique( $ids ) );
         if ( count( $ids ) > self::MAX_IDS ) {

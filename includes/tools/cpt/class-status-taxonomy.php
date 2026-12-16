@@ -52,7 +52,7 @@ class Status_Taxonomy {
 
     public static function refuse_unwritable( string $post_type, $item_id, $status ): void {
         if ( null !== $item_id ) {
-            $item_id = is_int( $item_id ) || ( is_string( $item_id ) && '' !== $item_id && ctype_digit( $item_id ) ) ? (int) $item_id : 0;
+            $item_id = is_int( $item_id ) || ( is_string( $item_id ) && '' !== $item_id && ctype_digit( $item_id ) && \Easy_MCP_AI\Tools\Base_Tool::integer_text_fits( $item_id ) ) ? (int) $item_id : 0;
             if ( $item_id < 1 ) {
                 return;
             }

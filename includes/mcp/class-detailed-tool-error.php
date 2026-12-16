@@ -15,8 +15,8 @@ class Detailed_Tool_Error extends \InvalidArgumentException {
 
     private $approve_url;
 
-    public function __construct( string $message, string $details = '', string $approve_url = '' ) {
-        parent::__construct( $message );
+    public function __construct( string $message, string $details = '', string $approve_url = '', ?\Throwable $previous = null ) {
+        parent::__construct( $message, 0, $previous );
         $this->details     = $details;
         $this->approve_url = $approve_url;
     }

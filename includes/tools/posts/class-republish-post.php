@@ -190,7 +190,7 @@ class Republish_Post extends Base_Tool {
                     $cause .= $differs;
                 }
                 $not_restored = null === $audit_id || null === $meta ? null : self::not_restored( $id, $meta['changed'] );
-                throw new Detailed_Tool_Error( sprintf( 'Post %1$d was partly updated from copy %2$d before an error; the copy was left as it is.', $id, (int) $copy->ID ), self::partly_updated_details( $cause, $revision, $audit_id, $elementor, $not_restored ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                throw new Detailed_Tool_Error( sprintf( 'Post %1$d was partly updated from copy %2$d before an error; the copy was left as it is.', $id, (int) $copy->ID ), self::partly_updated_details( $cause, $revision, $audit_id, $elementor, $not_restored ), '', $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             } finally {
                 remove_filter( $keep_hook, $keep, PHP_INT_MAX );
             }
@@ -736,6 +736,7 @@ class Republish_Post extends Base_Tool {
             'content' => $copy->post_content,
             'excerpt' => $copy->post_excerpt,
         );
+        \Easy_MCP_AI\MCP\Html_Loss_Guard::copied( (string) $copy->post_content, (string) $copy->post_excerpt );
         if ( ! isset( $thumbnail['skipped_featured_media'] ) ) {
             $params['featured_media'] = $thumbnail['featured_media'] ?? 0;
         }

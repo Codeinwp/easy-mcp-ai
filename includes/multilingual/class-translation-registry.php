@@ -36,6 +36,20 @@ final class Translation_Registry {
         return null !== self::$adapters || defined( 'ICL_SITEPRESS_VERSION' ) || function_exists( 'pll_languages_list' );
     }
 
+    public static function every_language_form( string $url ): array {
+        $forms   = array( $url );
+        $adapter = self::active();
+        if ( null !== $adapter ) {
+            foreach ( $adapter->codes() as $code ) {
+                $form = $adapter->url_in( $url, $code );
+                if ( '' !== $form ) {
+                    $forms[] = $form;
+                }
+            }
+        }
+        return array_values( array_unique( $forms ) );
+    }
+
     public static function require_active(): Translation_Adapter {
         $adapter = self::active();
         if ( null === $adapter ) {

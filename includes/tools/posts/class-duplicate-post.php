@@ -340,6 +340,7 @@ class Duplicate_Post extends Base_Tool {
     }
 
     private function create_copy( string $route, string $post_type, array $fields ): array {
+        \Easy_MCP_AI\MCP\Html_Loss_Guard::copied( (string) ( $fields['params']['content'] ?? '' ), (string) ( $fields['params']['excerpt'] ?? '' ) );
         if ( array() === $fields['columns'] ) {
             return $this->rest_request( 'POST', $route, $fields['params'], 'id,status,link' );
         }

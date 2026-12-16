@@ -135,4 +135,13 @@ final class Polylang_Adapter extends Translation_Adapter {
             ? null
             : sprintf( 'Polylang does not let this account translate into %s.', $code );
     }
+
+    public function url_in( string $url, string $code ): string {
+        $polylang = \PLL();
+        $links    = is_object( $polylang ) && isset( $polylang->links_model ) ? $polylang->links_model : null;
+        if ( ! $links instanceof \PLL_Links_Abstract_Domain ) {
+            return '';
+        }
+        return (string) $links->add_language_to_link( $links->remove_language_from_link( $url ), $code );
+    }
 }

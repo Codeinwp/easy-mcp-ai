@@ -63,7 +63,7 @@ class Delete_Tag extends Base_Tool {
 
         $args = array();
         if ( isset( $arguments['reassign'] ) ) {
-            $reassign_id = absint( $arguments['reassign'] );
+            $reassign_id = self::optional_id_arg( $arguments['reassign'], 'reassign', 'the ID of a tag, or 0 for none' );
             if ( $reassign_id > 0 ) {
                 $args['default'] = $reassign_id;
             }

@@ -116,8 +116,8 @@ class Rankmath_Create_Redirect extends Base_Tool {
 		if ( null !== $object ) {
 			$model->set_nocache( true );
 		}
-		$id = (int) $model->save();
-		if ( $id <= 0 ) {
+		$id = $this->save( $model );
+		if ( $id <= 0 && ! $this->stored_as_zero( $id ) ) {
 			throw new \RuntimeException( 'Rank Math did not store the redirect.' );
 		}
 		if ( null !== $object ) {
@@ -205,6 +205,25 @@ class Rankmath_Create_Redirect extends Base_Tool {
 			'id'   => $term_id,
 			'url'  => $url,
 		);
+	}
+
+	private function stored_as_zero( int $id ): bool {
+		global $wpdb;
+		return 0 === $id && $this->inserted_zero && '' === (string) $wpdb->last_error && null !== $this->find_redirect( 0 );
+	}
+
+	private $inserted_zero = false;
+
+	private function save( \RankMath\Redirections\Redirection $model ): int {
+		global $wpdb;
+		$before              = $wpdb->insert_id;
+		$wpdb->insert_id     = -1;
+		$id                  = (int) $model->save();
+		$this->inserted_zero = 0 === $wpdb->insert_id;
+		if ( -1 === $wpdb->insert_id ) {
+			$wpdb->insert_id = $before;
+		}
+		return $id;
 	}
 
 	private function refuse_linked_object( array $object ): void {

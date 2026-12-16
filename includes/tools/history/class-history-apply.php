@@ -5,6 +5,7 @@ use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\History\Change_Log_Repository;
 use Easy_MCP_AI\History\Rebuild_Planner;
+use Easy_MCP_AI\MCP\Html_Loss_Guard;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -397,7 +398,8 @@ class History_Apply extends Base_Tool {
         $audit_ids = array();
         foreach ( $plan['calls'] as $index => $call ) {
             $arguments = self::with_new_id( $call['arguments'], $new_id );
-            $out       = $this->dispatch( $call['tool'], $arguments, $approval );
+            Html_Loss_Guard::copied( ...array_values( array_filter( $arguments, 'is_string' ) ) );
+            $out = $this->dispatch( $call['tool'], $arguments, $approval );
             if ( null === $out ) {
                 throw new \RuntimeException( 'wp_history_apply runs only inside an MCP tools/call.' );
             }
@@ -428,6 +430,10 @@ class History_Apply extends Base_Tool {
                 $planner->remember_new_id( $plan['new_id_kind'], (int) $row['object_id'], $new_id );
                 $entry['new_id'] = $new_id;
             }
+            foreach ( 'post' === $row['object_type'] ? self::filtered_fields( $arguments, 0 === $index ? $new_id : null ) : array() as $field ) {
+                $entry['not_restored'][ $field ] = __( 'WordPress filtered HTML out of it, because this account cannot post unfiltered HTML', 'easy-mcp-ai' );
+                $entry['partial']                = true;
+            }
             if ( isset( $call['ignored_key'] ) && in_array( $call['ignored_key'], (array) ( $payload['ignored_keys'] ?? array() ), true ) ) {
                 /* translators: %s: the tool that just ran */
                 $entry['not_restored'][ $call['ignored_key'] ] = sprintf( __( 'not registered for the REST API, so %s could not write it', 'easy-mcp-ai' ), $call['tool'] );
@@ -446,6 +452,27 @@ class History_Apply extends Base_Tool {
         }
         unset( $entry['partial'] );
         return $entry;
+    }
+
+    private static function filtered_fields( array $arguments, ?int $created ): array {
+        $id = (int) $created;
+        foreach ( $id > 0 ? array() : array( 'post_id', 'page_id', 'item_id', 'media_id', 'id' ) as $key ) {
+            if ( isset( $arguments[ $key ] ) && is_numeric( $arguments[ $key ] ) ) {
+                $id = (int) $arguments[ $key ];
+                break;
+            }
+        }
+        if ( $id <= 0 ) {
+            return array();
+        }
+        $post     = \get_post( $id );
+        $filtered = array();
+        foreach ( array( 'content' => 'post_content', 'description' => 'post_content', 'excerpt' => 'post_excerpt', 'caption' => 'post_excerpt' ) as $key => $column ) {
+            if ( is_object( $post ) && isset( $arguments[ $key ] ) && is_string( $arguments[ $key ] ) && (string) $post->$column !== $arguments[ $key ] ) {
+                $filtered[] = $column;
+            }
+        }
+        return array_values( array_unique( $filtered ) );
     }
 
     private function dispatch( string $tool, array $arguments, ?string $approval ): ?array {

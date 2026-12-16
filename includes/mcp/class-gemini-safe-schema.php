@@ -12,7 +12,6 @@ class Gemini_Safe_Schema {
         $budget = self::MAX_TOTAL_NODES;
         $safe   = self::walk( $schema, '', $map, self::collect_defs( $schema ), 0, array(), $budget );
         self::record_json_text( $schema, $map );
-        self::warn_about_uncoercible_paths( $map );
         return array( 'schema' => $safe, 'map' => $map );
     }
 
@@ -75,37 +74,6 @@ class Gemini_Safe_Schema {
             }
         }
         return $unreachable;
-    }
-
-    private static function warn_about_uncoercible_paths( array $map ) {
-        static $already_logged = array();
-
-        $unreachable = array();
-        foreach ( self::unreachable_paths( $map ) as $path ) {
-            if ( isset( $already_logged[ $path ] ) ) {
-                continue;
-            }
-            $unreachable[]           = $path;
-            $already_logged[ $path ] = true;
-        }
-        if ( empty( $unreachable ) ) {
-            return;
-        }
-        $readable = array_map(
-            static function ( $path ) {
-                return self::UNCOERCIBLE_PATH === $path
-                    ? '(a property name that cannot be addressed by a dot-path)'
-                    : $path;
-            },
-            $unreachable
-        );
-
-        // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-        error_log( sprintf(
-            'Easy MCP AI: schema transform recorded at %s, which tools/call cannot reverse — the value is advertised converted but reaches the ability unconverted, so the ability may reject it. This covers array-item paths, schema-structure paths (oneOf/anyOf/allOf/not, patternProperties, if/then/else) and property names containing "." or empty. Path(s): %s. See findings A1/A11/A12 in docs/plans/2026-07-22-gemini-schema-compatibility.md.',
-            1 === count( $unreachable ) ? 'a path coerce() cannot reach' : 'paths coerce() cannot reach',
-            implode( ', ', $readable )
-        ) );
     }
 
     const MAX_WALK_DEPTH = 64;

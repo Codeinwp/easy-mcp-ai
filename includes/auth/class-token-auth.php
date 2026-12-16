@@ -32,6 +32,9 @@ class Token_Auth {
             }
             return new \WP_Error( 'invalid_token', __( 'Invalid or expired token.', 'easy-mcp-ai' ) );
         }
+        if ( ! Connect_Policy::owner_may_use( (int) $token['wp_user_id'], Token_Manager::issuing_channels( $token ) ) ) {
+            return new \WP_Error( 'invalid_token', __( 'The account this key acts as may no longer connect AI clients to this site.', 'easy-mcp-ai' ) );
+        }
         return array( 'token_id' => (int) $token['id'], 'wp_user_id' => (int) $token['wp_user_id'] );
     }
 

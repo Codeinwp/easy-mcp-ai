@@ -110,7 +110,8 @@ class Rankmath_Delete_Redirects extends Base_Tool {
 			}
 		}
 		if ( array() !== $missing ) {
-			throw new \InvalidArgumentException( 'No Rank Math redirect with id ' . implode( ', ', $missing ) . '. Nothing was deleted. List redirects with wp_rm_list_redirects.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			$list = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_rm_list_redirects' ) ? ' List redirects with wp_rm_list_redirects.' : '';
+			throw new \InvalidArgumentException( 'No Rank Math redirect with id ' . implode( ', ', $missing ) . '. Nothing was deleted.' . $list ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 
 		if ( $force ) {
@@ -171,7 +172,7 @@ class Rankmath_Delete_Redirects extends Base_Tool {
 		}
 		$ids = array();
 		foreach ( $value as $raw ) {
-			$ids[] = $this->parse_required_id( $raw, 'redirect_ids entry' );
+			$ids[] = $this->parse_redirect_id( $raw, 'redirect_ids entry' );
 		}
 		$ids = array_values( array_unique( $ids ) );
 		if ( count( $ids ) > self::MAX_IDS ) {

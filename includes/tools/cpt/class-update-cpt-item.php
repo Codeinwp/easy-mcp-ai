@@ -71,7 +71,7 @@ class Update_CPT_Item extends Base_Tool {
                 ),
                 'excerpt'   => array(
                     'type'        => 'string',
-                    'description' => 'New excerpt for the item. HTML is accepted and sanitized by WordPress per the calling user\'s capability.',
+                    'description' => 'New excerpt for the item. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
                 ),
                 'slug'      => array(
                     'type'        => 'string',
@@ -136,6 +136,7 @@ class Update_CPT_Item extends Base_Tool {
                     'description' => 'Fields to set to an empty string: any of title, content, excerpt (here the same as sending the field as an empty string; kept for the same contract as wp_update_post and wp_update_page). A field listed here must not also be sent with a value.',
                 ),
                 'resave'    => self::resave_property( 'meta, terms, the featured image, sticky, template or format' ),
+                Content_Hash::EXPECTED => Content_Hash::expected_property(),
             ),
             'required'   => array( 'rest_base', 'item_id' ),
         );
@@ -212,7 +213,11 @@ class Update_CPT_Item extends Base_Tool {
         $this->refuse_builder_owned_write( $item_id, array_key_exists( 'content', $params ), (array) ( $params['meta'] ?? array() ) );
         $vendor_blocks = $this->settle_vendor_blocks( $params, $item_id );
 
-        list( $data, $unstored ) = $translation->alone( $params, $arguments )
+        $alone = $translation->alone( $params, $arguments );
+        if ( $alone ) {
+            Content_Hash::refuse_if_changed( $item_id, $arguments );
+        }
+        list( $data, $unstored ) = $alone
             ? array( self::item_as_read( $item_id, $post_type ), array() )
             : $this->with_meta_watched(
                 $params,
@@ -220,7 +225,13 @@ class Update_CPT_Item extends Base_Tool {
                 $post_type,
                 $item_id,
                 function () use ( $rest_base, $item_id, $params, $arguments ) {
-                    return $this->update_item( $rest_base, $item_id, $params, ! empty( $arguments['resave'] ) );
+                    return Content_Hash::while_unchanged(
+                        $item_id,
+                        $arguments,
+                        function () use ( $rest_base, $item_id, $params, $arguments ) {
+                            return $this->update_item( $rest_base, $item_id, $params, ! empty( $arguments['resave'] ) );
+                        }
+                    );
                 }
             );
 

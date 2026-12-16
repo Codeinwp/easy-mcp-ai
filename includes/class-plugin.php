@@ -52,6 +52,10 @@ class Plugin {
         \add_action( 'easy_mcp_ai_skills_sync', array( __CLASS__, 'run_skills_sync' ) );
         \add_action( 'easy_mcp_ai_provider_ips_fetch', array( __CLASS__, 'run_provider_ips_sync' ) );
         \add_action( 'easy_mcp_ai_oauth_cimd_probe', array( __CLASS__, 'run_oauth_cimd_probe' ) );
+        \add_action( 'wp_set_password', array( OAuth\Account_Grants::class, 'password_set' ), 10, 3 );
+        \add_action( 'profile_update', array( OAuth\Account_Grants::class, 'profile_updated' ), 10, 2 );
+        \add_action( 'deleted_user', array( OAuth\Account_Grants::class, 'user_deleted' ), 10, 1 );
+        \add_action( 'remove_user_from_blog', array( OAuth\Account_Grants::class, 'user_left_site' ), 10, 1 );
         \add_action( 'easy_mcp_ai_task_tick', array( $this, 'run_task_tick' ), 10, 1 );
         \add_action( 'easy_mcp_ai_search_replace_tick', array( __CLASS__, 'run_search_replace_tick' ), 10, 1 );
         \add_action( 'plugins_loaded', array( 'Easy_MCP_AI\Activator', 'maybe_upgrade' ) );
@@ -912,7 +916,7 @@ class Plugin {
             }
         }
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-        $cutoff = time() - DAY_IN_SECONDS;
+        $cutoff = time();
         $i = 0;
         do {
             // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- direct DB required for batched usermeta cleanup.

@@ -14,6 +14,9 @@ final class Tool_List_Stream implements \JsonSerializable {
     }
 
     public static function open(): ?self {
+        if ( ! function_exists( 'fpassthru' ) ) {
+            return null;
+        }
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Private request-local stream.
         $file = fopen( 'php://temp/maxmemory:65536', 'w+b' );
         return $file ? new self( $file ) : null;

@@ -31,7 +31,7 @@ return array(
                 ),
                 'content' => array(
                     'type' => 'string',
-                    'description' => 'The content for the comment. HTML is allowed and will be sanitized.',
+                    'description' => 'The content for the comment. HTML is allowed; WordPress removes what your account may not post.',
                 ),
                 'author_name' => array(
                     'type' => 'string',
@@ -103,7 +103,7 @@ return array(
                 ),
                 'content' => array(
                     'type' => 'string',
-                    'description' => 'The new content for the comment. HTML is allowed and will be sanitized.',
+                    'description' => 'The new content for the comment. HTML is allowed; WordPress removes what your account may not post.',
                 ),
                 'status' => array(
                     'type' => 'string',
@@ -279,7 +279,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\Comments\\Reply_To_Comment' => array(
-        'description' => 'Replies to a WordPress comment as the connected user, the same as Reply on the Comments screen: the new comment is posted on the same post as the parent, threaded under it, and authored by the user the API key or OAuth grant belongs to (there is no way to reply as someone else). Required: `comment_id` (the comment being replied to), `content` (the reply text; HTML is sanitized). Optional: `approve_parent` (default false) — when the parent comment is pending, approve it too ("Approve and Reply"); ignored when the parent is not pending. The caller must be able to edit the post (WordPress\'s edit_post check, as in wp-admin). Refused when the post is a draft, pending review or in the Trash, when its comments are closed, when the parent comment is spam or trashed, and when the content is empty. The reply is approved automatically, as WordPress does for moderators. Returns the new reply in the same shape as `wp_get_comment` — { id, post, author_name, author_email, content (raw), status, date, parent, link } — plus `parent_approved` (bool) when approve_parent was requested. Related: `wp_approve_comment`, `wp_create_comment` for a new top-level comment, `wp_update_comment` to edit a reply.',
+        'description' => 'Replies to a WordPress comment as the connected user, the same as Reply on the Comments screen: the new comment is posted on the same post as the parent, threaded under it, and authored by the user the API key or OAuth grant belongs to (there is no way to reply as someone else). Required: `comment_id` (the comment being replied to), `content` (the reply text; WordPress removes HTML your account may not post). Optional: `approve_parent` (default false) — when the parent comment is pending, approve it too ("Approve and Reply"); ignored when the parent is not pending. The caller must be able to edit the post (WordPress\'s edit_post check, as in wp-admin). Refused when the post is a draft, pending review or in the Trash, when its comments are closed, when the parent comment is spam or trashed, and when the content is empty. The reply is approved automatically, as WordPress does for moderators. Returns the new reply in the same shape as `wp_get_comment` — { id, post, author_name, author_email, content (raw), status, date, parent, link } — plus `parent_approved` (bool) when approve_parent was requested. Related: `wp_approve_comment`, `wp_create_comment` for a new top-level comment, `wp_update_comment` to edit a reply.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -289,7 +289,7 @@ return array(
                 ),
                 'content' => array(
                     'type' => 'string',
-                    'description' => 'The reply text. HTML is allowed and will be sanitized.',
+                    'description' => 'The reply text. HTML is allowed; WordPress removes what your account may not post.',
                 ),
                 'approve_parent' => array(
                     'type' => 'boolean',

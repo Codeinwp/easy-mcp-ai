@@ -570,8 +570,7 @@ class Authorization_Endpoint {
             );
         }
 
-        $expected_resource = rest_url( self::NAMESPACE_V1 . '/mcp' );
-        if ( ! Token_Endpoint::resource_matches( $params['resource'], $expected_resource ) ) {
+        if ( ! Token_Endpoint::is_this_server( $params['resource'] ) ) {
             return new \WP_Error(
                 'invalid_target',
                 __( 'Resource parameter does not match this server.', 'easy-mcp-ai' )
@@ -762,7 +761,7 @@ class Authorization_Endpoint {
 
     private function build_current_url( \WP_REST_Request $request ) {
         $base   = self::ISS_NONE === $this->iss_mode
-            ? rest_url( self::NAMESPACE_V1 . '/oauth/authorize' )
+            ? home_url( '/?easy_mcp_ai_oauth=authorize' )
             : Discovery::authorization_endpoint( self::ISS_RESOURCE === $this->iss_mode ? Discovery::ISSUER_RESOURCE : Discovery::ISSUER_SITE );
         $params = $request->get_query_params();
         if ( ! empty( $params ) ) {

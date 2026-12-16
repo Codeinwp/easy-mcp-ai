@@ -433,7 +433,7 @@ abstract class Element_Write_Tool extends Base_Tool {
             $cut = Detailed_Runtime_Error::CONTINUED === substr( $why, -strlen( Detailed_Runtime_Error::CONTINUED ) );
             $why = $cut ? $e->get_details() : $why . ' ' . $e->get_details();
         }
-        return Detailed_Runtime_Error::fitted( $done . $why );
+        return Detailed_Runtime_Error::fitted( $done . $why, $e );
     }
 
     private static function status_of( int $id ): string {

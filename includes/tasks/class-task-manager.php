@@ -439,6 +439,9 @@ class Task_Manager {
             if ( ! $this->oauth_audience_matches( isset( $token['resource'] ) ? (string) $token['resource'] : '' ) ) {
                 return null;
             }
+            if ( ! \Easy_MCP_AI\Auth\Connect_Policy::owner_may_use( (int) $row['wp_user_id'], \Easy_MCP_AI\Auth\Connect_Policy::OAUTH_GRANT_CHANNELS ) ) {
+                return null;
+            }
             return array( 'allowed_tools' => \Easy_MCP_AI\OAuth\Scope_Map::resolve_allowed_tools( (string) $token['scope'] ) );
         }
         $token = $this->server->get_token_manager()->get_token_by_id( (int) $row['token_id'] );
@@ -451,6 +454,9 @@ class Task_Manager {
         if ( \Easy_MCP_AI\Auth\Token_Manager::is_bound_elsewhere( $token ) ) {
             return null;
         }
+        if ( ! \Easy_MCP_AI\Auth\Connect_Policy::owner_may_use( (int) $row['wp_user_id'], \Easy_MCP_AI\Auth\Token_Manager::issuing_channels( $token ) ) ) {
+            return null;
+        }
         return array( 'allowed_tools' => null );
     }
 
@@ -458,8 +464,7 @@ class Task_Manager {
         if ( ! class_exists( '\\Easy_MCP_AI\\OAuth\\Token_Endpoint' ) ) {
             return false;
         }
-        $canonical = \rest_url( 'easy-mcp-ai/v1/mcp' );
-        return \Easy_MCP_AI\OAuth\Token_Endpoint::resource_matches( '' !== $resource ? $resource : $canonical, $canonical );
+        return '' === $resource || \Easy_MCP_AI\OAuth\Token_Endpoint::is_this_server( $resource );
     }
 
     protected function oauth_token_row( $token_id ) {

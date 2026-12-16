@@ -413,7 +413,7 @@ class Replace_In_Post extends Base_Tool {
 
     private static function content_layout_builder( object $post ): ?Layout_Adapter {
         foreach ( Builder_Registry::present() as $adapter ) {
-            if ( array() === $adapter->layout_meta_keys() && $adapter->owns( $post ) ) {
+            if ( $adapter->content_holds_layout( $post ) ) {
                 return $adapter;
             }
         }

@@ -6,6 +6,7 @@ use Easy_MCP_AI\Builders\Layout_Lock;
 use Easy_MCP_AI\Cache\Cache_Purger;
 use Easy_MCP_AI\Cache\Purge_Request;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
+use Easy_MCP_AI\MCP\Html_Loss_Guard;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
 use Easy_MCP_AI\Tools\Posts\Replace_In_Post;
@@ -23,7 +24,7 @@ class Restore_Revision extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance page it also puts back the Breakdance layout kept in the revision, through Breakdance\'s own save, and reports it as `layout`; `restored` is false when that layout could not be put back (`layout.note` says why). A post a plugin stores its own settings in (a WPForms form or template, a Meta Box or ACF definition) is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in it on save, which can leave those settings unreadable.';
+        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }, plus `content_filtered: true` when WordPress filtered HTML out of the restored content because you cannot post unfiltered HTML. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance page it also puts back the Breakdance layout kept in the revision, through Breakdance\'s own save, and reports it as `layout`; `restored` is false when that layout could not be put back (`layout.note` says why). A post a plugin stores its own settings in (a WPForms form or template, a Meta Box or ACF definition) is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in it on save, which can leave those settings unreadable.';
     }
 
     public function get_category() {
@@ -107,11 +108,19 @@ class Restore_Revision extends Base_Tool {
             if ( '' !== $lock && ! $held() ) {
                 throw new \RuntimeException( sprintf( 'This restore of post %d ran longer than %d seconds and another edit took over, so revision %d was not restored and nothing was written.', $parent_id, Layout_Lock::TTL, $revision_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
+            $revision = get_post( $revision_id );
+            if ( is_object( $revision ) ) {
+                Html_Loss_Guard::copied( (string) $revision->post_content, (string) $revision->post_excerpt );
+            }
             $result = wp_restore_post_revision( $revision_id );
             if ( false === $result ) {
                 throw new \RuntimeException( 'Restore failed.' );
             }
             $reply = array( 'restored' => true, 'post_id' => $parent_id, 'revision_id' => $revision_id );
+            $saved = get_post( $parent_id );
+            if ( is_object( $revision ) && is_object( $saved ) && (string) $saved->post_content !== (string) $revision->post_content ) {
+                $reply['content_filtered'] = true;
+            }
             $layer = $this->clear_elementor_caches( $parent_id );
             if ( null !== $layer ) {
                 $reply['elementor_cache'] = $layer;

@@ -461,10 +461,10 @@ class List_CPT_Items extends Base_Tool {
     }
 
     public static function refuse_meta_filter_beyond_readable_statuses( string $post_type, $status ): void {
-        list( $edit_others, $read_private ) = self::other_authors_capabilities( $post_type );
+        list( $edit_others, $read_private, $edit_published ) = Readable_Rows::other_authors_capabilities( $post_type );
 
         foreach ( self::requested_statuses( $status ) as $one ) {
-            foreach ( self::capabilities_to_read_others_in( $one, $edit_others, $read_private ) as $needed ) {
+            foreach ( Readable_Rows::capabilities_to_read_others_in( $one, $edit_others, $read_private, $edit_published ) as $needed ) {
                 if ( ! current_user_can( $needed ) ) {
                     throw new \RuntimeException( sprintf( 'meta_query with status %1$s refused: it can match other authors\' items you cannot read, and the total would reveal their meta values (needs %2$s).', $one, $needed ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
                 }
@@ -489,29 +489,6 @@ class List_CPT_Items extends Base_Tool {
         return array_values( array_unique( $statuses ) );
     }
 
-    private static function other_authors_capabilities( string $post_type ): array {
-        $type = get_post_type_object( $post_type );
-        $cap  = is_object( $type ) && isset( $type->cap ) ? (object) $type->cap : (object) array();
-        return array(
-            isset( $cap->edit_others_posts ) ? (string) $cap->edit_others_posts : 'edit_others_posts',
-            isset( $cap->read_private_posts ) ? (string) $cap->read_private_posts : 'read_private_posts',
-        );
-    }
-
-    private static function capabilities_to_read_others_in( string $one, string $edit_others, string $read_private ): array {
-        $object = function_exists( 'get_post_status_object' ) ? get_post_status_object( $one ) : null;
-        if ( 'publish' === $one || ( is_object( $object ) && ! empty( $object->public ) ) ) {
-            return array();
-        }
-        if ( 'any' === $one ) {
-            return array( $edit_others, $read_private );
-        }
-        if ( 'private' === $one || ( is_object( $object ) && ! empty( $object->private ) ) ) {
-            return array( $read_private );
-        }
-        return array( $edit_others );
-    }
-
     public static function dispatch( \WP_REST_Request $request, string $post_type, array $vars ): \WP_REST_Response {
         $hook     = 'rest_' . $post_type . '_query';
         $applied  = false;
@@ -522,11 +499,14 @@ class List_CPT_Items extends Base_Tool {
             $applied = true;
             return Id_Tiebreak::mark( List_CPT_Items::merge_query_vars( is_array( $args ) ? $args : array(), $vars ) );
         };
+        $readable = Readable_Rows::filter( 'edit' === $request->get_param( 'context' ) ? 'edit' : 'view' );
         add_filter( $hook, $callback, self::QUERY_FILTER_PRIORITY, 2 );
         add_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX, 2 );
+        add_filter( 'posts_clauses_request', $readable, PHP_INT_MAX, 2 );
         try {
             $response = rest_do_request( $request );
         } finally {
+            remove_filter( 'posts_clauses_request', $readable, PHP_INT_MAX );
             remove_filter( 'posts_clauses_request', array( Id_Tiebreak::class, 'clauses' ), PHP_INT_MAX );
             remove_filter( $hook, $callback, self::QUERY_FILTER_PRIORITY );
         }

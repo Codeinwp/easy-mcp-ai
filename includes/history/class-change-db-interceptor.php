@@ -388,6 +388,7 @@ class Change_DB_Interceptor {
                         break;
                     }
                 }
+                $pk = $this->inserted_as_zero( $p, $pk, $after );
             }
         }
 
@@ -526,6 +527,13 @@ class Change_DB_Interceptor {
             $values[] = $val;
         }
         return array( $desc['type'], implode( ':', $values ) );
+    }
+
+    private function inserted_as_zero( array $p, $pk, $after ) {
+        if ( null !== $pk || ! is_array( $after ) || ! in_array( $p['op'], array( 'INSERT', 'REPLACE' ), true ) ) {
+            return $pk;
+        }
+        return array_key_exists( 'id', $after ) && is_scalar( $after['id'] ) && '0' === (string) $after['id'] ? '0' : $pk;
     }
 
     private function insert_identity_candidates( $table, $sql, $pk ) {

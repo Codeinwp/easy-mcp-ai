@@ -61,7 +61,7 @@ class Update_Post extends Base_Tool {
                 ),
                 'content'        => array(
                     'type'        => 'string',
-                    'description' => 'The new content for the post. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
+                    'description' => 'The new content for the post. HTML is allowed; markup WordPress would remove for your account (a script, an iframe) is refused, naming it.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'         => array(
                     'type'        => 'string',
@@ -70,7 +70,7 @@ class Update_Post extends Base_Tool {
                 ),
                 'excerpt'        => array(
                     'type'        => 'string',
-                    'description' => 'The new excerpt for the post. HTML is accepted and sanitized by WordPress per the calling user\'s capability.',
+                    'description' => 'The new excerpt for the post. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
                 ),
                 'categories'     => array(
                     'type'        => 'array',
@@ -151,6 +151,7 @@ class Update_Post extends Base_Tool {
                     'description' => 'Fields to set to an empty string: any of title, content, excerpt. An empty string passed for one of those fields keeps the current value; naming it here is how to blank it. WordPress refuses an update that would leave title, content and excerpt all empty.',
                 ),
                 'resave'         => self::resave_property( 'meta, terms, the featured image, sticky, template or format' ),
+                Content_Hash::EXPECTED => Content_Hash::expected_property(),
             ),
             'required'   => array( 'post_id' ),
         );
@@ -201,19 +202,33 @@ class Update_Post extends Base_Tool {
         $vendor_blocks = $this->settle_vendor_blocks( $params, $post_id );
 
         $tag_names       = Create_Post::prepare_term_arguments( $arguments, $params );
-        $created_tag_ids = null === $tag_names ? null : Create_Post::resolve_tag_names( $tag_names, $params );
+        $created_tag_ids = null;
+        $sent = null === $tag_names ? $params : $params + array( 'tags' => array() );
 
-        $echoed = self::echoed_fields( $params, self::ECHOED_FIELDS );
+        $echoed = self::echoed_fields( $sent, self::ECHOED_FIELDS );
         $fields = implode( ',', array_merge( array( 'id', 'title', 'status', 'modified', 'link' ), $echoed, $meta_sent ? array( 'meta' ) : array() ) );
-        list( $data, $unstored ) = $translation->alone( $params, $arguments )
+        $alone = $translation->alone( $sent, $arguments );
+        if ( $alone ) {
+            Content_Hash::refuse_if_changed( $post_id, $arguments );
+        }
+        list( $data, $unstored ) = $alone
             ? array( $this->rest_request( 'GET', '/wp/v2/posts/' . $post_id, array( 'context' => 'edit' ), $fields ), array() )
             : $this->with_meta_watched(
                 $params,
                 'post',
                 'post',
                 $post_id,
-                function () use ( $post_id, $params, $fields, $arguments ) {
-                    return $this->rest_post_update( 'PUT', '/wp/v2/posts/' . $post_id, $params, $fields, $post_id, ! empty( $arguments['resave'] ) );
+                function () use ( $post_id, $params, $fields, $arguments, $tag_names, &$created_tag_ids ) {
+                    return Content_Hash::while_unchanged(
+                        $post_id,
+                        $arguments,
+                        function () use ( $post_id, $params, $fields, $arguments, $tag_names, &$created_tag_ids ) {
+                            if ( null !== $tag_names ) {
+                                $created_tag_ids = Create_Post::resolve_tag_names( $tag_names, $params );
+                            }
+                            return $this->rest_post_update( 'PUT', '/wp/v2/posts/' . $post_id, $params, $fields, $post_id, ! empty( $arguments['resave'] ) );
+                        }
+                    );
                 }
             );
 
@@ -262,8 +277,8 @@ class Update_Post extends Base_Tool {
         if ( is_int( $value ) ) {
             return true;
         }
-        if ( is_string( $value ) && 1 === preg_match( '/^\s*[+-]?[0-9]+\s*$/', $value ) ) {
-            return true;
+        if ( is_string( $value ) && 1 === preg_match( '/^\s*([+-]?)0*([0-9]+)\s*$/', $value, $digits ) ) {
+            return '0' === $digits[2] || ( '-' === $digits[1] ? '-' : '' ) . $digits[2] === (string) (int) $value;
         }
         if ( ( ! is_float( $value ) && ! is_string( $value ) ) || ! is_numeric( $value ) ) {
             return false;
@@ -314,8 +329,9 @@ class Update_Post extends Base_Tool {
             $params['format'] = sanitize_text_field( $arguments['format'] );
         }
 
-        if ( isset( $arguments['author'] ) ) {
-            $params['author'] = absint( $arguments['author'] );
+        $author = isset( $arguments['author'] ) ? self::optional_id_arg( $arguments['author'], 'author', 'the ID of a user' ) : 0;
+        if ( $author > 0 ) {
+            $params['author'] = $author;
         }
 
         if ( ! empty( $arguments['template'] ) ) {

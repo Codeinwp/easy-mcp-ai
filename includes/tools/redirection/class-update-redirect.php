@@ -56,9 +56,9 @@ class Update_Redirect extends Base_Tool {
     }
 
     public function describe( array $arguments ) {
-        $id = isset( $arguments['id'] ) && is_numeric( $arguments['id'] ) ? (int) $arguments['id'] : 0;
         try {
-            $item = $id > 0 ? $this->find_redirect( $id ) : null;
+            $id   = $this->parse_redirect_id( $arguments['id'] ?? null, 'id' );
+            $item = $this->find_redirect( $id );
         } catch ( \Throwable $e ) {
             $item = null;
         }
@@ -80,7 +80,7 @@ class Update_Redirect extends Base_Tool {
     public function execute( array $arguments ) {
         $this->require_redirection();
         $this->validate_required( $arguments, array( 'id' ) );
-        $id = $this->parse_required_id( $arguments['id'], 'id' );
+        $id = $this->parse_redirect_id( $arguments['id'], 'id' );
 
         $content     = array_filter(
             self::CONTENT_FIELDS,

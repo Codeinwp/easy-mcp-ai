@@ -12,6 +12,8 @@ final class Connect_Policy {
     const CHANNEL_SELF_KEY  = 'self_service_key';
     const CHANNEL_ADMIN_KEY = 'admin_key';
 
+    const OAUTH_GRANT_CHANNELS = array( self::CHANNEL_OAUTH, self::CHANNEL_DEVICE );
+
     const FLOOR_OPTION = 'easy_mcp_ai_oauth_min_capability';
 
     const DEFAULT_FLOOR = 'publish_posts';
@@ -37,6 +39,22 @@ final class Connect_Policy {
         }
         $floor = self::channel_floor( $channel );
         return self::decide( (bool) \user_can( $user, $floor['capability'] ), (bool) \user_can( $user, self::ALWAYS_CAPABILITY ), $floor['filtered'], $user, $channel );
+    }
+
+    public static function owner_may_use( int $user_id, array $channels ): bool {
+        $user = $user_id > 0 ? \get_userdata( $user_id ) : false;
+        if ( ! is_object( $user ) || empty( $user->ID ) ) {
+            return false;
+        }
+        if ( \is_multisite() && ! \is_super_admin( $user_id ) && ! \is_user_member_of_blog( $user_id, \get_current_blog_id() ) ) {
+            return false;
+        }
+        foreach ( $channels as $channel ) {
+            if ( self::user_can_connect( $user, $channel ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function channel_floor( string $channel ): array {

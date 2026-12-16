@@ -211,7 +211,7 @@ class Update_Event extends Base_Tool {
             }
         }
         if ( isset( $arguments['venue'] ) ) {
-            $params['venue'] = absint( $arguments['venue'] );
+            $params['venue'] = self::whole_number_arg( $arguments['venue'], 'venue', 'the ID of a venue, or 0 for none', 0 );
         }
         if ( isset( $arguments['organizer'] ) ) {
             $organizers = $this->organizer_ids( $arguments['organizer'] );
@@ -237,13 +237,9 @@ class Update_Event extends Base_Tool {
         if ( array() === $raw ) {
             return array();
         }
-        $ids = is_array( $raw )
-            ? array_values( array_filter( array_map( 'absint', $raw ) ) )
-            : array_values( array_filter( array( absint( $raw ) ) ) );
-        if ( ! $ids ) {
-            throw new \InvalidArgumentException( 'Invalid organizer: send an array of organizer post IDs, or an empty array to remove every organizer.' );
-        }
-        return $ids;
+        return is_array( $raw )
+            ? self::whole_number_list( $raw, 'organizer', 'the ID of an organizer (1 or more)', 1 )
+            : array( self::whole_number_arg( $raw, 'organizer', 'a list of organizer IDs (1 or more), or an empty list to remove every organizer', 1 ) );
     }
 
     private function image_id( $value ) {

@@ -193,7 +193,7 @@ final class GP_Elements {
             $_REQUEST = array_merge( $request, $_POST );
             $metabox->save( $post_id );
         } catch ( \Throwable $e ) {
-            throw new \RuntimeException( sprintf( 'GP Premium\'s save of element %d stopped partway (%s), so some of its fields may be saved and others not. Read the element again before trying again.', $post_id, $e->getMessage() ), 0, $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw new \Easy_MCP_AI\MCP\Detailed_Runtime_Error( sprintf( 'GP Premium\'s save of element %d stopped partway, so some of its fields may be saved and others not. Read the element again before trying again.', $post_id ), 'GP Premium said: ' . (string) \Easy_MCP_AI\Text_Redactor::redact( $e->getMessage() ), $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         } finally {
             $_POST    = $post;
             $_REQUEST = $request;

@@ -71,7 +71,7 @@ trait Product_Terms {
             }
             $id = $attribute['id'];
             if ( $rest_validated ) {
-                if ( ! Update_Post::is_whole_number( $id ) ) {
+                if ( ! \rest_is_integer( $id ) ) {
                     continue;
                 }
                 $id = (int) $id;
@@ -90,7 +90,7 @@ trait Product_Terms {
             }
             $variation_id = $item['variation_id'] ?? null;
             if ( $rest_validated && array_key_exists( 'variation_id', $item ) ) {
-                if ( ! Update_Post::is_whole_number( $variation_id ) ) {
+                if ( ! \rest_is_integer( $variation_id ) ) {
                     continue;
                 }
                 $variation_id = (int) $variation_id;

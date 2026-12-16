@@ -110,14 +110,18 @@ class Create_Event extends Base_Tool {
         if ( isset( $arguments['all_day'] ) ) {
             $params['all_day'] = (bool) $arguments['all_day'];
         }
-        if ( isset( $arguments['venue'] ) && absint( $arguments['venue'] ) > 0 ) {
-            $params['venue'] = absint( $arguments['venue'] );
+        $venue = isset( $arguments['venue'] ) ? self::optional_id_arg( $arguments['venue'], 'venue', 'the ID of a venue, or 0 for none' ) : 0;
+        if ( $venue > 0 ) {
+            $params['venue'] = $venue;
         }
-        if ( isset( $arguments['organizer'] ) ) {
+        if ( isset( $arguments['organizer'] ) && ! self::is_empty_arg( $arguments['organizer'] ) ) {
             $raw_organizer = is_string( $arguments['organizer'] ) ? json_decode( $arguments['organizer'], true ) : $arguments['organizer'];
+            if ( null === $raw_organizer ) {
+                $raw_organizer = $arguments['organizer'];
+            }
             $organizer_ids = is_array( $raw_organizer )
-                ? array_values( array_filter( array_map( 'absint', $raw_organizer ) ) )
-                : array_filter( array( absint( $raw_organizer ) ) );
+                ? array_values( array_filter( self::whole_number_list( $raw_organizer, 'organizer', 'the ID of an organizer, or 0 for none', 0 ) ) )
+                : array_filter( array( self::optional_id_arg( $raw_organizer, 'organizer', 'the ID of an organizer, or a list of them' ) ) );
             if ( ! empty( $organizer_ids ) ) {
                 $params['organizer'] = $organizer_ids;
             }

@@ -35,6 +35,18 @@ trait Redirection_Rest {
         }
     }
 
+    protected function parse_redirect_id( $value, string $label ): int {
+        if ( ( is_int( $value ) && $value >= 0 ) || ( is_string( $value ) && ctype_digit( $value ) ) ) {
+            return (int) $value;
+        }
+        $from = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_redirection_list_redirects' ) ? ' from wp_redirection_list_redirects' : '';
+        throw new \InvalidArgumentException( sprintf( 'Invalid %s: must be a redirect id%s (a whole number, 0 or more), got: %s', $label, $from, wp_json_encode( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+    }
+
+    protected static function list_redirects_hint(): string {
+        return \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_redirection_list_redirects' ) ? ' List redirects with wp_redirection_list_redirects.' : '';
+    }
+
     protected function find_redirect( int $id ): ?array {
         $data = $this->rest_request(
             'GET',
@@ -56,7 +68,7 @@ trait Redirection_Rest {
     protected function require_redirect( int $id ): array {
         $item = $this->find_redirect( $id );
         if ( null === $item ) {
-            throw new \InvalidArgumentException( sprintf( 'No redirect with id %d. List redirects with wp_redirection_list_redirects.', $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw new \InvalidArgumentException( sprintf( 'No redirect with id %d.%s', $id, self::list_redirects_hint() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return $item;
     }

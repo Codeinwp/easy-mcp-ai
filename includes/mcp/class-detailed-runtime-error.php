@@ -13,8 +13,8 @@ class Detailed_Runtime_Error extends \RuntimeException {
 
     private $validation = false;
 
-    public function __construct( string $message, string $details = '' ) {
-        parent::__construct( $message );
+    public function __construct( string $message, string $details = '', ?\Throwable $previous = null ) {
+        parent::__construct( $message, 0, $previous );
         $this->details = $details;
     }
 
@@ -30,9 +30,9 @@ class Detailed_Runtime_Error extends \RuntimeException {
         return self::validation( self::fitted( $message ) );
     }
 
-    public static function fitted( string $message ): self {
+    public static function fitted( string $message, ?\Throwable $previous = null ): self {
         if ( Refusal_Text::fits( $message ) ) {
-            return new self( $message );
+            return new self( $message, '', $previous );
         }
         $budget = Detailed_Tool_Error::MAX_MESSAGE - strlen( self::CONTINUED );
         do {
@@ -44,7 +44,7 @@ class Detailed_Runtime_Error extends \RuntimeException {
             $short   = rtrim( $short, ' ,;:—' ) . self::CONTINUED;
             $budget -= 10;
         } while ( ! Refusal_Text::fits( $short ) && $budget > 20 );
-        return new self( $short, $message );
+        return new self( $short, $message, $previous );
     }
 
     private static function validation( self $error ): self {

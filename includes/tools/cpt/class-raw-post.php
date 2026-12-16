@@ -10,6 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Raw_Post {
 
     public static function row( $id ): ?array {
+        if ( ! ( is_int( $id ) || ( is_string( $id ) && '' !== $id && ctype_digit( $id ) ) ) || ! current_user_can( 'edit_post', (int) $id ) ) {
+            return null;
+        }
         $post = get_post( (int) $id );
         return is_object( $post ) ? self::columns( $post ) : null;
     }

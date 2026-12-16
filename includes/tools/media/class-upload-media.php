@@ -88,7 +88,7 @@ class Upload_Media extends Base_Tool {
                 ),
                 'caption'        => array(
                     'type'        => 'string',
-                    'description' => 'The caption for the media item. HTML is kept as far as WordPress allows it for your account.',
+                    'description' => 'The caption for the media item. HTML WordPress would remove for your account (a script, an iframe, an event handler) is refused, naming it, before the file is stored.',
                 ),
             ),
             'required'   => array( 'filename' ),
@@ -106,6 +106,7 @@ class Upload_Media extends Base_Tool {
         }
         if ( isset( $arguments['caption'] ) ) {
             $arguments['caption'] = self::markup_arg( $arguments, 'caption' );
+            \Easy_MCP_AI\MCP\Html_Loss_Guard::refuse_attachment_fields( array( 'post_excerpt' => $arguments['caption'] ) );
         }
         if ( self::given( $arguments, 'upload_id' ) ) {
             if ( self::given( $arguments, 'content_base64' ) ) {

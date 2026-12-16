@@ -281,6 +281,10 @@ return array(
                     'description' => 'When true, validate and apply the ops in memory and report the outcome without saving.',
                     'default' => false,
                 ),
+                'expected_content_sha256' => array(
+                    'type' => 'string',
+                    'description' => 'The content_sha256 a read of this post returned. When sent, the edit is refused, with nothing changed, if the post\'s content is no longer what that read saw (a person or another call saved it since): read it again and make the edit on what it holds now.',
+                ),
             ),
             'required' => array(
                 'post_id',

@@ -129,6 +129,10 @@ final class WPML_Adapter extends Translation_Adapter {
         }
     }
 
+    public function url_in( string $url, string $code ): string {
+        return (string) \apply_filters( 'wpml_permalink', $url, $code, false ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own filter.
+    }
+
     private function active_languages(): array {
         $languages = \apply_filters( 'wpml_active_languages', null, array( 'skip_missing' => 0 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own filter.
         return is_array( $languages ) ? $languages : array();

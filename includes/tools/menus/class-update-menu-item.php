@@ -141,7 +141,7 @@ class Update_Menu_Item extends Base_Tool {
         $request = new \WP_REST_Request( 'POST', '/wp/v2/menu-items/' . $item_id );
         foreach ( self::UPDATE_FIELDS as $argument => list( $param, $kind ) ) {
             if ( isset( $arguments[ $argument ] ) ) {
-                $request->set_param( $param, 'markup' === $kind ? self::markup_arg( $arguments, $argument ) : self::param_value( $kind, $arguments[ $argument ] ) );
+                $request->set_param( $param, 'markup' === $kind ? self::markup_arg( $arguments, $argument ) : self::param_value( $kind, $arguments[ $argument ], $argument ) );
             }
         }
 
@@ -150,6 +150,7 @@ class Update_Menu_Item extends Base_Tool {
             $request->set_param( $param, $value );
         }
         $sent     = $request->get_params();
+        $order    = Menu_Item_Stored_Fields::stored_order( $item_id );
         $writes   = new Menu_Item_Meta_Writes();
         $response = Menu_Write_Stop::existing(
             static function () use ( $writes, $request, $lent ) {
@@ -173,7 +174,7 @@ class Update_Menu_Item extends Base_Tool {
         if ( $response->is_error() ) {
             self::throw_rest_error( $response );
         }
-        $mismatch = Menu_Item_Stored_Fields::save_mismatch( $item_id, $sent, $writes );
+        $mismatch = Menu_Item_Stored_Fields::save_mismatch( $item_id, $sent + array( 'menu_order' => $order ), $writes );
         if ( null !== $mismatch ) {
             throw new \RuntimeException( sprintf( 'WordPress answered the update of menu item %1$d, but %2$s. Any other field sent may have been saved; read the item again before retrying.', $item_id, $mismatch ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -201,7 +202,7 @@ class Update_Menu_Item extends Base_Tool {
         if ( ! isset( $arguments['object_id'] ) ) {
             return;
         }
-        $object_id     = absint( $arguments['object_id'] );
+        $object_id     = self::param_value( 'int', $arguments['object_id'], 'object_id' );
         $stored_type   = (string) ( $before['type'] ?? '' );
         $stored_object = (string) ( $before['object'] ?? '' );
         $type          = isset( $arguments['object_type'] ) ? sanitize_text_field( $arguments['object_type'] ) : $stored_type;
@@ -241,12 +242,12 @@ class Update_Menu_Item extends Base_Tool {
         }
     }
 
-    private static function param_value( string $kind, $value ) {
+    private static function param_value( string $kind, $value, string $name ) {
         switch ( $kind ) {
             case 'url':
                 return esc_url_raw( $value );
             case 'int':
-                return absint( $value );
+                return self::whole_number_arg( $value, $name, 'a whole number of 0 or more', 0 );
             case 'target':
                 $target = sanitize_text_field( $value );
                 return '_self' === $target ? '' : $target;

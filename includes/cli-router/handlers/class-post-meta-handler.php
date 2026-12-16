@@ -152,6 +152,12 @@ final class Post_Meta_Handler extends Meta_Command {
         if ( in_array( $subcommand, self::WRITES, true ) && in_array( $type, \Easy_MCP_AI\Meta\Unregistered_Meta::CODE_POST_TYPES, true ) && ! Post_Adapter::is_rest_meta_key( $type, $key ) ) {
             $this->ctx->out->error( sprintf( self::MSG_REFUSED_VALUE, \Easy_MCP_AI\Meta\Unregistered_Meta::item_refusal( $type, $key, $post_id ) ) );
         }
+        if ( in_array( $subcommand, self::WRITES, true ) && '' !== $key ) {
+            $layout = \Easy_MCP_AI\Builders\Builder_Registry::layout_write_refusal( $post, array( $key => $key ) );
+            if ( null !== $layout ) {
+                $this->ctx->out->error( $layout );
+            }
+        }
         $cap  = isset( self::META_CAPS[ $subcommand ] ) ? self::META_CAPS[ $subcommand ] : 'edit_post_meta';
         $subtype = \Easy_MCP_AI\Meta\Meta_Key_Rule::subtype_of( 'post', $post_id, (string) $post->post_type );
 

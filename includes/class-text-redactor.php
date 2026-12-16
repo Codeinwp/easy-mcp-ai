@@ -97,16 +97,23 @@ class Text_Redactor {
                 if ( false !== strpos( $s, self::MASK ) ) {
                     return $s;
                 }
-                if ( preg_match( '/[a-z]/', $s ) && preg_match( '/[A-Z]/', $s ) && preg_match( '/[0-9]/', $s )
-                    && preg_match( '/[!@#$^*()\[\]{}<>~+|,;`]/', $s ) ) {
-                    return self::MASK;
-                }
-                return $s;
+                return self::is_salt_like( $s ) ? self::MASK : $s;
             },
             $text
         );
 
         return $text;
+    }
+
+    private static function is_salt_like( string $run ): bool {
+        foreach ( explode( "'", str_replace( '"', "'", $run ) ) as $stretch ) {
+            $bare = (string) preg_replace( '#<\\\\?/?[a-z][a-z0-9-]*\\\\?/?>#i', '', $stretch );
+            if ( strlen( $bare ) >= 32 && preg_match( '/[a-z]/', $bare ) && preg_match( '/[A-Z]/', $bare ) && preg_match( '/[0-9]/', $bare )
+                && preg_match( '/[!@#$^*()\[\]{}<>~+|,;`]/', $bare ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static function redact_value( $value, $key = '', $depth = 0 ) {

@@ -70,6 +70,7 @@ class Site_Option_Handler extends Command_Handler {
         $value = Read_Value::from_arg_or_stdin( $ctx->out, $args, 1 );
         $value = Read_Value::read( $ctx->out, $value, $inv->assoc );
 
+        Option_Handler::refuse_markup( $ctx, $value, $this->get_site_option( $key ), "site option '{$key}'" );
         $ctx->not_captured( self::NOT_CAPTURED );
         $named  = "Site option: {$key}";
         $before = $this->stored_row_before( $ctx, $key );
@@ -92,7 +93,8 @@ class Site_Option_Handler extends Command_Handler {
         $value = Read_Value::read( $ctx->out, $value, $inv->assoc );
 
         $value     = $this->sanitize_option( $key, $value );
-        $old_value = $this->sanitize_option( $key, $this->get_site_option( $key ) );
+        $current   = $this->get_site_option( $key );
+        $old_value = $this->sanitize_option( $key, $current );
 
         $ctx->not_captured( self::NOT_CAPTURED );
         $named  = "Site option: {$key}";
@@ -102,6 +104,7 @@ class Site_Option_Handler extends Command_Handler {
             $ctx->out->success( "Value passed for '{$key}' site option is unchanged." );
             return;
         }
+        Option_Handler::refuse_markup( $ctx, $value, $current, "site option '{$key}'" );
         if ( $this->update_site_option( $key, $value ) ) {
             Option_Handler::refuse_unstored( $ctx, Option_Handler::write_refusal( $this->stored_row( $key ), $before, $this->written_value( $key, $value ) ), 'site option', $named );
             $ctx->mark_changed();
@@ -178,7 +181,8 @@ class Site_Option_Handler extends Command_Handler {
             $patch_value = Read_Value::read( $ctx->out, array_pop( $key_path ), $inv->assoc );
         }
 
-        $old_value     = $this->sanitize_option( $key, $this->get_site_option( $key ) );
+        $current       = $this->get_site_option( $key );
+        $old_value     = $this->sanitize_option( $key, $current );
         $current_value = $old_value;
         if ( is_object( $current_value ) ) {
             $old_value = clone $current_value;
@@ -201,6 +205,7 @@ class Site_Option_Handler extends Command_Handler {
             $ctx->out->success( "Value passed for '{$key}' site option is unchanged." );
             return;
         }
+        Option_Handler::refuse_markup( $ctx, $patched_value, $current, "site option '{$key}'" );
         if ( $this->update_site_option( $key, $patched_value ) ) {
             Option_Handler::refuse_unstored( $ctx, Option_Handler::path_refusal( $this->stored_row( $key ), $before, $action, $key_path, $this->written_value( $key, $patched_value ) ), 'site option', $named );
             $ctx->mark_changed();

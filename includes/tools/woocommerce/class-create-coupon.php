@@ -103,7 +103,7 @@ class Create_Coupon extends Base_Tool {
             $params['date_expires'] = sanitize_text_field( $arguments['date_expires'] );
         }
         if ( isset( $arguments['usage_limit'] ) ) {
-            $params['usage_limit'] = absint( $arguments['usage_limit'] );
+            $params['usage_limit'] = self::optional_id_arg( $arguments['usage_limit'], 'usage_limit', 'a whole number of 0 or more (0 for no limit)' );
         }
         if ( isset( $arguments['minimum_amount'] ) ) {
             $params['minimum_amount'] = sanitize_text_field( $arguments['minimum_amount'] );

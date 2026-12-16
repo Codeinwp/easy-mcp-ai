@@ -144,8 +144,8 @@ class Create_Product_Variation extends Base_Tool {
 		if ( isset( $arguments['sku'] ) ) {
 			$params['sku'] = sanitize_text_field( $arguments['sku'] );
 		}
-		if ( isset( $arguments['stock_quantity'] ) ) {
-			$params['stock_quantity'] = (int) $arguments['stock_quantity'];
+		if ( isset( $arguments['stock_quantity'] ) && ! self::is_empty_arg( $arguments['stock_quantity'] ) ) {
+			$params['stock_quantity'] = self::whole_number_arg( $arguments['stock_quantity'], 'stock_quantity', 'a whole number (negative for backorders)' );
 		}
 		if ( isset( $arguments['manage_stock'] ) ) {
 			$params['manage_stock'] = (bool) $arguments['manage_stock'];

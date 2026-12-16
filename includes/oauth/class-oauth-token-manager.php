@@ -15,6 +15,12 @@ class OAuth_Token_Manager {
 
     const REFRESH_GRANT_ENDED = 'grant_ended';
 
+    const REFRESH_INELIGIBLE = 'account_ineligible';
+
+    const RECOVERY_MIN_AGE = 5;
+
+    const RECOVERY_WINDOW = 60;
+
     const TOKEN_PREFIX          = 'wpmcp_oat_';
     const DEFAULT_ACCESS_TTL   = 3600;
     const DEFAULT_REFRESH_TTL  = 2592000;
@@ -110,7 +116,7 @@ class OAuth_Token_Manager {
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; token lookup must be fresh.
         $row = $wpdb->get_row(
             $wpdb->prepare(
-                "SELECT id, wp_user_id, client_id, scope, resource, is_active, expires_at, refresh_parent_id FROM {$table} WHERE token_hash = %s LIMIT 1",
+                "SELECT id, wp_user_id, client_id, scope, resource, is_active, expires_at, refresh_parent_id, last_used_at FROM {$table} WHERE token_hash = %s LIMIT 1",
                 $token_hash
             ),
             ARRAY_A
@@ -135,13 +141,16 @@ class OAuth_Token_Manager {
         $throttle_key = 'easy_mcp_ai_oat_lu_' . (int) $row['id'];
         if ( ! \get_transient( $throttle_key ) ) {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Plugin-owned table write; throttled via transient.
-            $wpdb->update(
+            $recorded = $wpdb->update(
                 $table,
                 array( 'last_used_at' => current_time( 'mysql', true ) ),
                 array( 'id' => (int) $row['id'] ),
                 array( '%s' ),
                 array( '%d' )
             );
+            if ( false === $recorded && empty( $row['last_used_at'] ) ) {
+                return null;
+            }
             \set_transient( $throttle_key, 1, 60 );
         }
 
@@ -216,6 +225,10 @@ class OAuth_Token_Manager {
                 return false;
             }
             $chain_id = ! empty( $row['refresh_parent_id'] ) ? (int) $row['refresh_parent_id'] : (int) $row['id'];
+            $recovery = $this->recover_lost_rotation( $row, $chain_id, $client_id );
+            if ( null === $recovery || is_array( $recovery ) || is_string( $recovery ) ) {
+                return $recovery;
+            }
             $settled  = $this->successor_settles( $chain_id );
             if ( null === $settled ) {
                 return null;
@@ -232,13 +245,11 @@ class OAuth_Token_Manager {
             return false;
         }
 
-        $grant_end = Grant_End::for_grant( (int) $row['wp_user_id'], $client_id );
-        if ( false === $grant_end ) {
-            return null;
+        $gate = $this->mint_gate( $row, $client_id );
+        if ( ! is_array( $gate ) ) {
+            return $gate;
         }
-        if ( Grant_End::has_ended( $grant_end, time() ) ) {
-            return self::REFRESH_GRANT_ENDED;
-        }
+        $grant_end = $gate['grant_end'];
 
         if ( ! self::refresh_is_live( $row, time() ) ) {
             return false;
@@ -284,6 +295,98 @@ class OAuth_Token_Manager {
             return null;
         }
 
+        $new_pair['wp_user_id'] = (int) $row['wp_user_id'];
+        return $new_pair;
+    }
+
+    private function mint_gate( array $row, string $client_id ) {
+        $grant_end = Grant_End::for_grant( (int) $row['wp_user_id'], $client_id );
+        if ( false === $grant_end ) {
+            return null;
+        }
+        if ( Grant_End::has_ended( $grant_end, time() ) ) {
+            return self::REFRESH_GRANT_ENDED;
+        }
+        if ( ! \Easy_MCP_AI\Auth\Connect_Policy::owner_may_use( (int) $row['wp_user_id'], \Easy_MCP_AI\Auth\Connect_Policy::OAUTH_GRANT_CHANNELS ) ) {
+            return self::REFRESH_INELIGIBLE;
+        }
+        return array( 'grant_end' => $grant_end );
+    }
+
+    private function recover_lost_rotation( array $row, int $chain_id, string $client_id ) {
+        global $wpdb;
+
+        $now = time();
+        if ( ! self::refresh_is_live( $row, $now ) ) {
+            return false;
+        }
+        $table = $wpdb->prefix . 'easy_mcp_ai_oauth_access_tokens';
+        $read  = new \Easy_MCP_AI\Database_Read( $wpdb );
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; the chain must be read fresh.
+        $successor = $wpdb->get_row(
+            $wpdb->prepare(
+                "SELECT id, is_active, last_used_at, created_at FROM {$table} WHERE refresh_parent_id = %d AND id > %d ORDER BY id LIMIT 1",
+                $chain_id,
+                (int) $row['id']
+            ),
+            ARRAY_A
+        );
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() ) {
+            return null;
+        }
+        if ( ! is_array( $successor ) || ! (int) $successor['is_active'] || ! empty( $successor['last_used_at'] ) || empty( $successor['created_at'] ) ) {
+            return false;
+        }
+        $age = $now - (int) strtotime( $successor['created_at'] . ' UTC' );
+        if ( $age < self::RECOVERY_MIN_AGE || $age > self::RECOVERY_WINDOW ) {
+            return false;
+        }
+        $successor_id = (int) $successor['id'];
+
+        $gate = $this->mint_gate( $row, $client_id );
+        if ( ! is_array( $gate ) ) {
+            return $gate;
+        }
+
+        $new_pair = $this->mint_pair( $client_id, (int) $row['wp_user_id'], (string) $row['resource'], (string) $row['scope'], $chain_id, $gate['grant_end'] );
+        if ( null === $new_pair ) {
+            return null;
+        }
+
+        $ended = gmdate( 'Y-m-d H:i:s', $now - 1 );
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; the compare-and-swap must hit the database.
+        $retired = $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$table} SET is_active = 0, refresh_expires_at = %s WHERE id = %d AND is_active = 1 AND last_used_at IS NULL",
+                $ended,
+                $successor_id
+            )
+        );
+        if ( 1 !== (int) $retired ) {
+            $wpdb->query(
+                $wpdb->prepare( "DELETE FROM {$table} WHERE id = %d", (int) $new_pair['token_id'] )
+            );
+        } else {
+            $wpdb->query(
+                $wpdb->prepare(
+                    "UPDATE {$table} SET is_active = 0, refresh_expires_at = %s WHERE refresh_parent_id = %d AND id > %d AND id < %d AND is_active = 1 AND last_used_at IS NULL AND created_at <= %s",
+                    $ended,
+                    $chain_id,
+                    $successor_id,
+                    (int) $new_pair['token_id'],
+                    gmdate( 'Y-m-d H:i:s', $now - self::RECOVERY_MIN_AGE )
+                )
+            );
+        }
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( false === $retired ) {
+            return null;
+        }
+        if ( 1 !== (int) $retired ) {
+            return false;
+        }
+        $this->log_refresh_event( 'lost_rotation_recovered', $chain_id, $client_id );
         $new_pair['wp_user_id'] = (int) $row['wp_user_id'];
         return $new_pair;
     }

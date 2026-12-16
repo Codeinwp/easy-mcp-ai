@@ -18,7 +18,7 @@ class Create_Post extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Creates a new WordPress post. Required: `title` (unless `allow_empty_title` is true and `content` or `excerpt` is given). Optional: `content` (HTML/Gutenberg blocks accepted; sanitized by WordPress per the calling user capability), `status` (publish/draft/pending/private/future, or any other non-internal status registered on this site — default draft; use "future" with `date` or `date_gmt` to schedule), `date` (ISO 8601 site time, e.g. 2026-06-01T09:00:00), `date_gmt` (ISO 8601 GMT; send `date` or `date_gmt`, not both), `excerpt`, `categories` (array of category IDs), `tags` (array of tag IDs), `tag_names` (array of tag names or slugs; a missing tag is created, as WordPress does for tags typed in the editor), `tax_input` (object: taxonomy slug → array of term IDs, for any taxonomy of posts shown in the REST API), `password` (protects the post; a password-protected post cannot be sticky), `featured_media` (attachment ID), `slug`, `format` (standard/aside/chat/gallery/link/image/quote/status/video/audio), `author` (user ID), `template` (theme file slug for the post template), `comment_status` (open/closed), `ping_status` (open/closed), `sticky`, `allow_empty_title` (boolean, default false: WordPress itself refuses only a post whose title, content and excerpt are all empty). If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), `status` is silently overridden to `draft` regardless of the value supplied. Optional `meta` (object of meta key-value pairs; only REST-registered keys persist, including the SEO keys of enabled plugin integrations, and dropped keys are reported back as `meta_ignored` with a `notice`). Returns { id, title, status, link, date }, plus `created_tag_ids` when `tag_names` was given. Revisions are created automatically on each update.' . Translation_Write::description();
+        return 'Creates a new WordPress post. Required: `title` (unless `allow_empty_title` is true and `content` or `excerpt` is given). Optional: `content` (HTML/Gutenberg blocks accepted; markup WordPress would remove for the calling user is refused), `status` (publish/draft/pending/private/future, or any other non-internal status registered on this site — default draft; use "future" with `date` or `date_gmt` to schedule), `date` (ISO 8601 site time, e.g. 2026-06-01T09:00:00), `date_gmt` (ISO 8601 GMT; send `date` or `date_gmt`, not both), `excerpt`, `categories` (array of category IDs), `tags` (array of tag IDs), `tag_names` (array of tag names or slugs; a missing tag is created, as WordPress does for tags typed in the editor), `tax_input` (object: taxonomy slug → array of term IDs, for any taxonomy of posts shown in the REST API), `password` (protects the post; a password-protected post cannot be sticky), `featured_media` (attachment ID), `slug`, `format` (standard/aside/chat/gallery/link/image/quote/status/video/audio), `author` (user ID), `template` (theme file slug for the post template), `comment_status` (open/closed), `ping_status` (open/closed), `sticky`, `allow_empty_title` (boolean, default false: WordPress itself refuses only a post whose title, content and excerpt are all empty). If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), `status` is silently overridden to `draft` regardless of the value supplied. Optional `meta` (object of meta key-value pairs; only REST-registered keys persist, including the SEO keys of enabled plugin integrations, and dropped keys are reported back as `meta_ignored` with a `notice`). Returns { id, title, status, link, date }, plus `created_tag_ids` when `tag_names` was given. Revisions are created automatically on each update.' . Translation_Write::description();
     }
 
     public function get_redacted_arguments() {
@@ -52,7 +52,7 @@ class Create_Post extends Base_Tool {
                 ),
                 'content'        => array(
                     'type'        => 'string',
-                    'description' => 'The content for the post. HTML is allowed and will be sanitized.' . Vendor_Block_Rules::description( true ),
+                    'description' => 'The content for the post. HTML is allowed; markup WordPress would remove for your account (a script, an iframe) is refused, naming it.' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'         => array(
                     'type'        => 'string',
@@ -74,7 +74,7 @@ class Create_Post extends Base_Tool {
                 ),
                 'excerpt'        => array(
                     'type'        => 'string',
-                    'description' => 'The excerpt for the post. HTML is accepted and sanitized by WordPress per the calling user\'s capability.',
+                    'description' => 'The excerpt for the post. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
                 ),
                 'categories'     => array(
                     'type'        => 'array',
@@ -167,6 +167,7 @@ class Create_Post extends Base_Tool {
 
         $meta_sent = $this->apply_meta_argument( $arguments, $params );
         \Easy_MCP_AI\Meta\Sent_Meta_Keys::refuse_one_row_twice( $params['meta'] ?? array(), 'post', 'post' );
+        self::refuse_new_post_layout_meta( $params['meta'] ?? array() );
 
         self::refuse_future_without_date( $params );
         $vendor_blocks = $this->settle_vendor_blocks( $params );
@@ -282,8 +283,9 @@ class Create_Post extends Base_Tool {
             $params['date'] = sanitize_text_field( $arguments['date'] );
         }
 
-        if ( isset( $arguments['author'] ) ) {
-            $params['author'] = absint( $arguments['author'] );
+        $author = isset( $arguments['author'] ) ? self::optional_id_arg( $arguments['author'], 'author', 'the ID of a user' ) : 0;
+        if ( $author > 0 ) {
+            $params['author'] = $author;
         }
 
         if ( ! empty( $arguments['template'] ) ) {

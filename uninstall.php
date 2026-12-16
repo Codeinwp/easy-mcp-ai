@@ -127,6 +127,7 @@ $options = array( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.N
     'easy_mcp_ai_aioseo_settings_lock',
     'easy_mcp_ai_translation_lock',
     'easy_mcp_ai_theme_mods_lock',
+    'easy_mcp_ai_widgets_lock',
     'easy_mcp_ai_cptui_lock_post_type',
     'easy_mcp_ai_cptui_lock_taxonomy',
     'easy_mcp_ai_cloud_site_id',

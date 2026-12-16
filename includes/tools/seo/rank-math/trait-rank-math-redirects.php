@@ -35,6 +35,14 @@ trait Rank_Math_Redirects {
 		}
 	}
 
+	protected function parse_redirect_id( $value, string $label ): int {
+		if ( ( is_int( $value ) && $value >= 0 ) || ( is_string( $value ) && ctype_digit( $value ) ) ) {
+			return (int) $value;
+		}
+		$from = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_rm_list_redirects' ) ? ' from wp_rm_list_redirects' : '';
+		throw new \InvalidArgumentException( sprintf( 'Invalid %s: must be a redirect id%s (a whole number, 0 or more), got: %s', $label, $from, wp_json_encode( $value ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	}
+
 	protected function find_redirect( int $id ): ?array {
 		$row = \RankMath\Redirections\DB::get_redirection_by_id( $id );
 		return is_array( $row ) && isset( $row['id'] ) ? $row : null;
@@ -43,7 +51,8 @@ trait Rank_Math_Redirects {
 	protected function require_redirect( int $id ): array {
 		$row = $this->find_redirect( $id );
 		if ( null === $row ) {
-			throw new \InvalidArgumentException( sprintf( 'No Rank Math redirect with id %d. List redirects with wp_rm_list_redirects.', $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			$list = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_rm_list_redirects' ) ? ' List redirects with wp_rm_list_redirects.' : '';
+			throw new \InvalidArgumentException( sprintf( 'No Rank Math redirect with id %d.%s', $id, $list ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 		return $row;
 	}

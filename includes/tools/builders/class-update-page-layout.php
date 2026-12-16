@@ -191,7 +191,14 @@ class Update_Page_Layout extends Base_Tool {
     }
 
     public function get_approval_policy( array $arguments ) {
-        return self::is_dry_run( $arguments ) ? 'never' : 'inherit';
+        if ( self::is_dry_run( $arguments ) ) {
+            return 'never';
+        }
+        return array() === self::added_markup( $arguments ) ? 'inherit' : 'always';
+    }
+
+    private static function added_markup( array $arguments ): array {
+        return \Easy_MCP_AI\Html_Loss::introduced( $arguments['ops'] ?? null, null );
     }
 
     public function is_read_only_call( array $arguments ) {
@@ -210,8 +217,10 @@ class Update_Page_Layout extends Base_Tool {
         if ( count( $ops ) > 5 ) {
             $parts[] = sprintf( '%d more', count( $ops ) - 5 );
         }
-        $what = self::START_ELEMENTOR === ( $arguments['start'] ?? null ) ? 'Start an Elementor layout on post #%s and edit it: %s' : 'Edit the page builder layout of post #%s: %s';
-        return sprintf( $what, $post_id, array() === $parts ? 'no operations' : implode( ', ', $parts ) );
+        $what   = self::START_ELEMENTOR === ( $arguments['start'] ?? null ) ? 'Start an Elementor layout on post #%s and edit it: %s' : 'Edit the page builder layout of post #%s: %s';
+        $markup = self::added_markup( $arguments );
+        return sprintf( $what, $post_id, array() === $parts ? 'no operations' : implode( ', ', $parts ) )
+            . ( array() === $markup ? '' : sprintf( '. It adds code visitors\' browsers run: %s', \Easy_MCP_AI\Html_Loss::listed( $markup ) ) );
     }
 
     private static function describe_op( array $op ): string {

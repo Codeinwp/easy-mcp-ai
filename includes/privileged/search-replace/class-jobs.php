@@ -69,6 +69,12 @@ final class Jobs {
         if ( ! empty( $job['needs_network'] ) && ! self::network_user( $user_id ) ) {
             return 'The job reaches network tables, and the user who started it is no longer a super admin with manage_network_options.';
         }
+        if ( ! \Easy_MCP_AI\Auth\Connect_Policy::owner_may_use( $user_id, self::starting_channels( $job ) ) ) {
+            return 'The user who started the job may no longer connect AI clients to this site.';
+        }
+        if ( ! self::starting_credential_stands( $job ) ) {
+            return 'The connection that started the job was revoked or has ended.';
+        }
         if ( ! \Easy_MCP_AI\Config::get( 'easy_mcp_ai_audit_log_enabled', true ) ) {
             return 'The audit log was switched off; privileged work runs only while it is on.';
         }
@@ -79,6 +85,48 @@ final class Jobs {
             return 'Draft mode was set to Strict, and a live search-replace does not run under it.';
         }
         return null;
+    }
+
+    private static function starting_credential_stands( array $job ): bool {
+        $identity = isset( $job['identity'] ) ? (array) $job['identity'] : array();
+        if ( 'oauth' !== ( $identity['auth_source'] ?? '' ) ) {
+            $token_id = (int) ( $identity['token_id'] ?? 0 );
+            if ( $token_id < 1 ) {
+                return true;
+            }
+            $key = ( new \Easy_MCP_AI\Auth\Token_Manager() )->read_token_by_id( $token_id );
+            if ( ! is_array( $key ) || null !== \Easy_MCP_AI\Auth\Usable_Credentials::key_refusal( $key, time() ) ) {
+                return false;
+            }
+            $tools = json_decode( (string) ( $key['allowed_tools'] ?? '' ), true );
+            return is_array( $tools ) && \Easy_MCP_AI\Auth\Permission_Guard::allowlist_permits( $tools, self::TOOL_NAME );
+        }
+        global $wpdb;
+        $table   = $wpdb->prefix . 'easy_mcp_ai_oauth_consents';
+        $columns = \Easy_MCP_AI\OAuth\Grant_End::column_ready() ? 'scope, ends_at' : 'scope';
+        $read    = new \Easy_MCP_AI\Database_Read( $wpdb );
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; name is prefixed by $wpdb->prefix (trusted); read uncached on purpose, a revoke must stop the next step.
+        $row = $wpdb->get_row( $wpdb->prepare( "SELECT {$columns} FROM {$table} WHERE wp_user_id = %d AND client_id = %s LIMIT 1", (int) $job['user_id'], (string) ( $identity['oauth_client_id'] ?? '' ) ) );
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+        if ( $read->failed() || ! is_object( $row ) || '' === (string) $row->scope ) {
+            return false;
+        }
+        if ( \Easy_MCP_AI\OAuth\Grant_End::has_ended( isset( $row->ends_at ) ? $row->ends_at : null, time() ) ) {
+            return false;
+        }
+        return \Easy_MCP_AI\Auth\Permission_Guard::allowlist_permits( \Easy_MCP_AI\OAuth\Scope_Map::resolve_allowed_tools( (string) $row->scope ), self::TOOL_NAME );
+    }
+
+    private static function starting_channels( array $job ): array {
+        $identity = isset( $job['identity'] ) ? (array) $job['identity'] : array();
+        if ( 'oauth' === ( $identity['auth_source'] ?? '' ) ) {
+            return \Easy_MCP_AI\Auth\Connect_Policy::OAUTH_GRANT_CHANNELS;
+        }
+        $token_id = (int) ( $identity['token_id'] ?? 0 );
+        $token    = $token_id > 0 ? ( new \Easy_MCP_AI\Auth\Token_Manager() )->get_token_by_id( $token_id ) : null;
+        return is_array( $token )
+            ? \Easy_MCP_AI\Auth\Token_Manager::issuing_channels( $token )
+            : array( \Easy_MCP_AI\Auth\Connect_Policy::CHANNEL_SELF_KEY, \Easy_MCP_AI\Auth\Connect_Policy::CHANNEL_ADMIN_KEY );
     }
 
     public static function tick( $id ): void {

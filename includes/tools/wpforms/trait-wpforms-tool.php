@@ -27,7 +27,7 @@ trait WPForms_Tool {
         if ( is_int( $value ) && $value >= 0 ) {
             return $value;
         }
-        if ( is_string( $value ) && ctype_digit( $value ) ) {
+        if ( is_string( $value ) && ctype_digit( $value ) && self::integer_text_fits( $value ) ) {
             return (int) $value;
         }
         throw new \InvalidArgumentException( sprintf( 'Invalid field_id: must be a whole number, 0 or more, got: %s. %s', wp_json_encode( $value ), WPForms_Store::NOTHING_CHANGED ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped

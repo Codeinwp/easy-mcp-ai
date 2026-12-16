@@ -207,7 +207,7 @@ return array(
                 ),
                 'caption' => array(
                     'type' => 'string',
-                    'description' => 'The caption for the media item. HTML is kept as far as WordPress allows it for your account.',
+                    'description' => 'The caption for the media item. HTML WordPress would remove for your account (a script, an iframe, an event handler) is refused, naming it, before the file is stored.',
                 ),
             ),
             'required' => array(
@@ -234,11 +234,11 @@ return array(
                 ),
                 'caption' => array(
                     'type' => 'string',
-                    'description' => 'The new caption for the media item. HTML is kept as far as WordPress allows it for your account.',
+                    'description' => 'The new caption for the media item. HTML WordPress would remove for your account (a script, an iframe, an event handler) is refused, naming it, and nothing is saved.',
                 ),
                 'description' => array(
                     'type' => 'string',
-                    'description' => 'The new description for the media item. HTML is kept as far as WordPress allows it for your account.',
+                    'description' => 'The new description for the media item. HTML WordPress would remove for your account (a script, an iframe, an event handler) is refused, naming it, and nothing is saved.',
                 ),
                 'resave' => array(
                     'type' => 'boolean',
@@ -252,7 +252,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\Media\\Delete_Media' => array(
-        'description' => 'Permanently deletes a WordPress media attachment by ID. Required: `media_id`. Optional: `force` (boolean, default true). Media items bypass the trash — deletion is immediate and irreversible. Leave `force` at its default: passing `force=false` asks WordPress to trash the item instead, which fails with a 501 error on a default install, because trashing attachments requires the `MEDIA_TRASH` constant to be enabled in wp-config.php (it is off by default). The physical file on disk is also deleted along with all generated image sizes. Posts that reference this attachment via `featured_media` or inline `<img>` tags will show broken images. Returns { deleted: true, status, id }: `status` is "deleted" when the attachment no longer exists and "trash" when it was moved to the Trash (force=false with MEDIA_TRASH on), read from what WordPress did, not from `force`; if a plugin stops the trash or the delete, the call is an error.',
+        'description' => 'Deletes a WordPress media attachment by ID. Required: `media_id`. Optional: `force` (boolean, default false). With `force` false, WordPress moves the item to the Trash, which it does for attachments only while the `MEDIA_TRASH` constant is on in wp-config.php (off by default); otherwise the call is refused and deletes nothing. `force: true` deletes the item for good: the file on disk and all its generated image sizes are removed, history cannot bring them back, and posts that use it via `featured_media` or inline `<img>` tags show broken images. Send `force: true` only when the user asked to delete the item permanently. Returns { deleted: true, status, id }: `status` is "deleted" when the attachment no longer exists and "trash" when it was moved to the Trash, read from what WordPress did, not from `force`; if a plugin stops the trash or the delete, the call is an error.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -262,8 +262,8 @@ return array(
                 ),
                 'force' => array(
                     'type' => 'boolean',
-                    'description' => 'Whether to permanently delete rather than trash. Default true, and it should be left at true: attachments only support the trash when the MEDIA_TRASH constant is enabled in wp-config.php (off by default), so force=false returns a 501 rest_trash_not_supported error on a default install.',
-                    'default' => true,
+                    'description' => 'true deletes the item and its files for good; false (default) moves it to the Trash; while MEDIA_TRASH is off (the default) that is refused and nothing is deleted. Send true only when the user asked for a permanent delete.',
+                    'default' => false,
                 ),
             ),
             'required' => array(

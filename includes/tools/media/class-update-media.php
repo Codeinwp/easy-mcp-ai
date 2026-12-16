@@ -52,11 +52,11 @@ class Update_Media extends Base_Tool {
                 ),
                 'caption'     => array(
                     'type'        => 'string',
-                    'description' => 'The new caption for the media item. HTML is kept as far as WordPress allows it for your account.',
+                    'description' => 'The new caption for the media item. HTML WordPress would remove for your account (a script, an iframe, an event handler) is refused, naming it, and nothing is saved.',
                 ),
                 'description' => array(
                     'type'        => 'string',
-                    'description' => 'The new description for the media item. HTML is kept as far as WordPress allows it for your account.',
+                    'description' => 'The new description for the media item. HTML WordPress would remove for your account (a script, an iframe, an event handler) is refused, naming it, and nothing is saved.',
                 ),
                 'resave'      => self::resave_property( 'the alt text' ),
             ),

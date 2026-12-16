@@ -65,6 +65,16 @@ class Delete_Widget extends Base_Tool {
         $widget_id = $this->validate_rest_route_segment( $arguments['widget_id'], 'widget_id' );
         $force     = self::boolean_arg( $arguments, 'force', false, 'Nothing was deleted.' );
 
+        return Widget_Layout_Lock::hold(
+            $this->get_name(),
+            function () use ( $widget_id, $force ): array {
+                return $this->remove( $widget_id, $force );
+            }
+        );
+    }
+
+    private function remove( string $widget_id, bool $force ): array {
+        Widget_Layout_Lock::keep();
         $data   = (array) $this->rest_request( 'DELETE', '/wp/v2/widgets/' . $widget_id, array( 'force' => $force ) );
         $listed = self::sidebars_listing( $widget_id );
 
@@ -103,6 +113,7 @@ class Delete_Widget extends Base_Tool {
         foreach ( self::sidebars_listing( $widget_id ) as $sidebar ) {
             $sidebars[ $sidebar ] = array_values( array_diff( $sidebars[ $sidebar ], array( $widget_id ) ) );
         }
+        Widget_Layout_Lock::keep();
         wp_set_sidebars_widgets( $sidebars );
         return self::sidebars_listing( $widget_id );
     }

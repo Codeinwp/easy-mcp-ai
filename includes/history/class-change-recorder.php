@@ -91,6 +91,7 @@ class Change_Recorder {
         'easy_mcp_ai_cptui_lock_',
         'easy_mcp_ai_translatepress_lock_',
         'easy_mcp_ai_theme_mods_lock',
+        'easy_mcp_ai_widgets_lock',
         'easy_mcp_ai_cloud_register', 'easy_mcp_ai_cloud_key', 'easy_mcp_ai_cloud_site_id',
         'easy_mcp_ai_tool_policy_lock',
         'easy_mcp_ai_translation_lock',
@@ -452,14 +453,7 @@ class Change_Recorder {
     }
 
     private function revisions_available( $post ) {
-        $post_type = is_object( $post ) && isset( $post->post_type ) ? $post->post_type : '';
-        if ( '' !== $post_type && \function_exists( '\post_type_supports' ) && ! \post_type_supports( $post_type, 'revisions' ) ) {
-            return false;
-        }
-        if ( \function_exists( '\wp_revisions_enabled' ) && is_object( $post ) && ! \wp_revisions_enabled( $post ) ) {
-            return false;
-        }
-        return true;
+        return ! is_object( $post ) || Revision_Baseline::keeps_revisions( $post );
     }
 
     public function on_wp_after_insert_post( $post_id, $post, $update, $post_before ) {

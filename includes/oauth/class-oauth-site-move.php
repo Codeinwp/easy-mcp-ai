@@ -46,8 +46,7 @@ class OAuth_Site_Move {
 
     public static function moved(): bool {
         $recorded = self::recorded();
-        $current  = self::current_resource();
-        return '' !== $recorded && '' !== $current && ! Token_Endpoint::resource_matches( $recorded, $current );
+        return '' !== $recorded && '' !== self::current_resource() && ! Token_Endpoint::is_this_server( $recorded );
     }
 
     public static function active_rows( bool $idle_only = false ) {
@@ -69,7 +68,7 @@ class OAuth_Site_Move {
         foreach ( $rows as $row ) {
             $resource = (string) $row['resource'];
             if ( ! isset( $verdict[ $resource ] ) ) {
-                $verdict[ $resource ] = self::is_foreign( $resource, $current );
+                $verdict[ $resource ] = self::is_foreign( $resource );
             }
             $out[] = array(
                 'id'                 => (int) $row['id'],
@@ -85,8 +84,8 @@ class OAuth_Site_Move {
         return $out;
     }
 
-    private static function is_foreign( string $resource, string $current ): bool {
-        return '' !== $resource && ! Token_Endpoint::resource_matches( $resource, $current );
+    private static function is_foreign( string $resource ): bool {
+        return '' !== $resource && ! Token_Endpoint::is_this_server( $resource );
     }
 
     public static function foreign_rows( bool $idle_only = false, $rows = false ) {
@@ -206,13 +205,12 @@ class OAuth_Site_Move {
 
     private static function foreign_code_ids(): array {
         global $wpdb;
-        $current = self::current_resource();
-        $table   = self::tables()['codes'];
+        $table = self::tables()['codes'];
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- plugin-owned table; codes live ten minutes and are swept daily, so this set is small.
         $rows = $wpdb->get_results( "SELECT id, resource FROM `{$table}`", ARRAY_A );
         $ids  = array();
         foreach ( (array) $rows as $row ) {
-            if ( self::is_foreign( (string) $row['resource'], $current ) ) {
+            if ( self::is_foreign( (string) $row['resource'] ) ) {
                 $ids[] = (int) $row['id'];
             }
         }

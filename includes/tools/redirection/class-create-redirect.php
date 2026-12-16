@@ -115,12 +115,30 @@ class Create_Redirect extends Base_Tool {
         Protected_Sources::refuse( 'This source', $row );
         $stored = null !== $row && isset( $row['url'] ) && is_string( $row['url'] ) ? $row['url'] : self::stored_source( $source, $regex );
 
-        $before = $this->highest_redirect_id();
-        $data = $this->rest_request( 'POST', self::$redirection_ns . '/redirect', $body );
+        $before    = $this->highest_redirect_id();
+        $zero_free = null === $this->find_redirect( 0 );
+        $data  = $this->rest_request( 'POST', self::$redirection_ns . '/redirect', $body );
+        $items = self::rows( $data );
+        $listed_zero = in_array(
+            0,
+            array_map(
+                function ( array $item ): int {
+                    return isset( $item['id'] ) ? self::int_of( $item, 'id' ) : -1;
+                },
+                $items
+            ),
+            true
+        );
+        if ( $zero_free && ! $listed_zero ) {
+            $zero = $this->find_redirect( 0 );
+            if ( null !== $zero ) {
+                $items[] = $zero;
+            }
+        }
 
         return array(
             'created'  => true,
-            'redirect' => self::normalize_redirect( self::created_item( self::rows( $data ), $before, $stored, $body ) ),
+            'redirect' => self::normalize_redirect( self::created_item( $items, $before, $stored, $body, $zero_free ) ),
         );
     }
 
@@ -157,12 +175,13 @@ class Create_Redirect extends Base_Tool {
         return $fields;
     }
 
-    private static function created_item( array $items, int $before, string $stored, array $body ): array {
+    private static function created_item( array $items, int $before, string $stored, array $body, bool $zero_free ): array {
         $new = array_values(
             array_filter(
                 $items,
-                function ( array $item ) use ( $before ): bool {
-                    return self::int_of( $item, 'id' ) > $before;
+                function ( array $item ) use ( $before, $zero_free ): bool {
+                    $id = self::int_of( $item, 'id' );
+                    return $id > $before || ( $zero_free && 0 === $id && isset( $item['id'] ) );
                 }
             )
         );

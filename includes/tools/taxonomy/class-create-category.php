@@ -75,7 +75,7 @@ class Create_Category extends Base_Tool {
         }
 
         if ( isset( $arguments['parent'] ) ) {
-            $params['parent'] = absint( $arguments['parent'] );
+            $params['parent'] = self::optional_id_arg( $arguments['parent'], 'parent', 'the ID of a category, or 0 for none' );
         }
 
         $data = $this->rest_request( 'POST', '/wp/v2/categories', $params );

@@ -26,7 +26,7 @@ class Diagnostics_Site_Health {
     }
 
     private static function ensure_report_exists_before_first_read() {
-        if ( null === Diagnostics::last_run_at() ) {
+        if ( null === Diagnostics::last_run_at() || Diagnostics::from_earlier_version() ) {
             Diagnostics::maybe_run();
         }
     }

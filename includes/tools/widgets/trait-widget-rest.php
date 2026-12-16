@@ -97,6 +97,7 @@ trait Widget_Rest {
     }
 
     protected function apply_widget_position( string $widget_id, string $sidebar_id, int $position ): array {
+        $lost_before = Widget_Layout_Lock::is_lost();
         try {
             $current = $this->sidebar_widget_ids( $sidebar_id );
             $order   = array_values( array_diff( $current, array( $widget_id ) ) );
@@ -105,7 +106,15 @@ trait Widget_Rest {
 
             if ( $order !== $current ) {
                 $this->refuse_switched_off_route( 'PUT', '/wp/v2/sidebars/{id}' );
+                Widget_Layout_Lock::keep();
                 $saved = $this->rest_request( 'PUT', '/wp/v2/sidebars/' . $sidebar_id, array( 'widgets' => $order ), 'id,widgets' );
+                $loss = $lost_before ? null : Widget_Layout_Lock::take_loss();
+                if ( null !== $loss ) {
+                    return array(
+                        'applied' => false,
+                        'error'   => $loss,
+                    );
+                }
                 if ( isset( $saved['widgets'] ) && is_array( $saved['widgets'] ) ) {
                     $order = $this->widget_ids( $saved['widgets'] );
                 }
@@ -118,9 +127,10 @@ trait Widget_Rest {
                 'sidebar_widgets' => $order,
             );
         } catch ( \Exception $e ) {
+            $loss = $lost_before ? null : Widget_Layout_Lock::take_loss();
             return array(
                 'applied' => false,
-                'error'   => $e->getMessage(),
+                'error'   => null === $loss ? $e->getMessage() : $loss,
             );
         }
     }

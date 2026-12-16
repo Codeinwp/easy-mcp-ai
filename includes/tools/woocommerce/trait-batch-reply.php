@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 trait Batch_Reply {
 
+    protected static function batch_items_of( array $arguments ): array {
+        return array_intersect_key( $arguments, array_flip( array( 'create', 'update', 'delete' ) ) );
+    }
+
     protected static function short_batch_reply( $reply, array $body ) {
         if ( ! is_array( $reply ) ) {
             return $reply;

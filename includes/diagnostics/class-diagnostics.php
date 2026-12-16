@@ -47,8 +47,8 @@ class Diagnostics {
 
     public static function run( $deep = false, $groups = null ) {
         $results  = array();
-        $previous = self::stored_report();
         $now      = time();
+        $previous = self::with_version_change( self::stored_report(), $now );
 
         foreach ( self::$checks as $check ) {
             $deep_only = ! empty( $check['deep_only'] );
@@ -88,7 +88,7 @@ class Diagnostics {
         $results = Check_Transport::settle_with_probe( $results );
 
         self::$results = $results;
-        self::persist( $results, self::invalidated_at( $previous ) );
+        self::persist( $results, self::invalidated_at( $previous ), self::invalidated_by( $previous ) );
 
         return self::redact_cross_tenant( $results );
     }
@@ -106,6 +106,28 @@ class Diagnostics {
 
     private static function invalidated_at( array $report ) {
         return isset( $report['invalidated_at'] ) ? (int) $report['invalidated_at'] : 0;
+    }
+
+    private static function invalidated_by( array $report ) {
+        return isset( $report['invalidated_by'] ) && 'update' === $report['invalidated_by'] ? 'update' : 'settings';
+    }
+
+    private static function plugin_version() {
+        return defined( 'EASY_MCP_AI_VERSION' ) ? (string) EASY_MCP_AI_VERSION : '';
+    }
+
+    public static function from_earlier_version() {
+        $report = self::stored_report();
+        return ! empty( $report['results'] ) && ( isset( $report['version'] ) ? (string) $report['version'] : null ) !== self::plugin_version();
+    }
+
+    private static function with_version_change( array $report, $now ) {
+        if ( empty( $report['results'] ) || ( isset( $report['version'] ) && (string) $report['version'] === self::plugin_version() ) ) {
+            return $report;
+        }
+        $report['invalidated_at'] = max( self::invalidated_at( $report ), $now - 1 );
+        $report['invalidated_by'] = 'update';
+        return $report;
     }
 
     private static function deferred_placeholder( $group, $detail, array $evidence, $measured_at ) {
@@ -151,7 +173,9 @@ class Diagnostics {
             return array(
                 self::deferred_placeholder(
                     $group,
-                    __( 'Out of date — the site address or permalinks changed after this was last checked. Press Re-run checks to check it again.', 'easy-mcp-ai' ),
+                    'update' === self::invalidated_by( $previous )
+                        ? __( 'Out of date — this was checked by an earlier version of this plugin. Press Re-run checks to check it again.', 'easy-mcp-ai' )
+                        : __( 'Out of date — the site address or permalinks changed after this was last checked. Press Re-run checks to check it again.', 'easy-mcp-ai' ),
                     array( 'expired' => true ),
                     $measured_at
                 ),
@@ -162,7 +186,7 @@ class Diagnostics {
     }
 
     public static function connection_checks_due() {
-        $report         = self::stored_report();
+        $report         = self::with_version_change( self::stored_report(), time() );
         $invalidated_at = self::invalidated_at( $report );
         $oldest         = array();
         if ( ! empty( $report['results'] ) && is_array( $report['results'] ) ) {
@@ -286,7 +310,7 @@ class Diagnostics {
 
     public static function is_stale() {
         $at = self::last_run_at();
-        if ( null === $at ) {
+        if ( null === $at || self::from_earlier_version() ) {
             return true;
         }
         return ( time() - $at ) >= self::STALE_AFTER;
@@ -300,6 +324,7 @@ class Diagnostics {
 
         $cache['generated_at'] = 0;
         $cache['invalidated_at'] = time();
+        $cache['invalidated_by'] = 'settings';
         \update_option( self::CACHE_OPTION, $cache, false );
     }
 
@@ -349,16 +374,19 @@ class Diagnostics {
         return $counts;
     }
 
-    private static function persist( array $results, $invalidated_at = 0 ) {
-        $saved_since   = self::invalidated_at( self::stored_report() );
+    private static function persist( array $results, $invalidated_at = 0, $invalidated_by = 'settings' ) {
+        $saved         = self::stored_report();
+        $saved_since   = self::invalidated_at( $saved );
         $changed_since = $saved_since > (int) $invalidated_at;
         $payload       = array(
             'generated_at' => $changed_since ? 0 : time(),
             'results'      => array_map( function ( $r ) { return $r->to_array(); }, $results ),
+            'version'      => self::plugin_version(),
         );
         $invalidated_at = max( (int) $invalidated_at, $saved_since );
         if ( $invalidated_at > 0 ) {
             $payload['invalidated_at'] = $invalidated_at;
+            $payload['invalidated_by'] = $changed_since ? self::invalidated_by( $saved ) : $invalidated_by;
         }
 
         \update_option( self::CACHE_OPTION, $payload, false );
