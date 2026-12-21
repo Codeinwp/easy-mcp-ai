@@ -105,6 +105,16 @@ class Server {
         register_shutdown_function( array( $this, 'finalise_interrupted_calls' ) );
     }
 
+    public static function finish_interrupted_wpcode_rebuilds(): void {
+        if ( ! class_exists( \Easy_MCP_AI\Compat\Wpcode_Cache::class, false ) ) {
+            return;
+        }
+        while ( \Easy_MCP_AI\Compat\Wpcode_Cache::is_armed() ) {
+            \Easy_MCP_AI\Compat\Wpcode_Cache::release();
+            Snippet_Code_Guard::release();
+        }
+    }
+
     private $before_first_tool_call = array();
 
     public function before_first_tool_call( callable $prepare ): void {
@@ -128,6 +138,9 @@ class Server {
         $last_error = error_get_last();
         if ( class_exists( '\\Easy_MCP_AI\\Compat\\Compat_Registry' ) ) {
             \Easy_MCP_AI\Compat\Compat_Registry::release( 0 );
+        }
+        if ( class_exists( \Easy_MCP_AI\Compat\Wpcode_Cache::class, false ) && \Easy_MCP_AI\Compat\Wpcode_Cache::is_armed() ) {
+            register_shutdown_function( array( self::class, 'finish_interrupted_wpcode_rebuilds' ) );
         }
         remove_filter( 'map_meta_cap', array( self::class, 'additional_css_caps' ), 10 );
         if ( $this->writes_to_mark > 0 ) {
@@ -1494,6 +1507,8 @@ class Server {
         $compat_mark  = class_exists( '\\Easy_MCP_AI\\Compat\\Compat_Registry' ) ? \Easy_MCP_AI\Compat\Compat_Registry::mark() : null;
         $option_guard_armed = false;
         $snippet_guard_armed = false;
+        $wpcode_cache_armed  = false;
+        $divi5_flags_armed   = false;
         $strict_armed       = false;
         $strict_reads       = false;
         $strict_mark        = 0;
@@ -1502,6 +1517,7 @@ class Server {
         $attachment_guard_armed = false;
         $theme_armed        = false;
         $html_loss_armed    = false;
+        $block_styles_armed = false;
         $baseline_armed     = false;
         $fault_entered      = false;
         $fault_cause        = '';
@@ -1539,6 +1555,9 @@ class Server {
                 \Easy_MCP_AI\Meta\Meta_Exposure::register_for_request();
             }
             \Easy_MCP_AI\Cache\Page_Cache_Queue::listen();
+            foreach ( array( 'activate_plugin', 'deactivate_plugin', 'pre_uninstall_plugin' ) as $routine_hook ) {
+                add_action( $routine_hook, array( self::class, 'load_plugin_routine_helpers' ), PHP_INT_MIN, 0 );
+            }
             if ( null !== $compat_mark ) {
                 \Easy_MCP_AI\Compat\Compat_Registry::arm_for( $tool, $arguments );
             }
@@ -1546,6 +1565,14 @@ class Server {
             $option_guard_armed = true;
             Snippet_Code_Guard::arm( 'redeem' === $this->last_approval['kind'], 'skip' === $this->approval_mode, $tool, $arguments );
             $snippet_guard_armed = true;
+            if ( function_exists( 'wpcode_get_snippet' ) ) {
+                \Easy_MCP_AI\Compat\Wpcode_Cache::arm();
+                $wpcode_cache_armed = true;
+            }
+            if ( \Easy_MCP_AI\Builders\Builder_Presence::of( 'divi5' ) ) {
+                \Easy_MCP_AI\Compat\Divi5_Layout_Flags::arm();
+                $divi5_flags_armed = true;
+            }
             $strict           = self::strict_ceiling_in_use() || \Easy_MCP_AI\Drafts\Draft_Mode::strict();
             $strict_mark      = $strict ? \Easy_MCP_AI\Drafts\Strict_Ceiling::mark() : 0;
             $strict_save_mark = $strict ? \Easy_MCP_AI\Drafts\Strict_Ceiling::save_mark() : 0;
@@ -1562,6 +1589,8 @@ class Server {
             if ( ! $strict_reads ) {
                 Html_Loss_Guard::arm();
                 $html_loss_armed = true;
+                \Easy_MCP_AI\Tools\Styles\Theme_Block_Styles::arm();
+                $block_styles_armed = true;
                 \Easy_MCP_AI\History\Revision_Baseline::arm();
                 $baseline_armed = true;
                 $fault_masked = $this->masked_values_of( $tool_name, $arguments );
@@ -1731,6 +1760,12 @@ class Server {
         } finally {
             $inner_tools = array_map( 'strval', array_keys( (array) array_pop( self::$ran_tools ) ) );
             $this->note_ran_tools( null !== $exec_started ? array_merge( array( $tool_name ), $inner_tools ) : $inner_tools );
+            if ( $wpcode_cache_armed ) {
+                \Easy_MCP_AI\Compat\Wpcode_Cache::release();
+            }
+            if ( $divi5_flags_armed ) {
+                \Easy_MCP_AI\Compat\Divi5_Layout_Flags::release();
+            }
             if ( $option_guard_armed ) {
                 Option_Guard::release();
             }
@@ -1748,6 +1783,9 @@ class Server {
             }
             if ( $theme_armed ) {
                 \Easy_MCP_AI\Tools\Theme_Posts::release();
+            }
+            if ( $block_styles_armed ) {
+                \Easy_MCP_AI\Tools\Styles\Theme_Block_Styles::release();
             }
             if ( $html_loss_armed ) {
                 Html_Loss_Guard::release();
@@ -2440,6 +2478,15 @@ class Server {
         'wp_get_missing_image_subsizes'     => array( 'before_missing_sizes', 3 ),
     );
 
+    public static function load_plugin_routine_helpers(): void {
+        if ( ! function_exists( 'get_home_path' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+        }
+        if ( ! function_exists( 'extract_from_markers' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/misc.php';
+        }
+    }
+
     private static function arm_attachment_guards(): void {
         if ( 0 !== self::$attachment_guard_depth++ ) {
             return;
@@ -2959,6 +3006,19 @@ class Server {
     }
 
     const STATUS_REFUSED = 'refused';
+
+    const SESSION_OWNER_REFUSAL = '_session_owner_mismatch';
+
+    public function log_session_owner_refusal( int $token_id, string $auth_source, int $wp_user_id, ?string $oauth_client_id, string $method ): void {
+        $this->set_request_identity( $auth_source, $wp_user_id, $oauth_client_id );
+        try {
+            $this->log_refusal( $token_id, self::SESSION_OWNER_REFUSAL, array( 'method' => $method ) );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+        } finally {
+            $this->clear_request_identity();
+        }
+    }
 
     const LAST_CALL_OPTION = 'easy_mcp_ai_last_tool_call';
 

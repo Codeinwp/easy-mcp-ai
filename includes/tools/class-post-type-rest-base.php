@@ -169,8 +169,12 @@ final class Post_Type_Rest_Base {
     private static function refusal( string $post_type, object $object, array $found ): string {
         switch ( $found['reason'] ) {
             case self::HIDDEN:
-                return sprintf( 'Post type "%s" is not shown in the REST API (show_in_rest is false), and this tool reaches posts only through it. The CPT tools reach this type by its slug.', $post_type );
+                return Post_Type_Tool_Hint::property_fields( $post_type ) . sprintf( 'Post type "%s" is not shown in the REST API (show_in_rest is false), and this tool reaches posts only through it. The CPT tools reach this type by its slug.', $post_type );
             case self::NOT_REST:
+                $vendor = Post_Type_Tool_Hint::hidden_type( $post_type );
+                if ( '' !== $vendor ) {
+                    return $vendor;
+                }
                 $closed = Hidden_Post_Types::closed_reason( $post_type, $object );
                 if ( '' !== $closed ) {
                     return sprintf( 'Post type "%1$s" is not shown in the REST API (show_in_rest is false), and the tools do not open it: %2$s.', $post_type, $closed );

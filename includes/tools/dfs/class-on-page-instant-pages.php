@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\DFS;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\DFS\DataforSEO_Client;
+use Easy_MCP_AI\DFS\Task_Arguments;
 use Easy_MCP_AI\External_Data_Flag;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -135,31 +136,20 @@ class On_Page_Instant_Pages extends Base_Tool {
 			}
 		}
 
-		if ( isset( $arguments['browser_screen_width'] ) ) {
-			$width = (int) $arguments['browser_screen_width'];
-			if ( $width < 240 || $width > 9999 ) {
-				throw new \RuntimeException(
-					'browser_screen_width must be between 240 and 9999.'
-				);
+		$screen = array();
+		foreach ( array( 'browser_screen_width', 'browser_screen_height' ) as $dimension ) {
+			if ( isset( $arguments[ $dimension ] ) ) {
+				$screen[ $dimension ] = Task_Arguments::whole( $dimension, $arguments[ $dimension ], 240, 9999 );
 			}
 		}
-
-		if ( isset( $arguments['browser_screen_height'] ) ) {
-			$height = (int) $arguments['browser_screen_height'];
-			if ( $height < 240 || $height > 9999 ) {
-				throw new \RuntimeException(
-					'browser_screen_height must be between 240 and 9999.'
-				);
-			}
-		}
-
 		if ( isset( $arguments['browser_screen_scale_factor'] ) ) {
-			$scale = (float) $arguments['browser_screen_scale_factor'];
+			$scale = Task_Arguments::decimal( 'browser_screen_scale_factor', $arguments['browser_screen_scale_factor'] );
 			if ( $scale < 0.5 || $scale > 3 ) {
-				throw new \RuntimeException(
+				throw new \InvalidArgumentException(
 					'browser_screen_scale_factor must be between 0.5 and 3.0.'
 				);
 			}
+			$screen['browser_screen_scale_factor'] = $scale;
 		}
 
 		$has_preset = isset( $arguments['browser_preset'] );
@@ -200,15 +190,7 @@ class On_Page_Instant_Pages extends Base_Tool {
 		if ( isset( $arguments['browser_preset'] ) ) {
 			$task['browser_preset'] = (string) $arguments['browser_preset'];
 		}
-		if ( isset( $arguments['browser_screen_width'] ) ) {
-			$task['browser_screen_width'] = (int) $arguments['browser_screen_width'];
-		}
-		if ( isset( $arguments['browser_screen_height'] ) ) {
-			$task['browser_screen_height'] = (int) $arguments['browser_screen_height'];
-		}
-		if ( isset( $arguments['browser_screen_scale_factor'] ) ) {
-			$task['browser_screen_scale_factor'] = (float) $arguments['browser_screen_scale_factor'];
-		}
+		$task += $screen;
 		if ( isset( $arguments['store_raw_html'] ) ) {
 			$task['store_raw_html'] = External_Data_Flag::read( 'store_raw_html', $arguments['store_raw_html'] );
 		}

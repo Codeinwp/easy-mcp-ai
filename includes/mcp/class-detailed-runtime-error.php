@@ -41,7 +41,8 @@ class Detailed_Runtime_Error extends \RuntimeException {
             if ( false !== $space && $space > $budget / 2 ) {
                 $short = substr( $short, 0, $space );
             }
-            $short   = rtrim( $short, ' ,;:—' ) . self::CONTINUED;
+            $trimmed = preg_replace( '/[ ,;:—]+\z/u', '', $short );
+            $short   = ( null === $trimmed ? rtrim( $short, ' ,;:—' ) : $trimmed ) . self::CONTINUED;
             $budget -= 10;
         } while ( ! Refusal_Text::fits( $short ) && $budget > 20 );
         return new self( $short, $message, $previous );

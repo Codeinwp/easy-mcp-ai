@@ -9,6 +9,7 @@ class Dynamic_Tool_Registrar {
 
     const NAMESPACE_CAPABILITIES = array(
         'cartflows' => 'cartflows_manage_flows_steps',
+        'akismet'   => 'moderate_comments',
     );
 
     public function register_to( Tool_Registry $registry ) {
@@ -86,12 +87,15 @@ class Dynamic_Tool_Registrar {
 
                     $nf_before = \Easy_MCP_AI\Compat\Ninja_Forms_Abilities::before( $captured_slug, $exec_args );
                     $sf_before = \Easy_MCP_AI\Compat\Sureforms_Replies::before( $captured_slug, $exec_args );
+                    $wc_before = \Easy_MCP_AI\Compat\Wpcode_Replies::snapshot( $captured_slug, $exec_args );
                     $result    = $ability->execute( $exec_args );
                     if ( \is_wp_error( $result ) ) {
                         throw self::error_of( $result );
                     }
                     $result = \Easy_MCP_AI\Compat\Ninja_Forms_Abilities::reply( $captured_slug, $exec_args, $result, $nf_before );
                     $result = \Easy_MCP_AI\Compat\Sureforms_Replies::reply( $captured_slug, $exec_args, $result, $sf_before );
+                    $result = \Easy_MCP_AI\Compat\Wpforms_Replies::reply( $captured_slug, $exec_args, $result );
+                    $result = \Easy_MCP_AI\Compat\Wpcode_Replies::reply( $captured_slug, $exec_args, $result, $wc_before );
                     $result = Ability_Output_Policy::apply( $captured_slug, $result );
 
                     return $output_needs_wrap ? array( 'value' => $result ) : $result;
@@ -193,7 +197,7 @@ class Dynamic_Tool_Registrar {
         if ( false === $permission ) {
             return new \RuntimeException( "Permission denied for ability: {$slug}" );
         }
-        return \Easy_MCP_AI\Compat\Elementor_Abilities::unavailable( $slug, $prepared );
+        return \Easy_MCP_AI\Compat\Elementor_Abilities::unavailable( $slug, $prepared ) ?? \Easy_MCP_AI\Compat\Elementor_Abilities::restore_refusal( $slug, $prepared );
     }
 
     private static function input_refusal( object $ability, $input, &$prepared = null ): ?\RuntimeException {

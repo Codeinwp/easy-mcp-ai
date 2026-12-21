@@ -276,6 +276,11 @@ class Republish_Post extends Base_Tool {
         if ( null !== $editing ) {
             throw new \InvalidArgumentException( sprintf( '%1$s has post %2$d open in the editor; their next save there would replace what this call writes. Try again once they close it.', $editing, $original_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        $builders = self::builder_plan( $copy, $original );
+        $refusal = Builder_Registry::access_refusal( $original, array( $copy ) );
+        if ( null !== $refusal ) {
+            throw new Detailed_Tool_Error( sprintf( 'Post %1$d was not republished onto post %2$d, and nothing was written; the reason follows.', (int) $copy->ID, $original_id ), $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
         return array_merge(
             array(
                 'copy'             => $copy,
@@ -283,7 +288,7 @@ class Republish_Post extends Base_Tool {
                 'rest_base'        => $rest_base,
                 'restricted_alike' => $restricted_alike,
             ),
-            self::builder_plan( $copy, $original )
+            $builders
         );
     }
 

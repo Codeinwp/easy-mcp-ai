@@ -32,6 +32,7 @@ final class Post_Meta_Adapter extends Meta_Command {
         $args = array_values( $inv->args );
         $at   = isset( $inv->leaf['name'] ) && 'patch' === $inv->leaf['name'] ? 1 : 0;
         Ids::require_digits( $ctx, isset( $args[ $at ] ) ? $args[ $at ] : '', 'a post ID' );
+        $this->refuse_written_key( $inv, $ctx );
     }
 
     public function plan_patch( Invocation $inv ): array {

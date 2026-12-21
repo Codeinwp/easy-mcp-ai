@@ -129,7 +129,7 @@ class Update_Core extends Base_Tool {
         list( $result, $printed, $reason ) = Upgrader_Download_Storage::run(
             function () use ( $skin, $offer ): array {
                 list( $result, $printed ) = $this->run_core_upgrade( $skin, $offer );
-                return array( $result, $printed, $this->unchanged_reason( $result ) );
+                return array( $result, $printed, $this->unchanged_reason( $result, $skin ) );
             },
             'WordPress was not updated'
         );
@@ -181,7 +181,7 @@ class Update_Core extends Base_Tool {
         }
     }
 
-    private function unchanged_reason( $result ): ?string {
+    private function unchanged_reason( $result, \WP_Ajax_Upgrader_Skin $skin ): ?string {
         if ( is_wp_error( $result ) ) {
             if ( 'up_to_date' === $result->get_error_code() ) {
                 return 'WordPress is up to date.';
@@ -189,10 +189,10 @@ class Update_Core extends Base_Tool {
             if ( 'locked' === $result->get_error_code() ) {
                 throw new \RuntimeException( 'Another WordPress update is already in progress (the core_updater.lock option is held for up to 15 minutes). Nothing was changed; try again later.' );
             }
-            throw new \RuntimeException( sprintf( 'WordPress was not updated: %s', $this->upgrader_error_text( $result ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw $this->upgrader_failure( sprintf( 'WordPress was not updated: %s', $this->upgrader_error_text( $result ) ), $result, $skin );
         }
         if ( ! is_string( $result ) || '' === $result ) {
-            throw new \RuntimeException( $this->safe_message( $this->filesystem_failure_message() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw $this->upgrader_failure( $this->safe_message( $this->filesystem_failure_message() ), $this->filesystem_error(), $skin );
         }
         return null;
     }

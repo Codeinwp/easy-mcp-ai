@@ -2,7 +2,9 @@
 
 namespace Easy_MCP_AI\Provider_IPs;
 
+use Easy_MCP_AI\Skills\Post_Quantum_Chain;
 use Easy_MCP_AI\Skills\Release_Verifier;
+use Easy_MCP_AI\Skills\Skill_Trust;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -16,7 +18,14 @@ final class Verifier {
             . 'sha256:' . $sha256 . "\n";
     }
 
-    public static function verify( $list_bytes, $signature_file, array $roots, int $now, ?int $min_serial = null, ?int $min_revocations_issued = null ): array {
+    public static function post_quantum_envelope( int $serial, string $sha256 ): string {
+        return "easymcp-provider-ips:v2\n"
+            . 'alg:' . Skill_Trust::POST_QUANTUM_ALG . "\n"
+            . 'serial:' . $serial . "\n"
+            . 'sha256:' . $sha256 . "\n";
+    }
+
+    public static function verify( $list_bytes, $signature_file, array $roots, int $now, ?int $min_serial = null, ?int $min_revocations_issued = null, ?int $min_pq_revocations_issued = null ): array {
         $digest = Release_Verifier::signed_digest( $list_bytes, $signature_file );
         if ( ! $digest['ok'] ) {
             return $digest;
@@ -36,6 +45,15 @@ final class Verifier {
         if ( ! $signed['ok'] ) {
             return $signed;
         }
+        $post_quantum = null;
+        if ( Release_Verifier::needs_second_chain( $roots ) ) {
+            $second = Post_Quantum_Chain::signer( $signature_file, self::post_quantum_envelope( $parsed['serial'], $digest['sha256'] ), $roots, $now, $min_pq_revocations_issued );
+            if ( ! $second['ok'] ) {
+                return $second;
+            }
+            unset( $second['ok'] );
+            $post_quantum = $second;
+        }
         return array(
             'ok'                 => true,
             'keyid'              => $signed['keyid'],
@@ -43,6 +61,7 @@ final class Verifier {
             'list'               => $list,
             'revocations_issued' => $signed['revocations_issued'],
             'revoked'            => $signed['revoked'],
+            'post_quantum'       => $post_quantum,
         );
     }
 

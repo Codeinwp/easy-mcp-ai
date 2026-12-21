@@ -242,6 +242,30 @@ class Client_IP {
         return $ip;
     }
 
+    public static function rate_limit_subject( string $ip ): string {
+        $ip = self::normalize_ip( $ip );
+        if ( false === filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+            return $ip;
+        }
+        $prefix  = self::ipv6_limit_prefix();
+        $address = (string) inet_pton( $ip );
+        $bytes   = intdiv( $prefix, 8 );
+        $network = substr( $address, 0, $bytes );
+        if ( $prefix % 8 ) {
+            $network .= chr( ord( $address[ $bytes ] ) & ( 0xFF << ( 8 - $prefix % 8 ) ) & 0xFF );
+        }
+        return inet_ntop( str_pad( $network, 16, "\x00" ) ) . '/' . $prefix;
+    }
+
+    private static function ipv6_limit_prefix(): int {
+        $prefix = filter_var(
+            \apply_filters( 'easy_mcp_ai_rate_limit_ipv6_prefix', 64 ),
+            FILTER_VALIDATE_INT,
+            array( 'options' => array( 'min_range' => 32, 'max_range' => 128 ) )
+        );
+        return false === $prefix ? 64 : $prefix;
+    }
+
     public static function normalize_cidr_entry( string $cidr ): string {
         if ( 1 !== substr_count( $cidr, '/' ) ) {
             return $cidr;

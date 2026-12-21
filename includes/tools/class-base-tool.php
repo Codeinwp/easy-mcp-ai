@@ -52,17 +52,33 @@ abstract class Base_Tool {
             'wp_sitekit_'  => 'Site Kit',
             'wp_divi_'     => 'Divi',
             'wp_oceanwp_'  => 'OceanWP',
+            'wp_swatches_' => 'Variation Swatches',
+            'wp_yith_wishlist_' => 'YITH Wishlist',
             'wp_gp_'       => 'GP Premium',
+            'wp_jetengine_' => 'JetEngine',
             'wp_cf7_'      => 'Contact Form 7',
             'wp_smartslider_' => 'Smart Slider',
+            'wp_revslider_' => 'Slider Revolution',
             'wp_wpforms_'  => 'WPForms',
+            'wp_rafflepress_' => 'RafflePress',
+            'wp_linkwhisper_' => 'Link Whisper',
             'wp_fluentform_' => 'Fluent Forms',
             'wp_forminator_' => 'Forminator',
+            'wp_avada_'    => 'Avada Forms',
+            'wp_lifterlms_' => 'LifterLMS',
             'wp_loco_'     => 'Loco Translate',
             'wp_translatepress_' => 'TranslatePress',
+            'wp_polylang_'       => 'Polylang',
+            'wp_jobmanager_'     => 'WP Job Manager',
+            'wp_givewp_'         => 'GiveWP',
             'wp_mailsmtp_' => 'WP Mail SMTP',
             'wp_cptui_'    => 'Custom Post Type UI',
             'wp_wordfence_' => 'Wordfence',
+            'wp_akismet_'  => 'Akismet',
+            'wp_litespeed_' => 'LiteSpeed Cache',
+            'wp_w3tc_'      => 'W3 Total Cache',
+            'wp_mail_logging_' => 'WP Mail Logging',
+            'wp_estatik_'  => 'Estatik',
             'wp_pods_'     => 'Pods',
             'wp_yoast_'    => 'Yoast',
             'wp_rm_'       => 'Rank Math',
@@ -795,7 +811,7 @@ abstract class Base_Tool {
             if ( ! is_array( $item ) ) {
                 continue;
             }
-            $product_id = isset( $item['id'] ) && is_scalar( $item['id'] ) ? (int) $item['id'] : 0;
+            $product_id = isset( $item['id'] ) && is_scalar( $item['id'] ) ? self::written_id( $item['id'] ) : 0;
             $meta       = array();
             foreach ( isset( $item['meta_data'] ) && is_array( $item['meta_data'] ) ? $item['meta_data'] : array() as $entry ) {
                 if ( ! is_array( $entry ) ) {
@@ -804,7 +820,8 @@ abstract class Base_Tool {
                 if ( isset( $entry['key'] ) && is_scalar( $entry['key'] ) ) {
                     $meta[ (string) $entry['key'] ] = $entry['value'] ?? null;
                 }
-                $row = $product_id > 0 && isset( $entry['id'] ) && is_scalar( $entry['id'] ) && (int) $entry['id'] > 0 ? get_metadata_by_mid( 'post', (int) $entry['id'] ) : false;
+                $row_id = isset( $entry['id'] ) && is_scalar( $entry['id'] ) ? self::written_id( $entry['id'] ) : 0;
+                $row    = $product_id > 0 && $row_id > 0 ? get_metadata_by_mid( 'post', $row_id ) : false;
                 if ( is_object( $row ) && isset( $row->meta_key, $row->post_id ) && (int) $row->post_id === $product_id ) {
                     $meta[ (string) $row->meta_key ] = $entry['value'] ?? null;
                 }
@@ -814,6 +831,24 @@ abstract class Base_Tool {
             } else {
                 self::refuse_new_post_layout_meta( $meta );
             }
+        }
+    }
+
+    private static function written_id( $value ): int {
+        if ( is_float( $value ) && ! \Easy_MCP_AI\Tools\Posts\Update_Post::is_whole_number( $value ) ) {
+            throw new \InvalidArgumentException( 'A product, variation or meta row id must be a whole number, which WooCommerce reads as sent. Nothing was changed.' );
+        }
+        return (int) $value;
+    }
+
+    protected static function refuse_builder_copy( object $post ): void {
+        $refusal = \Easy_MCP_AI\Drafts\Strict_Ceiling::without(
+            static function () use ( $post ): ?string {
+                return \Easy_MCP_AI\Builders\Builder_Registry::access_refusal( $post, array() );
+            }
+        );
+        if ( null !== $refusal ) {
+            throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error( sprintf( 'Post %d was not duplicated, and nothing was written; the reason follows.', (int) $post->ID ), $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
     }
 
@@ -865,6 +900,7 @@ abstract class Base_Tool {
     }
 
     protected function refuse_non_rest_taxonomy( $taxonomy, $tax_obj ) {
+        \Easy_MCP_AI\Multilingual\Translation_Taxonomies::refuse_write( (string) $taxonomy );
         if ( ! empty( $tax_obj->show_in_rest ) ) {
             return;
         }
@@ -915,8 +951,9 @@ abstract class Base_Tool {
 
         $post_type_object = get_post_type_object( $post->post_type );
         if ( ! $post_type_object || empty( $post_type_object->show_in_rest ) ) {
+            $vendor = Post_Type_Tool_Hint::hidden_type( (string) $post->post_type );
             throw new \RuntimeException(
-                sprintf( 'Post type "%s" is not available via the REST API.', $post->post_type ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                '' !== $vendor ? $vendor : sprintf( 'Post type "%s" is not available via the REST API.', $post->post_type ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
         }
 
@@ -1542,6 +1579,12 @@ abstract class Base_Tool {
         return $request;
     }
 
+    protected static function prepare_global_styles_request( string $route ): void {
+        if ( 0 === stripos( $route, '/wp/v2/global-styles/' ) && 0 !== stripos( $route, '/wp/v2/global-styles/themes/' ) ) {
+            \Easy_MCP_AI\Tools\Styles\Theme_Block_Styles::register();
+        }
+    }
+
     protected function dispatch_rest_request( \WP_REST_Request $request ) {
         return $this->dispatch_rest_response( $request )->get_data();
     }
@@ -1551,6 +1594,7 @@ abstract class Base_Tool {
     }
 
     private function dispatch_rest_response( \WP_REST_Request $request ) {
+        self::prepare_global_styles_request( $request->get_route() );
         return \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::filter_response( $request->get_route(), self::refuse_rest_error( $request, rest_do_request( $request ) ) );
     }
 

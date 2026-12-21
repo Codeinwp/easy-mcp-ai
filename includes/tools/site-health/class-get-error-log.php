@@ -23,6 +23,10 @@ class Get_Error_Log extends Base_Tool {
 
     const MAX_LINE_BYTES = 4096;
 
+    const CUT_MARKER = ' […line truncated]';
+
+    const MAX_REDACT_BYTES = 16384;
+
     const MAX_SCAN_BYTES = 16777216;
 
     public function get_name() {
@@ -150,6 +154,15 @@ class Get_Error_Log extends Base_Tool {
     }
 
     public static function tail( string $path, int $want, string $grep = '', ?callable $keep = null, ?callable $redact = null, float $seconds = 0.0 ): array {
+        return Text_Redactor::with_tail_words(
+            '',
+            static function () use ( $path, $want, $grep, $keep, $redact, $seconds ): array {
+                return self::read_tail( $path, $want, $grep, $keep, $redact, $seconds );
+            }
+        );
+    }
+
+    private static function read_tail( string $path, int $want, string $grep, ?callable $keep, ?callable $redact, float $seconds ): array {
         $fh = @fopen( $path, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen
         if ( false === $fh ) {
             return array( 'lines' => array(), 'truncated' => false, 'scanned_bytes' => 0 );
@@ -171,8 +184,13 @@ class Get_Error_Log extends Base_Tool {
             $scanned += $size;
             self::consume_chunk( (string) fread( $fh, $size ), $s ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
         }
-        if ( ! $s['done'] && 0 === $pos && '' !== $s['carry'] ) {
-            self::take_line( $s['carry'], $s['oversized'], $s );
+        if ( ! $s['done'] && 0 === $pos ) {
+            if ( '' !== $s['carry'] ) {
+                self::hold_line( $s['carry'], self::beyond_carry( $s ), $s );
+            }
+            while ( array() !== $s['held'] && ! self::out_of_time( $s ) ) {
+                self::release_line( $s );
+            }
         }
         fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 
@@ -181,12 +199,17 @@ class Get_Error_Log extends Base_Tool {
 
     public static function collect( iterable $lines, int $want, string $grep = '', ?callable $redact = null, float $seconds = 0.0 ): array {
         $s = self::new_state( $want, $grep, null, $redact, $seconds );
-        foreach ( $lines as $line ) {
-            self::take_line( (string) $line, false, $s );
-            if ( $s['done'] ) {
-                break;
+        Text_Redactor::with_tail_words(
+            '',
+            static function () use ( $lines, &$s ): void {
+                foreach ( $lines as $line ) {
+                    self::take_line( (string) $line, null, $s );
+                    if ( $s['done'] ) {
+                        break;
+                    }
+                }
             }
-        }
+        );
         return array( 'lines' => array_reverse( $s['out'] ), 'truncated' => $s['cut'] );
     }
 
@@ -199,12 +222,18 @@ class Get_Error_Log extends Base_Tool {
             'deadline'  => $seconds > 0 ? microtime( true ) + $seconds : 0.0,
             'out'       => array(),
             'pending'   => array(),
+            'held'      => array(),
+            'labels'    => array(),
+            'tails'     => array(),
             'bytes'     => 0,
             'budget'    => Reply_Limit::budget( self::RESPONSE_LIMIT ),
             'cut'       => false,
             'done'      => false,
             'carry'     => '',
             'oversized' => false,
+            'tail'      => '',
+            'edge'      => '',
+            'edge_open' => false,
             'first'     => true,
         );
     }
@@ -214,38 +243,116 @@ class Get_Error_Log extends Base_Tool {
         $s['carry'] = (string) array_shift( $parts );
         $last       = count( $parts ) - 1;
         for ( $i = $last; $i >= 0 && ! $s['done']; $i-- ) {
-            $was_oversized = $last === $i && $s['oversized'];
-            if ( $last === $i ) {
-                $s['oversized'] = false;
-            }
+            $beyond = $last === $i ? self::beyond_carry( $s ) : null;
             if ( $s['first'] ) {
                 $s['first'] = false;
                 if ( '' === $parts[ $i ] ) {
                     continue;
                 }
             }
-            self::take_line( $parts[ $i ], $was_oversized, $s );
+            self::hold_line( $parts[ $i ], $beyond, $s );
         }
-        if ( strlen( $s['carry'] ) > self::MAX_LINE_BYTES ) {
-            $s['carry']     = substr( $s['carry'], 0, self::MAX_LINE_BYTES );
+        if ( strlen( $s['carry'] ) > self::MAX_REDACT_BYTES + 1 ) {
+            $rest           = substr( $s['carry'], self::MAX_REDACT_BYTES + 1 ) . $s['edge'];
+            $s['tail']      = Text_Redactor::more_number_words( $s['tail'], $rest, 1, $s['edge_open'] );
+            $s['edge']      = substr( $rest, 0, Text_Redactor::WORD_EDGE_BYTES );
+            $s['edge_open'] = $s['edge_open'] || strlen( $rest ) > Text_Redactor::WORD_EDGE_BYTES;
+            $s['carry']     = substr( $s['carry'], 0, self::MAX_REDACT_BYTES + 1 );
             $s['oversized'] = true;
         }
     }
 
-    private static function take_line( string $line, bool $oversized, array &$s ): void {
+    private static function beyond_carry( array &$s ): ?array {
+        $beyond         = $s['oversized'] ? array( 'edge' => $s['edge'], 'edge_open' => $s['edge_open'], 'words' => $s['tail'] ) : null;
+        $s['oversized'] = false;
+        $s['tail']      = '';
+        $s['edge']      = '';
+        $s['edge_open'] = false;
+        return $beyond;
+    }
+
+    private static function hold_line( string $line, ?array $beyond, array &$s ): void {
+        if ( self::out_of_time( $s ) ) {
+            return;
+        }
+        $line          = self::clean_line( $line, $beyond, $tail );
+        $s['tails'][]  = $tail;
+        $s['held'][]   = $line;
+        $s['labels'][] = Text_Redactor::names_next_line( $line );
+        if ( count( $s['held'] ) >= Text_Redactor::CONTEXT_LINES ) {
+            self::release_line( $s );
+        }
+    }
+
+    private static function release_line( array &$s ): void {
+        $line = (string) array_shift( $s['held'] );
+        $tail = array_shift( $s['tails'] );
+        array_shift( $s['labels'] );
+        $before = in_array( true, $s['labels'], true ) ? Text_Redactor::lines_named_from( array_reverse( $s['held'] ), array_reverse( $s['labels'] ) ) : '';
+        self::take_clean_line( $line, $before, $tail, $s );
+    }
+
+    private static function out_of_time( array &$s ): bool {
         if ( $s['deadline'] > 0 && microtime( true ) > $s['deadline'] ) {
             $s['cut']  = true;
             $s['done'] = true;
+        }
+        return $s['done'];
+    }
+
+    private static function take_line( string $line, ?array $beyond, array &$s ): void {
+        if ( self::out_of_time( $s ) ) {
             return;
         }
-        $line = rtrim( $line, "\r" );
-        if ( $oversized || strlen( $line ) > self::MAX_LINE_BYTES ) {
-            $line = substr( $line, 0, self::MAX_LINE_BYTES ) . ' […line truncated]';
+        $line = self::clean_line( $line, $beyond, $tail );
+        self::take_clean_line( $line, null, $tail, $s );
+    }
+
+    private static function clean_line( string $line, ?array $beyond, ?string &$tail ): string {
+        $tail = null;
+        $end = strlen( $line );
+        while ( $end > 0 && "\r" === $line[ $end - 1 ] ) {
+            --$end;
+        }
+        if ( null !== $beyond || $end > self::MAX_REDACT_BYTES ) {
+            $tail = null === $beyond
+                ? Text_Redactor::number_words( $line, self::MAX_REDACT_BYTES - Text_Redactor::WORD_EDGE_BYTES )
+                : Text_Redactor::more_number_words( $beyond['words'], $line . $beyond['edge'], self::MAX_REDACT_BYTES - Text_Redactor::WORD_EDGE_BYTES, $beyond['edge_open'] );
+            $line = $end > self::MAX_REDACT_BYTES ? Text_Redactor::utf8_head( $line, self::MAX_REDACT_BYTES ) : substr( $line, 0, $end );
+        } elseif ( $end < strlen( $line ) ) {
+            $line = substr( $line, 0, $end );
         }
         if ( function_exists( 'wp_check_invalid_utf8' ) ) {
             $line = \wp_check_invalid_utf8( $line, true );
         }
-        $line = null === $s['redact'] ? Text_Redactor::redact( $line ) : (string) ( $s['redact'] )( $line );
+        return $line;
+    }
+
+    private static function cut_line( string $line, bool $cut ): string {
+        if ( ! $cut && strlen( $line ) <= self::MAX_LINE_BYTES ) {
+            return $line;
+        }
+        return Text_Redactor::utf8_head( $line, self::MAX_LINE_BYTES ) . self::CUT_MARKER;
+    }
+
+    private static function redact_line( string $line, ?string $before, ?callable $redact ): string {
+        $line = null === $before ? $line : Text_Redactor::redact_after( $before, $line );
+        return null === $redact ? Text_Redactor::redact( $line ) : (string) $redact( $line );
+    }
+
+    private static function take_clean_line( string $line, ?string $before, ?string $tail, array &$s ): void {
+        if ( null === $tail ) {
+            $line = self::redact_line( $line, $before, $s['redact'] );
+        } else {
+            $redact = $s['redact'];
+            $line   = Text_Redactor::with_tail_words(
+                $tail,
+                static function () use ( $line, $before, $redact ): string {
+                    return self::redact_line( $line, $before, $redact );
+                }
+            );
+        }
+        $line = self::cut_line( $line, null !== $tail );
         if ( null === $s['keep'] ) {
             self::keep( $line, $s );
             return;

@@ -49,7 +49,7 @@ final class Fluentform_Abilities extends Vendor_Abilities {
     }
 
     public static function register_abilities( string $class = self::MCP_CLASS, string $payment = self::PAYMENT_CLASS ): void {
-        if ( ! self::active() || ! self::has_method( $class, 'registerAbilities', false ) || ! self::has_method( $payment, 'register', true ) ) {
+        if ( ! self::active() || ! self::settled() || ! self::has_method( $class, 'registerAbilities', false ) || ! self::has_method( $payment, 'register', true ) ) {
             return;
         }
         if ( ! function_exists( 'wp_has_ability_category' ) || ! function_exists( 'wp_get_abilities' ) ) {

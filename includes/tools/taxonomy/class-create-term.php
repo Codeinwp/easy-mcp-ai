@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
@@ -15,7 +16,7 @@ class Create_Term extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Creates a new term in any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `name`, `taxonomy` (e.g. category, post_tag, product_cat). Optional: `slug` (auto-derived from name if omitted), `description`, `parent` (for hierarchical taxonomies; 0 = top-level). Returns { id, name, slug, description, parent, count, taxonomy }. Capability resolved dynamically via the taxonomy\'s cap->edit_terms (e.g. manage_categories for category, manage_product_terms for product_cat). Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.';
+        return 'Creates a new term in any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `name`, `taxonomy` (e.g. category, post_tag, product_cat). Optional: `slug` (auto-derived from name if omitted), `description`, `parent` (for hierarchical taxonomies; 0 = top-level). Returns { id, name, slug, description, parent, count, taxonomy }. Capability resolved dynamically via the taxonomy\'s cap->edit_terms (e.g. manage_categories for category, manage_product_terms for product_cat). Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.' . Translation_Write::term_description();
     }
 
     public function get_category() {
@@ -59,9 +60,16 @@ class Create_Term extends Base_Tool {
                     'type'        => 'integer',
                     'description' => 'Optional parent term ID (hierarchical taxonomies only).',
                 ),
-            ),
+            ) + Translation_Write::term_properties(),
             'required'   => array( 'name', 'taxonomy' ),
         );
+    }
+
+    public function precheck( array $arguments ): void {
+        $taxonomy = $arguments['taxonomy'] ?? null;
+        if ( is_string( $taxonomy ) ) {
+            Translation_Write::plan_term( $arguments, $taxonomy, null );
+        }
     }
 
     public function execute( array $arguments ) {
@@ -93,7 +101,14 @@ class Create_Term extends Base_Tool {
         $namespace = List_Terms::taxonomy_rest_namespace( $tax_obj, $taxonomy );
 
         $this->refuse_switched_off_term_route( 'POST', $taxonomy, false );
-        $data = $this->rest_request( 'POST', '/' . $namespace . '/' . $rest_base, $params );
+        $translation = Translation_Write::plan_term( $arguments, $taxonomy, null, true );
+        $params     += $translation->create_params();
+        $data        = $translation->save(
+            function () use ( $namespace, $rest_base, $params ) {
+                return $this->rest_request( 'POST', '/' . $namespace . '/' . $rest_base, $params );
+            },
+            (int) ( $params['parent'] ?? 0 )
+        );
 
         return array(
             'id'          => (int) ( $data['id'] ?? 0 ),
@@ -103,7 +118,7 @@ class Create_Term extends Base_Tool {
             'parent'      => (int) ( $data['parent'] ?? 0 ),
             'count'       => (int) ( $data['count'] ?? 0 ),
             'taxonomy'    => $taxonomy,
-        );
+        ) + $translation->finish( (int) ( $data['id'] ?? 0 ) );
     }
 
     private function term_params( array $arguments ): array {

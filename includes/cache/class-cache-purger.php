@@ -44,13 +44,29 @@ final class Cache_Purger {
     }
 
     public function run( Purge_Request $request, array $resolved = array() ): array {
-        $layers = array();
+        $responses = $this->edge_responses( $request );
+        $layers    = array();
         foreach ( $this->adapters as $adapter ) {
             if ( $this->is_present( $adapter ) ) {
                 $layers[] = $this->layer_for( $adapter, $request );
             }
         }
-        return $this->reply( $request, $layers, $resolved );
+        return $this->reply( $request, $layers, $resolved, $responses );
+    }
+
+    private function edge_responses( Purge_Request $request ): array {
+        if ( ! $request->check_edges ) {
+            return array();
+        }
+        try {
+            return Edge_Probe::read( $this->calls, self::probe_url( $request ), Unmanaged_Layers::response_headers() );
+        } catch ( \Throwable $e ) {
+            return array();
+        }
+    }
+
+    private static function probe_url( Purge_Request $request ): string {
+        return Purge_Request::SCOPE_SITE !== $request->scope && array() !== $request->urls ? $request->urls[0] : (string) \home_url( '/' );
     }
 
     private function is_present( Cache_Adapter $adapter ): bool {
@@ -62,26 +78,45 @@ final class Cache_Purger {
     }
 
     private function layer_for( Cache_Adapter $adapter, Purge_Request $request ): Layer_Result {
+        $level = ob_get_level();
+        ob_start();
         try {
             $refusal = $this->refusal( $adapter, $request );
+            if ( null !== $refusal ) {
+                return $refusal;
+            }
+            $request = $this->minified_request( $adapter, $request );
+            $also    = $adapter->clears_layers( $request );
         } catch ( \Throwable $e ) {
             return $this->failed( $adapter, $e );
-        }
-        if ( null !== $refusal ) {
-            return $refusal;
+        } finally {
+            while ( ob_get_level() > $level ) {
+                ob_end_clean();
+            }
         }
         $layer = $request->dry_run
             ? new Layer_Result( $adapter->id(), $adapter->label(), $adapter->kind(), Layer_Result::WOULD_CLEAR )
             : $this->call( $adapter, $request );
-        return $this->mark_minified( $adapter, $request, $layer );
-    }
-
-    private function mark_minified( Cache_Adapter $adapter, Purge_Request $request, Layer_Result $layer ): Layer_Result {
-        $ran = in_array( $layer->status(), array( Layer_Result::CLEARED, Layer_Result::WOULD_CLEAR ), true );
-        if ( ! $request->include_minified || Purge_Request::SCOPE_SITE !== $request->scope || ! $ran || ! $adapter->clears_minified() ) {
+        if ( ! in_array( $layer->status(), array( Layer_Result::CLEARED, Layer_Result::WOULD_CLEAR ), true ) ) {
             return $layer;
         }
-        return $layer->with( array( 'minified' => $layer->status() ) );
+        $layer = $this->with_also_cleared( $layer, $also );
+        return $request->include_minified ? $layer->with( array( 'minified' => $layer->status() ) ) : $layer;
+    }
+
+    private function with_also_cleared( Layer_Result $layer, array $also ): Layer_Result {
+        $failed = $layer->get( 'not_cleared' );
+        $also   = array_values( array_diff( $also, is_array( $failed ) ? $failed : array() ) );
+        return array() === $also ? $layer : $layer->with( array( 'also_cleared' => $also ) );
+    }
+
+    private function minified_request( Cache_Adapter $adapter, Purge_Request $request ): Purge_Request {
+        if ( ! $request->include_minified ) {
+            return $request;
+        }
+        $own                   = clone $request;
+        $own->include_minified = Purge_Request::SCOPE_SITE === $request->scope && $adapter->clears_minified();
+        return $own;
     }
 
     private function refusal( Cache_Adapter $adapter, Purge_Request $request ): ?Layer_Result {
@@ -152,7 +187,7 @@ final class Cache_Purger {
         return new Layer_Result( $adapter->id(), $adapter->label(), $adapter->kind(), Layer_Result::FAILED, array( 'detail' => sprintf( '%s raised an error: %s', $adapter->label(), $e->getMessage() ) ) );
     }
 
-    private function reply( Purge_Request $request, array $layers, array $resolved ): array {
+    private function reply( Purge_Request $request, array $layers, array $resolved, array $responses ): array {
         $changed = false;
         foreach ( $layers as $layer ) {
             $changed = $changed || $layer->changed();
@@ -170,7 +205,7 @@ final class Cache_Purger {
                 },
                 $layers
             ),
-            'not_covered' => Unmanaged_Layers::detect( $this->calls, $layers ),
+            'not_covered' => Unmanaged_Layers::detect( $this->calls, $layers, $responses ),
         );
         if ( $changed ) {
             $reply['verify'] = $this->verify( $resolved, $wait );

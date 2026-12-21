@@ -88,7 +88,22 @@ final class Elementor_Adapter extends Layout_Adapter {
         'color'    => 'color',
         'icons'    => 'icon',
         'icon'     => 'icon',
+        'box_shadow'  => 'shadow',
+        'text_shadow' => 'shadow',
     );
+
+    const ANIMATION_CONTROLS = array( 'animation', 'exit_animation', 'hover_animation' );
+
+    const TOGGLE_CONTROLS = array( 'choose', 'visual_choice' );
+
+    const SHADOW_PARTS = array(
+        'box_shadow'  => array( 'horizontal' => 0, 'vertical' => 0, 'blur' => 10, 'spread' => 0, 'color' => 'rgba(0,0,0,0.5)' ),
+        'text_shadow' => array( 'horizontal' => 0, 'vertical' => 0, 'blur' => 10, 'color' => 'rgba(0,0,0,0.3)' ),
+    );
+
+    const QUERY_CONTROLS = array( 'query', 'template_query' );
+
+    const ADDON_PICKER = 'eael-select2';
 
     private $widgets_manager;
 
@@ -450,10 +465,18 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( in_array( $control['type'], self::UI_CONTROLS, true ) ) {
             return null;
         }
-        $repeater = self::is_repeater( (string) $control['type'] );
-        $field    = array(
+        $repeater   = self::is_repeater( (string) $control['type'] );
+        $picker     = self::picker( $control );
+        $animations = self::animation_names( (string) $control['type'] );
+        $kind       = self::CONTROL_KINDS[ $control['type'] ] ?? 'other';
+        if ( null !== $picker ) {
+            $kind = 'ids';
+        } elseif ( null !== $animations ) {
+            $kind = 'select';
+        }
+        $field = array(
             'name'    => (string) $control['name'],
-            'kind'    => $repeater ? 'list' : ( self::CONTROL_KINDS[ $control['type'] ] ?? 'other' ),
+            'kind'    => $repeater ? 'list' : $kind,
             'label'   => isset( $control['label'] ) && is_string( $control['label'] ) ? $control['label'] : '',
             'control' => (string) $control['type'],
         );
@@ -471,12 +494,22 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( ! empty( $control['conditions'] ) && is_array( $control['conditions'] ) ) {
             $field['conditions'] = $control['conditions'];
         }
-        $options = self::option_keys( $control );
+        $options = $animations ?? self::option_keys( $control );
+        if ( array() !== $options && in_array( $control['type'], self::TOGGLE_CONTROLS, true ) && false !== ( $control['toggle'] ?? true ) && ! in_array( '', $options, true ) ) {
+            $options[] = '';
+        }
         if ( array() !== $options ) {
             $field['options'] = $options;
         }
-        if ( 'select2' === $control['type'] && ! empty( $control['multiple'] ) ) {
+        if ( ( 'select2' === $control['type'] || null !== $picker ) && ! empty( $control['multiple'] ) ) {
             $field['multiple'] = true;
+        }
+        if ( null !== $picker ) {
+            $field['ids'] = $picker;
+        }
+        if ( 'shadow' === $kind ) {
+            $declared       = isset( $control['default'] ) && is_array( $control['default'] ) ? $control['default'] : array();
+            $field['parts'] = array_merge( self::SHADOW_PARTS[ $control['type'] ], array_intersect_key( $declared, self::SHADOW_PARTS[ $control['type'] ] ) );
         }
         if ( in_array( $control['type'], array( 'switcher', 'popover_toggle' ), true ) && isset( $control['return_value'] ) && is_scalar( $control['return_value'] ) && 'yes' !== (string) $control['return_value'] ) {
             $field['on_value'] = (string) $control['return_value'];
@@ -577,6 +610,131 @@ final class Elementor_Adapter extends Layout_Adapter {
             }
         }
         return $default;
+    }
+
+    private static function picker( array $control ): ?array {
+        $type = $control['type'] ?? '';
+        if ( self::ADDON_PICKER === $type ) {
+            $source = (string) ( $control['source_name'] ?? 'post_type' );
+            $named  = (string) ( $control['source_type'] ?? 'post' );
+            $types  = in_array( $named, array( '', 'all', 'any' ), true ) ? array() : array( $named );
+            if ( 'taxonomy' === $source ) {
+                return array( 'object' => 'term', 'types' => $types, 'by' => 'term_id' );
+            }
+            return 'post_type' === $source ? array( 'object' => 'post', 'types' => $types, 'status' => array( 'publish' ) ) : null;
+        }
+        $picks = isset( $control['autocomplete'] ) && is_array( $control['autocomplete'] ) ? $control['autocomplete'] : array();
+        if ( ! in_array( $type, self::QUERY_CONTROLS, true ) || ! isset( $picks['object'] ) || ! is_string( $picks['object'] ) ) {
+            return null;
+        }
+        $query = isset( $picks['query'] ) && is_array( $picks['query'] ) ? $picks['query'] : array();
+        if ( in_array( $picks['object'], array( 'tax', 'cpt_tax' ), true ) ) {
+            return array() !== array_diff_key( $query, array( 'taxonomy' => true ) ) ? null : array(
+                'object' => 'term',
+                'types'  => self::named_types( $query['taxonomy'] ?? null ),
+                'by'     => 'term_id' === ( $picks['by_field'] ?? '' ) ? 'term_id' : 'term_taxonomy_id',
+            );
+        }
+        $limits = self::post_limits( $query );
+        if ( null === $limits ) {
+            return null;
+        }
+        switch ( $picks['object'] ) {
+            case 'post':
+                return array( 'object' => 'post', 'types' => self::named_types( $query['post_type'] ?? null ) ) + $limits;
+            case 'library_template':
+                return array( 'object' => 'post', 'types' => array( self::LIBRARY_TYPE ) ) + $limits;
+            case 'attachment':
+                return array( 'object' => 'post', 'types' => array( 'attachment' ) ) + $limits;
+        }
+        return null;
+    }
+
+    private static function post_limits( array $query ): ?array {
+        $limits = array();
+        foreach ( $query as $key => $value ) {
+            if ( 'post_type' === $key || 'posts_per_page' === $key ) {
+                continue;
+            }
+            if ( 'post_status' === $key && self::is_text_or_texts( $value ) ) {
+                $limits['status'] = array_values( array_map( 'strval', (array) $value ) );
+                continue;
+            }
+            if ( 'meta_query' !== $key || ! is_array( $value ) ) {
+                return null;
+            }
+            foreach ( $value as $clause ) {
+                $meta_key = is_array( $clause ) && isset( $clause['key'] ) && is_string( $clause['key'] ) ? $clause['key'] : '';
+                if ( '' === $meta_key || isset( $limits['meta'][ $meta_key ] ) || ! in_array( $clause['compare'] ?? '=', array( '=', 'IN' ), true ) || ! self::is_text_or_texts( $clause['value'] ?? null ) ) {
+                    return null;
+                }
+                $limits['meta'][ $meta_key ] = array_values( array_map( 'strval', (array) $clause['value'] ) );
+            }
+        }
+        return $limits;
+    }
+
+    private static function is_text_or_texts( $value ): bool {
+        foreach ( is_array( $value ) ? $value : array( $value ) as $one ) {
+            if ( ! is_string( $one ) && ! is_int( $one ) ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function named_types( $named ): array {
+        $types = array();
+        foreach ( is_array( $named ) ? $named : array( $named ) as $name ) {
+            if ( is_string( $name ) && '' !== $name && 'any' !== $name ) {
+                $types[] = $name;
+            }
+        }
+        return $types;
+    }
+
+    public static function picked( array $picker, int $id ): ?int {
+        if ( 'term' === $picker['object'] ) {
+            $term = get_term( $id );
+            if ( ! is_object( $term ) || ! isset( $term->term_id, $term->taxonomy, $term->term_taxonomy_id ) || ( array() !== $picker['types'] && ! in_array( $term->taxonomy, $picker['types'], true ) ) ) {
+                return null;
+            }
+            return 'term_id' === ( $picker['by'] ?? '' ) ? (int) $term->term_id : (int) $term->term_taxonomy_id;
+        }
+        $post = get_post( $id );
+        if ( ! is_object( $post ) || ! isset( $post->post_type ) || ( array() !== $picker['types'] && ! in_array( $post->post_type, $picker['types'], true ) ) ) {
+            return null;
+        }
+        if ( isset( $picker['status'] ) && ! in_array( (string) ( $post->post_status ?? '' ), $picker['status'], true ) ) {
+            return null;
+        }
+        foreach ( $picker['meta'] ?? array() as $key => $values ) {
+            $stored = get_post_meta( $id, $key, true );
+            if ( ! is_scalar( $stored ) || ! in_array( (string) $stored, $values, true ) ) {
+                return null;
+            }
+        }
+        if ( ! current_user_can( 'read_post', $id ) ) {
+            return null;
+        }
+        return '' === (string) ( $post->post_password ?? '' ) || current_user_can( 'edit_post', $id ) ? $id : null;
+    }
+
+    private static function animation_names( string $type ): ?array {
+        if ( ! in_array( $type, self::ANIMATION_CONTROLS, true ) ) {
+            return null;
+        }
+        $manager = class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->controls_manager ) ? \Elementor\Plugin::$instance->controls_manager : null;
+        $control = is_object( $manager ) && method_exists( $manager, 'get_control' ) ? $manager->get_control( $type ) : null;
+        $listed  = is_object( $control ) && method_exists( $control, 'get_animations' ) ? $control::get_animations() : null;
+        if ( ! is_array( $listed ) || array() === $listed ) {
+            return null;
+        }
+        $names = 'hover_animation' === $type ? array( '' ) : array( '', 'none' );
+        foreach ( $listed as $name => $family ) {
+            $names = array_merge( $names, is_array( $family ) ? array_keys( $family ) : array( $name ) );
+        }
+        return array_values( array_unique( array_map( 'strval', $names ) ) );
     }
 
     private static function option_keys( array $control ): array {
@@ -716,11 +874,24 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( null === $document ) {
             return sprintf( 'Elementor cannot open post %d as an Elementor document, so its layout cannot be saved.', (int) $post->ID );
         }
-        if ( ! $document->is_editable_by_current_user() ) {
-            return 'Elementor does not let this account edit this item. Elementor refuses a trashed item, the Posts page, the WooCommerce Shop page, a post type not enabled under Elementor › Settings, and a role excluded under Elementor › Role Manager.';
+        $refusal = $this->access_refusal( $post );
+        if ( null !== $refusal ) {
+            return $refusal;
         }
         $repeated = Elementor_Editor::repeated_ids( self::tree( (int) $post->ID ) );
         return array() === $repeated ? null : Elementor_Editor::repeated_message( $repeated );
+    }
+
+    public function restores_with_revision(): bool {
+        return true;
+    }
+
+    public function access_refusal( object $post ): ?string {
+        $document = $this->document( (int) $post->ID );
+        if ( null === $document || $document->is_editable_by_current_user() ) {
+            return null;
+        }
+        return 'Elementor does not let this account edit this item. Elementor refuses a trashed item, the Posts page, the WooCommerce Shop page, a post type not enabled under Elementor › Settings, and a role excluded under Elementor › Role Manager.';
     }
 
     public function edit( object $post, array $ops, bool $dry_run, ?callable $fence = null ): array {
@@ -1110,7 +1281,8 @@ final class Elementor_Adapter extends Layout_Adapter {
             array( __CLASS__, 'v4_unavailable' ),
             array( __CLASS__, 'icon_libraries' ),
             array( __CLASS__, 'library_svg' ),
-            array( $this, 'v4_unloaded' )
+            array( $this, 'v4_unloaded' ),
+            array( __CLASS__, 'picked' )
         );
         $plan   = $editor->plan( $base, $ops );
         if ( array() !== $plan['errors'] ) {

@@ -117,4 +117,32 @@ return array(
         'requires' => array(),
         'static' => true,
     ),
+    'Easy_MCP_AI\\Tools\\DFS\\Backlinks_Domain_Pages_Live' => array(
+        'name' => 'wp_dfs_backlinks_domain_pages_live',
+        'category' => 'dfs',
+        'annotations' => array(
+            'title' => 'Backlinks domain pages list',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => true,
+        ),
+        'default_off' => false,
+        'capability' => 'manage_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\DFS\\Backlinks_Live' => array(
+        'name' => 'wp_dfs_backlinks_live',
+        'category' => 'dfs',
+        'annotations' => array(
+            'title' => 'Backlinks list',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => true,
+        ),
+        'default_off' => false,
+        'capability' => 'manage_options',
+        'requires' => array(),
+        'static' => true,
+    ),
 );

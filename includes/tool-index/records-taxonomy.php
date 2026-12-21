@@ -18,6 +18,9 @@ return array(
         'capability' => 'read',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Get_Category' => array(
         'name' => 'wp_get_category',
@@ -46,6 +49,9 @@ return array(
         'capability' => 'manage_categories',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Update_Category' => array(
         'name' => 'wp_update_category',
@@ -60,6 +66,9 @@ return array(
         'capability' => 'manage_categories',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Delete_Category' => array(
         'name' => 'wp_delete_category',
@@ -88,6 +97,9 @@ return array(
         'capability' => 'read',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Get_Tag' => array(
         'name' => 'wp_get_tag',
@@ -116,6 +128,9 @@ return array(
         'capability' => 'manage_categories',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Update_Tag' => array(
         'name' => 'wp_update_tag',
@@ -130,6 +145,9 @@ return array(
         'capability' => 'manage_categories',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Delete_Tag' => array(
         'name' => 'wp_delete_tag',
@@ -228,6 +246,9 @@ return array(
         'capability' => 'read',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Update_Term' => array(
         'name' => 'wp_update_term',
@@ -242,6 +263,9 @@ return array(
         'capability' => 'read',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Delete_Term' => array(
         'name' => 'wp_delete_term',
@@ -270,5 +294,8 @@ return array(
         'capability' => 'read',
         'requires' => array(),
         'static' => true,
+        'unless' => array(
+            'translations',
+        ),
     ),
 );

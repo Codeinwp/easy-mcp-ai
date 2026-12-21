@@ -13,7 +13,7 @@ final class Rate_Limit {
     const CACHE_GROUP = 'easy_mcp_ai';
 
     public static function check( string $endpoint, string $prefix, int $per_ip, int $site_wide, ?callable $admits_over_site_limit = null ): ?\WP_REST_Response {
-        $ip = self::hit( $prefix . md5( \Easy_MCP_AI\Client_IP::get() ) );
+        $ip = self::hit( $prefix . md5( \Easy_MCP_AI\Client_IP::rate_limit_subject( \Easy_MCP_AI\Client_IP::get() ) ) );
         if ( $ip['count'] > $per_ip ) {
             return self::refuse( $endpoint, 'ip', $ip );
         }

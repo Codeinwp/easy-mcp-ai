@@ -15,6 +15,7 @@ final class Meta_Exposure {
         'yoast-seo'         => 'Easy_MCP_AI\\Meta\\Providers\\Yoast_Meta_Provider',
         'seopress'          => 'Easy_MCP_AI\\Meta\\Providers\\Seopress_Meta_Provider',
         'the-seo-framework' => 'Easy_MCP_AI\\Meta\\Providers\\Tsf_Meta_Provider',
+        'aioseo'            => 'Easy_MCP_AI\\Meta\\Providers\\Aioseo_Meta_Provider',
         'divi'              => 'Easy_MCP_AI\\Meta\\Providers\\Divi_Meta_Provider',
         'wpbakery'          => 'Easy_MCP_AI\\Meta\\Providers\\WPBakery_Meta_Provider',
     );
@@ -414,7 +415,10 @@ final class Meta_Exposure {
     public static function describe_writable_keys() {
         $parts = array();
         foreach ( self::enabled_providers() as $provider ) {
-            $parts[] = $provider->get_label() . ' (' . implode( ', ', array_keys( $provider->get_fields() ) ) . ')';
+            $keys = array_keys( $provider->get_fields() );
+            if ( array() !== $keys ) {
+                $parts[] = $provider->get_label() . ' (' . implode( ', ', $keys ) . ')';
+            }
         }
         if ( empty( $parts ) ) {
             return '';
@@ -443,6 +447,10 @@ final class Meta_Exposure {
             $key      = (string) $key;
             $provider = self::provider_for_key( $key );
             if ( null === $provider ) {
+                continue;
+            }
+            if ( array() === $provider->get_fields() ) {
+                $out[ $key ] = self::explain_unexposed_key( $provider, $key );
                 continue;
             }
             $label = $provider->get_label();
@@ -482,6 +490,40 @@ final class Meta_Exposure {
             );
         }
         return $out;
+    }
+
+    private static function explain_unexposed_key( Meta_Field_Provider $provider, string $key ): string {
+        $label = $provider->get_label();
+        if ( ! $provider->is_active() ) {
+            return sprintf( '"%1$s" belongs to %2$s, which is not active on this site.', $key, $label );
+        }
+        $field = $provider->mirrored_field( $key );
+        if ( '' === $field ) {
+            return sprintf( '"%1$s" belongs to %2$s, and Easy MCP AI does not write it.', $key, $label );
+        }
+        return sprintf( '"%1$s" is only a copy of the %2$s field %3$s keeps in its own storage: %3$s does not read it back, so writing it changes nothing on the site.', $key, $field, $label )
+            . ( $provider->hands_off_to_tool( $field ) ? self::mirror_handoff( $provider, $field ) : '' );
+    }
+
+    private static function mirror_handoff( Meta_Field_Provider $provider, string $field ): string {
+        if ( ! class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) ) {
+            return '';
+        }
+        $tool = $provider->get_dedicated_tool();
+        if ( ! self::is_switched_on( $provider->get_group_slug(), $provider ) ) {
+            if ( ! self::off_tool_follows( $provider ) ) {
+                return '';
+            }
+            $lacking = \Easy_MCP_AI\Tools\Tool_Directories::lacking_prerequisite( $tool );
+            return null !== $lacking
+                ? ' ' . $tool . ' ' . \Easy_MCP_AI\MCP\Tool_Status::predicate( array( 'status' => \Easy_MCP_AI\Tools\Tool_Directories::requirement_status( $lacking ) ) )
+                : sprintf( ' Once an administrator enables the %1$s integration under Easy MCP AI → Tools, %3$s writes it through its %2$s field.', $provider->get_label(), $field, $tool );
+        }
+        $status = \Easy_MCP_AI\MCP\Server::current_call_tool_status( $tool );
+        if ( null !== $status && 0 === strpos( $status['status'], 'needs_' ) ) {
+            return ' ' . $tool . ' ' . \Easy_MCP_AI\MCP\Tool_Status::predicate( $status );
+        }
+        return \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( $tool ) ? sprintf( ' Write it through the %1$s field of %2$s instead.', $field, $tool ) : '';
     }
 
     private static function off_tool_follows( Meta_Field_Provider $provider ): bool {

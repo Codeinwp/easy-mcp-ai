@@ -14,6 +14,8 @@ final class Wp_Optimize extends Cache_Adapter {
 
     const PAGE_CACHE = 'WPO_Page_Cache';
 
+    const MINIFY_CACHE = 'WP_Optimize_Minify_Cache_Functions';
+
     public function id(): string {
         return 'wp-optimize';
     }
@@ -43,13 +45,52 @@ final class Wp_Optimize extends Cache_Adapter {
         return Purge_Request::SCOPE_SITE === $request->scope;
     }
 
+    public function clears_minified(): bool {
+        $calls  = $this->calls();
+        $config = $this->minify_config();
+        if ( null === $config || ! $calls->defined( 'WP_OPTIMIZE_MINIFY_DIR' ) || ! $calls->class_exists( self::MINIFY_CACHE, false ) ) {
+            return false;
+        }
+        foreach ( array( 'cache_increment', 'purge', 'purge_temp_files', 'purge_old' ) as $method ) {
+            if ( ! $calls->method_exists( self::MINIFY_CACHE, $method ) ) {
+                return false;
+            }
+        }
+        return true === $calls->call( array( $config, 'is_enabled' ) )
+            && $calls->method_exists( 'WP_Optimize_Utils', 'current_user_can_purge_cache' )
+            && true === $calls->call( array( 'WP_Optimize_Utils', 'current_user_can_purge_cache' ) );
+    }
+
     protected function purge_site( Purge_Request $request ): Layer_Result {
         $cache = $this->page_cache();
         if ( null === $cache || ! $this->calls()->method_exists( $cache, 'purge' ) ) {
             return $this->helper_missing( 'WPO_Page_Cache::instance()->purge()' );
         }
+        if ( $request->include_minified ) {
+            $this->purge_minified();
+        }
         $this->calls()->call( array( $cache, 'purge' ) );
-        return $this->sent( 'WP-Optimize cleared its whole cache folder.' );
+        return $this->sent( $request->include_minified ? 'WP-Optimize ran the steps of its Purge the minified files button, so pages name newly minified CSS and JS files, and cleared its whole cache folder.' : 'WP-Optimize cleared its whole cache folder.' );
+    }
+
+    private function purge_minified(): void {
+        $calls  = $this->calls();
+        $config = $this->minify_config();
+        $calls->call( array( self::MINIFY_CACHE, 'cache_increment' ) );
+        if ( null !== $config && $calls->method_exists( $config, 'always_purge_everything' ) && true === $calls->call( array( $config, 'always_purge_everything' ) ) ) {
+            $calls->call( array( self::MINIFY_CACHE, 'purge' ) );
+            return;
+        }
+        $calls->call( array( self::MINIFY_CACHE, 'purge_temp_files' ) );
+        $calls->call( array( self::MINIFY_CACHE, 'purge_old' ) );
+    }
+
+    private function minify_config(): ?object {
+        if ( ! $this->calls()->function_exists( 'wp_optimize_minify_config' ) ) {
+            return null;
+        }
+        $config = $this->calls()->call( 'wp_optimize_minify_config' );
+        return is_object( $config ) && $this->calls()->method_exists( $config, 'is_enabled' ) ? $config : null;
     }
 
     protected function purge_urls( Purge_Request $request ): Layer_Result {

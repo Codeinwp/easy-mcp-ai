@@ -189,25 +189,49 @@ final class WPForms_Store {
     }
 
     public static function save_fields( int $form_id, array $data, array $fields, string $lock ): array {
-        self::require_lock( $form_id, $lock );
-        $handler        = self::handler();
         $data['fields'] = $fields;
-        $data['id']     = $form_id;
-        $saved          = $handler->update( $form_id, self::slashed_for_update( $data ) );
+        $saved          = self::save_form( $form_id, $data, $lock );
+        $kept           = is_array( $saved['data'] ) ? self::fields( $saved['data'] ) : array();
+        if ( ! is_array( $saved['data'] ) || array_keys( $kept ) !== array_keys( $fields ) ) {
+            throw new \RuntimeException( sprintf( 'WPForms stored form %d with fields %s, not %s as sent. %s', $form_id, implode( ', ', array_keys( $kept ) ), implode( ', ', array_keys( $fields ) ), self::read_again() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        return array(
+            'fields'       => $kept,
+            'also_changed' => $saved['also_changed'],
+        );
+    }
+
+    public static function save_form( int $form_id, array $data, string $lock ): array {
+        self::require_lock( $form_id, $lock );
+        $handler    = self::handler();
+        $data['id'] = $form_id;
+        $saved      = $handler->update( $form_id, self::slashed_for_update( $data ) );
         if ( empty( $saved ) ) {
             throw new \RuntimeException( sprintf( 'WPForms did not save form %d. %s', $form_id, self::NOTHING_CHANGED ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         clean_post_cache( $form_id );
         $post   = get_post( $form_id );
         $stored = is_object( $post ) && isset( $post->post_content ) ? \wpforms_decode( $post->post_content ) : null;
-        $kept   = is_array( $stored ) ? self::fields( $stored ) : array();
-        if ( ! is_array( $stored ) || array_keys( $kept ) !== array_keys( $fields ) ) {
-            throw new \RuntimeException( sprintf( 'WPForms stored form %d with fields %s, not %s as sent. %s', $form_id, implode( ', ', array_keys( $kept ) ), implode( ', ', array_keys( $fields ) ), \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_ability_wpforms_get_form' ) ? 'Read it again with WPForms\' wpforms/get-form ability, or open it in the WPForms builder.' : 'Open it in the WPForms builder to see what it holds.' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
         return array(
-            'fields'       => $kept,
+            'data'         => is_array( $stored ) ? $stored : null,
             'also_changed' => self::changed_paths( $data, $stored, '' ),
         );
+    }
+
+    public static function read_again(): string {
+        return \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_ability_wpforms_get_form' ) ? 'Read it again with WPForms\' wpforms/get-form ability, or open it in the WPForms builder.' : 'Open it in the WPForms builder to see what it holds.';
+    }
+
+    public static function keeps_legacy_notification( array $settings ): bool {
+        return empty( $settings['notifications'] ) && ! empty( $settings['notification_email'] );
+    }
+
+    public static function sends_first_notification_only(): bool {
+        if ( ! function_exists( 'wpforms' ) ) {
+            return true;
+        }
+        $wpforms = \wpforms();
+        return ! ( is_object( $wpforms ) && method_exists( $wpforms, 'is_pro' ) && $wpforms->is_pro() );
     }
 
     private static function slashed_for_update( array $data ): array {

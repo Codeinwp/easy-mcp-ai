@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\History;
 
+use Easy_MCP_AI\Multilingual\Translation_Taxonomies;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -167,6 +169,10 @@ class Rebuild_Planner {
             case 'object_terms':
                 return $this->plan_object_terms( $row );
             case 'term':
+                $polylang = self::polylang_term_refusal( $row, 'delete' === $action );
+                if ( null !== $polylang ) {
+                    return $polylang;
+                }
                 return 'delete' === $action ? $this->plan_term_delete( $row ) : $this->plan_term_update( $row );
             case 'user':
                 if ( 'delete' === $action ) {
@@ -284,6 +290,10 @@ class Rebuild_Planner {
         $kind    = $tools['kind'];
         $map     = self::post_field_map( $kind );
         $id      = $this->id( 'post', (int) $row['object_id'] );
+        $locked  = self::post_lock_refusal( $id );
+        if ( null !== $locked ) {
+            return self::refuse( $locked );
+        }
         $args    = array( $tools['id_arg'] => $id );
         if ( 'cpt' === $kind ) {
             $args = array( 'rest_base' => $tools['rest_base'], 'item_id' => $id );
@@ -295,8 +305,11 @@ class Rebuild_Planner {
 
         foreach ( $changed as $field ) {
             if ( 'post_content' === $field && 'attachment' !== $kind ) {
-                $body = $this->body_before( $row, $before );
-                if ( isset( $body['content'] ) ) {
+                $body    = $this->body_before( $row, $before );
+                $refusal = isset( $body['content'] ) ? self::builder_access_refusal( $id, $body['content'] ) : null;
+                if ( null !== $refusal ) {
+                    $not_restored['post_content'] = $refusal;
+                } elseif ( isset( $body['content'] ) ) {
                     $args['content'] = $body['content'];
                     $restore[]       = 'post_content';
                 } else {
@@ -354,6 +367,41 @@ class Rebuild_Planner {
                 : self::skip( __( 'no recorded field changed', 'easy-mcp-ai' ) );
         }
         return self::restore( $calls, $not_restored, $restore );
+    }
+
+    private static function builder_access_refusal( int $post_id, string $body ): ?string {
+        $post = $post_id > 0 && \function_exists( '\get_post' ) && \Easy_MCP_AI\Builders\Builder_Registry::any_present() ? \get_post( $post_id ) : null;
+        if ( ! is_object( $post ) ) {
+            return null;
+        }
+        $restored               = clone $post;
+        $restored->post_content = $body;
+        $refusal                = \Easy_MCP_AI\Builders\Builder_Registry::access_refusal( $post, array( $restored ) );
+        /* translators: %s: the page builder's own reason, a sentence. */
+        return null === $refusal ? null : sprintf( __( 'the page builder does not let this account change it: %s', 'easy-mcp-ai' ), $refusal );
+    }
+
+    private static function rebuilt_builder_refusal( string $post_type, string $body ): ?string {
+        if ( ! \Easy_MCP_AI\Builders\Builder_Registry::any_present() ) {
+            return null;
+        }
+        $post    = (object) array(
+            'ID'           => 0,
+            'post_type'    => $post_type,
+            'post_status'  => 'draft',
+            'post_content' => $body,
+        );
+        $refusal = \Easy_MCP_AI\Builders\Builder_Registry::access_refusal( $post, array() );
+        /* translators: %s: the page builder's own reason, a sentence. */
+        return null === $refusal ? null : sprintf( __( 'the page builder does not let this account create it: %s', 'easy-mcp-ai' ), $refusal );
+    }
+
+    private static function post_lock_refusal( int $post_id ): ?string {
+        if ( null === \Easy_MCP_AI\Builders\Layout_Adapter::editing_user( $post_id ) ) {
+            return null;
+        }
+        /* translators: %d: post id */
+        return sprintf( __( 'another user has post %d open in an editor, and their next save there would replace what this entry puts back; apply it once they close it', 'easy-mcp-ai' ), $post_id );
     }
 
     private function body_before( array $row, array $before ) {
@@ -415,6 +463,10 @@ class Rebuild_Planner {
         }
         if ( '' === trim( (string) ( $before['post_title'] ?? '' ) ) ) {
             return self::refuse( __( 'the post had no title, and the create tools require one', 'easy-mcp-ai' ) );
+        }
+        $refusal = self::rebuilt_builder_refusal( $subtype, (string) ( $before['post_content'] ?? '' ) );
+        if ( null !== $refusal ) {
+            return self::refuse( $refusal );
         }
 
         $kind         = $tools['kind'];
@@ -507,6 +559,13 @@ class Rebuild_Planner {
                 } else {
                     /* translators: %s: post format slug */
                     $not_restored['terms.post_format'] = sprintf( __( 'the post format "%s" is not one WordPress knows, so the recreated post has none', 'easy-mcp-ai' ), $format );
+                }
+            } elseif ( Translation_Taxonomies::owns( (string) $taxonomy ) ) {
+                $code = 'language' === $taxonomy ? Translation_Taxonomies::language_code( (int) $ids[0] ) : null;
+                if ( null !== $code ) {
+                    $args['lang'] = $code;
+                } else {
+                    $not_restored[ 'terms.' . $taxonomy ] = self::translation_terms_note( (string) $taxonomy );
                 }
             } else {
                 $follow[] = array(
@@ -603,6 +662,10 @@ class Rebuild_Planner {
         if ( null === $type ) {
             return self::refuse( __( 'the post this meta belongs to no longer exists', 'easy-mcp-ai' ) );
         }
+        $locked = $post ? self::post_lock_refusal( $post_id ) : null;
+        if ( null !== $locked ) {
+            return self::refuse( $locked );
+        }
         $tools = self::post_tools( $type );
         if ( null === $tools ) {
             return self::unsupported_post_type( array( 'object_subtype' => $type ) );
@@ -679,9 +742,20 @@ class Rebuild_Planner {
         if ( ! empty( $before['unresolved_term_taxonomy_ids'] ) ) {
             return self::refuse( __( 'the previous set includes terms that could not be identified', 'easy-mcp-ai' ), array( 'term_ids' => 'value_unavailable' ) );
         }
-        $post_id  = $this->id( 'post', (int) $parts[0] );
         $taxonomy = $parts[1];
-        $ids      = $this->term_ids( $before['term_ids'] ?? array() );
+        $polylang = Translation_Taxonomies::owns( $taxonomy );
+        if ( $polylang && 'language' !== $taxonomy ) {
+            return self::refuse( self::translation_terms_note( $taxonomy ) );
+        }
+        $post_id = $this->id( 'post', (int) $parts[0] );
+        $locked  = self::post_lock_refusal( $post_id );
+        if ( null !== $locked ) {
+            return self::refuse( $locked );
+        }
+        $ids = $this->term_ids( $before['term_ids'] ?? array() );
+        if ( $polylang ) {
+            return $this->plan_post_language( $post_id, $ids );
+        }
         if ( ! $ids ) {
             if ( 'post_tag' === $taxonomy ) {
                 if ( empty( $before['whole_set'] ) ) {
@@ -699,6 +773,49 @@ class Rebuild_Planner {
             array( array( 'tool' => 'wp_add_post_terms', 'arguments' => array( 'post_id' => $post_id, 'taxonomy' => $taxonomy, 'terms' => $ids, 'append' => false ) ) ),
             array(),
             array( 'term_ids' )
+        );
+    }
+
+    private function plan_post_language( int $post_id, array $ids ) {
+        if ( ! $ids ) {
+            return self::refuse( __( 'the post had no Polylang language, and no tool removes one', 'easy-mcp-ai' ) );
+        }
+        $code  = Translation_Taxonomies::language_code( (int) $ids[0] );
+        $post  = null === $code || ! \function_exists( '\get_post' ) ? null : \get_post( $post_id );
+        $tools = $post ? self::post_tools( (string) $post->post_type ) : null;
+        if ( null === $tools || 'attachment' === $tools['kind'] ) {
+            return self::refuse( null === $tools ? self::translation_terms_note( 'language' ) : __( 'the media tools take no Polylang language', 'easy-mcp-ai' ) );
+        }
+        $args = 'cpt' === $tools['kind'] ? array( 'rest_base' => $tools['rest_base'], 'item_id' => $post_id ) : array( $tools['id_arg'] => $post_id );
+        return self::restore( array( array( 'tool' => $tools['update'], 'arguments' => $args + array( 'lang' => $code ) ) ), array(), array( 'term_ids' ) );
+    }
+
+    private static function translation_terms_note( string $taxonomy ): string {
+        if ( 'language' === $taxonomy ) {
+            return __( 'the language it had is no longer one of the site\'s Polylang languages', 'easy-mcp-ai' );
+        }
+        if ( 'term_language' === $taxonomy ) {
+            /* translators: %s: a tool name, or the words that stand for it */
+            return sprintf( __( 'a term\'s Polylang language is not written back; send lang to %s', 'easy-mcp-ai' ), self::tool_or( 'wp_update_term', __( 'the term update tool', 'easy-mcp-ai' ) ) );
+        }
+        /* translators: %s: a tool name, or the words that stand for it */
+        return sprintf( __( 'Polylang\'s translation groups are not written back; link it again with %s', 'easy-mcp-ai' ), self::tool_or( 'wp_link_translations', __( 'the translation link tool', 'easy-mcp-ai' ) ) );
+    }
+
+    private static function polylang_term_refusal( array $row, bool $deleted ) {
+        $taxonomy = (string) ( $row['object_subtype'] ?? ( self::before( $row )['taxonomy'] ?? '' ) );
+        if ( ! Translation_Taxonomies::owns( $taxonomy ) ) {
+            return null;
+        }
+        if ( in_array( $taxonomy, array( 'post_translations', 'term_translations' ), true ) ) {
+            return self::refuse( self::translation_terms_note( $taxonomy ) );
+        }
+        return self::refuse(
+            $deleted
+                /* translators: %s: a tool name, or the words that stand for it */
+                ? sprintf( __( 'a Polylang language is not recreated as a term; add it again with %s', 'easy-mcp-ai' ), self::tool_or( 'wp_polylang_add_language', __( 'Polylang\'s languages screen', 'easy-mcp-ai' ) ) )
+                /* translators: %s: a tool name, or the words that stand for it */
+                : sprintf( __( 'a Polylang language is not written back as a term; change it with %s', 'easy-mcp-ai' ), self::tool_or( 'wp_polylang_update_language', __( 'Polylang\'s languages screen', 'easy-mcp-ai' ) ) )
         );
     }
 
@@ -785,6 +902,11 @@ class Rebuild_Planner {
             $post_id = $this->id( 'post', $object_id );
             if ( \function_exists( '\get_post' ) && ! \get_post( $post_id ) ) {
                 ++$missing;
+                continue;
+            }
+            $locked = self::post_lock_refusal( $post_id );
+            if ( null !== $locked ) {
+                $not_restored[ 'post:' . $object_id ] = $locked;
                 continue;
             }
             $calls[] = array(
@@ -1083,6 +1205,10 @@ class Rebuild_Planner {
                 $not_restored[ 'post:' . $old_id ] = __( 'the post no longer exists', 'easy-mcp-ai' );
                 continue;
             }
+            $locked = self::post_lock_refusal( $post_id );
+            if ( null !== $locked ) {
+                return self::refuse( $locked );
+            }
             $calls[] = array( 'tool' => 'wp_update_post', 'arguments' => array( 'post_id' => $post_id, 'sticky' => $sticky ) );
         }
         if ( ! $calls ) {
@@ -1344,7 +1470,8 @@ class Rebuild_Planner {
                 $by_type = array( 'post' => 'wp_delete_post', 'page' => 'wp_delete_page', 'attachment' => 'wp_delete_media' );
                 return $by_type[ (string) ( $row['object_subtype'] ?? '' ) ] ?? 'wp_delete_cpt_item';
             case 'term':
-                return 'wp_delete_term';
+                $taxonomy = (string) ( $row['object_subtype'] ?? ( $row['after_value']['taxonomy'] ?? '' ) );
+                return Translation_Taxonomies::owns( $taxonomy ) ? null : 'wp_delete_term';
             case 'comment':
                 return 'wp_delete_comment';
             case 'user':

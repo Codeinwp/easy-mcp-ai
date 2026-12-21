@@ -12,6 +12,7 @@ use Easy_MCP_AI\Cli_Router\Meta_Command;
 use Easy_MCP_AI\Cli_Router\Read_Value;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
+use Easy_MCP_AI\Tools\WooCommerce\Product_Author;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -394,6 +395,10 @@ final class Post_Adapter extends Db_Object_Command {
                     return Db_Object_Command::failure( (string) $result['error'] );
                 }
                 self::report_saved( $ctx, $call, $result['payload'], $id, $fields );
+                $only_author = array() === array_diff( array_keys( $call[1] ), array( 'rest_base', 'item_id', 'author' ) );
+                if ( $only_author && false === ( $result['payload']['author_changed'] ?? null ) ) {
+                    return array( 'success', "Updated post {$id}.", false );
+                }
                 return $id;
             }
         );
@@ -704,7 +709,8 @@ final class Post_Adapter extends Db_Object_Command {
         if ( ! is_string( $value ) ) {
             return sprintf( self::MSG_NEEDS_VALUE, $field, true === $value ? "'1'" : 'an empty value' );
         }
-        $refusal = self::field_support( $field, self::FIELDS[ $field ][1], $kind, $type, $tool );
+        $own_author = 'update' === $mode && 'post_author' === $field && Product_Author::handles( $type );
+        $refusal    = $own_author ? null : self::field_support( $field, self::FIELDS[ $field ][1], $kind, $type, $tool );
         if ( null !== $refusal ) {
             return $refusal;
         }

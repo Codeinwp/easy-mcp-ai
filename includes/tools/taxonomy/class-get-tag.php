@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -60,6 +61,6 @@ class Get_Tag extends Base_Tool {
             'slug'        => $data['slug'],
             'description' => $data['description'],
             'count'       => $data['count'],
-        );
+        ) + Translation_Read::term_fields_for( $tag_id, 'post_tag' );
     }
 }

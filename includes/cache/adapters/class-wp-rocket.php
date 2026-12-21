@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Wp_Rocket extends Cache_Adapter {
 
+    const USED_CSS_FILTER = 'rocket_saas_clean_all';
+
     private $label = '';
 
     public function id(): string {
@@ -79,9 +81,29 @@ final class Wp_Rocket extends Cache_Adapter {
         return true !== $calls->constant( 'SUBDOMAIN_INSTALL' ) && true === $calls->call( 'is_main_site' );
     }
 
+    public function clears_minified(): bool {
+        $calls = $this->calls();
+        return (bool) $this->rocket_option( 'remove_unused_css' )
+            && false !== $calls->has_action( self::USED_CSS_FILTER )
+            && $calls->current_user_can( 'rocket_remove_unused_css' );
+    }
+
     protected function purge_site( Purge_Request $request ): Layer_Result {
+        if ( $request->include_minified ) {
+            return $this->purge_site_and_used_css();
+        }
         $this->calls()->call( 'rocket_clean_domain' );
         return $this->sent( sprintf( '%s cleared this site\'s cache.', $this->label() ) );
+    }
+
+    private function purge_site_and_used_css(): Layer_Result {
+        $calls = $this->calls();
+        $clean = $calls->apply_filters( self::USED_CSS_FILTER, array() );
+        if ( ! is_array( $clean ) || ! isset( $clean['status'] ) || 'success' !== $clean['status'] ) {
+            return $this->layer( Layer_Result::FAILED, array( 'detail' => sprintf( '%s did not report its Used CSS cleared (it answered %s), so nothing was cleared.', $this->label(), is_array( $clean ) && isset( $clean['status'] ) && is_string( $clean['status'] ) ? '"' . $clean['status'] . '"' : 'nothing' ) ) );
+        }
+        $calls->call( 'rocket_clean_domain' );
+        return $this->sent( sprintf( '%s cleared its Used CSS and this site\'s cache; pages get new Used CSS as they are visited.', $this->label() ) );
     }
 
     protected function purge_urls( Purge_Request $request ): Layer_Result {

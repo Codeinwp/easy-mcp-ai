@@ -56,6 +56,20 @@ final class Post_Type_Tool_Hint {
         'delete' => 'wp_delete_cpt_item',
     );
 
+    const VENDOR_TOOLS = array(
+        'llms_quiz'     => array( 'LifterLMS', array( 'wp_ability_lifterlms_get_quiz', 'wp_ability_lifterlms_update_quiz', 'wp_lifterlms_duplicate_quiz' ) ),
+        'llms_question' => array( 'LifterLMS', array( 'wp_ability_lifterlms_get_question', 'wp_ability_lifterlms_update_question' ) ),
+    );
+
+    public static function hidden_type( string $post_type ): string {
+        if ( ! isset( self::VENDOR_TOOLS[ $post_type ] ) ) {
+            return '';
+        }
+        list( $plugin, $tools ) = self::VENDOR_TOOLS[ $post_type ];
+        $named                  = self::reachable_list( $tools );
+        return '' === $named ? '' : sprintf( 'Post type "%1$s" is hidden from the REST API; %2$s\'s own tools reach it: %3$s.', $post_type, $plugin, $named );
+    }
+
     const VERBS = array(
         'get'    => 'read',
         'update' => 'update',
@@ -119,6 +133,13 @@ final class Post_Type_Tool_Hint {
 
     public static function other_controller( string $path ): string {
         return sprintf( 'This tool reaches posts only, and on this site another REST controller, not the post type\'s, answers this request: %s', $path );
+    }
+
+    public static function property_fields( string $post_type ): string {
+        if ( 'properties' !== $post_type || ! function_exists( 'es_get_property' ) || ! self::may_reach( 'wp_estatik_update_property' ) ) {
+            return '';
+        }
+        return 'Estatik property fields are written with wp_estatik_update_property. ';
     }
 
     public static function may_use( string $tool ): bool {

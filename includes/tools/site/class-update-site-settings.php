@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Site;
 
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
+use Easy_MCP_AI\MCP\Refusal_Text;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -19,7 +20,7 @@ class Update_Site_Settings extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates WordPress site settings (PATCH semantics — only supplied fields change). Editable: `title`, `description` (tagline), `timezone` (e.g. "Europe/London"; `timezone_string` is accepted as an alias; a timezone WordPress does not know is refused and nothing is changed), `date_format` (e.g. "F j, Y"), `time_format` (e.g. "g:i a"), `posts_per_page` (integer; -1 shows every post, as WordPress allows), `language` (the site locale, e.g. "de_DE"; "en_US" or "" for English; only a language already installed on this site is accepted — any other is refused and nothing is changed, because WordPress would silently keep the current one), and the homepage: `show_on_front` ("posts" for the latest posts, "page" for a static page), `page_on_front` (the static homepage) and `page_for_posts` (the page that lists posts) — page IDs of published pages, 0 clears one. To make a page the homepage, send `show_on_front: "page"` with `page_on_front`; a page ID while the homepage shows posts, the same page for both, or a page that is not published is refused. `site_icon` (the browser tab and app icon) and `site_logo` take the attachment ID of an image in the media library (wp_list_media), 0 removes one; an ID that is not an image you can read is refused, and so is a logo on a classic theme without custom logo support. Any other key is refused and nothing is changed: admin email, permalinks and site URL are not editable here (wp-admin > Settings). Requires `manage_options`. Changes take effect immediately; a new language applies from the next request. Returns { updated, changed_fields, unchanged_fields, title, description, show_on_front, page_on_front, page_for_posts, language (only when sent), site_icon and site_icon_url (only when site_icon was sent), site_logo (only when sent) }: `updated` is true when at least one setting changed its stored value (for site_icon and site_logo, the attachment WordPress reads to show it), and false, with `changed_fields` empty, when every setting sent already had that value.';
+        return 'Updates WordPress site settings; only the fields sent change. Each field\'s description gives its rules, and a value WordPress would not store (an unknown timezone, a language not installed, a page that is not published, an image you cannot read) is refused and nothing is changed. To make a page the homepage, send `show_on_front: "page"` with `page_on_front`. Permalinks (`permalink_structure`, `category_base`, `tag_base`) are saved as Settings > Permalinks saves them: the rewrite rules are rebuilt, WordPress writes its .htaccess or web.config rules where it can, and the newest published post\'s new URL is requested; when it answers 404 the previous permalinks are put back, nothing is changed and the error says what the server lacks. Sending the current permalink_structure again only rebuilds the rules. Plain permalinks (an empty structure) are refused. Any other key is refused and nothing is changed: admin email and site URL are not editable here (wp-admin > Settings). Requires `manage_options`. Changes take effect immediately; a new language applies from the next request. Returns { updated, changed_fields, unchanged_fields, title, description, show_on_front, page_on_front, page_for_posts, language, site_icon, site_icon_url, site_logo, permalinks }, the last five only when sent (permalinks: the three values as WordPress reads them, server_rules written/unchanged/not_written/not_needed, server_rules_to_add when not written, and check {result passed/failed/unknown/not_run, url, status}). `updated` is true when at least one setting changed its stored value (for site_icon and site_logo, the attachment WordPress reads to show it), and false, with `changed_fields` empty, when every setting sent already had that value.';
     }
 
     public function get_category() {
@@ -53,7 +54,7 @@ class Update_Site_Settings extends Base_Tool {
                 ),
                 'timezone'        => array(
                     'type'        => 'string',
-                    'description' => 'The site timezone string (e.g. America/New_York, Europe/London). This is the WP REST API settings field name.',
+                    'description' => 'The site timezone string (e.g. America/New_York, Europe/London). A timezone WordPress does not know (offsets like "UTC+2" included) is refused and nothing is changed.',
                 ),
                 'timezone_string' => array(
                     'type'        => 'string',
@@ -82,7 +83,7 @@ class Update_Site_Settings extends Base_Tool {
                 ),
                 'page_on_front'  => array(
                     'type'        => 'integer',
-                    'description' => 'ID of a published page to use as the homepage; 0 clears it. Needs show_on_front "page".',
+                    'description' => 'ID of a published page to use as the homepage; 0 clears it. Needs show_on_front "page" (a page ID while the homepage shows posts is refused) and a page other than page_for_posts.',
                 ),
                 'page_for_posts' => array(
                     'type'        => 'integer',
@@ -90,11 +91,23 @@ class Update_Site_Settings extends Base_Tool {
                 ),
                 'site_icon'      => array(
                     'type'        => 'integer',
-                    'description' => 'Attachment ID of an image in the media library to use as the site icon (browser tab and app icon; WordPress asks for a square image of at least 512 by 512 pixels); 0 removes it.',
+                    'description' => 'Attachment ID of an image in the media library (wp_list_media) to use as the site icon (browser tab and app icon; WordPress asks for a square image of at least 512 by 512 pixels); 0 removes it. An ID that is not an image you can read is refused.',
                 ),
                 'site_logo'      => array(
                     'type'        => 'integer',
                     'description' => 'Attachment ID of an image in the media library to use as the site logo; 0 removes it. Refused on a classic theme that does not support a custom logo.',
+                ),
+                'permalink_structure' => array(
+                    'type'        => 'string',
+                    'description' => 'The post permalink structure, with at least one structure tag: "/%postname%/" (Post name), "/%year%/%monthnum%/%postname%/" and so on; a server without URL rewriting needs one starting with "/index.php/". "" (Plain) is refused.',
+                ),
+                'category_base'       => array(
+                    'type'        => 'string',
+                    'description' => 'The prefix of category archive URLs, e.g. "topics"; "" for WordPress\'s default (category).',
+                ),
+                'tag_base'            => array(
+                    'type'        => 'string',
+                    'description' => 'The prefix of tag archive URLs, e.g. "topic"; "" for WordPress\'s default (tag).',
                 ),
             ),
         );
@@ -105,7 +118,7 @@ class Update_Site_Settings extends Base_Tool {
         if ( $unknown ) {
             throw new Detailed_Tool_Error(
                 self::unsupported_message( $unknown ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-                'Settable here: ' . implode( ', ', array_keys( $this->get_input_schema()['properties'] ) ) . '. Admin email, permalinks and site URL are not; change them in wp-admin > Settings.' // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                'Settable here: ' . implode( ', ', array_keys( $this->get_input_schema()['properties'] ) ) . '. Admin email and site URL are not; change them in wp-admin > Settings.' // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
         }
     }
@@ -114,18 +127,27 @@ class Update_Site_Settings extends Base_Tool {
         $this->refuse_undeclared_arguments( $arguments );
         $settable = array_keys( $this->get_input_schema()['properties'] );
 
-        $params = array_merge( self::settings_params( $arguments ), $this->front_page_params( $arguments ), self::image_params( $arguments ) );
-        if ( empty( $params ) ) {
-            throw new \InvalidArgumentException( 'No setting given. Pass at least one of: ' . implode( ', ', array_diff( $settable, array( 'timezone_string' ) ) ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        $params     = array_merge( self::settings_params( $arguments ), $this->front_page_params( $arguments ), self::image_params( $arguments ) );
+        $permalinks = $this->permalink_settings();
+        $links      = $permalinks->values( Permalink_Settings::sent( $arguments ) );
+        if ( empty( $params ) && empty( $links ) ) {
+            throw new Detailed_Tool_Error( 'No setting given. Pass at least one of the settings listed below; nothing was changed.', 'Settable: ' . implode( ', ', array_diff( $settable, array( 'timezone_string' ) ) ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         self::refuse_unknown_timezone( $params );
 
-        $before = self::with_shown_images( $this->stored_settings( $params ) );
+        $before = empty( $params ) ? array() : self::with_shown_images( $this->stored_settings( $params ) );
+        $read = empty( $params ) ? $this->rest_request( 'GET', '/wp/v2/settings' ) : null;
 
-        $data = $this->rest_request( 'POST', '/wp/v2/settings', $params );
+        $saved = empty( $links ) ? null : $permalinks->apply( $links );
+
+        $data = empty( $params ) ? $read : $this->write_settings( $params, $saved );
         $data = self::with_shown_images( is_array( $data ) ? $data : array() );
 
         list( $changed, $unchanged ) = self::changed_and_unchanged( $params, $before, $data );
+        if ( null !== $saved ) {
+            $changed   = array_merge( $changed, $saved['changed'] );
+            $unchanged = array_merge( $unchanged, $saved['unchanged'] );
+        }
 
         $result = array(
             'updated'          => ! empty( $changed ),
@@ -148,7 +170,30 @@ class Update_Site_Settings extends Base_Tool {
         if ( isset( $params['site_icon'] ) ) {
             $result['site_icon_url'] = (string) get_site_icon_url();
         }
+        if ( null !== $saved ) {
+            $result['permalinks'] = $saved['permalinks'];
+        }
         return $result;
+    }
+
+    protected function permalink_settings(): Permalink_Settings {
+        return new Permalink_Settings();
+    }
+
+    private function write_settings( array $params, ?array $saved ) {
+        try {
+            return $this->rest_request( 'POST', '/wp/v2/settings', $params );
+        } catch ( \RuntimeException $e ) {
+            if ( null === $saved || empty( $saved['changed'] ) ) {
+                throw $e;
+            }
+            throw new Detailed_Tool_Error(
+                Refusal_Text::fit( 'The permalink settings were saved (%s), but the other settings were not; WordPress\'s answer is below.', array( implode( ', ', $saved['changed'] ) ) ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                $e->getMessage(), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                '',
+                $e
+            );
+        }
     }
 
     private static function settings_params( array $arguments ): array {

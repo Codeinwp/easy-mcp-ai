@@ -30,6 +30,13 @@ class Divi_Meta_Provider extends Meta_Field_Provider {
 
     public function get_fields() {
         return array(
+            '_et_pb_use_builder'   => array(
+                'auth'        => __CLASS__ . '::builder_control_allowed',
+                'type'        => 'string',
+                'sanitize'    => 'enum',
+                'enum'        => array( 'on', 'off' ),
+                'description' => 'Whether Divi renders the post as one built with its builder: on or off. Divi prints the layout inside its .et-l--post wrapper and leaves out the theme\'s title only while it is on. A post tool that saves Divi 5 blocks turns it on by itself.',
+            ),
             '_et_pb_page_layout'   => array(
                 'auth'        => __CLASS__ . '::page_options_allowed',
                 'type'        => 'string',
@@ -93,6 +100,14 @@ class Divi_Meta_Provider extends Meta_Field_Provider {
             return false;
         }
         return (bool) et_pb_is_allowed( 'page_options' );
+    }
+
+    public static function builder_control_allowed( $user_id, $post_id, $key ) {
+        unset( $post_id, $key );
+        if ( ! function_exists( 'et_pb_is_allowed' ) || (int) $user_id !== get_current_user_id() ) {
+            return false;
+        }
+        return (bool) et_pb_is_allowed( 'divi_builder_control' );
     }
 
     public static function hex_colour( $value ) {

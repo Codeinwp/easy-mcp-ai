@@ -12,6 +12,8 @@ class Breakdance_Adapter extends Layout_Adapter {
 
     const TESTED_VERSIONS = array( '3.0.0', '3.0.1', '3.0.2' );
 
+    const ABILITY_NAMESPACE = 'breakdance';
+
     const RESTORABLE_KINDS = array( 'text', 'html', 'select', 'number', 'boolean', 'color', 'link', 'image' );
 
     const UI_CONTROLS = array( 'alert_box', 'message', 'pro_only_alert_box', 'add_registered_children', 'builder_behavior', 'trigger_action_button' );
@@ -62,18 +64,18 @@ class Breakdance_Adapter extends Layout_Adapter {
     }
 
     public function layout_meta_keys(): array {
-        return array( self::DATA_KEY );
+        return array( static::DATA_KEY );
     }
 
     public function source( object $post ): string {
-        $raw = get_post_meta( $post->ID, self::DATA_KEY, true );
+        $raw = get_post_meta( $post->ID, static::DATA_KEY, true );
         return is_string( $raw ) ? $raw : (string) wp_json_encode( $raw );
     }
 
     public function nodes( object $post ): array {
         $tree = $this->stored_tree( (int) $post->ID );
         if ( null === $tree ) {
-            throw new \RuntimeException( sprintf( 'The Breakdance layout of post %d cannot be read.', (int) $post->ID ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw new \RuntimeException( sprintf( 'The %s layout of post %d cannot be read.', $this->label(), (int) $post->ID ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return $this->build( $tree['root']['children'] ?? array() );
     }
@@ -108,19 +110,23 @@ class Breakdance_Adapter extends Layout_Adapter {
     }
 
     public function writes_here(): bool {
-        return null === $this->version_refusal( self::TESTED_VERSIONS );
+        return null === $this->version_refusal( static::TESTED_VERSIONS );
     }
 
     public function edit_refusal( object $post ): ?string {
         if ( ! $this->is_present() ) {
-            return 'Breakdance is not active, so this layout can be read but not saved.';
+            return $this->label() . ' is not active, so this layout can be read but not saved.';
         }
-        $refusal = $this->version_refusal( self::TESTED_VERSIONS );
+        $refusal = $this->version_refusal( static::TESTED_VERSIONS );
         if ( null !== $refusal ) {
             return $refusal;
         }
+        return $this->access_refusal( $post );
+    }
+
+    public function access_refusal( object $post ): ?string {
         if ( ! $this->can_edit( $post ) ) {
-            return 'Breakdance does not let this account edit this item: its builder access (Breakdance › Settings › User Access) gives this role no access, or the item is a Breakdance template, header, footer, global block or popup, which only Full Interface users may edit.';
+            return $this->access_message();
         }
         return null;
     }
@@ -133,9 +139,9 @@ class Breakdance_Adapter extends Layout_Adapter {
         }
         $original = $this->stored_tree( $post_id );
         if ( null === $original ) {
-            throw self::refusal( array( sprintf( 'Post %d has no Breakdance layout to edit.', $post_id ) ) );
+            throw self::refusal( array( sprintf( 'Post %d has no %s layout to edit.', $post_id, $this->label() ) ) );
         }
-        $editor = new Breakdance_Editor( array( $this, 'element_fields' ), array( $this, 'image_value' ), current_user_can( 'unfiltered_html' ), array( $this, 'kses' ) );
+        $editor = new Breakdance_Editor( array( $this, 'element_fields' ), array( $this, 'image_value' ), current_user_can( 'unfiltered_html' ), array( $this, 'kses' ), true, $this->label() );
         $plan   = $editor->plan( $original, $ops );
         if ( array() !== $plan['errors'] ) {
             throw self::refusal( $plan['errors'] );
@@ -176,12 +182,12 @@ class Breakdance_Adapter extends Layout_Adapter {
         wp_cache_delete( $post_id, 'post_meta' );
         $stored = $this->stored_tree( $post_id );
         if ( null === $stored || wp_json_encode( $stored ) === wp_json_encode( $original ) ) {
-            throw new \RuntimeException( sprintf( 'Breakdance did not store the edit of post %d: its layout is unchanged, so something stopped the write of %s (a plugin filter or a database error).', $post_id, self::DATA_KEY ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw new \RuntimeException( sprintf( '%s did not store the edit of post %d: its layout is unchanged, so something stopped the write of %s (a plugin filter or a database error).', $this->label(), $post_id, static::DATA_KEY ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return array(
             'changed'  => true,
             'saved'    => true,
-            'results'  => Text_Replacement::shown( self::read_back( $plan['results'], $stored, $warnings ), $plan['results'] ),
+            'results'  => Text_Replacement::shown( self::read_back( $plan['results'], $stored, $warnings, $this->label() ), $plan['results'] ),
             'warnings' => $warnings,
         );
     }
@@ -192,19 +198,21 @@ class Breakdance_Adapter extends Layout_Adapter {
         if ( null === $layout || ( null !== $current && self::same( $layout, $current ) ) ) {
             return null;
         }
-        $editing = self::editing_user( (int) $post->ID );
-        if ( null !== $editing ) {
-            return sprintf( '%s has post %d open in an editor; their next save there would replace the restored layout. Try again once they close it.', $editing, (int) $post->ID );
+        $refusal = $this->edit_refusal( $post );
+        if ( null !== $refusal ) {
+            return $refusal;
         }
-        return $this->edit_refusal( $post ) ?? ( $this->rebuild( $layout, $current )['refusal'] ?? null );
+        $rebuilt = $this->rebuild( $layout, $current );
+        return isset( $rebuilt['refusal'] ) ? $rebuilt['refusal'] . ' A restore here changes only what wp_update_page_layout could; restore anything else in the builder.' : null;
     }
 
     private function rebuild( array $layout, ?array $current ): array {
-        $refuse = static function ( string $why ): array {
-            return array( 'refusal' => 'its Breakdance layout ' . $why );
+        $label  = $this->label();
+        $refuse = static function ( string $why ) use ( $label ): array {
+            return array( 'refusal' => 'its ' . $label . ' layout ' . $why );
         };
         if ( null === $current ) {
-            return $refuse( 'cannot be put back: the post holds no Breakdance layout now.' );
+            return $refuse( sprintf( 'cannot be put back: the post holds no %s layout now.', $label ) );
         }
         if ( self::shape( $layout['root']['children'] ?? array() ) !== self::shape( $current['root']['children'] ?? array() ) ) {
             return $refuse( 'adds, removes, moves or retypes elements, which wp_update_page_layout does not do.' );
@@ -231,7 +239,7 @@ class Breakdance_Adapter extends Layout_Adapter {
             }
             $fields = $this->element_fields( isset( $element['data']['type'] ) && is_string( $element['data']['type'] ) ? $element['data']['type'] : '' );
             if ( null === $fields ) {
-                return $refuse( sprintf( 'changes element %s, a type Breakdance does not register here.', $id ) );
+                return $refuse( sprintf( 'changes element %s, a type %s does not register here.', $id, $label ) );
             }
             if ( self::runs_code( $fields ) ) {
                 return $refuse( sprintf( 'changes element %s, which runs code; this tool never writes code.', $id ) );
@@ -275,7 +283,7 @@ class Breakdance_Adapter extends Layout_Adapter {
                 $after
             );
         }
-        $editor = new Breakdance_Editor( array( $this, 'element_fields' ), array( $this, 'image_value' ), current_user_can( 'unfiltered_html' ), array( $this, 'kses' ), false );
+        $editor = new Breakdance_Editor( array( $this, 'element_fields' ), array( $this, 'image_value' ), current_user_can( 'unfiltered_html' ), array( $this, 'kses' ), false, $this->label() );
         foreach ( $ops as $id => $element_ops ) {
             $plan = $editor->plan( $planned, $element_ops );
             if ( array() !== $plan['errors'] ) {
@@ -436,7 +444,7 @@ class Breakdance_Adapter extends Layout_Adapter {
         if ( null === $layout ) {
             return array(
                 'restored' => false,
-                'note'     => 'This revision holds no Breakdance layout, so the page keeps showing its current Breakdance layout.',
+                'note'     => sprintf( 'This revision holds no %1$s layout, so the page keeps showing its current %1$s layout.', $this->label() ),
             );
         }
         $current = $this->stored_tree( (int) $post->ID );
@@ -451,14 +459,14 @@ class Breakdance_Adapter extends Layout_Adapter {
         if ( ! isset( $rebuilt['tree'] ) ) {
             return array(
                 'restored' => false,
-                'note'     => 'The Breakdance layout was not put back: ' . ( $rebuilt['refusal'] ?? '' ),
+                'note'     => 'The ' . $this->label() . ' layout was not put back: ' . ( $rebuilt['refusal'] ?? '' ),
             );
         }
         if ( null !== $still_held && ! $still_held() ) {
             return array(
                 'restored' => false,
                 'changed'  => false,
-                'note'     => sprintf( 'This restore ran longer than %d seconds and another edit took the post over, so its Breakdance layout was not put back; WordPress restored the title, content and excerpt.', Layout_Lock::TTL ),
+                'note'     => sprintf( 'This restore ran longer than %d seconds and another edit took the post over, so its %s layout was not put back; WordPress restored the title, content and excerpt.', Layout_Lock::TTL, $this->label() ),
             );
         }
         wp_cache_delete( (int) $post->ID, 'post_meta' );
@@ -467,7 +475,7 @@ class Breakdance_Adapter extends Layout_Adapter {
             return array(
                 'restored' => false,
                 'changed'  => false,
-                'note'     => sprintf( 'The Breakdance layout of post %d changed while this restore was being prepared, so it was not put back; WordPress restored the title, content and excerpt. Restore the revision again.', (int) $post->ID ),
+                'note'     => sprintf( 'The %s layout of post %d changed while this restore was being prepared, so it was not put back; WordPress restored the title, content and excerpt. Restore the revision again.', $this->label(), (int) $post->ID ),
             );
         }
         $this->save_tree( (int) $post->ID, $json );
@@ -477,7 +485,7 @@ class Breakdance_Adapter extends Layout_Adapter {
             return array(
                 'restored' => false,
                 'changed'  => ! self::same( $stored, $current ),
-                'note'     => 'Breakdance did not store the revision\'s layout as it is in the revision (a plugin filter or a database error stopped the write), so the page may not show that version.',
+                'note'     => $this->label() . ' did not store the revision\'s layout as it is in the revision (a plugin filter or a database error stopped the write), so the page may not show that version.',
             );
         }
         return array(
@@ -488,31 +496,42 @@ class Breakdance_Adapter extends Layout_Adapter {
 
     public function vendor_route( object $post, array $nodes ): ?array {
         unset( $post, $nodes );
-        $off = array();
-        if ( ! function_exists( 'wp_get_abilities' ) || ! isset( ( (array) wp_get_abilities() )['breakdance/edit-post'] ) ) {
-            $off[] = 'Breakdance\'s abilities are not registered: they need Breakdance 3.0 or later in Breakdance mode on WordPress 6.9 or later, and a change in Breakdance\'s code or an error while loading them also stops them (an error is written to the PHP error log)';
+        $off     = array();
+        $label   = $this->label();
+        $ability = static::ABILITY_NAMESPACE . '/edit-post';
+        $tool    = 'wp_ability_' . static::ABILITY_NAMESPACE . '_edit_post';
+        if ( ! function_exists( 'wp_get_abilities' ) || ! isset( ( (array) wp_get_abilities() )[ $ability ] ) ) {
+            $off[] = sprintf( '%1$s\'s abilities are not registered: they need %2$s on WordPress 6.9 or later, and a change in %1$s\'s code or an error while loading them also stops them (an error is written to the PHP error log)', $label, $this->abilities_requirement() );
         }
         $enabled = array_map( 'strval', array_filter( (array) get_option( 'easy_mcp_ai_enabled_abilities', array() ), 'is_scalar' ) );
-        if ( ! in_array( 'breakdance/edit-post', $enabled, true ) ) {
-            $off[] = 'Breakdance\'s edit-post ability is not switched on in Easy MCP AI › Tools';
+        if ( ! in_array( $ability, $enabled, true ) ) {
+            $off[] = sprintf( '%s\'s edit-post ability is not switched on in Easy MCP AI › Tools', $label );
         }
-        if ( ! current_user_can( \Easy_MCP_AI\Compat\Breakdance_Abilities::CAPABILITY ) ) {
-            $off[] = sprintf( 'Breakdance\'s abilities need the %s capability, which this account does not have', \Easy_MCP_AI\Compat\Breakdance_Abilities::CAPABILITY );
+        if ( ! current_user_can( \Easy_MCP_AI\Compat\Breakdance_Engine_Abilities::CAPABILITY ) ) {
+            $off[] = sprintf( '%s\'s abilities need the %s capability, which this account does not have', $label, \Easy_MCP_AI\Compat\Breakdance_Engine_Abilities::CAPABILITY );
         }
         if ( array() === $off ) {
-            $caller = self::caller_reason( 'wp_ability_breakdance_edit_post' );
+            $caller = self::caller_reason( $tool );
             if ( null !== $caller ) {
                 $off[] = $caller;
             }
         }
         return array(
             'elements'  => 'structure',
-            'tool'      => 'wp_ability_breakdance_edit_post',
-            'ability'   => 'breakdance/edit-post',
+            'tool'      => $tool,
+            'ability'   => $ability,
             'available' => array() === $off,
             'switch_on' => $off,
-            'note'      => 'Inserting, moving, duplicating and deleting elements, building from HTML, templates and global styles are Breakdance\'s own abilities.',
+            'note'      => sprintf( 'Inserting, moving, duplicating and deleting elements, building from HTML, templates and global styles are %s\'s own abilities.', $label ),
         );
+    }
+
+    protected function access_message(): string {
+        return 'Breakdance does not let this account edit this item: its builder access (Breakdance › Settings › User Access) gives this role no access, or the item is a Breakdance template, header, footer, global block or popup, which only Full Interface users may edit.';
+    }
+
+    protected function abilities_requirement(): string {
+        return 'Breakdance 3.0 or later in Breakdance mode';
     }
 
     public function kses( string $html ): string {
@@ -702,7 +721,7 @@ class Breakdance_Adapter extends Layout_Adapter {
         return false;
     }
 
-    private static function read_back( array $results, array $stored, array &$warnings ): array {
+    private static function read_back( array $results, array $stored, array &$warnings, string $label ): array {
         $later = array();
         $found = array();
         for ( $index = count( $results ) - 1; $index >= 0; $index-- ) {
@@ -719,7 +738,7 @@ class Breakdance_Adapter extends Layout_Adapter {
                 $later[ $key ]  = true;
                 $after[ $name ] = Breakdance_Editor::value_at( $properties, (string) $name );
                 if ( $after[ $name ] !== $value ) {
-                    $found[ $index ][] = sprintf( 'Breakdance stored %s of element %s differently from what was sent; `after` shows what it stored.', $name, $result['element'] );
+                    $found[ $index ][] = sprintf( '%s stored %s of element %s differently from what was sent; `after` shows what it stored.', $label, $name, $result['element'] );
                 }
             }
             $results[ $index ]['after'] = $several ? $after : $after[ $result['field'] ];

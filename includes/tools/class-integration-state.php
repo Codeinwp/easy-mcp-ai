@@ -152,4 +152,8 @@ final class Integration_State {
     public static function unfiltered_html_disallowed(): bool {
         return defined( 'DISALLOW_UNFILTERED_HTML' ) && (bool) constant( 'DISALLOW_UNFILTERED_HTML' );
     }
+
+    public static function polylang_rest_api_missing(): bool {
+        return function_exists( 'PLL' ) && ! class_exists( '\\WP_Syntex\\Polylang\\REST\\V1\\Languages' );
+    }
 }

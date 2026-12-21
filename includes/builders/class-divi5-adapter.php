@@ -2,15 +2,23 @@
 
 namespace Easy_MCP_AI\Builders;
 
+use Easy_MCP_AI\Tools\Blocks\Stored_Block_Settings;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
 final class Divi5_Adapter extends Layout_Adapter {
 
-    const TESTED_VERSIONS = array( '5.18.1', '5.19.1' );
+    const TESTED_VERSIONS = array( '5.18.1', '5.19.1', '5.20.1' );
 
     const DIVI5_KEY = '_et_pb_use_divi_5';
+
+    const VISIBILITY_FIELD = 'module.decoration.disabledOn';
+
+    const MODULE_PRESET_FIELD = 'modulePreset';
+
+    const GROUP_PRESET_PREFIX = 'groupPreset.';
 
     const ROLES = array(
         'divi/text'             => array( 'text' => 'content.innerContent' ),
@@ -49,6 +57,8 @@ final class Divi5_Adapter extends Layout_Adapter {
     private $save_filter;
 
     private ?array $modules = null;
+
+    private ?array $presets = null;
 
     public function __construct( ?callable $module_reader = null, ?callable $save_filter = null ) {
         $this->module_reader = $module_reader;
@@ -137,7 +147,7 @@ final class Divi5_Adapter extends Layout_Adapter {
                     'text'     => isset( $roles['text'] ) ? self::excerpt( $block->get( Divi5_Editor::value_path( $roles['text'] ) ) ) : null,
                     'image'    => is_string( $image ) && '' !== $image ? array( 'url' => $image ) : null,
                     'link'     => is_string( $link ) && '' !== $link ? $link : null,
-                    'settings' => (array) json_decode( (string) wp_json_encode( $block->attrs ), true ),
+                    'settings' => (array) Stored_Block_Settings::as_stored( $block->attrs ),
                     'flags'    => $flags,
                     'children' => $this->build( $block->children, $address ),
                 )
@@ -202,6 +212,52 @@ final class Divi5_Adapter extends Layout_Adapter {
                 );
             }
         }
+        return array_merge( $fields, $this->design_fields( $type, $modules[ $type ] ) );
+    }
+
+    private function design_fields( string $type, array $meta ): array {
+        $fields = array();
+        if ( ! empty( $meta['visibility'] ) ) {
+            $fields[] = array(
+                'name'     => self::VISIBILITY_FIELD,
+                'kind'     => 'select',
+                'multiple' => true,
+                'label'    => 'Disable on',
+                'options'  => Divi5_Design_Data::breakpoints(),
+                'tab'      => 'advanced',
+                'category' => 'configuration',
+            );
+        }
+        if ( null === $this->presets ) {
+            $this->presets = Divi5_Design_Data::presets();
+        }
+        $names  = 'divi/section' === $type ? Divi5_Design_Data::SECTION_PRESET_NAMES : array( $type );
+        $module = array();
+        foreach ( $names as $name ) {
+            $module = array_merge( $module, array_map( 'strval', array_keys( $this->presets['module'][ $name ]['items'] ?? array() ) ) );
+        }
+        if ( array() !== $module ) {
+            $fields[] = array(
+                'name'     => self::MODULE_PRESET_FIELD,
+                'kind'     => 'select',
+                'multiple' => true,
+                'label'    => 'divi/section' === $type ? 'Module preset (a fullwidth or specialty section takes only presets of its own kind)' : 'Module preset',
+                'options'  => $module,
+            );
+        }
+        foreach ( $meta['groups'] ?? array() as $slug => $group ) {
+            $ids = array_map( 'strval', array_keys( $this->presets['group'][ $group ]['items'] ?? array() ) );
+            if ( array() !== $ids ) {
+                $fields[] = array(
+                    'name'         => self::GROUP_PRESET_PREFIX . $slug,
+                    'kind'         => 'select',
+                    'multiple'     => true,
+                    'label'        => 'Option group preset',
+                    'options'      => $ids,
+                    'preset_group' => $group,
+                );
+            }
+        }
         return $fields;
     }
 
@@ -220,6 +276,10 @@ final class Divi5_Adapter extends Layout_Adapter {
         if ( array() === $this->modules() ) {
             return 'Divi 5\'s module metadata could not be read on this site, so this layout can be read but not edited.';
         }
+        return $this->access_refusal( $post );
+    }
+
+    public function access_refusal( object $post ): ?string {
         return Divi_Access::refusal( $post );
     }
 
@@ -492,12 +552,21 @@ final class Divi5_Adapter extends Layout_Adapter {
                 self::collect_fields( $inner, (string) $group, $fields );
             }
         }
+        $groups = array();
+        foreach ( (array) ( $meta['settings']['groups'] ?? array() ) as $slug => $group ) {
+            $preset = is_array( $group ) ? ( $group['component']['props']['presetGroup'] ?? null ) : null;
+            if ( is_string( $slug ) && is_string( $preset ) && '' !== $preset ) {
+                $groups[ $slug ] = $preset;
+            }
+        }
         return array(
-            'title'    => isset( $meta['title'] ) && is_string( $meta['title'] ) ? $meta['title'] : '',
-            'category' => isset( $meta['category'] ) && is_string( $meta['category'] ) ? $meta['category'] : '',
-            'child'    => isset( $meta['childModuleName'] ) && is_string( $meta['childModuleName'] ) ? $meta['childModuleName'] : '',
-            'd4'       => isset( $meta['d4Shortcode'] ) && is_string( $meta['d4Shortcode'] ) ? $meta['d4Shortcode'] : '',
-            'fields'   => $fields,
+            'title'      => isset( $meta['title'] ) && is_string( $meta['title'] ) ? $meta['title'] : '',
+            'category'   => isset( $meta['category'] ) && is_string( $meta['category'] ) ? $meta['category'] : '',
+            'child'      => isset( $meta['childModuleName'] ) && is_string( $meta['childModuleName'] ) ? $meta['childModuleName'] : '',
+            'd4'         => isset( $meta['d4Shortcode'] ) && is_string( $meta['d4Shortcode'] ) ? $meta['d4Shortcode'] : '',
+            'fields'     => $fields,
+            'groups'     => $groups,
+            'visibility' => is_array( $meta['attributes']['module']['settings']['decoration'] ?? null ) && array_key_exists( 'disabledOn', $meta['attributes']['module']['settings']['decoration'] ),
         );
     }
 

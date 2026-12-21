@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Wordfence;
 
 use Easy_MCP_AI\Text_Redactor;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Url_Secrets;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -300,6 +301,6 @@ class Get_Live_Traffic extends Base_Tool {
         if ( '' === $m[2] ) {
             return ! in_array( $source, array( 'request.path', 'request.uri' ), true );
         }
-        return self::is_secret_parameter( $m[2] );
+        return Url_Secrets::is_secret_parameter( $m[2] );
     }
 }

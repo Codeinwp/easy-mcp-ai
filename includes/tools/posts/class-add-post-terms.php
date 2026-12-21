@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Posts;
 
+use Easy_MCP_AI\Multilingual\Translation_Taxonomies;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Theme_Posts;
 
@@ -88,6 +89,7 @@ class Add_Post_Terms extends Base_Tool {
 
         $taxonomy = sanitize_key( (string) $arguments['taxonomy'] );
         $tax_obj  = self::assignable_taxonomy( $taxonomy );
+        Translation_Taxonomies::refuse_write( $taxonomy );
         self::refuse_taxonomy_of_another_type( $post_id, $taxonomy );
 
         $by = isset( $arguments['by'] ) && '' !== $arguments['by'] ? $arguments['by'] : 'auto';

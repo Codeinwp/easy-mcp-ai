@@ -11,7 +11,7 @@ class Gemini_Safe_Schema {
         $map    = array();
         $budget = self::MAX_TOTAL_NODES;
         $safe   = self::walk( $schema, '', $map, self::collect_defs( $schema ), 0, array(), $budget );
-        self::record_json_text( $schema, $map );
+        self::record_branch_unions( $schema, $map );
         return array( 'schema' => $safe, 'map' => $map );
     }
 
@@ -47,24 +47,28 @@ class Gemini_Safe_Schema {
         return false;
     }
 
+    private static function is_argument_path( string $path ): bool {
+        return ! self::is_uncoercible_path( implode( '.', array_diff( explode( '.', $path ), array( 'items' ) ) ) );
+    }
+
     public static function unreachable_paths( array $map ): array {
-        $decoded = array();
+        $converted = array();
         foreach ( $map as $descriptors ) {
             foreach ( (array) $descriptors as $descriptor ) {
-                if ( is_array( $descriptor ) && 'json_text' === ( $descriptor['kind'] ?? '' ) ) {
-                    $decoded = array_merge( $decoded, (array) $descriptor['from'] );
+                if ( is_array( $descriptor ) && 'branch_union' === ( $descriptor['kind'] ?? '' ) ) {
+                    $converted = array_merge( $converted, (array) $descriptor['from'] );
                 }
             }
         }
 
         $unreachable = array();
         foreach ( $map as $path => $descriptors ) {
-            if ( ! self::is_uncoercible_path( (string) $path ) ) {
+            if ( self::is_argument_path( (string) $path ) ) {
                 continue;
             }
             foreach ( (array) $descriptors as $descriptor ) {
                 $kind = is_array( $descriptor ) && isset( $descriptor['kind'] ) ? $descriptor['kind'] : '';
-                if ( 'string_union' === $kind && in_array( (string) $path, $decoded, true ) ) {
+                if ( 'string_union' === $kind && in_array( (string) $path, $converted, true ) ) {
                     continue;
                 }
                 if ( in_array( $kind, self::CALL_TIME_KINDS, true ) ) {
@@ -108,24 +112,29 @@ class Gemini_Safe_Schema {
         return 'number' === $declared && 'integer' === $type ? 'number' : null;
     }
 
-    private static function record_json_text( array $schema, array &$map ) {
-        $from = array();
+    private static function record_branch_unions( array $schema, array &$map ) {
+        $from  = array();
+        $types = array();
         foreach ( $map as $path => $descriptors ) {
             $target = self::branch_free_path( (string) $path );
             if ( null === $target ) {
                 continue;
             }
             foreach ( $descriptors as $descriptor ) {
-                if ( 'string_union' === $descriptor['kind'] && self::is_structure_union( $descriptor['original_types'] ) ) {
-                    $from[ $target ][] = (string) $path;
+                if ( 'string_union' === $descriptor['kind'] ) {
+                    $named = array_values( array_unique( $descriptor['original_types'] ) );
+                    sort( $named );
+                    $from[ $target ][]  = (string) $path;
+                    $types[ $target ][] = $named;
                     break;
                 }
             }
         }
         $budget = self::MAX_TOTAL_NODES;
         foreach ( $from as $target => $paths ) {
-            if ( false === self::accepts_text_at( $schema, explode( '.', (string) $target ), 0, $budget ) ) {
-                $map[ $target ][] = array( 'kind' => 'json_text', 'from' => $paths );
+            if ( 1 === count( array_unique( $types[ $target ], SORT_REGULAR ) )
+                && false === self::accepts_text_at( $schema, explode( '.', (string) $target ), 0, $budget ) ) {
+                $map[ $target ][] = array( 'kind' => 'branch_union', 'from' => $paths, 'original_types' => $types[ $target ][0] );
             }
         }
     }
@@ -143,19 +152,10 @@ class Gemini_Safe_Schema {
             }
         }
         $target = implode( '.', $kept );
-        if ( ! $branched || self::is_uncoercible_path( $target ) ) {
+        if ( ! $branched || ! self::is_argument_path( $target ) ) {
             return null;
         }
         return $target;
-    }
-
-    private static function is_structure_union( array $types ): bool {
-        foreach ( $types as $type ) {
-            if ( ! in_array( strtolower( $type ), array( 'object', 'array' ), true ) ) {
-                return false;
-            }
-        }
-        return array() !== $types;
     }
 
     private static function accepts_text_at( $node, array $segments, int $depth, int &$budget ) {
@@ -220,10 +220,21 @@ class Gemini_Safe_Schema {
                 && self::enum_accepts_text( $node, $as_list );
         }
 
+        $name = array_shift( $segments );
+        if ( 'items' === $name ) {
+            $read_as = null === $types ? null : self::list_type( $types );
+            if ( 'array' !== $read_as ) {
+                return false === $read_as ? false : null;
+            }
+            if ( ! isset( $node['items'] ) ) {
+                return true;
+            }
+            return self::accepts_text_at( $node['items'], $segments, $depth + 1, $budget );
+        }
+
         if ( null !== $types && ! self::names_type( $types, 'object' ) ) {
             return false;
         }
-        $name       = array_shift( $segments );
         $properties = isset( $node['properties'] ) && is_array( $node['properties'] ) ? $node['properties'] : array();
         if ( array_key_exists( $name, $properties ) ) {
             return self::accepts_text_at( $properties[ $name ], $segments, $depth + 1, $budget );
@@ -239,9 +250,22 @@ class Gemini_Safe_Schema {
             : true;
     }
 
+    private static function list_type( array $types ) {
+        foreach ( $types as $type ) {
+            if ( 'array' === $type || 'object' === $type ) {
+                return $type;
+            }
+            if ( ! in_array( $type, self::SCHEMA_TYPES, true ) ) {
+                return null;
+            }
+        }
+        return false;
+    }
+
     private static function reads_text_as_a_list( array $types ): bool {
-        $distinct = array_unique( array_map( 'strtolower', array_filter( $types, 'is_string' ) ) );
-        return self::names_type( $types, 'array' ) && ! ( count( $distinct ) > 1 && self::is_structure_union( $distinct ) );
+        $distinct  = array_unique( array_map( 'strtolower', array_filter( $types, 'is_string' ) ) );
+        $collapsed = count( $distinct ) > 1 && array() === array_intersect( $distinct, array( 'string', 'null' ) );
+        return self::names_type( $types, 'array' ) && ! $collapsed;
     }
 
     private static function enum_accepts_text( array $node, bool $as_list ): bool {
@@ -729,7 +753,7 @@ class Gemini_Safe_Schema {
         }
 
         foreach ( self::parents_first( $map ) as $path => $transforms ) {
-            if ( self::is_uncoercible_path( (string) $path ) ) {
+            if ( ! self::is_argument_path( (string) $path ) ) {
                 continue;
             }
             foreach ( $transforms as $transform ) {
@@ -737,6 +761,7 @@ class Gemini_Safe_Schema {
                     case 'nullable_union':
                         break;
 
+                    case 'branch_union':
                     case 'string_union':
                         $arguments = self::apply_at_path( $arguments, $path, function ( $value ) use ( $transform ) {
                             return self::coerce_string_union( $value, $transform['original_types'] );
@@ -746,12 +771,6 @@ class Gemini_Safe_Schema {
                     case 'stringify_enum':
                         $arguments = self::apply_at_path( $arguments, $path, function ( $value ) use ( $transform ) {
                             return self::coerce_stringify_enum( $value, $transform['original_members'] );
-                        } );
-                        break;
-
-                    case 'json_text':
-                        $arguments = self::apply_at_path( $arguments, $path, function ( $value ) {
-                            return self::coerce_string_union( $value, array( 'object', 'array' ) );
                         } );
                         break;
                 }
@@ -780,19 +799,23 @@ class Gemini_Safe_Schema {
             $result = $fn( $arguments );
             return is_array( $result ) ? $result : $arguments;
         }
-        $segments = explode( '.', $path );
-        $cursor   = &$arguments;
-        foreach ( $segments as $i => $segment ) {
-            if ( ! is_array( $cursor ) || ! array_key_exists( $segment, $cursor ) ) {
-                return $arguments;
-            }
-            if ( $i === count( $segments ) - 1 ) {
-                $cursor[ $segment ] = $fn( $cursor[ $segment ] );
-                break;
-            }
-            $cursor = &$cursor[ $segment ];
+        return self::apply_at_segments( $arguments, explode( '.', $path ), $fn );
+    }
+
+    private static function apply_at_segments( $value, array $segments, callable $fn ) {
+        if ( ! is_array( $value ) ) {
+            return $value;
         }
-        return $arguments;
+        $segment = array_shift( $segments );
+        if ( 'items' === $segment ) {
+            $keys = self::is_list_array( $value ) ? array_keys( $value ) : array();
+        } else {
+            $keys = array_key_exists( $segment, $value ) ? array( $segment ) : array();
+        }
+        foreach ( $keys as $key ) {
+            $value[ $key ] = array() === $segments ? $fn( $value[ $key ] ) : self::apply_at_segments( $value[ $key ], $segments, $fn );
+        }
+        return $value;
     }
 
     private static function coerce_string_union( $value, array $original_types ) {
@@ -829,7 +852,8 @@ class Gemini_Safe_Schema {
             return $value;
         }
         foreach ( $original_members as $member ) {
-            if ( ! is_string( $member ) && (string) $member === $value ) {
+            $has_text = is_scalar( $member ) || ( is_object( $member ) && method_exists( $member, '__toString' ) );
+            if ( $has_text && ! is_string( $member ) && (string) $member === $value ) {
                 return $member;
             }
         }

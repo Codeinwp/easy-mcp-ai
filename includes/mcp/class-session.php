@@ -46,6 +46,7 @@ class Session {
         if ( ! self::is_valid_format( $session_id ) ) {
             return;
         }
+        \set_transient( 'easy_mcp_ai_session_ended_' . $session_id, 1, $this->ttl_seconds );
         \delete_transient( 'easy_mcp_ai_session_' . $session_id );
     }
 
@@ -56,6 +57,17 @@ class Session {
         $session_data = $this->validate( $session_id );
         if ( false !== $session_data ) {
             \set_transient( 'easy_mcp_ai_session_' . $session_id, $session_data, $this->ttl_seconds );
+        }
+    }
+
+    public function rebind( $session_id, $token_id ) {
+        $session_data = $this->validate( $session_id );
+        if ( false !== $session_data && (int) $session_data['token_id'] < (int) $token_id ) {
+            $session_data['token_id'] = (int) $token_id;
+            \set_transient( 'easy_mcp_ai_session_' . $session_id, $session_data, $this->ttl_seconds );
+            if ( false !== \get_transient( 'easy_mcp_ai_session_ended_' . $session_id ) ) {
+                \delete_transient( 'easy_mcp_ai_session_' . $session_id );
+            }
         }
     }
 

@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\DFS;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\DFS\DataforSEO_Client;
+use Easy_MCP_AI\DFS\Task_Arguments;
 use Easy_MCP_AI\External_Data_Flag;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -131,15 +132,6 @@ class Serp_Google_Organic_Live extends Base_Tool {
 			);
 		}
 
-		if ( isset( $arguments['depth'] ) ) {
-			$depth = (int) $arguments['depth'];
-			if ( $depth < 1 || $depth > 200 ) {
-				throw new \InvalidArgumentException(
-					'depth must be between 1 and 200.'
-				);
-			}
-		}
-
 		if ( isset( $arguments['device'] ) ) {
 			$device = (string) $arguments['device'];
 			if ( ! in_array( $device, array( 'desktop', 'mobile' ), true ) ) {
@@ -170,7 +162,7 @@ class Serp_Google_Organic_Live extends Base_Tool {
 		$task = array( 'keyword' => $keyword );
 
 		if ( $has_location_code ) {
-			$task['location_code'] = (int) $arguments['location_code'];
+			$task['location_code'] = Task_Arguments::whole( 'location_code', $arguments['location_code'] );
 		} else {
 			$task['location_name'] = (string) $arguments['location_name'];
 		}
@@ -182,7 +174,7 @@ class Serp_Google_Organic_Live extends Base_Tool {
 			$task['language_name'] = (string) $arguments['language_name'];
 		}
 		if ( isset( $arguments['depth'] ) ) {
-			$task['depth'] = (int) $arguments['depth'];
+			$task['depth'] = Task_Arguments::whole( 'depth', $arguments['depth'], 1, 200 );
 		}
 		if ( isset( $arguments['device'] ) ) {
 			$task['device'] = (string) $arguments['device'];

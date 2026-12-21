@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Posts\Update_Post;
 
@@ -15,7 +16,7 @@ class Update_Category extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates an existing WordPress category (PATCH semantics). Required: `category_id`. Optional: `name`, `slug`, `description`, `parent` (set to 0 to make top-level, or another category ID to re-nest). Returns { id, name, slug }. Changing `parent` restructures the category tree immediately. Passing an empty string for `description` preserves the existing value (it is not cleared) — omit the field, or edit in wp-admin, to blank it. An empty string for `slug` is also silently ignored (the existing slug is preserved), unlike `wp_update_term`, which rejects an empty slug with an error. A call that sends no field to change (only empty values) is refused, with nothing saved.';
+        return 'Updates an existing WordPress category (PATCH semantics). Required: `category_id`. Optional: `name`, `slug`, `description`, `parent` (set to 0 to make top-level, or another category ID to re-nest). Returns { id, name, slug }. Changing `parent` restructures the category tree immediately. Passing an empty string for `description` preserves the existing value (it is not cleared) — omit the field, or edit in wp-admin, to blank it. An empty string for `slug` is also silently ignored (the existing slug is preserved), unlike `wp_update_term`, which rejects an empty slug with an error. A call that sends no field to change (only empty values) is refused, with nothing saved.' . Translation_Write::term_description();
     }
 
     public function get_category() {
@@ -59,7 +60,7 @@ class Update_Category extends Base_Tool {
                     'type'        => 'integer',
                     'description' => 'The new parent category ID.',
                 ),
-            ),
+            ) + Translation_Write::term_properties(),
             'required'   => array( 'category_id' ),
         );
     }
@@ -68,11 +69,12 @@ class Update_Category extends Base_Tool {
         $this->precheck_other_taxonomy( $arguments, 'category_id', 'category', 'update' );
         self::parent_param( $arguments );
         try {
-            $this->parse_required_id( $arguments['category_id'] ?? null, 'category_id' );
+            $category_id = $this->parse_required_id( $arguments['category_id'] ?? null, 'category_id' );
         } catch ( \InvalidArgumentException $e ) {
             return;
         }
         $this->update_params( $arguments );
+        Translation_Write::plan_term( $arguments, 'category', $category_id );
     }
 
     private static function parent_param( array $arguments ): ?int {
@@ -92,13 +94,14 @@ class Update_Category extends Base_Tool {
         $this->refuse_other_taxonomy( $category_id, 'category', 'update' );
         $params = $this->update_params( $arguments );
 
-        $data = $this->rest_request( 'POST', '/wp/v2/categories/' . $category_id, $params );
+        $translation = Translation_Write::plan_term( $arguments, 'category', $category_id, true );
+        $data        = $this->rest_request( $translation->alone( $params, $arguments ) ? 'GET' : 'POST', '/wp/v2/categories/' . $category_id, $params );
 
         return array(
             'id'   => $data['id'],
             'name' => $data['name'],
             'slug' => $data['slug'],
-        );
+        ) + $translation->finish( $category_id );
     }
 
     private function update_params( array $arguments ): array {
@@ -121,7 +124,7 @@ class Update_Category extends Base_Tool {
             $params['parent'] = $parent;
         }
 
-        if ( array() === $params ) {
+        if ( array() === $params && ! Translation_Write::asked( $arguments ) ) {
             throw new \InvalidArgumentException( 'At least one updateable field (name, slug, description, parent) must be provided; an empty slug or description is ignored. Nothing was changed.' );
         }
         return $params;

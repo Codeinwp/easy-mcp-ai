@@ -28,6 +28,11 @@ abstract class Translation_Adapter {
 
     abstract public function while_creating( string $code, callable $save );
 
+    public function while_creating_term( string $code, string $taxonomy, int $parent, callable $save ) {
+        unset( $code, $taxonomy, $parent );
+        return $save();
+    }
+
     abstract public function assign( array $group, string $post_type ): void;
 
     abstract public function read_query_vars( string $code ): array;
@@ -36,6 +41,43 @@ abstract class Translation_Adapter {
 
     public function forget( array $post_ids ): void {
         unset( $post_ids );
+    }
+
+    public function translates_terms(): bool {
+        return false;
+    }
+
+    public function is_translated_taxonomy( string $taxonomy ): bool {
+        unset( $taxonomy );
+        return false;
+    }
+
+    public function term_language_of( int $term_id ): ?string {
+        unset( $term_id );
+        return null;
+    }
+
+    public function term_translations_of( int $term_id ): array {
+        unset( $term_id );
+        return array();
+    }
+
+    public function assign_terms( array $group ): void {
+        unset( $group );
+    }
+
+    public function forget_terms( array $term_ids ): void {
+        unset( $term_ids );
+    }
+
+    public function fixed_term_language( int $term_id ): ?string {
+        unset( $term_id );
+        return null;
+    }
+
+    public function term_query_args( string $code ): array {
+        unset( $code );
+        return array();
     }
 
     public function refusal( string $code ): ?string {

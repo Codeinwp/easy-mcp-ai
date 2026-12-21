@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\DFS;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\DFS\DataforSEO_Client;
+use Easy_MCP_AI\DFS\Task_Arguments;
 use Easy_MCP_AI\External_Data_Flag;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -131,7 +132,7 @@ class Labs_Keywords_For_Site_Live extends Base_Tool {
 		$body = array( 'target' => $target );
 
 		if ( $has_location_code ) {
-			$body['location_code'] = (int) $arguments['location_code'];
+			$body['location_code'] = Task_Arguments::whole( 'location_code', $arguments['location_code'] );
 		} else {
 			$body['location_name'] = (string) $arguments['location_name'];
 		}
@@ -149,9 +150,20 @@ class Labs_Keywords_For_Site_Live extends Base_Tool {
 		);
 
 		$flags = array( 'include_subdomains', 'include_serp_info', 'include_clickstream_data' );
+		$whole = array(
+			'limit'  => array( 1, 1000 ),
+			'offset' => array( 0, null ),
+		);
 		foreach ( $optional_params as $param ) {
-			if ( isset( $arguments[ $param ] ) && '' !== $arguments[ $param ] && null !== $arguments[ $param ] ) {
-				$body[ $param ] = in_array( $param, $flags, true ) ? External_Data_Flag::read( $param, $arguments[ $param ] ) : $arguments[ $param ];
+			if ( ! isset( $arguments[ $param ] ) || ( '' === $arguments[ $param ] && ! isset( $whole[ $param ] ) ) ) {
+				continue;
+			}
+			if ( in_array( $param, $flags, true ) ) {
+				$body[ $param ] = External_Data_Flag::read( $param, $arguments[ $param ] );
+			} elseif ( isset( $whole[ $param ] ) ) {
+				$body[ $param ] = Task_Arguments::whole( $param, $arguments[ $param ], $whole[ $param ][0], $whole[ $param ][1] );
+			} else {
+				$body[ $param ] = $arguments[ $param ];
 			}
 		}
 

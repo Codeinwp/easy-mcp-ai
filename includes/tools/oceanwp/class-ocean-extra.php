@@ -1,7 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\OceanWP;
 
-use Easy_MCP_AI\MCP\Wp_Die_Trap;
+use Easy_MCP_AI\Tools\Admin_Ajax_Handler;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -392,63 +392,14 @@ final class Ocean_Extra {
         if ( ! self::hooks_own_handler( $action ) ) {
             throw self::changed( 'its ' . $hook . ' handler' );
         }
-        $replied    = new \RuntimeException( 'Ocean Extra replied.' );
-        $guard      = array( Wp_Die_Trap::class, 'refuse_send_json' );
-        $guard_at   = \has_action( 'doing_it_wrong_run', $guard );
-        $doing_ajax = static function (): bool {
-            return true;
-        };
-        $quiet      = static function ( $trigger, $function = '' ) {
-            return 'wp_send_json' === $function ? false : $trigger;
-        };
-        $die        = Wp_Die_Trap::filter_for(
-            static function () use ( $replied ): void {
-                throw $replied;
-            }
+        $reply = Admin_Ajax_Handler::run(
+            static function () use ( $hook ): void {
+                \do_action( $hook );
+            },
+            array( '_POST' => $post() ),
+            'Ocean Extra\'s ' . $action
         );
-        $saved_post    = $_POST; // phpcs:ignore WordPress.Security.NonceVerification.Missing
-        $saved_request = $_REQUEST; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $level         = ob_get_level();
-        $output     = '';
-        $finished   = false;
-        $_POST      = $post();
-        try {
-            Wp_Die_Trap::run(
-                static function () use ( $hook, $guard, $guard_at, $doing_ajax, $quiet, $die ): void {
-                    if ( false !== $guard_at ) {
-                        \remove_action( 'doing_it_wrong_run', $guard, $guard_at );
-                    }
-                    \add_filter( 'wp_doing_ajax', $doing_ajax, PHP_INT_MAX );
-                    \add_filter( 'doing_it_wrong_trigger_error', $quiet, PHP_INT_MAX, 2 );
-                    foreach ( Wp_Die_Trap::FILTERS as $filter ) {
-                        \add_filter( $filter, $die, PHP_INT_MAX );
-                    }
-                    ob_start();
-                    \do_action( $hook );
-                },
-                'Ocean Extra\'s ' . $action
-            );
-        } catch ( \RuntimeException $e ) {
-            if ( $e !== $replied ) {
-                throw $e;
-            }
-            $finished = true;
-        } finally {
-            while ( ob_get_level() > $level ) {
-                $output = (string) ob_get_clean() . $output;
-            }
-            foreach ( Wp_Die_Trap::FILTERS as $filter ) {
-                \remove_filter( $filter, $die, PHP_INT_MAX );
-            }
-            \remove_filter( 'doing_it_wrong_trigger_error', $quiet, PHP_INT_MAX );
-            \remove_filter( 'wp_doing_ajax', $doing_ajax, PHP_INT_MAX );
-            if ( false !== $guard_at && false === \has_action( 'doing_it_wrong_run', $guard ) ) {
-                \add_action( 'doing_it_wrong_run', $guard, $guard_at, 1 );
-            }
-            $_POST    = $saved_post;
-            $_REQUEST = $saved_request;
-        }
-        return self::reply_message( $action, $finished, $output );
+        return self::reply_message( $action, $reply['replied'], $reply['output'] );
     }
 
     private static function reply_message( string $action, bool $finished, string $output ): string {

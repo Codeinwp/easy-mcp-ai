@@ -166,10 +166,11 @@ class Update_Post_Blocks extends Base_Tool {
             self::refuse_unwritable_stored_blocks( parse_blocks( (string) $stored->post_content ) );
         }
 
-        $root = array(
+        $markup = (string) $data['content']['raw'];
+        $root   = array(
             'blockName'    => null,
             'attrs'        => array(),
-            'innerBlocks'  => parse_blocks( (string) $data['content']['raw'] ),
+            'innerBlocks'  => Stored_Block_Settings::attach( parse_blocks( $markup ), $markup ),
             'innerHTML'    => '',
             'innerContent' => null,
         );
@@ -184,6 +185,7 @@ class Update_Post_Blocks extends Base_Tool {
             $changes[] = $this->apply_op( $root, $op, (int) $i, $warnings, $type_name );
         }
 
+        Stored_Block_Settings::restore_tree( $root['innerBlocks'] );
         $written     = serialize_blocks( $root['innerBlocks'] );
         $block_count = count( $this->addressable_indexes( $root['innerBlocks'] ) );
         $built       = self::block_shape( $root['innerBlocks'] );
@@ -443,7 +445,8 @@ class Update_Post_Blocks extends Base_Tool {
                 $deleted[] = $key;
                 continue;
             }
-            $target['attrs'][ $key ] = $value;
+            $target['attrs'][ $key ] = Stored_Block_Settings::as_declared( $value, $types );
+            $target[ Stored_Block_Settings::WRITTEN ][ $key ] = true;
             $set[]                   = $key;
         }
 

@@ -10,10 +10,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Query_Performance extends Base_Tool {
 
+    const GENERATIVE_AI_TYPES = array( 'web', 'webmultimodal', 'discover' );
+
     public function get_name() { return 'wp_gsc_query_performance'; }
 
     public function get_description() {
-        return 'Queries Google Search Console performance data. Returns clicks, impressions, CTR, and average position. Supports grouping by one or more dimensions (query, page, country, device, date, hour, searchAppearance). Filtering supports only query, page, country, device, and searchAppearance — date and hour are group-by dimensions only and cannot be used in `filters`. Covers web, news, image, video, discover, and googleNews search types. Requires a Google service-account credential configured under Easy MCP AI → Tools → Connections.';
+        return 'Queries Google Search Console performance data. Returns clicks, impressions, CTR, and average position (no position for discover and googleNews). Supports grouping by one or more dimensions (query, page, country, device, date, hour, searchAppearance, brandedClassification). Filtering supports only query, page, country, device, searchAppearance, and brandedClassification — date and hour are group-by dimensions only and cannot be used in `filters`. Covers web, news, image, video, discover, googleNews, and webMultimodal (Google Lens, Circle to Search, image uploads) search types. `scope: generativeAi` limits the data to AI Overviews, AI Mode and other generative AI features (web, webMultimodal and discover only; data from 2026-05-18; rows carry no position). Requires a Google service-account credential configured under Easy MCP AI → Tools → Connections.';
     }
 
     public function get_category() { return 'gsc'; }
@@ -38,18 +40,19 @@ class Query_Performance extends Base_Tool {
                 'end_date'         => array( 'type' => 'string', 'description' => 'End date in YYYY-MM-DD format.' ),
                 'dimensions'       => array(
                     'type'        => 'array',
-                    'items'       => array( 'type' => 'string', 'enum' => array( 'query', 'page', 'country', 'device', 'date', 'hour', 'searchAppearance' ) ),
+                    'items'       => array( 'type' => 'string', 'enum' => array( 'query', 'page', 'country', 'device', 'date', 'hour', 'searchAppearance', 'brandedClassification' ) ),
                     'description' => 'Dimensions to group results by. Omit for site totals.',
                     'default'     => array(),
                 ),
-                'search_type'      => array( 'type' => 'string', 'enum' => array( 'web', 'news', 'image', 'video', 'discover', 'googleNews' ), 'default' => 'web', 'description' => 'Search type to filter by (case-sensitive).' ),
+                'search_type'      => array( 'type' => 'string', 'enum' => array( 'web', 'news', 'image', 'video', 'discover', 'googleNews', 'webMultimodal' ), 'default' => 'web', 'description' => 'Search type to filter by (case-sensitive).' ),
+                'scope'            => array( 'type' => 'string', 'enum' => array( 'overall', 'generativeAi' ), 'description' => 'overall (Google\'s default): all results, generative AI features included. generativeAi: only AI Overviews, AI Mode and other generative AI features; only with search_type web, webMultimodal or discover.' ),
                 'filters'          => array(
                     'type'        => 'array',
-                    'description' => 'Dimension filters. Each filter: {dimension, operator, expression}. Operators: equals, notEquals, contains, notContains, includingRegex, excludingRegex. `dimension` must be one of query, page, country, device, searchAppearance — date and hour are not filterable (group-by only) and are rejected.',
+                    'description' => 'Dimension filters. Each filter: {dimension, operator, expression}. Operators: equals, notEquals, contains, notContains, includingRegex, excludingRegex. `dimension` must be one of query, page, country, device, searchAppearance, brandedClassification — date and hour are not filterable (group-by only) and are rejected. brandedClassification takes equals only, with BRANDED or NON_BRANDED, and neither it nor a brandedClassification grouping can be combined with a query filter.',
                     'items'       => array(
                         'type'       => 'object',
                         'properties' => array(
-                            'dimension'  => array( 'type' => 'string', 'enum' => array( 'query', 'page', 'country', 'device', 'searchAppearance' ) ),
+                            'dimension'  => array( 'type' => 'string', 'enum' => array( 'query', 'page', 'country', 'device', 'searchAppearance', 'brandedClassification' ) ),
                             'operator'   => array( 'type' => 'string' ),
                             'expression' => array( 'type' => 'string' ),
                         ),
@@ -86,6 +89,11 @@ class Query_Performance extends Base_Tool {
             throw new \InvalidArgumentException( 'filters must be an array of {dimension, operator, expression} objects, e.g. [{"dimension": "query", "operator": "contains", "expression": "seo"}].' );
         }
 
+        $search_type = $arguments['search_type'] ?? 'web';
+        if ( isset( $arguments['scope'] ) && 'generativeai' === self::compact( $arguments['scope'] ) && ! in_array( self::compact( $search_type ), self::GENERATIVE_AI_TYPES, true ) ) {
+            throw new \InvalidArgumentException( sprintf( 'scope generativeAi works only with search_type web, webMultimodal or discover, not "%s". Nothing was sent to Google.', is_scalar( $search_type ) ? (string) $search_type : gettype( $search_type ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
         $site_url = ! empty( $arguments['site_url'] )
             ? GSC_Client::validate_site_url( (string) $arguments['site_url'] )
             : GSC_Client::default_site_url();
@@ -93,12 +101,16 @@ class Query_Performance extends Base_Tool {
         $body = array(
             'startDate'       => $arguments['start_date'],
             'endDate'         => $arguments['end_date'],
-            'type'            => $arguments['search_type'] ?? 'web',
+            'type'            => $search_type,
             'aggregationType' => $arguments['aggregation_type'] ?? 'auto',
             'dataState'       => $data_state,
             'rowLimit'        => (int) ( $arguments['row_limit'] ?? 1000 ),
             'startRow'        => (int) ( $arguments['start_row'] ?? 0 ),
         );
+
+        if ( isset( $arguments['scope'] ) ) {
+            $body['scope'] = $arguments['scope'];
+        }
 
         if ( ! empty( $dimensions ) ) {
             $body['dimensions'] = $dimensions;
@@ -106,7 +118,7 @@ class Query_Performance extends Base_Tool {
 
         if ( ! empty( $arguments['filters'] ) ) {
             $allowed_ops  = array( 'equals', 'notEquals', 'contains', 'notContains', 'includingRegex', 'excludingRegex' );
-            $allowed_dims = array( 'query', 'page', 'country', 'device', 'searchAppearance' );
+            $allowed_dims = array( 'query', 'page', 'country', 'device', 'searchAppearance', 'brandedClassification' );
             $filters      = array();
             foreach ( $arguments['filters'] as $f ) {
                 $dim  = (string) ( $f['dimension'] ?? '' );
@@ -118,6 +130,9 @@ class Query_Performance extends Base_Tool {
                 if ( ! in_array( $op, $allowed_ops, true ) ) {
                     throw new \InvalidArgumentException( 'Invalid filter operator.' );
                 }
+                if ( 'brandedClassification' === $dim && 'equals' !== $op ) {
+                    throw new \InvalidArgumentException( 'A brandedClassification filter takes the equals operator only. Nothing was sent to Google.' );
+                }
                 if ( strlen( $expr ) > 4096 ) {
                     throw new \InvalidArgumentException( 'Filter expression exceeds 4096 characters.' );
                 }
@@ -126,6 +141,10 @@ class Query_Performance extends Base_Tool {
                     'operator'   => $op,
                     'expression' => $expr,
                 );
+            }
+            $branded = in_array( 'brandedclassification', array_map( array( self::class, 'compact' ), $dimensions ), true ) || in_array( 'brandedClassification', array_column( $filters, 'dimension' ), true );
+            if ( $branded && in_array( 'query', array_column( $filters, 'dimension' ), true ) ) {
+                throw new \InvalidArgumentException( 'Filtering or grouping by brandedClassification cannot be combined with a query filter. Nothing was sent to Google.' );
             }
             $body['dimensionFilterGroups'] = array(
                 array(
@@ -146,5 +165,9 @@ class Query_Performance extends Base_Tool {
             'row_count'               => count( $data['rows'] ?? array() ),
         );
         return $result;
+    }
+
+    private static function compact( $value ): ?string {
+        return is_string( $value ) ? strtolower( str_replace( '_', '', $value ) ) : null;
     }
 }

@@ -142,6 +142,10 @@ class Network_Meta_Handler extends Meta_Command {
         return Self_Protection::option( $key, $write );
     }
 
+    protected function unslashes_keys(): bool {
+        return false;
+    }
+
     protected function get_metadata( $object_id, string $meta_key = '', bool $single = false ) {
         return \get_network_option( (int) $object_id, $meta_key );
     }

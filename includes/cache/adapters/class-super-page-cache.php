@@ -72,6 +72,10 @@ final class Super_Page_Cache extends Cache_Adapter {
         return array_values( array_unique( $also ) );
     }
 
+    public function clears_layers( Purge_Request $request ): array {
+        return $this->varnish_on() && $this->calls()->class_exists( self::VARNISH ) ? array( 'varnish' ) : array();
+    }
+
     public function reaches_network( Purge_Request $request ): bool {
         if ( Purge_Request::SCOPE_SITE !== $request->scope ) {
             return false;
@@ -159,6 +163,7 @@ final class Super_Page_Cache extends Cache_Adapter {
         $calls  = $this->calls();
         $module = $this->disk_module();
         $done   = array();
+        $failed = false;
         if ( null !== $module && $this->on( 'cf_fallback_cache' ) ) {
             $calls->call( array( $module, 'fallback_cache_purge_all' ) );
             $done[] = 'its disk cache';
@@ -167,14 +172,23 @@ final class Super_Page_Cache extends Cache_Adapter {
             $varnish = $calls->instantiate( self::VARNISH );
             if ( $calls->method_exists( $varnish, 'purge_whole_cache' ) ) {
                 $error = '';
-                $calls->call( array( $varnish, 'purge_whole_cache' ), array( &$error ) );
-                $done[] = 'Varnish';
+                if ( false === $calls->call( array( $varnish, 'purge_whole_cache' ), array( &$error ) ) ) {
+                    $failed = true;
+                } else {
+                    $done[] = 'Varnish';
+                }
             }
         }
-        if ( array() === $done ) {
+        if ( array() === $done && ! $failed ) {
             return $this->helper_missing( 'disk-cache or Varnish purge' );
         }
         $note = $this->cloudflare_on() ? ' Cloudflare was not cleared: Super Page Cache clears it here only by purging the whole zone, which needs include_cdn=true.' : '';
+        if ( $failed ) {
+            $refused = ' Its Varnish purge failed; its log has the reason while its logging is on.';
+            return array() === $done
+                ? $this->layer( Layer_Result::FAILED, array( 'detail' => 'Super Page Cache cleared nothing.' . $refused . $note, 'not_cleared' => array( 'varnish' ) ) )
+                : $this->sent( sprintf( 'Super Page Cache cleared %s.%s%s', implode( ' and ', $done ), $refused, $note ) )->with( array( 'not_cleared' => array( 'varnish' ) ) );
+        }
         return $this->sent( sprintf( 'Super Page Cache cleared %s.%s', implode( ' and ', $done ), $note ) );
     }
 

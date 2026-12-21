@@ -14,7 +14,7 @@ abstract class Vendor_Abilities {
 
     const CAPABILITY = '';
 
-    const CLASSES = array( Learnpress_Abilities::class, Elementor_Abilities::class, Breakdance_Abilities::class, Latepoint_Abilities::class, Fluentform_Abilities::class, Formidable_Abilities::class, Sureforms_Abilities::class, Spectra_Blocks_Abilities::class );
+    const CLASSES = array( Learnpress_Abilities::class, Elementor_Abilities::class, Breakdance_Abilities::class, Latepoint_Abilities::class, Fluentform_Abilities::class, Formidable_Abilities::class, Sureforms_Abilities::class, Spectra_Blocks_Abilities::class, Gravityforms_Abilities::class, Bricks_Abilities::class, Oxygen_Abilities::class, Wpcode_Abilities::class, Suredonation_Abilities::class );
 
     const PREFIXES = array(
         'learnpress/'       => Learnpress_Abilities::class,
@@ -25,6 +25,11 @@ abstract class Vendor_Abilities {
         'formidable-forms/' => Formidable_Abilities::class,
         'sureforms/'        => Sureforms_Abilities::class,
         'spectra-blocks/'   => Spectra_Blocks_Abilities::class,
+        'gravityforms/'     => Gravityforms_Abilities::class,
+        'bricks/'           => Bricks_Abilities::class,
+        'oxygen/'           => Oxygen_Abilities::class,
+        'wpcode/'           => Wpcode_Abilities::class,
+        'suredonation/'     => Suredonation_Abilities::class,
     );
 
     const NEEDS = array(
@@ -37,13 +42,20 @@ abstract class Vendor_Abilities {
         'formidable'     => array( 'class', 'FrmAbilitiesFormsController' ),
         'sureforms'      => array( 'class', 'SRFM\\Inc\\Abilities\\Abilities_Registrar' ),
         'spectra_blocks' => array( 'class', 'SpectraBlocks\\AbilitiesManager' ),
+        'gravityforms'   => array( 'class', 'Gravity_Forms\\Gravity_Forms\\Abilities\\GF_Abilities_Service_Provider' ),
+        'bricks'         => array( 'class', 'Bricks\\Abilities\\Manager' ),
+        'oxygen'         => array( 'oxygen', 'BREAKDANCE_MODE' ),
+        'wpcode'         => array( 'class', 'WPCode_Abilities_API' ),
+        'suredonation'   => array( 'class', 'SureDonation\\Inc\\Abilities\\Runtime' ),
     );
 
     const TICKS_SETTLED_OPTION = 'easy_mcp_ai_vendor_ability_ticks_settled';
 
-    const TICKS_SETTLED_VERSION = 6;
+    const TICKS_SETTLED_VERSION = 11;
 
     const SETTLED_IN = 1;
+
+    const ALWAYS_REGISTERED = array();
 
     private static $ours = false;
 
@@ -64,7 +76,8 @@ abstract class Vendor_Abilities {
             case 'constant':
                 return defined( $symbol );
             case 'breakdance':
-                return defined( $symbol ) && 'breakdance' === constant( $symbol );
+            case 'oxygen':
+                return defined( $symbol ) && $kind === constant( $symbol );
         }
         return true;
     }
@@ -182,6 +195,10 @@ abstract class Vendor_Abilities {
         return static::any_registered();
     }
 
+    public static function always_registered( string $slug ): bool {
+        return in_array( $slug, static::ALWAYS_REGISTERED, true );
+    }
+
     protected static function any_registered(): bool {
         foreach ( (array) wp_get_abilities() as $ability ) {
             $name = is_object( $ability ) && method_exists( $ability, 'get_name' ) ? (string) $ability->get_name() : '';
@@ -195,6 +212,15 @@ abstract class Vendor_Abilities {
     protected static function from_own_registration( object $ability ): bool {
         unset( $ability );
         return true;
+    }
+
+    protected static function not_public( array $args ): array {
+        $meta          = isset( $args['meta'] ) && is_array( $args['meta'] ) ? $args['meta'] : array();
+        $mcp           = isset( $meta['mcp'] ) && is_array( $meta['mcp'] ) ? $meta['mcp'] : array();
+        $mcp['public'] = false;
+        $meta['mcp']   = $mcp;
+        $args['meta']  = $meta;
+        return $args;
     }
 
     protected static function run( callable $registration, string $what ): void {

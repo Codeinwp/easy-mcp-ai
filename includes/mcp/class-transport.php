@@ -20,6 +20,7 @@ class Transport {
     private $token_manager;
     private $oauth_scope = null;
     private $oauth_chain_id = null;
+    private $session_owner_unreadable = false;
     private $last_scope_challenge = null;
     private $in_batch = false;
 
@@ -162,17 +163,25 @@ class Transport {
         if ( true !== \Easy_MCP_AI\Config::get( 'api_key_header_only' ) ) {
             return null;
         }
+        $ip       = (string) \Easy_MCP_AI\Client_IP::get();
         $identity = array();
-        foreach ( $api_keys as $api_key ) {
-            $identity = $this->url_key_identity( $api_key );
-            if ( $identity ) {
-                break;
+        if ( ! self::failed_auth_locked( $ip ) ) {
+            $missed     = false;
+            $unanswered = false;
+            foreach ( array_unique( array_filter( $api_keys, 'is_string' ) ) as $api_key ) {
+                $found = $this->url_key_identity( $api_key );
+                if ( $found ) {
+                    $identity = $found;
+                    break;
+                }
+                $missed     = $missed || array() === $found;
+                $unanswered = $unanswered || false === $found;
+            }
+            if ( ! $identity && $missed && ! $unanswered ) {
+                self::count_failed_auth( $ip );
             }
         }
         if ( $identity && $this->refusal_log_budget_allows( 'easy_mcp_ai_urlkeyreflog_', 'legacy_' . (int) $identity['token_id'] ) ) {
-            $ip = class_exists( '\\Easy_MCP_AI\\Client_IP' )
-                ? (string) \Easy_MCP_AI\Client_IP::get()
-                : ( isset( $_SERVER['REMOTE_ADDR'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' );
             $this->server->log_auth_failure( $ip, self::ERROR_URL_KEY, $identity );
         }
         return $this->make_unauthorized_response( null, 401, 'invalid_request', self::URL_KEY_DESCRIPTION );
@@ -190,9 +199,9 @@ class Transport {
         return $values;
     }
 
-    private function url_key_identity( $api_key ): array {
-        if ( ! is_string( $api_key ) || 0 !== strpos( $api_key, 'wpmcp_' ) ) {
-            return array();
+    private function url_key_identity( $api_key ) {
+        if ( ! \Easy_MCP_AI\Auth_Header::is_api_key( $api_key ) ) {
+            return null;
         }
         $row = $this->token_manager->validate_token( $api_key );
         if ( is_array( $row ) ) {
@@ -203,6 +212,9 @@ class Transport {
             );
         }
         $reason = $this->token_manager->get_last_validation_error();
+        if ( $this->is_unreadable( $reason ) ) {
+            return false;
+        }
         return $this->is_site_mismatch( $reason ) ? $this->site_mismatch_identity( $reason ) : array();
     }
 
@@ -292,6 +304,13 @@ class Transport {
             return new \WP_REST_Response( JSON_RPC::error_response( null, $error_code, $parsed->get_error_message() ), 400 );
         }
 
+        $ip = class_exists( '\\Easy_MCP_AI\\Client_IP' )
+            ? (string) \Easy_MCP_AI\Client_IP::get()
+            : trim( explode( ',', isset( $_SERVER['REMOTE_ADDR'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' )[0] );
+        if ( self::failed_auth_locked( $ip ) ) {
+            return self::failed_auth_refusal( self::parsed_id( $parsed ) );
+        }
+
         $token_id = $wp_user_id = $allowed_tools = null;
         $oauth_client_id = null;
         $result   = null;
@@ -331,10 +350,6 @@ class Transport {
         }
 
         if ( \is_wp_error( $result ) && $request->get_header( 'authorization' ) ) {
-            $ip        = class_exists( '\\Easy_MCP_AI\\Client_IP' )
-                ? (string) \Easy_MCP_AI\Client_IP::get()
-                : trim( explode( ',', isset( $_SERVER['REMOTE_ADDR'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' )[0] );
-
             if ( $this->is_site_mismatch( $result ) ) {
                 $this->server->log_auth_failure( $ip, Token_Manager::ERROR_SITE_MISMATCH, $this->site_mismatch_identity( $result ) );
                 return $this->make_unauthorized_response( null, 401, 'invalid_token', self::SITE_MISMATCH_DESCRIPTION );
@@ -346,17 +361,8 @@ class Transport {
                 $this->server->log_auth_failure( $ip, OAuth_Token_Validator::ERROR_INVALID_AUDIENCE, $this->invalid_audience_identity( $oauth_verdict ) );
                 return $this->make_unauthorized_response( null, 401, 'invalid_token' );
             }
-            $cache_key = 'easy_mcp_ai_auth_fail_' . md5( $ip );
-
-            if ( \wp_using_ext_object_cache() ) {
-                $new_fails = \Easy_MCP_AI\Cache_Window_Counter::hit( $cache_key, 60 )['count'];
-            } else {
-                $new_fails = (int) \get_transient( $cache_key ) + 1;
-                \set_transient( $cache_key, $new_fails, 60 );
-            }
-
-            if ( $new_fails > 20 ) {
-                return self::refusal( 429, self::parsed_id( $parsed ), Error_Codes::RATE_LIMITED, 'Too many failed authentication attempts. Try again later.', 'too_many_failed_attempts' );
+            if ( self::count_failed_auth( $ip ) ) {
+                return self::failed_auth_refusal( self::parsed_id( $parsed ) );
             }
             $this->server->log_auth_failure( $ip, $result->get_error_message() );
         }
@@ -754,7 +760,7 @@ class Transport {
             if ( ! self::is_valid_session_id_format( $session_id ) ) {
                 return self::refusal( 400, self::parsed_id( $message ), Error_Codes::INVALID_REQUEST, self::INVALID_SESSION_ID_MESSAGE, 'invalid_session_id' );
             }
-            $revalidated = $this->revalidate_session( $session_id );
+            $revalidated = $this->revalidate_session( $session_id, $token_id, 'oauth' === $auth_source ? $this->oauth_chain_id : null );
             if ( false === $revalidated ) {
                 if ( null === $token_id ) {
                     return new \WP_REST_Response( null, 404 );
@@ -774,6 +780,7 @@ class Transport {
             if ( (int) $revalidated['token_id'] !== (int) $token_id
                 || $session_source !== $token_source ) {
                 $id = isset( $message['id'] ) ? $message['id'] : null;
+                $this->server->log_session_owner_refusal( (int) $token_id, $token_source, (int) $wp_user_id, $oauth_client_id, $method );
                 return new \WP_REST_Response( JSON_RPC::error_response( $id, Error_Codes::FORBIDDEN, 'Bearer token does not match session owner' ), 200 );
             }
         }
@@ -818,7 +825,7 @@ class Transport {
             if ( ! self::is_valid_session_id_format( $session_id ) ) {
                 return self::refusal( 400, null, Error_Codes::INVALID_REQUEST, self::INVALID_SESSION_ID_MESSAGE, 'invalid_session_id' );
             }
-            $revalidated = $this->revalidate_session( $session_id );
+            $revalidated = $this->revalidate_session( $session_id, $token_id, 'oauth' === $auth_source ? $this->oauth_chain_id : null );
             if ( false === $revalidated ) {
                 if ( null === $token_id ) {
                     return new \WP_REST_Response( null, 404 );
@@ -894,6 +901,14 @@ class Transport {
             return $origin_error;
         }
 
+        $ip = class_exists( '\\Easy_MCP_AI\\Client_IP' ) ? (string) \Easy_MCP_AI\Client_IP::get() : '';
+        $presented = (bool) $request->get_header( 'authorization' );
+        if ( $presented && self::failed_auth_locked( $ip ) ) {
+            $response = self::failed_auth_refusal( null );
+            $this->add_cors_headers( $response );
+            return $response;
+        }
+
         $token_id    = null;
         $auth_source = null;
         if ( $this->is_oauth_available() ) {
@@ -919,9 +934,13 @@ class Transport {
             return $response;
         }
         if ( null === $token_id && isset( $legacy_result ) && $this->is_site_mismatch( $legacy_result ) ) {
-            $ip = class_exists( '\\Easy_MCP_AI\\Client_IP' ) ? (string) \Easy_MCP_AI\Client_IP::get() : '';
             $this->server->log_auth_failure( $ip, Token_Manager::ERROR_SITE_MISMATCH, $this->site_mismatch_identity( $legacy_result ) );
             return $this->make_unauthorized_response( null, 401, 'invalid_token', self::SITE_MISMATCH_DESCRIPTION );
+        }
+        if ( null === $token_id && $presented && ! $this->is_invalid_audience( $oauth_result ?? null ) && self::count_failed_auth( $ip ) ) {
+            $response = self::failed_auth_refusal( null );
+            $this->add_cors_headers( $response );
+            return $response;
         }
         if ( null === $token_id ) {
             return $this->make_unauthorized_response( self::refusal_body( null, Error_Codes::UNAUTHORIZED, 'Authentication required', 'authentication_required' ) );
@@ -936,12 +955,15 @@ class Transport {
 
         $session_id = $request->get_header( 'mcp-session-id' );
         if ( $session_id && self::is_valid_session_id_format( $session_id ) ) {
-            $session_data = $this->server->get_session_manager()->validate( $session_id );
-            $session_source = isset( $session_data['auth_source'] ) ? $session_data['auth_source'] : 'legacy';
-            $token_source   = null === $auth_source ? 'legacy' : $auth_source;
+            $session_data = $this->revalidate_session( $session_id, $token_id, 'oauth' === $auth_source ? (int) $oauth_result['chain_id'] : null );
+            if ( false === $session_data && $this->session_owner_unreadable ) {
+                $response = self::refusal( 503, null, Error_Codes::INTERNAL_ERROR, self::CREDENTIAL_UNREADABLE_MESSAGE, Token_Manager::ERROR_UNREADABLE );
+                $this->add_cors_headers( $response );
+                return $response;
+            }
             if ( $session_data
-                && (int) $session_data['token_id'] === (int) $token_id
-                && $session_source === $token_source
+                && $session_data['token_id'] === (int) $token_id
+                && $session_data['auth_source'] === $auth_source
             ) {
                 $this->server->get_session_manager()->destroy( $session_id );
             }
@@ -1071,7 +1093,8 @@ class Transport {
         $response->header( 'Pragma', 'no-cache' );
     }
 
-    private function revalidate_session( $session_id ) {
+    private function revalidate_session( $session_id, $bearer_token_id = null, $bearer_chain_id = null ) {
+        $this->session_owner_unreadable = false;
         $session_data = $this->server->get_session_manager()->validate( $session_id );
         if ( ! $session_data ) {
             return false;
@@ -1091,34 +1114,45 @@ class Transport {
             }
 
             $throttle_key = 'easy_mcp_ai_oat_srv_' . $token_id;
-            $cached = \get_transient( $throttle_key );
-            if ( is_array( $cached ) ) {
-                $this->server->get_session_manager()->touch( $session_id );
-                return $cached;
+            $result       = \get_transient( $throttle_key );
+            $unchained    = is_array( $result ) && ! isset( $result['chain_id'] )
+                && null !== $bearer_chain_id && (int) $bearer_token_id !== $token_id;
+            if ( ! is_array( $result ) || $unchained ) {
+                global $wpdb;
+                $table = $wpdb->prefix . 'easy_mcp_ai_oauth_access_tokens';
+                // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; token revalidation must be fresh.
+                $row = $wpdb->get_row(
+                    $wpdb->prepare( "SELECT id, wp_user_id, is_active, expires_at, refresh_parent_id FROM {$table} WHERE id = %d LIMIT 1", $token_id ),
+                    ARRAY_A
+                );
+                // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+                if ( ! $row ) {
+                    $this->session_owner_unreadable = '' !== (string) $wpdb->last_error;
+                    if ( ! $this->session_owner_unreadable ) {
+                        $this->server->get_session_manager()->destroy( $session_id );
+                    }
+                    return false;
+                }
+                $result = array(
+                    'token_id'    => (int) $row['id'],
+                    'wp_user_id'  => (int) $row['wp_user_id'],
+                    'auth_source' => 'oauth',
+                    'chain_id'    => ! empty( $row['refresh_parent_id'] ) ? (int) $row['refresh_parent_id'] : (int) $row['id'],
+                );
+                $live = ! empty( $row['is_active'] )
+                    && ( empty( $row['expires_at'] ) || strtotime( $row['expires_at'] . ' UTC' ) >= time() );
+                if ( $live ) {
+                    \set_transient( $throttle_key, $result, 60 );
+                } elseif ( $bearer_chain_id !== $result['chain_id'] ) {
+                    $this->server->get_session_manager()->destroy( $session_id );
+                    return false;
+                }
             }
-
-            global $wpdb;
-            $table = $wpdb->prefix . 'easy_mcp_ai_oauth_access_tokens';
-            // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; token revalidation must be fresh.
-            $row = $wpdb->get_row(
-                $wpdb->prepare( "SELECT id, wp_user_id, is_active, expires_at FROM {$table} WHERE id = %d LIMIT 1", $token_id ),
-                ARRAY_A
-            );
-            // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-            if ( ! $row || empty( $row['is_active'] ) ) {
-                $this->server->get_session_manager()->destroy( $session_id );
-                return false;
+            if ( isset( $result['chain_id'] ) && $bearer_chain_id === $result['chain_id'] && (int) $bearer_token_id !== $result['token_id'] ) {
+                $result['token_id'] = (int) $bearer_token_id;
+                $this->server->get_session_manager()->rebind( $session_id, $result['token_id'] );
+                return $result;
             }
-            if ( ! empty( $row['expires_at'] ) && strtotime( $row['expires_at'] . ' UTC' ) < time() ) {
-                $this->server->get_session_manager()->destroy( $session_id );
-                return false;
-            }
-            $result = array(
-                'token_id'    => (int) $row['id'],
-                'wp_user_id'  => (int) $row['wp_user_id'],
-                'auth_source' => 'oauth',
-            );
-            \set_transient( $throttle_key, $result, 60 );
             $this->server->get_session_manager()->touch( $session_id );
             return $result;
         }
@@ -1172,12 +1206,39 @@ class Transport {
         $ip = class_exists( '\\Easy_MCP_AI\\Client_IP' )
             ? (string) \Easy_MCP_AI\Client_IP::get()
             : ( isset( $_SERVER['REMOTE_ADDR'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' );
-        if ( $this->refusal_log_budget_allows( 'easy_mcp_ai_ipreflog_', md5( $ip ) ) ) {
+        if ( $this->refusal_log_budget_allows( 'easy_mcp_ai_ipreflog_', md5( \Easy_MCP_AI\Client_IP::rate_limit_subject( $ip ) ) ) ) {
             $this->server->log_auth_failure( $ip, self::ERROR_IP_FORBIDDEN );
         }
         $response = self::refusal( 403, null, Error_Codes::FORBIDDEN, self::IP_FORBIDDEN_MESSAGE, self::ERROR_IP_FORBIDDEN );
         $this->add_cors_headers( $response );
         return $response;
+    }
+
+    private static function failed_auth_locked( string $ip ): bool {
+        $key   = self::failed_auth_key( $ip );
+        $count = \wp_using_ext_object_cache()
+            ? \Easy_MCP_AI\Cache_Window_Counter::count( $key )
+            : (int) \get_transient( $key );
+        return $count >= self::FAILED_AUTH_LIMIT;
+    }
+
+    private static function count_failed_auth( string $ip ): bool {
+        $key = self::failed_auth_key( $ip );
+        if ( \wp_using_ext_object_cache() ) {
+            $fails = \Easy_MCP_AI\Cache_Window_Counter::hit( $key, 60 )['count'];
+        } else {
+            $fails = (int) \get_transient( $key ) + 1;
+            \set_transient( $key, $fails, 60 );
+        }
+        return $fails > self::FAILED_AUTH_LIMIT;
+    }
+
+    private static function failed_auth_key( string $ip ): string {
+        return self::FAILED_AUTH_TRANSIENT_PREFIX . md5( \Easy_MCP_AI\Client_IP::rate_limit_subject( $ip ) );
+    }
+
+    private static function failed_auth_refusal( $id ): \WP_REST_Response {
+        return self::refusal( 429, $id, Error_Codes::RATE_LIMITED, 'Too many failed authentication attempts. Try again later.', 'too_many_failed_attempts' );
     }
 
     private static function refusal( int $status, $id, int $code, string $message, string $reason, array $fields = array() ): \WP_REST_Response {
@@ -1227,6 +1288,10 @@ class Transport {
     const MODERN_DELETE_MESSAGE = 'MCP protocol 2026-07-28 has no session to end, so DELETE is not allowed. Send requests with POST.';
 
     const CREDENTIAL_UNREADABLE_MESSAGE = 'The site\'s database did not answer, so the key or token could not be checked. It was not refused. Send the request again.';
+
+    const FAILED_AUTH_LIMIT = 20;
+
+    const FAILED_AUTH_TRANSIENT_PREFIX = 'easy_mcp_ai_auth_fail_';
 
     private function is_unreadable( $result ) {
         return \is_wp_error( $result ) && Token_Manager::ERROR_UNREADABLE === $result->get_error_code();

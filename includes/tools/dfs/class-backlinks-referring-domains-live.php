@@ -3,6 +3,8 @@ namespace Easy_MCP_AI\Tools\DFS;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\DFS\DataforSEO_Client;
+use Easy_MCP_AI\DFS\Task_Arguments;
+use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\External_Data_Flag;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -45,11 +47,6 @@ class Backlinks_Referring_Domains_Live extends Base_Tool {
 					'type'        => 'string',
 					'description' => 'The target domain, subdomain, or page URL (required).',
 				),
-				'mode'                  => array(
-					'type'        => 'string',
-					'enum'        => array( 'as_is', 'one_per_domain', 'one_per_anchor' ),
-					'description' => 'Aggregation mode: as_is, one_per_domain, or one_per_anchor.',
-				),
 				'limit'                 => array(
 					'type'        => 'integer',
 					'minimum'     => 1,
@@ -86,6 +83,10 @@ class Backlinks_Referring_Domains_Live extends Base_Tool {
 					'type'        => 'boolean',
 					'description' => 'Include subdomains in results.',
 				),
+				'include_indirect_links' => array(
+					'type'        => 'boolean',
+					'description' => 'Include links that reach the target through a redirect or a canonical page (DataForSEO\'s default true).',
+				),
 				'internal_list_limit'   => array(
 					'type'        => 'integer',
 					'minimum'     => 1,
@@ -104,60 +105,38 @@ class Backlinks_Referring_Domains_Live extends Base_Tool {
 		}
 
 		if ( isset( $arguments['mode'] ) ) {
-			$mode = (string) $arguments['mode'];
-			if ( ! in_array( $mode, array( 'as_is', 'one_per_domain', 'one_per_anchor' ), true ) ) {
-				throw new \InvalidArgumentException(
-					'mode must be one of: as_is, one_per_domain, one_per_anchor.'
-				);
-			}
-		}
-
-		if ( isset( $arguments['limit'] ) ) {
-			$limit = (int) $arguments['limit'];
-			if ( $limit < 1 || $limit > 1000 ) {
-				throw new \InvalidArgumentException(
-					'limit must be between 1 and 1000.'
-				);
-			}
-		}
-
-		if ( isset( $arguments['backlinks_status_type'] ) ) {
-			$backlinks_status_type = (string) $arguments['backlinks_status_type'];
-			if ( ! in_array( $backlinks_status_type, array( 'all', 'live', 'lost' ), true ) ) {
-				throw new \InvalidArgumentException(
-					'backlinks_status_type must be one of: all, live, lost.'
-				);
-			}
+			throw new \InvalidArgumentException(
+				'mode is not an option of the referring domains list.' . ( Post_Type_Tool_Hint::may_reach( 'wp_dfs_backlinks_live' ) ? ' For one backlink per domain or per anchor, use wp_dfs_backlinks_live with mode.' : '' )
+			);
 		}
 
 		$task = array( 'target' => (string) $arguments['target'] );
-
-		if ( isset( $arguments['mode'] ) ) {
-			$task['mode'] = (string) $arguments['mode'];
-		}
 		if ( isset( $arguments['limit'] ) ) {
-			$task['limit'] = (int) $arguments['limit'];
+			$task['limit'] = Task_Arguments::whole( 'limit', $arguments['limit'], 1, 1000 );
 		}
 		if ( isset( $arguments['offset'] ) ) {
-			$task['offset'] = (int) $arguments['offset'];
+			$task['offset'] = Task_Arguments::whole( 'offset', $arguments['offset'], 0 );
 		}
 		if ( isset( $arguments['order_by'] ) ) {
-			$task['order_by'] = (array) $arguments['order_by'];
+			$task['order_by'] = Task_Arguments::order_by( $arguments['order_by'] );
 		}
 		if ( isset( $arguments['filters'] ) ) {
-			$task['filters'] = (array) $arguments['filters'];
+			$task['filters'] = Task_Arguments::filters( $arguments['filters'], null );
 		}
 		if ( isset( $arguments['backlinks_filters'] ) ) {
-			$task['backlinks_filters'] = (array) $arguments['backlinks_filters'];
+			$task['backlinks_filters'] = Task_Arguments::items( 'backlinks_filters', $arguments['backlinks_filters'] );
 		}
 		if ( isset( $arguments['backlinks_status_type'] ) ) {
-			$task['backlinks_status_type'] = (string) $arguments['backlinks_status_type'];
+			$task['backlinks_status_type'] = Task_Arguments::one_of( 'backlinks_status_type', $arguments['backlinks_status_type'], array( 'all', 'live', 'lost' ) );
 		}
 		if ( isset( $arguments['include_subdomains'] ) ) {
 			$task['include_subdomains'] = External_Data_Flag::read( 'include_subdomains', $arguments['include_subdomains'] );
 		}
+		if ( isset( $arguments['include_indirect_links'] ) ) {
+			$task['include_indirect_links'] = External_Data_Flag::read( 'include_indirect_links', $arguments['include_indirect_links'] );
+		}
 		if ( isset( $arguments['internal_list_limit'] ) ) {
-			$task['internal_list_limit'] = (int) $arguments['internal_list_limit'];
+			$task['internal_list_limit'] = Task_Arguments::whole( 'internal_list_limit', $arguments['internal_list_limit'], 1, 1000 );
 		}
 
 		$client = new DataforSEO_Client();

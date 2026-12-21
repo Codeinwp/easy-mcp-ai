@@ -192,6 +192,7 @@ class Duplicate_Post extends Base_Tool {
         if ( ! Strict_Ceiling::user_can( 'edit_post', $post_id ) ) {
             throw new \InvalidArgumentException( sprintf( 'You cannot duplicate post %d: duplicating needs permission to edit the original.', $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        self::refuse_builder_copy( $post );
         if ( ! in_array( $post->post_type, array( 'post', 'page' ), true ) && false === $this->caller_may_create_custom_items() ) {
             throw new \InvalidArgumentException( sprintf( 'Duplicating a "%s" item needs access to wp_create_cpt_item, which this connection does not have (for OAuth: the custom post types write permission).', $post->post_type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -202,6 +203,10 @@ class Duplicate_Post extends Base_Tool {
         }
         self::post_type_route( $rest_base, null, 'POST' );
         $this->refuse_switched_off_post_type_route( 'POST', $rest_base, false );
+        $refusal = \Easy_MCP_AI\Rest_Routes\Dedicated_Tools::copy_refusal( $post );
+        if ( null !== $refusal ) {
+            throw \Easy_MCP_AI\MCP\Detailed_Runtime_Error::for_validation( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
         if ( isset( $arguments['title'] ) && '' !== $arguments['title'] ) {
             $this->validate_title_length( (string) $arguments['title'] );
         }

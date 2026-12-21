@@ -138,6 +138,10 @@ final class Tool_Status {
                 return 'needs the unfiltered_html capability, which Smart Slider 3 requires for every action and which DISALLOW_UNFILTERED_HTML in wp-config.php denies to every account on this site, so its sliders cannot be opened in wp-admin either.';
             case 'needs_mailsmtp_store':
                 return sprintf( 'needs WP Mail SMTP %s or later: this version lacks the list of settings these tools read. An administrator can update WP Mail SMTP in wp-admin.', \Easy_MCP_AI\Tools\WP_Mail_SMTP\Mail_SMTP_Settings::MINIMUM_VERSION );
+            case 'needs_avada_forms':
+                return 'needs Avada Forms, which this site has switched off (an administrator can switch "Avada Forms" on in wp-admin under Avada › Options › Advanced › Features), or the Avada theme, which is not active beside Avada Builder.';
+            case 'needs_polylang_rest':
+                return 'needs Polylang 3.7 or later, whose REST API it calls, and this site runs an older Polylang. An administrator can update Polylang in wp-admin.';
             case 'needs_image_editor':
                 return 'needs an image editor in PHP (the GD or Imagick extension), and this server has neither, so WordPress cannot change image files here.';
             case 'needs_builder_version':

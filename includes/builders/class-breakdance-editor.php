@@ -30,12 +30,15 @@ final class Breakdance_Editor {
 
     private $kses;
 
-    public function __construct( callable $fields_of, callable $media, bool $unfiltered, ?callable $kses = null, bool $conditions = true ) {
+    private $vendor;
+
+    public function __construct( callable $fields_of, callable $media, bool $unfiltered, ?callable $kses = null, bool $conditions = true, string $vendor = 'Breakdance' ) {
         $this->fields_of  = $fields_of;
         $this->media      = $media;
         $this->unfiltered = $unfiltered;
         $this->kses       = $kses ?? 'wp_kses_post';
         $this->conditions = $conditions;
+        $this->vendor     = $vendor;
     }
 
     public function plan( array $tree, array $ops ): array {
@@ -87,7 +90,7 @@ final class Breakdance_Editor {
         }
         $fields = ( $this->fields_of )( $type );
         if ( null === $fields ) {
-            return sprintf( 'element %s is a %s, a type Breakdance does not register here, so its fields are unknown.', $address, $type );
+            return sprintf( 'element %s is a %s, a type %s does not register here, so its fields are unknown.', $address, $type, $this->vendor );
         }
         foreach ( $fields as $field ) {
             if ( 'code' === $field['kind'] ) {
@@ -173,7 +176,7 @@ final class Breakdance_Editor {
             return 'set_link needs `url`, a string ("" removes the link).';
         }
         if ( array_key_exists( 'nofollow', $op ) ) {
-            return 'Breakdance links have no nofollow setting; leave `nofollow` out.';
+            return $this->vendor . ' links have no nofollow setting; leave `nofollow` out.';
         }
         $url = trim( $op['url'] );
         if ( '' !== $url && esc_url_raw( $url, wp_allowed_protocols() ) !== $url ) {
@@ -206,40 +209,27 @@ final class Breakdance_Editor {
     }
 
     private function replace_writes( array $op, array $fields, array $properties, string $address ) {
-        $args = Text_Replacement::arguments( $op );
-        if ( is_string( $args ) ) {
-            return $args;
-        }
-        $where = 'element ' . $address;
-        if ( isset( $op['field'] ) && is_string( $op['field'] ) && '' !== $op['field'] ) {
-            $field = $this->field( $op, $fields, self::TEXT_KINDS, $address, 'text' );
-            if ( is_string( $field ) ) {
-                return $field;
+        return Text_Replacement::writes(
+            $op,
+            $address,
+            array_values(
+                array_filter(
+                    $fields,
+                    static function ( array $field ): bool {
+                        return in_array( $field['kind'], self::TEXT_KINDS, true );
+                    }
+                )
+            ),
+            function () use ( $op, $fields, $address ) {
+                return $this->field( $op, $fields, self::TEXT_KINDS, $address, 'text' );
+            },
+            static function ( string $name ) use ( $properties ): string {
+                return self::text_at( $properties, $name );
+            },
+            function ( array $field, string $value ) use ( $properties ): ?string {
+                return $this->field_problem( $field, $properties, $value );
             }
-        } else {
-            $candidates = array();
-            $values     = array();
-            foreach ( $fields as $candidate ) {
-                if ( in_array( $candidate['kind'], self::TEXT_KINDS, true ) ) {
-                    $candidates[ $candidate['name'] ] = $candidate;
-                    $values[ $candidate['name'] ]     = self::text_at( $properties, $candidate['name'] );
-                }
-            }
-            if ( array() === $candidates ) {
-                return sprintf( 'element %s has no text field.', $address );
-            }
-            $holder = Text_Replacement::holder( $values, $args['search'], $where );
-            if ( is_string( $holder ) ) {
-                return $holder;
-            }
-            $field = $candidates[ $holder['field'] ];
-        }
-        $replaced = Text_Replacement::replaced( self::text_at( $properties, $field['name'] ), $args, $field['name'], $where );
-        if ( is_string( $replaced ) ) {
-            return $replaced;
-        }
-        $problem = $this->field_problem( $field, $properties, $replaced['value'] );
-        return null === $problem ? array( $field['name'] => $replaced['value'] ) : $problem;
+        );
     }
 
     private static function text_at( array $properties, string $path ): string {
@@ -310,10 +300,10 @@ final class Breakdance_Editor {
             return sprintf( '%s is stored per screen size, which this tool does not write.', $field['name'] );
         }
         if ( self::bound( $properties, $field['name'] ) ) {
-            return sprintf( '%s is filled from dynamic data, so a value written here would not show; change the binding in Breakdance.', $field['name'] );
+            return sprintf( '%s is filled from dynamic data, so a value written here would not show; change the binding in %s.', $field['name'], $this->vendor );
         }
         if ( null !== $value && \Easy_MCP_AI\Ascii::matches( self::DYNAMIC_PATTERN, $value ) ) {
-            return sprintf( 'the value for %s holds Breakdance\'s dynamic-data shortcode, which runs when the page renders; it is never written here.', $field['name'] );
+            return sprintf( 'the value for %s holds %s\'s dynamic-data shortcode, which runs when the page renders; it is never written here.', $field['name'], $this->vendor );
         }
         if ( null !== $value && ! $this->unfiltered && ( $this->kses )( $value ) !== $value ) {
             return sprintf( 'the value for %s holds HTML your account may not save (WordPress would remove part of it); send it without that markup.', $field['name'] );
@@ -333,7 +323,7 @@ final class Breakdance_Editor {
         return sprintf(
             'the image\'s %s in the media library %s; change it there first.',
             $names[ $found['path'] ] ?? $found['path'],
-            'dynamic' === $found['why'] ? 'holds Breakdance\'s dynamic-data shortcode, which runs when the page renders' : 'holds HTML your account may not save'
+            'dynamic' === $found['why'] ? 'holds ' . $this->vendor . '\'s dynamic-data shortcode, which runs when the page renders' : 'holds HTML your account may not save'
         );
     }
 
@@ -381,7 +371,7 @@ final class Breakdance_Editor {
                 return null;
             }
         }
-        return sprintf( 'Breakdance shows %s only while %s; set that with set_fields earlier in the same call.', $field['name'], implode( ' or ', array_unique( $wanted ) ) );
+        return sprintf( '%s shows %s only while %s; set that with set_fields earlier in the same call.', $this->vendor, $field['name'], implode( ' or ', array_unique( $wanted ) ) );
     }
 
     private static function bound( array $properties, string $name ): bool {

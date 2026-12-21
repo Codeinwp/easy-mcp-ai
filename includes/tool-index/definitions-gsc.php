@@ -28,7 +28,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\GSC\\Query_Performance' => array(
-        'description' => 'Queries Google Search Console performance data. Returns clicks, impressions, CTR, and average position. Supports grouping by one or more dimensions (query, page, country, device, date, hour, searchAppearance). Filtering supports only query, page, country, device, and searchAppearance — date and hour are group-by dimensions only and cannot be used in `filters`. Covers web, news, image, video, discover, and googleNews search types. Requires a Google service-account credential configured under Easy MCP AI → Tools → Connections.',
+        'description' => 'Queries Google Search Console performance data. Returns clicks, impressions, CTR, and average position (no position for discover and googleNews). Supports grouping by one or more dimensions (query, page, country, device, date, hour, searchAppearance, brandedClassification). Filtering supports only query, page, country, device, searchAppearance, and brandedClassification — date and hour are group-by dimensions only and cannot be used in `filters`. Covers web, news, image, video, discover, googleNews, and webMultimodal (Google Lens, Circle to Search, image uploads) search types. `scope: generativeAi` limits the data to AI Overviews, AI Mode and other generative AI features (web, webMultimodal and discover only; data from 2026-05-18; rows carry no position). Requires a Google service-account credential configured under Easy MCP AI → Tools → Connections.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -56,6 +56,7 @@ return array(
                             'date',
                             'hour',
                             'searchAppearance',
+                            'brandedClassification',
                         ),
                     ),
                     'description' => 'Dimensions to group results by. Omit for site totals.',
@@ -70,13 +71,22 @@ return array(
                         'video',
                         'discover',
                         'googleNews',
+                        'webMultimodal',
                     ),
                     'default' => 'web',
                     'description' => 'Search type to filter by (case-sensitive).',
                 ),
+                'scope' => array(
+                    'type' => 'string',
+                    'enum' => array(
+                        'overall',
+                        'generativeAi',
+                    ),
+                    'description' => 'overall (Google\'s default): all results, generative AI features included. generativeAi: only AI Overviews, AI Mode and other generative AI features; only with search_type web, webMultimodal or discover.',
+                ),
                 'filters' => array(
                     'type' => 'array',
-                    'description' => 'Dimension filters. Each filter: {dimension, operator, expression}. Operators: equals, notEquals, contains, notContains, includingRegex, excludingRegex. `dimension` must be one of query, page, country, device, searchAppearance — date and hour are not filterable (group-by only) and are rejected.',
+                    'description' => 'Dimension filters. Each filter: {dimension, operator, expression}. Operators: equals, notEquals, contains, notContains, includingRegex, excludingRegex. `dimension` must be one of query, page, country, device, searchAppearance, brandedClassification — date and hour are not filterable (group-by only) and are rejected. brandedClassification takes equals only, with BRANDED or NON_BRANDED, and neither it nor a brandedClassification grouping can be combined with a query filter.',
                     'items' => array(
                         'type' => 'object',
                         'properties' => array(
@@ -88,6 +98,7 @@ return array(
                                     'country',
                                     'device',
                                     'searchAppearance',
+                                    'brandedClassification',
                                 ),
                             ),
                             'operator' => array(

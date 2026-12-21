@@ -27,6 +27,13 @@ final class Cache_Window_Counter {
         );
     }
 
+    public static function count( string $key ): int {
+        if ( (int) \wp_cache_get( $key . '_ends', self::GROUP ) <= time() ) {
+            return 0;
+        }
+        return (int) \wp_cache_get( $key, self::GROUP );
+    }
+
     private static function open( string $key, int $now, int $window ): int {
         $ends = $now + $window;
         if ( ! \wp_cache_add( $key . '_ends', $ends, self::GROUP, $window ) ) {

@@ -60,6 +60,28 @@ final class Builder_Registry {
         return null;
     }
 
+    public static function access_refusal( object $post, array $restored, ?object $revision = null ): ?string {
+        if ( ! self::any_present() ) {
+            return null;
+        }
+        foreach ( self::present() as $adapter ) {
+            $states = array_merge( array( $post ), $restored );
+            if ( null !== $revision && $adapter->restores_with_revision() ) {
+                $states[] = $revision;
+            }
+            foreach ( $states as $state ) {
+                if ( $adapter->owns( $state ) ) {
+                    $refusal = $adapter->access_refusal( $post );
+                    if ( null !== $refusal ) {
+                        return $refusal;
+                    }
+                    break;
+                }
+            }
+        }
+        return null;
+    }
+
     public static function layout_write_refusal( ?object $post, array $meta ): ?string {
         $owner = null === $post ? null : self::for_post( $post );
         foreach ( self::layout_writers( array_keys( $meta ) ) as $adapter ) {

@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Cloud;
 use Easy_MCP_AI\Cloud\Block_Checks;
 use Easy_MCP_AI\Cloud\Cloud_Refs;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
+use Easy_MCP_AI\Tools\Blocks\Stored_Block_Settings;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -417,28 +418,53 @@ class Blocks_Edit extends Local_Block_Tool {
         if ( null === $page || ! isset( $page['content'] ) || ! is_string( $page['content'] ) ) {
             return false;
         }
-        $tree = parse_blocks( $page['content'] );
+        $tree = Stored_Block_Settings::attach( parse_blocks( $page['content'] ), $page['content'] );
         foreach ( $ops as $op ) {
             $block = self::block_at( $tree, (string) $op['path'] );
             if ( null === $block ) {
                 return false;
             }
             if ( 'replace' === $op['op'] ) {
-                $new = array_values( array_filter( parse_blocks( $refs[ $op['ref'] ]['markup'] ?? '' ), array( __CLASS__, 'is_addressable' ) ) );
-                if ( 1 !== count( $new ) || serialize_blocks( array( $new[0] ) ) !== serialize_blocks( array( $block ) ) ) {
+                $markup = (string) ( $refs[ $op['ref'] ]['markup'] ?? '' );
+                $new    = array_values( array_filter( Stored_Block_Settings::attach( parse_blocks( $markup ), $markup ), array( __CLASS__, 'is_addressable' ) ) );
+                if ( 1 !== count( $new ) ) {
+                    return false;
+                }
+                $pair = array( $new[0], $block );
+                Stored_Block_Settings::restore_tree( $pair );
+                if ( serialize_blocks( array( $pair[0] ) ) !== serialize_blocks( array( $pair[1] ) ) ) {
                     return false;
                 }
                 continue;
             }
-            $attrs = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
+            $attrs = Stored_Block_Settings::restore( $block );
             foreach ( (array) ( $op['attrs'] ?? array() ) as $name => $value ) {
                 $present = array_key_exists( $name, $attrs );
-                if ( null === $value ? $present : ( ! $present || wp_json_encode( $attrs[ $name ] ) !== wp_json_encode( $value ) ) ) {
+                if ( null === $value ? $present : ! $present ) {
+                    return false;
+                }
+                if ( array() === $value ) {
+                    $types = $this->declared_types( (string) $block['blockName'], (string) $name );
+                    if ( false === $types ) {
+                        return false;
+                    }
+                    $value = Stored_Block_Settings::as_declared( $value, $types );
+                }
+                if ( null !== $value && wp_json_encode( $attrs[ $name ] ) !== wp_json_encode( $value ) ) {
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    private function declared_types( string $block_name, string $attribute ) {
+        $listed     = $this->ask_quietly( 'wp_list_block_types', array( 'name' => $block_name ) );
+        $attributes = $listed['block_types'][0]['attributes'] ?? null;
+        if ( ! is_array( $attributes ) || ! is_array( $attributes[ $attribute ] ?? null ) ) {
+            return false;
+        }
+        return $attributes[ $attribute ]['type'] ?? null;
     }
 
     private static function is_addressable( $block ): bool {

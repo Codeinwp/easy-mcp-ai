@@ -1,7 +1,9 @@
 <?php
 namespace Easy_MCP_AI\Cli_Router\Adapters;
 
+use Easy_MCP_AI\Cli_Router\Context;
 use Easy_MCP_AI\Cli_Router\Fetchers;
+use Easy_MCP_AI\Cli_Router\Invocation;
 use Easy_MCP_AI\Cli_Router\Meta_Command;
 use Easy_MCP_AI\Cli_Router\Self_Protection;
 
@@ -27,6 +29,10 @@ final class User_Meta_Adapter extends Meta_Command {
     const WITHHELD = 'wp_get_user_meta left out %d meta %s it never shows: %s. WP-CLI would list %s.';
 
     const NOT_JSON = 'wp_cli_run cannot hand this value to wp_update_user_meta: it is not valid UTF-8, so it cannot travel as JSON.';
+
+    public function preflight_key( Invocation $inv, Context $ctx ): void {
+        $this->refuse_written_key( $inv, $ctx );
+    }
 
     protected function resolve_args( array $args, string $subcommand ): array {
         if ( ! isset( self::TOOLS[ $subcommand ] ) ) {

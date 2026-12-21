@@ -64,6 +64,10 @@ abstract class Cache_Adapter {
         return array();
     }
 
+    public function clears_layers( Purge_Request $request ): array {
+        return array();
+    }
+
     public function clears_minified(): bool {
         return false;
     }
@@ -128,6 +132,77 @@ abstract class Cache_Adapter {
 
     protected function helper_missing( string $helper ): Layer_Result {
         return $this->skip( 'api_missing', sprintf( '%s is active but has no %s in this version, so nothing was called.', $this->label(), $helper ) );
+    }
+
+    protected function confirm_purge( Purge_Request $request, string $layer, string $path, callable $destinations, callable $purge ): Layer_Result {
+        if ( ! in_array( $layer, $this->clears_layers( $request ), true ) ) {
+            return $purge();
+        }
+        $calls = $this->calls();
+        $host  = \wp_parse_url( (string) $calls->call( 'home_url' ), PHP_URL_HOST );
+        $host  = is_string( $host ) ? strtolower( $host ) : '';
+        $sent  = array();
+        $read  = static function ( $response, $parsed_args, $url ) use ( &$sent, $path, $host ): void {
+            $to = self::purge_destination( $parsed_args, $url, $path, $host );
+            if ( null !== $to ) {
+                $sent[] = array( $to, is_array( $response ) && isset( $response['response']['code'] ) && 200 === (int) $response['response']['code'] );
+            }
+        };
+        $early    = static function ( $response, $parsed_args, $url ) use ( $read ) {
+            if ( false !== $response ) {
+                $read( $response, $parsed_args, $url );
+            }
+            return $response;
+        };
+        $answered = static function ( $response, $context, $transport, $parsed_args, $url ) use ( $read ): void {
+            if ( 'response' === $context ) {
+                $read( $response, $parsed_args, $url );
+            }
+        };
+        $calls->add_filter( 'pre_http_request', $early, PHP_INT_MAX, 3 );
+        $calls->add_filter( 'http_api_debug', $answered, PHP_INT_MAX, 5 );
+        try {
+            $row = $purge();
+        } finally {
+            $calls->remove_filter( 'pre_http_request', $early, PHP_INT_MAX );
+            $calls->remove_filter( 'http_api_debug', $answered, PHP_INT_MAX );
+        }
+        if ( Layer_Result::CLEARED !== $row->status() ) {
+            return $row;
+        }
+        $to      = array_map( 'strtolower', $destinations() );
+        $answers = array();
+        foreach ( $sent as $purge_sent ) {
+            if ( in_array( $purge_sent[0], $to, true ) ) {
+                $answers[] = $purge_sent[1];
+            }
+        }
+        $label = Unmanaged_Layers::LAYERS[ $layer ]['label'] ?? $layer;
+        if ( in_array( true, $answers, true ) ) {
+            return $row->with( array( 'detail' => sprintf( '%s %s answered its PURGE with HTTP 200.', (string) $row->get( 'detail' ), $label ) ) );
+        }
+        $why = array() === $answers ? 'no PURGE request was sent' : 'no PURGE request was answered with HTTP 200';
+        return $row->with(
+            array(
+                'detail'      => sprintf( '%s %s is not counted as cleared: %s.', (string) $row->get( 'detail' ), $label, $why ),
+                'not_cleared' => array( $layer ),
+            )
+        );
+    }
+
+    private static function purge_destination( $parsed_args, $url, string $path, string $host ): ?string {
+        if ( '' === $host || ! is_array( $parsed_args ) || ! is_string( $url ) || 'PURGE' !== strtoupper( (string) ( $parsed_args['method'] ?? '' ) ) ) {
+            return null;
+        }
+        $parts = \wp_parse_url( $url );
+        if ( ! is_array( $parts ) || ( $parts['path'] ?? '' ) !== $path || isset( $parts['query'] ) ) {
+            return null;
+        }
+        $headers = isset( $parsed_args['headers'] ) && is_array( $parsed_args['headers'] ) ? array_change_key_case( $parsed_args['headers'], CASE_LOWER ) : array();
+        if ( ! isset( $headers['host'] ) || ! is_string( $headers['host'] ) || strtolower( $headers['host'] ) !== $host ) {
+            return null;
+        }
+        return strtolower( (string) ( $parts['host'] ?? '' ) ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
     }
 
     protected function path_of( string $url ): string {

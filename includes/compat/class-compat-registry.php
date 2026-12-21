@@ -19,6 +19,9 @@ final class Compat_Registry {
         'elementor-frontend-controls'  => 'Easy_MCP_AI\\Compat\\Shims\\Elementor_Frontend_Controls',
         'latepoint-abilities-switch'   => 'Easy_MCP_AI\\Compat\\Shims\\Latepoint_Abilities_Switch',
         'sureforms-abilities-switch'   => 'Easy_MCP_AI\\Compat\\Shims\\Sureforms_Abilities_Switch',
+        'gravityforms-abilities-switch' => 'Easy_MCP_AI\\Compat\\Shims\\Gravityforms_Abilities_Switch',
+        'bricks-abilities-switch'      => 'Easy_MCP_AI\\Compat\\Shims\\Bricks_Abilities_Switch',
+        'suredonation-abilities-switch' => 'Easy_MCP_AI\\Compat\\Shims\\Suredonation_Abilities_Switch',
         'navigation-hooked-blocks-meta' => 'Easy_MCP_AI\\Compat\\Shims\\Navigation_Hooked_Blocks_Meta',
         'avada-megamenu-fields'         => 'Easy_MCP_AI\\Compat\\Shims\\Avada_Megamenu_Fields',
         'image-editor-stale-answer'     => 'Easy_MCP_AI\\Compat\\Shims\\Image_Editor_Stale_Answer',
@@ -26,6 +29,7 @@ final class Compat_Registry {
         'astra-starter-settings'        => 'Easy_MCP_AI\\Compat\\Shims\\Astra_Starter_Settings',
         'elementor-global-classes-setup' => 'Easy_MCP_AI\\Compat\\Shims\\Elementor_Global_Classes_Setup',
         'ninja-forms-field-cache'       => 'Easy_MCP_AI\\Compat\\Shims\\Ninja_Forms_Field_Cache',
+        'variation-swatches-term-schema' => 'Easy_MCP_AI\\Compat\\Shims\\Variation_Swatches_Term_Schema',
     );
 
     const ONLY_FOR = array(
@@ -39,10 +43,14 @@ final class Compat_Registry {
         'elementor-frontend-controls'    => array( 'categories' => array( 'builders' ) ),
         'latepoint-abilities-switch'     => array( 'abilities' => true ),
         'sureforms-abilities-switch'     => array( 'abilities' => true ),
+        'gravityforms-abilities-switch'  => array( 'abilities' => true ),
+        'bricks-abilities-switch'        => array( 'abilities' => true ),
+        'suredonation-abilities-switch'  => array( 'abilities' => true ),
         'avada-megamenu-fields'          => array( 'names' => array( 'wp_create_menu_item', 'wp_delete_menu_item', 'wp_reorder_menu_items', 'wp_update_menu_item', 'wp_rest_write', 'wp_update_cpt_item' ) ),
         'astra-starter-settings'         => array( 'names' => array( 'wp_update_custom_css', 'wp_update_theme_mod' ) ),
         'elementor-global-classes-setup' => array( 'abilities' => true ),
         'ninja-forms-field-cache'        => array( 'abilities' => true ),
+        'variation-swatches-term-schema' => array( 'names' => array( 'wp_swatches_update_terms', 'wp_rest_write' ) ),
     );
 
     private static $shims = array();

@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Revisions;
 
 use Easy_MCP_AI\Builders\Builder_Registry;
+use Easy_MCP_AI\Builders\Layout_Adapter;
 use Easy_MCP_AI\Builders\Layout_Lock;
 use Easy_MCP_AI\Cache\Cache_Purger;
 use Easy_MCP_AI\Cache\Purge_Request;
@@ -24,7 +25,7 @@ class Restore_Revision extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }, plus `content_filtered: true` when WordPress filtered HTML out of the restored content because you cannot post unfiltered HTML. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance page it also puts back the Breakdance layout kept in the revision, through Breakdance\'s own save, and reports it as `layout`; `restored` is false when that layout could not be put back (`layout.note` says why). A post a plugin stores its own settings in (a WPForms form or template, a Meta Box or ACF definition) is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in it on save, which can leave those settings unreadable.';
+        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }, plus `content_filtered: true` when WordPress filtered HTML out of the restored content because you cannot post unfiltered HTML. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring, and refuses, with nothing written, while another user has the post open in an editor (as WordPress\'s own restore does) or when the page builder that made the post does not let this account edit it. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance or Oxygen 6 page it also puts back the layout kept in the revision, through the builder\'s own save, and on a Brizy page has Brizy compile the layout Brizy put back on Brizy\'s compile server, so the page shows it; both are reported as `layout` (an Oxygen Classic page keeps its layout, which WordPress revisions do not hold); `restored` is false when that layout could not be put back (`layout.note` says why). A post a plugin stores its own settings in (a WPForms form or template, a Meta Box or ACF definition) is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in it on save, which can leave those settings unreadable.';
     }
 
     public function get_category() {
@@ -101,9 +102,16 @@ class Restore_Revision extends Base_Tool {
             if ( '' !== $lock ) {
                 wp_cache_delete( $parent_id, 'post_meta' );
             }
-            $refusal = null === $adapter ? null : $adapter->restore_refusal( $post, $revision_id );
+            $editing = Layout_Adapter::editing_user( $parent_id );
+            if ( null !== $editing ) {
+                throw new Detailed_Tool_Error( sprintf( 'Revision %1$d was not restored, and nothing was written: another user has post %2$d open in an editor, and their next save there would replace it. Try again once they close it.', $revision_id, $parent_id ), sprintf( '%1$s has post %2$d open in an editor.', $editing, $parent_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+            $refusal = is_object( $post ) ? self::builder_access_refusal( $post, $revision ) : null;
+            if ( null === $refusal && null !== $adapter ) {
+                $refusal = $adapter->restore_refusal( $post, $revision_id );
+            }
             if ( null !== $refusal ) {
-                throw new Detailed_Tool_Error( sprintf( 'Revision %d was not restored, and nothing was written; the reason follows.', $revision_id ), ucfirst( $refusal ) . ' A restore here changes only what wp_update_page_layout could; restore anything else in the builder.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                throw new Detailed_Tool_Error( sprintf( 'Revision %d was not restored, and nothing was written; the reason follows.', $revision_id ), ucfirst( $refusal ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
             if ( '' !== $lock && ! $held() ) {
                 throw new \RuntimeException( sprintf( 'This restore of post %d ran longer than %d seconds and another edit took over, so revision %d was not restored and nothing was written.', $parent_id, Layout_Lock::TTL, $revision_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -136,6 +144,15 @@ class Restore_Revision extends Base_Tool {
                 Layout_Lock::release( $parent_id, $lock );
             }
         }
+    }
+
+    private static function builder_access_refusal( object $post, object $revision ): ?string {
+        if ( ! Builder_Registry::any_present() ) {
+            return null;
+        }
+        $restored               = clone $post;
+        $restored->post_content = (string) $revision->post_content;
+        return Builder_Registry::access_refusal( $post, array( $restored ), $revision );
     }
 
     private static function stored_settings_refusal( object $post, int $revision_id ): ?Detailed_Tool_Error {

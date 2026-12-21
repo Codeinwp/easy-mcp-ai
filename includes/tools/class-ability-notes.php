@@ -29,6 +29,8 @@ final class Ability_Notes {
         'elementor/create-preview-link',
         'wpforms/add-field',
         'wpforms/update-field',
+        'wpforms/update-form-settings',
+        'rafflepress/create-giveaway',
         'rank-math/get-post-seo-meta',
         'fluentform/update-form-fields',
         'formidable-forms/get-ai-status',
@@ -56,9 +58,20 @@ final class Ability_Notes {
                     ? 'It adds the field after the last one. To put it elsewhere, use wp_wpforms_move_field where this connection has it.'
                     : 'It adds the field after the last one.';
             case 'wpforms/update-field':
-                return Post_Type_Tool_Hint::may_describe( 'wp_wpforms_move_field' ) && Post_Type_Tool_Hint::may_describe( 'wp_wpforms_delete_field' )
+                return ( Post_Type_Tool_Hint::may_describe( 'wp_wpforms_move_field' ) && Post_Type_Tool_Hint::may_describe( 'wp_wpforms_delete_field' )
                     ? 'It does not move or delete a field: wp_wpforms_move_field and wp_wpforms_delete_field do, where this connection has them.'
-                    : 'It does not move or delete a field.';
+                    : 'It does not move or delete a field.' )
+                    . ( Post_Type_Tool_Hint::may_describe( 'wp_wpforms_set_choice_defaults' )
+                    ? ' It cannot set or clear which choices are selected by default: wp_wpforms_set_choice_defaults does, where this connection has it.'
+                    : ' It cannot set or clear which choices are selected by default.' );
+            case 'wpforms/update-form-settings':
+                return Post_Type_Tool_Hint::may_describe( 'wp_wpforms_update_notification' )
+                    ? 'It changes the title, description and submit text only. To change an email notification (its recipients, subject or message), use wp_wpforms_update_notification where this connection has it.'
+                    : 'It changes the title, description and submit text only.';
+            case 'rafflepress/create-giveaway':
+                return Post_Type_Tool_Hint::may_describe( 'wp_rafflepress_duplicate_giveaway' )
+                    ? 'It starts from the Classic Giveaway template with no entry actions. To copy an existing giveaway with its entry actions and design, use wp_rafflepress_duplicate_giveaway where this connection has it.'
+                    : 'It starts from the Classic Giveaway template with no entry actions.';
             case 'fluentform/update-form-fields':
                 return Post_Type_Tool_Hint::may_describe( 'wp_fluentform_update_field' ) && Post_Type_Tool_Hint::may_describe( 'wp_fluentform_add_field' )
                     && Post_Type_Tool_Hint::may_describe( 'wp_fluentform_delete_field' ) && Post_Type_Tool_Hint::may_describe( 'wp_fluentform_move_field' )

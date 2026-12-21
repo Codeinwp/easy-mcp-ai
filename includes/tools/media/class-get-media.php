@@ -76,16 +76,18 @@ class Get_Media extends Base_Tool {
             'terms'       => $this->item_taxonomy_terms( $data, $this->rest_taxonomies_for( 'attachment' ) ),
         );
 
-        if ( ! empty( $data['media_details']['width'] ) ) {
-            $result['width'] = $data['media_details']['width'];
+        $details = isset( $data['media_details'] ) && is_array( $data['media_details'] ) ? $data['media_details'] : array();
+
+        if ( ! empty( $details['width'] ) ) {
+            $result['width'] = $details['width'];
         }
 
-        if ( ! empty( $data['media_details']['height'] ) ) {
-            $result['height'] = $data['media_details']['height'];
+        if ( ! empty( $details['height'] ) ) {
+            $result['height'] = $details['height'];
         }
 
-        if ( ! empty( $data['media_details']['filesize'] ) ) {
-            $result['file_size'] = $data['media_details']['filesize'];
+        if ( ! empty( $details['filesize'] ) ) {
+            $result['file_size'] = $details['filesize'];
         }
 
         if ( ! empty( $arguments['include_file'] ) && \rest_sanitize_boolean( $arguments['include_file'] ) ) {

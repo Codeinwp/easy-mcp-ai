@@ -52,6 +52,10 @@ final class Speedycache extends Cache_Adapter {
         return array();
     }
 
+    public function clears_layers( Purge_Request $request ): array {
+        return Purge_Request::SCOPE_SITE === $request->scope && $this->varnish_on() ? array( 'varnish' ) : array();
+    }
+
     public function reaches_network( Purge_Request $request ): bool {
         $calls = $this->calls();
         if ( Purge_Request::SCOPE_SITE !== $request->scope || ! $calls->is_multisite() ) {
@@ -74,17 +78,17 @@ final class Speedycache extends Cache_Adapter {
     }
 
     protected function purge_site( Purge_Request $request ): Layer_Result {
-        $calls = $this->calls();
-        if ( $this->cdn_on() && ! $request->include_cdn && $this->has_page_only_purge() ) {
-            $calls->call( array( self::DELETE, 'all_cache' ) );
-            $calls->call( array( self::DELETE, 'purge_varnish' ) );
-            return $this->sent( 'SpeedyCache cleared its whole page cache and its Varnish server; not its CDN zone, which needs include_cdn.' );
-        }
-        if ( ! $calls->method_exists( self::DELETE, 'run' ) ) {
-            return $this->helper_missing( 'SpeedyCache\\Delete::run()' );
-        }
-        $calls->call( array( self::DELETE, 'run' ), array( array() ) );
-        return $this->sent( 'SpeedyCache cleared its whole cache.' );
+        return $this->confirm_purge(
+            $request,
+            'varnish',
+            '/.*',
+            function (): array {
+                return array( $this->varnish_server() );
+            },
+            function () use ( $request ): Layer_Result {
+                return $this->send_site( $request );
+            }
+        );
     }
 
     protected function purge_urls( Purge_Request $request ): Layer_Result {
@@ -122,6 +126,20 @@ final class Speedycache extends Cache_Adapter {
         return $this->sent( sprintf( 'SpeedyCache cleared %d post(s) with their related pages, and %d page(s).', count( $request->post_ids ), count( $request->urls ) ) );
     }
 
+    private function send_site( Purge_Request $request ): Layer_Result {
+        $calls = $this->calls();
+        if ( $this->cdn_on() && ! $request->include_cdn && $this->has_page_only_purge() ) {
+            $calls->call( array( self::DELETE, 'all_cache' ) );
+            $calls->call( array( self::DELETE, 'purge_varnish' ) );
+            return $this->sent( 'SpeedyCache cleared its whole page cache; not its CDN zone, which needs include_cdn.' );
+        }
+        if ( ! $calls->method_exists( self::DELETE, 'run' ) ) {
+            return $this->helper_missing( 'SpeedyCache\\Delete::run()' );
+        }
+        $calls->call( array( self::DELETE, 'run' ), array( array() ) );
+        return $this->sent( 'SpeedyCache cleared its whole cache.' );
+    }
+
     private function targets( array $urls ): array {
         $targets = array();
         foreach ( $urls as $url ) {
@@ -138,6 +156,17 @@ final class Speedycache extends Cache_Adapter {
     private function has_page_only_purge(): bool {
         $calls = $this->calls();
         return $calls->method_exists( self::DELETE, 'all_cache' ) && $calls->method_exists( self::DELETE, 'purge_varnish' );
+    }
+
+    private function varnish_on(): bool {
+        $core = $this->calls()->global_value( 'speedycache' );
+        return is_object( $core ) && isset( $core->options ) && is_array( $core->options ) && ! empty( $core->options['purge_varnish'] );
+    }
+
+    private function varnish_server(): string {
+        $core   = $this->calls()->global_value( 'speedycache' );
+        $server = is_object( $core ) && isset( $core->options ) && is_array( $core->options ) ? ( $core->options['varniship'] ?? '' ) : '';
+        return is_string( $server ) && '' !== $server ? $server : '127.0.0.1';
     }
 
     private function cdn_on(): bool {

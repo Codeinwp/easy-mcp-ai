@@ -61,7 +61,7 @@ class Get_User_Meta extends Base_Tool {
     public function execute( array $arguments ) {
         $this->validate_required( $arguments, array( 'user_id' ) );
         $user_id = $this->parse_required_id( $arguments['user_id'], 'user_id' );
-        if ( ! get_userdata( $user_id ) ) {
+        if ( ! Site_Users::reachable( get_userdata( $user_id ) ) ) {
             throw new \InvalidArgumentException( 'User not found.' );
         }
         $is_self = ( $user_id === get_current_user_id() );

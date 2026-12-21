@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\DFS;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\DFS\DataforSEO_Client;
+use Easy_MCP_AI\DFS\Task_Arguments;
 use Easy_MCP_AI\External_Data_Flag;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -103,15 +104,6 @@ class Backlinks_Summary_Live extends Base_Tool {
 			}
 		}
 
-		if ( isset( $arguments['internal_list_limit'] ) ) {
-			$internal_list_limit = (int) $arguments['internal_list_limit'];
-			if ( $internal_list_limit < 1 || $internal_list_limit > 1000 ) {
-				throw new \InvalidArgumentException(
-					'internal_list_limit must be between 1 and 1000.'
-				);
-			}
-		}
-
 		if ( isset( $arguments['rank_scale'] ) ) {
 			$rank_scale = (string) $arguments['rank_scale'];
 			if ( ! in_array( $rank_scale, array( 'one_hundred', 'one_thousand' ), true ) ) {
@@ -124,7 +116,7 @@ class Backlinks_Summary_Live extends Base_Tool {
 		$task = array( 'target' => (string) $arguments['target'] );
 
 		if ( isset( $arguments['internal_list_limit'] ) ) {
-			$task['internal_list_limit'] = (int) $arguments['internal_list_limit'];
+			$task['internal_list_limit'] = Task_Arguments::whole( 'internal_list_limit', $arguments['internal_list_limit'], 1, 1000 );
 		}
 		if ( isset( $arguments['backlinks_status_type'] ) ) {
 			$task['backlinks_status_type'] = (string) $arguments['backlinks_status_type'];
@@ -139,7 +131,7 @@ class Backlinks_Summary_Live extends Base_Tool {
 			$task['exclude_internal_backlinks'] = External_Data_Flag::read( 'exclude_internal_backlinks', $arguments['exclude_internal_backlinks'] );
 		}
 		if ( isset( $arguments['backlinks_filters'] ) ) {
-			$task['backlinks_filters'] = (array) $arguments['backlinks_filters'];
+			$task['backlinks_filters'] = Task_Arguments::items( 'backlinks_filters', $arguments['backlinks_filters'] );
 		}
 		if ( isset( $arguments['rank_scale'] ) ) {
 			$task['rank_scale'] = (string) $arguments['rank_scale'];

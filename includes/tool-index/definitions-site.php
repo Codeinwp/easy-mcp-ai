@@ -6,14 +6,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 return array(
     'Easy_MCP_AI\\Tools\\Site\\Get_Site_Settings' => array(
-        'description' => 'Retrieves the current WordPress site settings. Returns { title, description, url, email (admin email), timezone, date_format, time_format, start_of_week, language, use_smilies, default_category, default_post_format, posts_per_page, show_on_front, page_on_front, page_for_posts, default_ping_status, default_comment_status, site_logo, site_icon }. Requires `manage_options` capability (administrators only).',
+        'description' => 'Retrieves the current WordPress site settings. Returns { title, description, url, email (admin email), timezone, date_format, time_format, start_of_week, language, use_smilies, default_category, default_post_format, posts_per_page, show_on_front, page_on_front, page_for_posts, default_ping_status, default_comment_status, site_logo, site_icon, permalink_structure, category_base, tag_base } (the last three as WordPress reads them: "" for Plain permalinks and for the default bases). Requires `manage_options` capability (administrators only).',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => (object) array(),
         ),
     ),
     'Easy_MCP_AI\\Tools\\Site\\Update_Site_Settings' => array(
-        'description' => 'Updates WordPress site settings (PATCH semantics — only supplied fields change). Editable: `title`, `description` (tagline), `timezone` (e.g. "Europe/London"; `timezone_string` is accepted as an alias; a timezone WordPress does not know is refused and nothing is changed), `date_format` (e.g. "F j, Y"), `time_format` (e.g. "g:i a"), `posts_per_page` (integer; -1 shows every post, as WordPress allows), `language` (the site locale, e.g. "de_DE"; "en_US" or "" for English; only a language already installed on this site is accepted — any other is refused and nothing is changed, because WordPress would silently keep the current one), and the homepage: `show_on_front` ("posts" for the latest posts, "page" for a static page), `page_on_front` (the static homepage) and `page_for_posts` (the page that lists posts) — page IDs of published pages, 0 clears one. To make a page the homepage, send `show_on_front: "page"` with `page_on_front`; a page ID while the homepage shows posts, the same page for both, or a page that is not published is refused. `site_icon` (the browser tab and app icon) and `site_logo` take the attachment ID of an image in the media library (wp_list_media), 0 removes one; an ID that is not an image you can read is refused, and so is a logo on a classic theme without custom logo support. Any other key is refused and nothing is changed: admin email, permalinks and site URL are not editable here (wp-admin > Settings). Requires `manage_options`. Changes take effect immediately; a new language applies from the next request. Returns { updated, changed_fields, unchanged_fields, title, description, show_on_front, page_on_front, page_for_posts, language (only when sent), site_icon and site_icon_url (only when site_icon was sent), site_logo (only when sent) }: `updated` is true when at least one setting changed its stored value (for site_icon and site_logo, the attachment WordPress reads to show it), and false, with `changed_fields` empty, when every setting sent already had that value.',
+        'description' => 'Updates WordPress site settings; only the fields sent change. Each field\'s description gives its rules, and a value WordPress would not store (an unknown timezone, a language not installed, a page that is not published, an image you cannot read) is refused and nothing is changed. To make a page the homepage, send `show_on_front: "page"` with `page_on_front`. Permalinks (`permalink_structure`, `category_base`, `tag_base`) are saved as Settings > Permalinks saves them: the rewrite rules are rebuilt, WordPress writes its .htaccess or web.config rules where it can, and the newest published post\'s new URL is requested; when it answers 404 the previous permalinks are put back, nothing is changed and the error says what the server lacks. Sending the current permalink_structure again only rebuilds the rules. Plain permalinks (an empty structure) are refused. Any other key is refused and nothing is changed: admin email and site URL are not editable here (wp-admin > Settings). Requires `manage_options`. Changes take effect immediately; a new language applies from the next request. Returns { updated, changed_fields, unchanged_fields, title, description, show_on_front, page_on_front, page_for_posts, language, site_icon, site_icon_url, site_logo, permalinks }, the last five only when sent (permalinks: the three values as WordPress reads them, server_rules written/unchanged/not_written/not_needed, server_rules_to_add when not written, and check {result passed/failed/unknown/not_run, url, status}). `updated` is true when at least one setting changed its stored value (for site_icon and site_logo, the attachment WordPress reads to show it), and false, with `changed_fields` empty, when every setting sent already had that value.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -27,7 +27,7 @@ return array(
                 ),
                 'timezone' => array(
                     'type' => 'string',
-                    'description' => 'The site timezone string (e.g. America/New_York, Europe/London). This is the WP REST API settings field name.',
+                    'description' => 'The site timezone string (e.g. America/New_York, Europe/London). A timezone WordPress does not know (offsets like "UTC+2" included) is refused and nothing is changed.',
                 ),
                 'timezone_string' => array(
                     'type' => 'string',
@@ -59,7 +59,7 @@ return array(
                 ),
                 'page_on_front' => array(
                     'type' => 'integer',
-                    'description' => 'ID of a published page to use as the homepage; 0 clears it. Needs show_on_front "page".',
+                    'description' => 'ID of a published page to use as the homepage; 0 clears it. Needs show_on_front "page" (a page ID while the homepage shows posts is refused) and a page other than page_for_posts.',
                 ),
                 'page_for_posts' => array(
                     'type' => 'integer',
@@ -67,11 +67,23 @@ return array(
                 ),
                 'site_icon' => array(
                     'type' => 'integer',
-                    'description' => 'Attachment ID of an image in the media library to use as the site icon (browser tab and app icon; WordPress asks for a square image of at least 512 by 512 pixels); 0 removes it.',
+                    'description' => 'Attachment ID of an image in the media library (wp_list_media) to use as the site icon (browser tab and app icon; WordPress asks for a square image of at least 512 by 512 pixels); 0 removes it. An ID that is not an image you can read is refused.',
                 ),
                 'site_logo' => array(
                     'type' => 'integer',
                     'description' => 'Attachment ID of an image in the media library to use as the site logo; 0 removes it. Refused on a classic theme that does not support a custom logo.',
+                ),
+                'permalink_structure' => array(
+                    'type' => 'string',
+                    'description' => 'The post permalink structure, with at least one structure tag: "/%postname%/" (Post name), "/%year%/%monthnum%/%postname%/" and so on; a server without URL rewriting needs one starting with "/index.php/". "" (Plain) is refused.',
+                ),
+                'category_base' => array(
+                    'type' => 'string',
+                    'description' => 'The prefix of category archive URLs, e.g. "topics"; "" for WordPress\'s default (category).',
+                ),
+                'tag_base' => array(
+                    'type' => 'string',
+                    'description' => 'The prefix of tag archive URLs, e.g. "topic"; "" for WordPress\'s default (tag).',
                 ),
             ),
         ),

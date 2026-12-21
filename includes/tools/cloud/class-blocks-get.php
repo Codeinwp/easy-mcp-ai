@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\Cloud;
 
 use Easy_MCP_AI\Cloud\Block_Checks;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
+use Easy_MCP_AI\Tools\Blocks\Stored_Block_Settings;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -61,7 +62,12 @@ class Blocks_Get extends Local_Block_Tool {
         if ( null !== $path ) {
             $args['path'] = $path;
         }
-        $got    = $this->ask( 'wp_get_post_blocks', $args, false, self::target( 'blocks_get', $post_id, $type ) );
+        $reply = $this->request( 'wp_get_post_blocks', $args, false, self::target( 'blocks_get', $post_id, $type ) );
+        if ( null === $reply['data'] ) {
+            throw self::refusal_for( $reply );
+        }
+        $text   = json_decode( $reply['raw'] );
+        $got    = $text instanceof \stdClass ? (array) Stored_Block_Settings::as_stored( $text ) : $reply['data'];
         $output = array_merge( array( 'content_notice' => Block_Checks::SITE_CONTENT_NOTICE ), $got, array( 'modified' => $modified ) );
         if ( isset( $output['partial'] ) ) {
             $output = array( 'partial' => $output['partial'] ) + $output;

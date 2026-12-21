@@ -42,4 +42,21 @@ return array(
             'required' => array(),
         ),
     ),
+    'Easy_MCP_AI\\Tools\\Divi\\Update_Global_Fonts' => array(
+        'description' => 'Changes Divi 5\'s global heading and body fonts, as Divi\'s font manager does: every text that uses them changes. Optional, at least one: `heading`, `body`, each a font name Divi offers (e.g. "Open Sans", "Roboto"). Divi clears its cached CSS afterwards. Returns { updated, before: { heading, body }, after: { heading, body } }. Requires the Divi theme, version 5.',
+        'inputSchema' => array(
+            'type' => 'object',
+            'properties' => array(
+                'heading' => array(
+                    'type' => 'string',
+                    'description' => 'The heading font\'s name.',
+                ),
+                'body' => array(
+                    'type' => 'string',
+                    'description' => 'The body font\'s name.',
+                ),
+            ),
+            'required' => array(),
+        ),
+    ),
 );

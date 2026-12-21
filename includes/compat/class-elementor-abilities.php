@@ -22,7 +22,89 @@ final class Elementor_Abilities extends Vendor_Abilities {
 
     const PROXY_ROUTE = '/elementor/v1/mcp-proxy';
 
+    const COMPONENT_STATUS_ROUTE = '/elementor/v1/components/status';
+
     const UPLOAD_LINK_PROXY_SLUG = 'request-media-upload';
+
+    const RESTORING_ABILITIES = array(
+        'elementor/publish-document' => array( 'action' => null, 'id' => 'post_id', 'read' => 'absint', 'restores' => 'autosave' ),
+        'elementor/manage-revisions' => array( 'action' => 'restore', 'id' => 'post_id', 'read' => 'absint', 'restores' => 'revision_id' ),
+        'elementor/manage-component' => array( 'action' => 'publish', 'id' => 'component_id', 'read' => 'int', 'restores' => 'newer_autosave' ),
+    );
+
+    public static function restore_refusal( string $slug, $input ): ?\Easy_MCP_AI\MCP\Detailed_Runtime_Error {
+        $restoring = self::RESTORING_ABILITIES[ $slug ] ?? null;
+        if ( null === $restoring || ! is_array( $input ) ) {
+            return null;
+        }
+        if ( null !== $restoring['action'] && $restoring['action'] !== ( $input['action'] ?? null ) ) {
+            return null;
+        }
+        $post_id = self::named_post( $input[ $restoring['id'] ] ?? null, $restoring['read'] );
+        if ( 0 === $post_id ) {
+            return null;
+        }
+        $editing = \Easy_MCP_AI\Builders\Layout_Adapter::editing_user( $post_id );
+        if ( null !== $editing ) {
+            return new \Easy_MCP_AI\MCP\Detailed_Runtime_Error(
+                sprintf( '%1$s did not run, and nothing was changed: another user has post %2$d open in an editor, and their next save would replace its work. Try again once they close it.', $slug, $post_id ),
+                \current_user_can( 'edit_post', $post_id )
+                    ? sprintf( '%1$s has post %2$d open in an editor.', $editing, $post_id )
+                    : sprintf( 'Another user has post %d open in an editor.', $post_id )
+            );
+        }
+        $post = \get_post( $post_id );
+        if ( ! is_object( $post ) ) {
+            return null;
+        }
+        $refusal = \Easy_MCP_AI\Builders\Builder_Registry::access_refusal( $post, array(), self::restored_state( $post_id, $restoring['restores'], $input ) );
+        if ( null === $refusal ) {
+            return null;
+        }
+        return new \Easy_MCP_AI\MCP\Detailed_Runtime_Error( sprintf( '%s did not run, and nothing was changed; the reason follows.', $slug ), $refusal );
+    }
+
+    private static function component_status_refusal( $ids ): ?string {
+        if ( is_scalar( $ids ) ) {
+            $ids = \wp_parse_list( $ids );
+        }
+        foreach ( is_array( $ids ) ? $ids : array() as $id ) {
+            $refusal = self::restore_refusal( 'elementor/manage-component', array( 'action' => 'publish', 'component_id' => $id ) );
+            if ( null !== $refusal ) {
+                return $refusal->getMessage() . ' ' . $refusal->get_details();
+            }
+        }
+        return null;
+    }
+
+    private static function named_post( $named, string $read ): int {
+        if ( ! is_scalar( $named ) ) {
+            return 0;
+        }
+        $post_id = 'int' === $read ? max( 0, (int) $named ) : \absint( $named );
+        if ( 0 === $post_id ) {
+            return 0;
+        }
+        $parent = function_exists( 'wp_is_post_revision' ) ? \wp_is_post_revision( $post_id ) : false;
+        return $parent ? (int) $parent : $post_id;
+    }
+
+    private static function restored_state( int $post_id, string $restores, array $input ): ?object {
+        if ( 'revision_id' !== $restores ) {
+            $autosave = function_exists( 'wp_get_post_autosave' ) ? \wp_get_post_autosave( $post_id, \get_current_user_id() ) : false;
+            if ( ! is_object( $autosave ) ) {
+                return null;
+            }
+            $post = 'newer_autosave' === $restores ? \get_post( $post_id ) : null;
+            if ( null === $post ) {
+                return $autosave;
+            }
+            return \mysql2date( 'U', (string) ( $autosave->post_modified_gmt ?? '' ), false ) > \mysql2date( 'U', (string) ( $post->post_modified_gmt ?? '' ), false ) ? $autosave : null;
+        }
+        $revision_id = is_scalar( $input['revision_id'] ?? null ) ? \absint( $input['revision_id'] ) : 0;
+        $revision    = 0 === $revision_id ? null : \get_post( $revision_id );
+        return is_object( $revision ) && 'revision' === ( $revision->post_type ?? '' ) && $post_id === (int) ( $revision->post_parent ?? 0 ) ? $revision : null;
+    }
 
     public static function unavailable( string $slug, $input ): ?\Easy_MCP_AI\MCP\Detailed_Runtime_Error {
         if ( self::UPLOAD_LINK_ABILITY !== $slug || ! is_array( $input ) || true !== ( $input['consent'] ?? null ) || ! function_exists( 'rest_get_server' ) ) {
@@ -43,7 +125,18 @@ final class Elementor_Abilities extends Vendor_Abilities {
     }
 
     public static function proxy_refusal( string $method, string $route, array $params ): ?string {
-        if ( 'POST' !== $method || 0 !== strcasecmp( self::PROXY_ROUTE, $route ) || self::UPLOAD_LINK_PROXY_SLUG !== ( $params['tool'] ?? null ) ) {
+        if ( 'PUT' === $method && 0 === strcasecmp( self::COMPONENT_STATUS_ROUTE, $route ) ) {
+            return self::component_status_refusal( $params['ids'] ?? null );
+        }
+        $tool = $params['tool'] ?? null;
+        if ( 'POST' !== $method || 0 !== strcasecmp( self::PROXY_ROUTE, $route ) || ! is_string( $tool ) ) {
+            return null;
+        }
+        if ( isset( self::RESTORING_ABILITIES[ self::PREFIX . $tool ] ) ) {
+            $refusal = self::restore_refusal( self::PREFIX . $tool, $params['input'] ?? null );
+            return null === $refusal ? null : $refusal->getMessage() . ' ' . $refusal->get_details();
+        }
+        if ( self::UPLOAD_LINK_PROXY_SLUG !== $tool ) {
             return null;
         }
         if ( ! \current_user_can( 'manage_options' ) ) {

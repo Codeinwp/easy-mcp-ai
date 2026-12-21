@@ -78,6 +78,15 @@ abstract class Layout_Adapter {
         return sprintf( 'Editing %1$s layouts is not available yet: it has not been checked against a live %1$s site.%2$s', $this->label(), \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ? ' Read the layout with wp_get_page_layout.' : '' );
     }
 
+    public function access_refusal( object $post ): ?string {
+        unset( $post );
+        return null;
+    }
+
+    public function restores_with_revision(): bool {
+        return false;
+    }
+
     public function writes_here(): bool {
         return true;
     }

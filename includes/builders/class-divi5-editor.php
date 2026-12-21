@@ -16,6 +16,8 @@ final class Divi5_Editor {
 
     const VARIABLE = '$variable(';
 
+    const BINDABLE_KINDS = array( 'text', 'html', 'link', 'image' );
+
     private $rules;
 
     private $fields_of;
@@ -41,6 +43,12 @@ final class Divi5_Editor {
     private $removed_blocks = array();
 
     private $warnings = array();
+
+    const PRESET_STYLE_ATTRS_MODULES = array( 'divi/button', 'divi/cta', 'divi/group-carousel', 'divi/woocommerce-cart-products', 'divi/woocommerce-cart-totals', 'divi/social-media-follow-item' );
+
+    private $visibility_checks = array();
+
+    private $copies = array();
 
     private $parents = array();
 
@@ -84,6 +92,9 @@ final class Divi5_Editor {
             return self::refused( $source, $errors );
         }
         $where = $this->where();
+        foreach ( array_intersect_key( $this->checks_with_copies(), $where ) as $id => list( $key, $block, $breakpoints ) ) {
+            $this->visibility_warnings( $key ?? $where[ $id ], $block, $breakpoints );
+        }
         foreach ( $results as $index => $result ) {
             $block = $result['block'];
             unset( $results[ $index ]['block'] );
@@ -255,6 +266,7 @@ final class Divi5_Editor {
         }
         $place = (array) $this->locate( $block );
         $copy  = clone $block;
+        $this->follow_copy( $block, $copy, $ref['text'] );
         $list  = &$this->list_of( $place['parent'] );
         array_splice( $list, $place['index'] + 1, 0, array( $copy ) );
         $this->refs[ $ref['text'] ] = $copy;
@@ -515,24 +527,31 @@ final class Divi5_Editor {
                 return sprintf( 'element "%s" (%s): %s', $key, $block->name, $refusal );
             }
         }
+        $refusal = self::section_preset_refusal( $block, $changes );
+        if ( null !== $refusal ) {
+            return sprintf( 'element "%s" (%s): %s', $key, $block->name, $refusal );
+        }
         $before = array();
         foreach ( $changes as $field => $value ) {
-            $current = $block->get( self::value_path( $field ) );
-            if ( is_string( $current ) && false !== strpos( $current, self::VARIABLE ) ) {
+            $current = $block->get( self::stored_path( $field ) );
+            if ( is_string( $current ) && false !== strpos( $current, self::VARIABLE ) && null === self::bound_variable( $current ) ) {
                 return sprintf( 'field "%s" of "%s" is filled by Divi dynamic content or a design variable; change that binding in the Divi Builder.', $field, $key );
             }
             $before[ $field ] = $current;
         }
         foreach ( $changes as $field => $value ) {
-            $block->set( self::value_path( $field ), $value );
-            if ( null !== $block->get( self::breakpoint_path( $field, 'tablet' ) ) || null !== $block->get( self::breakpoint_path( $field, 'phone' ) ) ) {
+            $block->set( self::stored_path( $field ), $value );
+            if ( ! self::is_design_field( $field ) && ( null !== $block->get( self::breakpoint_path( $field, 'tablet' ) ) || null !== $block->get( self::breakpoint_path( $field, 'phone' ) ) ) ) {
                 $this->warnings[] = sprintf( 'Element "%s": field "%s" also has a tablet or phone value, which still applies on those devices.', $key, $field );
             }
+        }
+        if ( array_key_exists( Divi5_Adapter::VISIBILITY_FIELD, $changes ) || array_key_exists( Divi5_Adapter::MODULE_PRESET_FIELD, $changes ) ) {
+            $this->visibility_checks[ spl_object_id( $block ) ] = array( $key, $block, array_values( (array) ( self::spec( $fields, Divi5_Adapter::VISIBILITY_FIELD )['options'] ?? array() ) ) );
         }
         $fields_written = array_keys( $changes );
         $after          = array();
         foreach ( $fields_written as $field ) {
-            $after[ $field ] = $block->get( self::value_path( $field ) );
+            $after[ $field ] = $block->get( self::stored_path( $field ) );
         }
         $single = 1 === count( $fields_written );
         return array(
@@ -542,7 +561,7 @@ final class Divi5_Editor {
             'field'   => $single ? $fields_written[0] : implode( ', ', $fields_written ),
             'before'  => $single ? $before[ $fields_written[0] ] : $before,
             'after'   => $single ? $after[ $fields_written[0] ] : $after,
-            'changed' => $before !== $after,
+            'changed' => wp_json_encode( $before ) !== wp_json_encode( $after ),
             'block'   => $block,
         );
     }
@@ -638,7 +657,7 @@ final class Divi5_Editor {
                 continue;
             }
             $checked = $this->field_value( $spec, $value );
-            if ( is_array( $checked ) ) {
+            if ( is_array( $checked ) && array( 'error' ) === array_keys( $checked ) ) {
                 $problems[] = sprintf( 'field "%s" %s', $field, $checked['error'] );
                 continue;
             }
@@ -652,6 +671,12 @@ final class Divi5_Editor {
 
     private function field_value( array $spec, $value ) {
         $kind = (string) ( $spec['kind'] ?? 'other' );
+        if ( is_array( $value ) && array_key_exists( 'variable', $value ) ) {
+            return $this->binding( $kind, $value );
+        }
+        if ( ! empty( $spec['multiple'] ) ) {
+            return self::design_value( $spec, $value );
+        }
         if ( ! in_array( $kind, self::FIELD_KINDS, true ) ) {
             $hint = array(
                 'link'  => '; use set_link',
@@ -691,6 +716,181 @@ final class Divi5_Editor {
         }
         $checked = $this->html_value( $value );
         return is_array( $checked ) ? array( 'error' => lcfirst( $checked['error'] ) ) : $checked;
+    }
+
+    private function binding( string $kind, array $value ) {
+        $id = $value['variable'];
+        if ( 1 !== count( $value ) || ! is_string( $id ) || 1 !== preg_match( '/^gvid-[A-Za-z0-9_-]+$/', $id ) ) {
+            return array( 'error' => 'takes { "variable": "gvid-…" }, the id of a Divi global variable, and nothing else in that object' );
+        }
+        if ( ! in_array( $kind, self::BINDABLE_KINDS, true ) ) {
+            return array( 'error' => sprintf( 'holds %s, which a global variable does not fill (text, link and image fields do)', $kind ) );
+        }
+        if ( null === Divi5_Design_Data::bindable_type( $id, $kind ) ) {
+            $list = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_divi_get_design_data' ) ? ' (wp_divi_get_design_data lists them)' : '';
+            return array( 'error' => sprintf( 'names no active Divi global variable this %s field takes: %s', $kind, 'link' === $kind ? 'a link variable' : ( 'image' === $kind ? 'an image variable' : 'a text variable' ) ) . $list );
+        }
+        return self::VARIABLE . wp_json_encode(
+            array(
+                'type'  => 'content',
+                'value' => array(
+                    'name'     => $id,
+                    'settings' => new \stdClass(),
+                ),
+            )
+        ) . ')$';
+    }
+
+    private static function bound_variable( string $value ): ?string {
+        if ( 1 !== preg_match( '/^\$variable\((\{.*\})\)\$$/s', $value, $match ) ) {
+            return null;
+        }
+        $token = json_decode( $match[1], true );
+        $name  = is_array( $token ) && 'content' === ( $token['type'] ?? null ) && is_array( $token['value'] ?? null ) ? ( $token['value']['name'] ?? null ) : null;
+        return is_string( $name ) && 0 === strpos( $name, 'gvid-' ) ? $name : null;
+    }
+
+    private static function design_value( array $spec, $value ) {
+        $list = is_string( $value ) ? ( '' === $value ? array() : array( $value ) ) : $value;
+        if ( ! is_array( $list ) || array_values( $list ) !== $list ) {
+            return array( 'error' => 'takes a list of its options' );
+        }
+        $options = array_map( 'strval', (array) ( $spec['options'] ?? array() ) );
+        foreach ( $list as $item ) {
+            if ( ! is_string( $item ) || ! in_array( $item, $options, true ) ) {
+                return array( 'error' => sprintf( 'takes a list of: %s', implode( ', ', $options ) ) );
+            }
+        }
+        if ( array() === $list ) {
+            return null;
+        }
+        $field = (string) ( $spec['name'] ?? '' );
+        if ( Divi5_Adapter::VISIBILITY_FIELD === $field ) {
+            return array_fill_keys( $list, array( 'value' => 'on' ) );
+        }
+        if ( Divi5_Adapter::MODULE_PRESET_FIELD === $field ) {
+            return $list;
+        }
+        return array(
+            'presetId'  => $list,
+            'groupName' => (string) ( $spec['preset_group'] ?? '' ),
+        );
+    }
+
+    private function follow_copy( Divi5_Block $source, Divi5_Block $copy, ?string $name ): void {
+        $this->copies[ spl_object_id( $source ) ][] = array( $copy, $name );
+        foreach ( $source->children as $index => $child ) {
+            $this->follow_copy( $child, $copy->children[ $index ], null );
+        }
+    }
+
+    private function checks_with_copies(): array {
+        $checks = $this->visibility_checks;
+        $queue  = array_keys( $checks );
+        while ( array() !== $queue ) {
+            $id = array_shift( $queue );
+            foreach ( $this->copies[ $id ] ?? array() as list( $copy, $name ) ) {
+                $copy_id = spl_object_id( $copy );
+                if ( ! isset( $checks[ $copy_id ] ) ) {
+                    $checks[ $copy_id ] = array( $name, $copy, $checks[ $id ][2] );
+                    $queue[]            = $copy_id;
+                }
+            }
+        }
+        return $checks;
+    }
+
+    private function visibility_warnings( string $key, Divi5_Block $block, array $breakpoints ): void {
+        $path        = explode( '.', Divi5_Adapter::VISIBILITY_FIELD );
+        $merge_style = in_array( $block->name, self::PRESET_STYLE_ATTRS_MODULES, true );
+        $render      = array( 'disabledOn' => array(), 'interactionTarget' => null );
+        $hidden      = 0;
+        foreach ( $this->presets_in_effect( $block ) as $id => $item ) {
+            $decoration = $item['renderAttrs']['module']['decoration'] ?? array();
+            $render     = array(
+                'disabledOn'        => array_replace( $render['disabledOn'], (array) ( $decoration['disabledOn'] ?? array() ) ),
+                'interactionTarget' => $decoration['interactionTarget'] ?? $render['interactionTarget'],
+            );
+            $styled     = (array) ( $item['attrs']['module']['decoration']['disabledOn'] ?? array() );
+            if ( $merge_style ) {
+                $styled = array_replace( $styled, (array) ( $item['styleAttrs']['module']['decoration']['disabledOn'] ?? array() ) );
+            }
+            foreach ( $breakpoints as $breakpoint ) {
+                if ( 'on' === ( $styled[ $breakpoint ]['value'] ?? null ) && 'on' !== $block->get( array_merge( $path, array( $breakpoint, 'value' ) ) ) ) {
+                    $this->warnings[] = sprintf( 'Element "%1$s": its preset %2$s hides it on %3$s, which Divi applies through the preset\'s own style whatever the element\'s setting; change or remove the preset to show it there.', $key, $id, $breakpoint );
+                }
+            }
+        }
+        foreach ( $breakpoints as $breakpoint ) {
+            $own     = self::plain( $block->get( array_merge( $path, array( $breakpoint ) ) ) );
+            $hidden += self::toggle_on( $own ?? $render['disabledOn'][ $breakpoint ] ?? null ) ? 1 : 0;
+        }
+        $target = self::plain( $block->get( array( 'module', 'decoration', 'interactionTarget' ) ) ) ?? $render['interactionTarget'];
+        $target = is_array( $target ) && array_key_exists( 'value', $target ) ? $target['value'] : $target;
+        if ( array() !== $breakpoints && count( $breakpoints ) === $hidden && empty( $target ) ) {
+            $this->warnings[] = sprintf( 'Element "%s" is now hidden at every breakpoint, so Divi does not render it at all.', $key );
+        }
+    }
+
+    private static function toggle_on( $value ): bool {
+        if ( is_array( $value ) ) {
+            if ( array_key_exists( 'value', $value ) ) {
+                return self::toggle_on( $value['value'] );
+            }
+            if ( 1 === count( $value ) ) {
+                return self::toggle_on( array_values( $value )[0] );
+            }
+        }
+        return true === $value || 'on' === $value;
+    }
+
+    private static function plain( $value ) {
+        return null === $value ? null : json_decode( (string) wp_json_encode( $value ), true );
+    }
+
+    private function presets_in_effect( Divi5_Block $block ): array {
+        $collection = Divi5_Design_Data::presets()['module'][ Divi5_Design_Data::preset_module_name( $block->name, $block->get( array( 'module', 'advanced', 'type', 'desktop', 'value' ) ) ) ] ?? array();
+        $ids        = array_values( array_diff( array_map( 'strval', (array) $block->get( array( Divi5_Adapter::MODULE_PRESET_FIELD ) ) ), array( '', 'default', '_initial' ) ) );
+        $stack      = array();
+        foreach ( array() === $ids ? array( (string) ( $collection['default'] ?? '' ) ) : $ids as $position => $id ) {
+            if ( isset( $collection['items'][ $id ] ) ) {
+                $stack[] = array( $id, $collection['items'][ $id ], (int) ( $collection['items'][ $id ]['priority'] ?? 10 ), $position );
+            }
+        }
+        usort(
+            $stack,
+            static function ( array $a, array $b ): int {
+                return array( $a[2], $a[3] ) <=> array( $b[2], $b[3] );
+            }
+        );
+        $in_effect = array();
+        foreach ( $stack as list( $id, $item ) ) {
+            unset( $in_effect[ $id ] );
+            $in_effect[ $id ] = $item;
+        }
+        return $in_effect;
+    }
+
+    private static function section_preset_refusal( Divi5_Block $block, array $changes ): ?string {
+        $ids = $changes[ Divi5_Adapter::MODULE_PRESET_FIELD ] ?? null;
+        if ( 'divi/section' !== $block->name || ! is_array( $ids ) ) {
+            return null;
+        }
+        $name  = Divi5_Design_Data::preset_module_name( $block->name, $block->get( array( 'module', 'advanced', 'type', 'desktop', 'value' ) ) );
+        $takes = array_map( 'strval', array_keys( Divi5_Design_Data::presets()['module'][ $name ]['items'] ?? array() ) );
+        $other = array_values( array_diff( $ids, $takes ) );
+        if ( array() === $other ) {
+            return null;
+        }
+        return sprintf( 'field "%1$s": %2$s is not a %3$s preset, the kind this section takes (%4$s)', Divi5_Adapter::MODULE_PRESET_FIELD, implode( ', ', $other ), $name, array() === $takes ? 'there is none' : implode( ', ', $takes ) );
+    }
+
+    private static function is_design_field( string $field ): bool {
+        return Divi5_Adapter::VISIBILITY_FIELD === $field || Divi5_Adapter::MODULE_PRESET_FIELD === $field || 0 === strpos( $field, Divi5_Adapter::GROUP_PRESET_PREFIX );
+    }
+
+    private static function stored_path( string $field ): array {
+        return self::is_design_field( $field ) ? explode( '.', $field ) : self::value_path( $field );
     }
 
     private function html_value( $value ) {

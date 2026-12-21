@@ -50,6 +50,7 @@ final class Post_Meta_Handler extends Meta_Command {
 
     public function preflight_id( Invocation $inv, Context $ctx ): void {
         Ids::require_digits( $ctx, self::id_arg( $inv ), 'a post ID' );
+        $this->refuse_written_key( $inv, $ctx );
     }
 
     public function is_rest_key( Invocation $inv ): bool {

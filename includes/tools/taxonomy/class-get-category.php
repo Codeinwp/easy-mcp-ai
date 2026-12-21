@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -61,6 +62,6 @@ class Get_Category extends Base_Tool {
             'description' => $data['description'],
             'parent'      => $data['parent'],
             'count'       => $data['count'],
-        );
+        ) + Translation_Read::term_fields_for( $category_id, 'category' );
     }
 }

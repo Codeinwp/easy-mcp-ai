@@ -206,7 +206,7 @@ class Update_User extends Base_Tool {
             return false;
         }
         $id   = is_numeric( $user_id ) ? (int) $user_id : 0;
-        $user = $id > 0 ? get_userdata( $id ) : false;
+        $user = $id > 0 ? Site_Users::reachable( get_userdata( $id ) ) : false;
         if ( ! $user ) {
             return false;
         }
@@ -252,7 +252,8 @@ class Update_User extends Base_Tool {
         }
         $owner = function_exists( 'get_user_by' ) ? get_user_by( 'slug', $clean ) : false;
         if ( $owner && isset( $owner->ID ) && (int) $owner->ID !== $user_id ) {
-            throw new \InvalidArgumentException( sprintf( 'slug "%1$s" is already used by user %2$d; each user needs a different slug.', $clean, (int) $owner->ID ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            $whose = Site_Users::reachable( $owner ) ? sprintf( 'user %d', (int) $owner->ID ) : 'another account';
+            throw new \InvalidArgumentException( sprintf( 'slug "%1$s" is already used by %2$s; each user needs a different slug.', $clean, $whose ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
     }
 

@@ -63,6 +63,40 @@ final class Text_Replacement {
         return array( 'field' => (string) array_key_first( $holders ) );
     }
 
+    public static function writes( array $op, string $address, array $texts, callable $named, callable $text, callable $problem ) {
+        $args = self::arguments( $op );
+        if ( is_string( $args ) ) {
+            return $args;
+        }
+        $where = 'element ' . $address;
+        if ( isset( $op['field'] ) && is_string( $op['field'] ) && '' !== $op['field'] ) {
+            $field = $named();
+            if ( is_string( $field ) ) {
+                return $field;
+            }
+        } else {
+            if ( array() === $texts ) {
+                return sprintf( 'element %s has no text field.', $address );
+            }
+            $candidates = array_column( $texts, null, 'name' );
+            $values     = array();
+            foreach ( array_keys( $candidates ) as $name ) {
+                $values[ $name ] = $text( $name );
+            }
+            $holder = self::holder( $values, $args['search'], $where );
+            if ( is_string( $holder ) ) {
+                return $holder;
+            }
+            $field = $candidates[ $holder['field'] ];
+        }
+        $replaced = self::replaced( $text( $field['name'] ), $args, $field['name'], $where );
+        if ( is_string( $replaced ) ) {
+            return $replaced;
+        }
+        $refused = $problem( $field, $replaced['value'] );
+        return null === $refused ? array( $field['name'] => $replaced['value'] ) : $refused;
+    }
+
     public static function replaced( string $stored, array $args, string $field, string $where ) {
         $count = substr_count( $stored, $args['search'] );
         if ( 0 === $count ) {

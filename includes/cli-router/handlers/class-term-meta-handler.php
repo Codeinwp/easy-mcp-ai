@@ -25,6 +25,7 @@ final class Term_Meta_Handler extends Meta_Command {
     public function preflight_id( Invocation $inv, Context $ctx ): void {
         $args = array_values( $inv->args );
         Ids::require_digits( $ctx, isset( $args[0] ) ? $args[0] : '', 'a term ID' );
+        $this->refuse_written_key( $inv, $ctx );
     }
 
     public function add( Invocation $inv, Context $ctx ): void {

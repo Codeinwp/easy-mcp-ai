@@ -122,7 +122,8 @@ final class Connect_Policy {
     public static function roles_granting( string $capability ): array {
         $out = array();
         foreach ( self::site_roles() as $slug => $capabilities ) {
-            if ( ! empty( $capabilities[ $capability ] ) ) {
+            $granted = \Easy_MCP_AI\Plugin::role_grants( (string) $slug, $capabilities, $capability );
+            if ( null === $granted ? ! empty( $capabilities[ $capability ] ) : $granted ) {
                 $out[] = $slug;
             }
         }

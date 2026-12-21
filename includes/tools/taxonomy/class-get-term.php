@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -89,6 +90,6 @@ class Get_Term extends Base_Tool {
             'term_taxonomy_id' => isset( $term->term_taxonomy_id ) ? (int) $term->term_taxonomy_id : null,
             'filter'           => isset( $term->filter ) ? (string) $term->filter : null,
             'url'              => is_string( $url ) ? $url : null,
-        );
+        ) + Translation_Read::term_fields_for( $term_id, $taxonomy );
     }
 }

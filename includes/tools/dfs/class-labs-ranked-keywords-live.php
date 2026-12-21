@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\DFS;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\DFS\DataforSEO_Client;
+use Easy_MCP_AI\DFS\Task_Arguments;
 use Easy_MCP_AI\External_Data_Flag;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -145,19 +146,10 @@ class Labs_Ranked_Keywords_Live extends Base_Tool {
 			}
 		}
 
-		if ( isset( $arguments['limit'] ) ) {
-			$limit = (int) $arguments['limit'];
-			if ( $limit < 1 || $limit > 1000 ) {
-				throw new \InvalidArgumentException(
-					'limit must be between 1 and 1000.'
-				);
-			}
-		}
-
 		$task = array( 'target' => $target );
 
 		if ( isset( $arguments['location_code'] ) ) {
-			$task['location_code'] = (int) $arguments['location_code'];
+			$task['location_code'] = Task_Arguments::whole( 'location_code', $arguments['location_code'] );
 		}
 		if ( isset( $arguments['location_name'] ) ) {
 			$task['location_name'] = (string) $arguments['location_name'];
@@ -191,10 +183,10 @@ class Labs_Ranked_Keywords_Live extends Base_Tool {
 			$task['order_by'] = $arguments['order_by'];
 		}
 		if ( isset( $arguments['limit'] ) ) {
-			$task['limit'] = (int) $arguments['limit'];
+			$task['limit'] = Task_Arguments::whole( 'limit', $arguments['limit'], 1, 1000 );
 		}
 		if ( isset( $arguments['offset'] ) ) {
-			$task['offset'] = (int) $arguments['offset'];
+			$task['offset'] = Task_Arguments::whole( 'offset', $arguments['offset'], 0 );
 		}
 
 		$client = new DataforSEO_Client();

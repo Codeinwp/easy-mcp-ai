@@ -333,7 +333,7 @@ class Tool_Catalogue {
             array( \Easy_MCP_AI\Tools\Tool_Directories::TEMPLATES ),
             array_values( \Easy_MCP_AI\Tools\Tool_Directories::PLUGIN_GROUPS ),
             \Easy_MCP_AI\Tools\Tool_Directories::EXTERNAL_DATA,
-            array( \Easy_MCP_AI\Tools\Tool_Directories::BUILDERS, \Easy_MCP_AI\Tools\Tool_Directories::TRANSLATIONS, \Easy_MCP_AI\Tools\Tool_Directories::OCEANWP, \Easy_MCP_AI\Tools\Tool_Directories::GENERATEPRESS )
+            array( \Easy_MCP_AI\Tools\Tool_Directories::BUILDERS, \Easy_MCP_AI\Tools\Tool_Directories::TRANSLATIONS, \Easy_MCP_AI\Tools\Tool_Directories::OCEANWP, \Easy_MCP_AI\Tools\Tool_Directories::GENERATEPRESS, \Easy_MCP_AI\Tools\Tool_Directories::VARIATION_SWATCHES, \Easy_MCP_AI\Tools\Tool_Directories::YITH_WISHLIST, \Easy_MCP_AI\Tools\Tool_Directories::JETENGINE, \Easy_MCP_AI\Tools\Tool_Directories::JETENGINE_DATA, \Easy_MCP_AI\Tools\Tool_Directories::JETENGINE_CCT )
         ) );
         return $registry;
     }

@@ -584,7 +584,8 @@ class Create_CPT_Item extends Base_Tool {
             }
             $why   = isset( self::MISSING_FIELD_REASONS[ $field ] ) ? self::MISSING_FIELD_REASONS[ $field ] : 'its REST API schema has no such field';
             $label = '' === $prefix ? $field : $prefix . ' (' . $field . ')';
-            throw new \InvalidArgumentException( sprintf( '%1$s: post type "%2$s" does not accept it (%3$s), so WordPress would ignore it. Nothing was written.', $label, $post_type, $why ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            $hint  = 'meta' === $field ? Post_Type_Tool_Hint::property_fields( $post_type ) : '';
+            throw new \InvalidArgumentException( $hint . sprintf( '%1$s: post type "%2$s" does not accept it (%3$s), so WordPress would ignore it. Nothing was written.', $label, $post_type, $why ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
     }
 

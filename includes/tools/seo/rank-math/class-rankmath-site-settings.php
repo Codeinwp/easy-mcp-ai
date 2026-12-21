@@ -54,11 +54,23 @@ final class Rankmath_Site_Settings {
 		'pinterest_verify'           => array( 'type' => 'general', 'key' => 'pinterest_verify', 'kind' => 'verify', 'label' => 'Pinterest Verification ID' ),
 		'norton_verify'              => array( 'type' => 'general', 'key' => 'norton_verify', 'kind' => 'verify', 'label' => 'Norton Safe Web Verification ID' ),
 		'post_type_archives'         => array( 'type' => 'titles', 'key' => self::ARCHIVE_KEY, 'kind' => 'archives', 'label' => '<Post type> Archive Title" and "<Post type> Archive Description' ),
+		'taxonomy_archives'          => array( 'type' => 'titles', 'key' => self::TAXONOMY_KEY, 'kind' => 'taxonomy_archives', 'label' => '<Taxonomy> Archive Titles", "<Taxonomy> Archive Descriptions" and "<Taxonomy> Archives Robots Meta' ),
 	);
 
 	const ARCHIVE_KEY = 'pt_%s_archive_%s';
 
 	const ARCHIVE_FIELDS = array( 'title', 'description' );
+
+	const TAXONOMY_KEY = 'tax_%s_%s';
+
+	const TAXONOMY_FIELDS = array(
+		'title'         => 'selectVariable',
+		'description'   => 'selectVariable',
+		'custom_robots' => 'toggle',
+		'robots'        => 'checkboxlist',
+	);
+
+	const ROBOTS = array( 'index', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet' );
 
 	const ARCHIVE_FALLBACK = '%pt_plural% Archive %page% %sep% %sitename%';
 
@@ -132,6 +144,7 @@ final class Rankmath_Site_Settings {
 		'pinterest_verify'           => 'Printed on the home page only, as <meta name="p:domain_verify" content="…">.',
 		'norton_verify'              => 'Printed on the home page only, as <meta name="norton-safeweb-site-verification" content="…">.',
 		'post_type_archives'         => 'The title and meta description of a post type\'s archive page (such as /books/), one row per post type that has an archive. Rank Math variables such as %pt_plural%, %page% and %sep% are kept. Rows and fields not sent are kept; "" makes Rank Math print its fallback, "' . self::ARCHIVE_FALLBACK . '", for the description too.',
+		'taxonomy_archives'          => 'The title, meta description and robots meta of a taxonomy\'s term archive pages (such as /tag/news/), one row per taxonomy Rank Math covers. Rank Math variables such as %term%, %page% and %sep% are kept in the title and description. robots is used only while custom_robots is true; otherwise the archives get Rank Math\'s Global Meta robots. A term with robots of its own (set in its Rank Math SEO controls) keeps them; an empty term is noindex while noindex_empty_taxonomies is on; noindex also takes the taxonomy\'s terms without robots of their own out of Rank Math\'s sitemap. Rows and fields not sent are kept.',
 	);
 
 	const FIELD_TYPES = array(
@@ -155,6 +168,7 @@ final class Rankmath_Site_Settings {
 		'info'     => 'repeatableGroup',
 		'verify'   => 'text',
 		'archives' => 'selectVariable',
+		'taxonomy_archives' => 'selectVariable',
 		'image'    => 'file',
 	);
 
@@ -183,7 +197,7 @@ final class Rankmath_Site_Settings {
 		$raw        = $stored[ $definition['key'] ] ?? '';
 		switch ( $definition['kind'] ) {
 			case 'toggle':
-				return ! in_array( $raw, array( 'off', 'false', '0', '', false, 0, null ), true );
+				return self::is_on( $raw );
 			case 'choice':
 				$text = is_bool( $raw ) ? ( $raw ? 'on' : 'off' ) : ( is_scalar( $raw ) ? (string) $raw : '' );
 				$key  = array_search( $text, $definition['options'], true );
@@ -210,6 +224,8 @@ final class Rankmath_Site_Settings {
 				return $rows;
 			case 'archives':
 				return self::archives( $stored );
+			case 'taxonomy_archives':
+				return self::taxonomy_archives( $stored );
 		}
 		$text = is_scalar( $raw ) ? (string) $raw : '';
 		if ( 'urls' === $definition['kind'] ) {
@@ -240,6 +256,37 @@ final class Rankmath_Site_Settings {
 			$rows[] = $row;
 		}
 		return $rows;
+	}
+
+	private static function is_on( $raw ): bool {
+		return ! in_array( $raw, array( 'off', 'false', '0', '', false, 0, null ), true );
+	}
+
+	public static function archive_taxonomies(): array {
+		return array_map( 'strval', array_keys( (array) \RankMath\Helper::get_accessible_taxonomies() ) );
+	}
+
+	private static function taxonomy_archives( array $stored ): array {
+		$rows = array();
+		foreach ( self::archive_taxonomies() as $taxonomy ) {
+			$row = array( 'taxonomy' => $taxonomy );
+			foreach ( array_keys( self::TAXONOMY_FIELDS ) as $field ) {
+				$raw = $stored[ sprintf( self::TAXONOMY_KEY, $taxonomy, $field ) ] ?? '';
+				if ( 'custom_robots' === $field ) {
+					$row[ $field ] = self::is_on( $raw );
+				} elseif ( 'robots' === $field ) {
+					$row[ $field ] = self::robots_in_order( is_array( $raw ) ? $raw : array() );
+				} else {
+					$row[ $field ] = is_scalar( $raw ) ? (string) $raw : '';
+				}
+			}
+			$rows[] = $row;
+		}
+		return $rows;
+	}
+
+	public static function robots_in_order( array $robots ): array {
+		return array_values( array_intersect( self::ROBOTS, $robots ) );
 	}
 
 	private static function parts( $raw, array $keys ): array {

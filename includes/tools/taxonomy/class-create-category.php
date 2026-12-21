@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -14,7 +15,7 @@ class Create_Category extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Creates a new WordPress category (hierarchical taxonomy). Required: `name`. Optional: `slug` (auto-derived from name if omitted), `description`, `parent` (ID of parent category — 0 = top-level; categories support nesting unlike tags). Returns { id, name, slug }. A duplicate name under the same parent is rejected with a term_exists error; a same-named category under a different parent is allowed and its slug gets a numeric suffix (e.g. news-2) to stay unique.';
+        return 'Creates a new WordPress category (hierarchical taxonomy). Required: `name`. Optional: `slug` (auto-derived from name if omitted), `description`, `parent` (ID of parent category — 0 = top-level; categories support nesting unlike tags). Returns { id, name, slug }. A duplicate name under the same parent is rejected with a term_exists error; a same-named category under a different parent is allowed and its slug gets a numeric suffix (e.g. news-2) to stay unique.' . Translation_Write::term_description();
     }
 
     public function get_category() {
@@ -54,9 +55,13 @@ class Create_Category extends Base_Tool {
                     'type'        => 'integer',
                     'description' => 'The parent category ID.',
                 ),
-            ),
+            ) + Translation_Write::term_properties(),
             'required'   => array( 'name' ),
         );
+    }
+
+    public function precheck( array $arguments ): void {
+        Translation_Write::plan_term( $arguments, 'category', null );
     }
 
     public function execute( array $arguments ) {
@@ -78,12 +83,19 @@ class Create_Category extends Base_Tool {
             $params['parent'] = self::optional_id_arg( $arguments['parent'], 'parent', 'the ID of a category, or 0 for none' );
         }
 
-        $data = $this->rest_request( 'POST', '/wp/v2/categories', $params );
+        $translation = Translation_Write::plan_term( $arguments, 'category', null, true );
+        $params     += $translation->create_params();
+        $data        = $translation->save(
+            function () use ( $params ) {
+                return $this->rest_request( 'POST', '/wp/v2/categories', $params );
+            },
+            (int) ( $params['parent'] ?? 0 )
+        );
 
         return array(
             'id'   => $data['id'],
             'name' => $data['name'],
             'slug' => $data['slug'],
-        );
+        ) + $translation->finish( (int) $data['id'] );
     }
 }

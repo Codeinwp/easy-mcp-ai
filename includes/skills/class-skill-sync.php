@@ -77,7 +77,8 @@ final class Skill_Sync {
             Skill_Trust::roots(),
             time(),
             $current,
-            isset( $state['revocations_issued'] ) ? $state['revocations_issued'] : null
+            isset( $state['revocations_issued'] ) ? $state['revocations_issued'] : null,
+            isset( $state['pq_revocations_issued'] ) ? $state['pq_revocations_issued'] : null
         );
         if ( ! $result['ok'] ) {
             return self::finish( 'refused', $result['reasons'] );
@@ -108,6 +109,17 @@ final class Skill_Sync {
             'revocations_issued' => $result['revocations_issued'],
             'revoked'            => $result['revoked'],
         );
+        $second      = $result['post_quantum'];
+        if ( null !== $second ) {
+            if ( isset( $latest['pq_revocations_issued'] ) && $latest['pq_revocations_issued'] > $second['revocations_issued'] ) {
+                return self::finish( 'refused', array( 'pq_revocations_rollback' ) );
+            }
+            if ( isset( $latest['pq_revoked'] ) && in_array( $second['key_sha256'], $latest['pq_revoked'], true ) ) {
+                return self::finish( 'refused', array( 'pq_key_revoked' ) );
+            }
+            $revocations['pq_revocations_issued'] = $second['revocations_issued'];
+            $revocations['pq_revoked']            = $second['revoked'];
+        }
         self::write( self::OPTION_RELEASE, $release, false );
         if ( self::read( self::OPTION_RELEASE, true ) !== $release ) {
             return self::finish( 'store_failed', array(), $revocations );
@@ -123,20 +135,23 @@ final class Skill_Sync {
         );
     }
 
-    public static function is_revoked( string $public_key ): bool {
+    public static function is_signer_revoked( array $result ): bool {
         $state = self::state();
-        return isset( $state['revoked'] ) && in_array( $public_key, $state['revoked'], true );
+        if ( isset( $state['revoked'] ) && in_array( $result['public_key'], $state['revoked'], true ) ) {
+            return true;
+        }
+        return null !== $result['post_quantum'] && isset( $state['pq_revoked'] ) && in_array( $result['post_quantum']['key_sha256'], $state['pq_revoked'], true );
     }
 
     public static function state( bool $fresh = false ): array {
         $raw   = self::read( self::OPTION_STATE, $fresh );
         $state = is_array( $raw ) ? $raw : array();
-        foreach ( array( 'armed_at', 'serial', 'revocations_issued', 'last_check', 'last_success' ) as $key ) {
+        foreach ( array( 'armed_at', 'serial', 'revocations_issued', 'pq_revocations_issued', 'last_check', 'last_success' ) as $key ) {
             if ( isset( $state[ $key ] ) && ( ! is_int( $state[ $key ] ) || $state[ $key ] < 0 ) ) {
                 unset( $state[ $key ] );
             }
         }
-        foreach ( array( 'revoked', 'last_reasons' ) as $key ) {
+        foreach ( array( 'revoked', 'pq_revoked', 'last_reasons' ) as $key ) {
             if ( isset( $state[ $key ] ) && ! is_array( $state[ $key ] ) ) {
                 unset( $state[ $key ] );
             }
@@ -150,7 +165,7 @@ final class Skill_Sync {
             return null;
         }
         $result = Release_Verifier::verify( $raw['body'], json_decode( $raw['sig'], true ), Skill_Trust::roots(), time() );
-        if ( ! $result['ok'] || self::is_revoked( $result['public_key'] ) ) {
+        if ( ! $result['ok'] || self::is_signer_revoked( $result ) ) {
             return null;
         }
         return array(
@@ -169,8 +184,10 @@ final class Skill_Sync {
 
     private static function finish( string $result, array $reasons = array(), array $fields = array() ): string {
         $state = self::state( true );
-        if ( isset( $fields['revocations_issued'], $state['revocations_issued'] ) && $state['revocations_issued'] > $fields['revocations_issued'] ) {
-            unset( $fields['revocations_issued'], $fields['revoked'] );
+        foreach ( array( '', 'pq_' ) as $chain ) {
+            if ( isset( $fields[ $chain . 'revocations_issued' ], $state[ $chain . 'revocations_issued' ] ) && $state[ $chain . 'revocations_issued' ] > $fields[ $chain . 'revocations_issued' ] ) {
+                unset( $fields[ $chain . 'revocations_issued' ], $fields[ $chain . 'revoked' ] );
+            }
         }
         $state                 = array_merge( $state, $fields );
         $state['last_check']   = time();

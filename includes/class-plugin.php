@@ -34,6 +34,9 @@ class Plugin {
         \add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
         \add_action( 'init', array( $this, 'handle_well_known' ), 0 );
         \add_filter( 'rest_pre_serve_request', array( Cache\Page_Cache_Opt_Out::class, 'on_rest_pre_serve_request' ), 1, 4 );
+        if ( isset( $_GET['easy-mcp-ai-cache-check'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only asks page caches not to store this page.
+            \add_action( 'init', array( Cache\Page_Cache_Opt_Out::class, 'apply_to_direct_response' ), 0, 0 );
+        }
         \add_action( 'init', array( $this, 'handle_oauth_authorize_request' ), PHP_INT_MAX );
         \add_action( 'init', array( $this, 'handle_approval_request' ), PHP_INT_MAX );
         \add_action( 'init', array( __CLASS__, 'maybe_register_preview_link' ) );
@@ -67,6 +70,7 @@ class Plugin {
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_learnpress_abilities' ), 1000 );
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_elementor_abilities' ), 1000 );
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_breakdance_abilities' ), PHP_INT_MIN );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_oxygen_abilities' ), PHP_INT_MIN );
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'load_latepoint_abilities' ), PHP_INT_MIN );
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_latepoint_category' ), 1000 );
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_latepoint_abilities' ), 1000 );
@@ -76,6 +80,16 @@ class Plugin {
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_sureforms_abilities' ), 1000 );
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_spectra_blocks_categories' ), 1000 );
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_spectra_blocks_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_gravityforms_categories' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_gravityforms_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_bricks_abilities' ), PHP_INT_MIN );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'finish_bricks_abilities' ), PHP_INT_MAX );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'answer_wpcode_write_setting' ), PHP_INT_MIN );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'stop_answering_wpcode_write_setting' ), PHP_INT_MAX );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'answer_wpcode_write_setting' ), PHP_INT_MIN );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'stop_answering_wpcode_write_setting' ), PHP_INT_MAX );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_suredonation_category' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_suredonation_abilities' ), 1000 );
         if ( defined( 'WP_CLI' ) && WP_CLI ) {
             Privileged\Privileged_Admin::register_cli();
         }
@@ -1073,7 +1087,7 @@ class Plugin {
 
     public static function settle_vendor_ability_ticks(): void {
         $pass = \get_option( 'easy_mcp_ai_vendor_ability_ticks_settled' );
-        if ( ( is_int( $pass ) || ( is_string( $pass ) && ctype_digit( $pass ) ) ) && 6 <= (int) $pass ) {
+        if ( ( is_int( $pass ) || ( is_string( $pass ) && ctype_digit( $pass ) ) ) && 11 <= (int) $pass ) {
             return;
         }
         Compat\Vendor_Abilities::settle_ticks();
@@ -1100,6 +1114,12 @@ class Plugin {
     public static function register_breakdance_abilities(): void {
         if ( Compat\Vendor_Abilities::may_register( 'breakdance' ) ) {
             Compat\Breakdance_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_oxygen_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'oxygen' ) ) {
+            Compat\Oxygen_Abilities::register_abilities();
         }
     }
 
@@ -1157,11 +1177,72 @@ class Plugin {
         }
     }
 
+    public static function register_gravityforms_categories(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'gravityforms' ) ) {
+            Compat\Gravityforms_Abilities::register_categories();
+        }
+    }
+
+    public static function register_gravityforms_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'gravityforms' ) ) {
+            Compat\Gravityforms_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_bricks_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'bricks' ) ) {
+            Compat\Bricks_Abilities::register_abilities();
+        }
+    }
+
+    public static function finish_bricks_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'bricks' ) ) {
+            Compat\Bricks_Abilities::finish();
+        }
+    }
+
+    public static function answer_wpcode_write_setting(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'wpcode' ) ) {
+            Compat\Wpcode_Abilities::answer_write_enabled();
+        }
+    }
+
+    public static function stop_answering_wpcode_write_setting(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'wpcode' ) ) {
+            Compat\Wpcode_Abilities::stop_answering();
+        }
+    }
+
+    public static function register_suredonation_category(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'suredonation' ) ) {
+            Compat\Suredonation_Abilities::register_category();
+        }
+    }
+
+    public static function register_suredonation_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'suredonation' ) ) {
+            Compat\Suredonation_Abilities::register_abilities();
+        }
+    }
+
     public static function map_privileged_meta_cap( $caps, $cap, $user_id ) {
         if ( ! is_string( $cap ) || 0 !== strpos( $cap, 'easy_mcp_ai_' ) ) {
             return $caps;
         }
+        if ( 'easy_mcp_ai_rafflepress_copy_giveaway' === $cap ) {
+            return \Easy_MCP_AI\Tools\RafflePress\RafflePress_Store::map_meta_cap( (array) $caps, $cap, (int) $user_id );
+        }
+        if ( 'easy_mcp_ai_divi_design' === $cap || 'easy_mcp_ai_divi_variables' === $cap || 'easy_mcp_ai_divi_presets' === $cap ) {
+            return \Easy_MCP_AI\Tools\Divi\Divi5_Global_Data::map_meta_cap( (array) $caps, $cap, (int) $user_id );
+        }
         return \Easy_MCP_AI\Privileged\Privileged_Groups::map_meta_cap( $caps, $cap, (int) $user_id );
+    }
+
+    public static function role_grants( string $role, array $capabilities, string $cap ): ?bool {
+        if ( 'easy_mcp_ai_divi_design' === $cap || 'easy_mcp_ai_divi_variables' === $cap || 'easy_mcp_ai_divi_presets' === $cap ) {
+            return \Easy_MCP_AI\Tools\Divi\Divi5_Global_Data::role_grants( $cap, $role, $capabilities );
+        }
+        return null;
     }
 
     private static function wire_db_interceptor( $capture_db ) {

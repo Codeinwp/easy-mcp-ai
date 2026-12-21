@@ -289,6 +289,7 @@ class Update_Global_Styles extends Base_Tool {
     }
 
     private function read_current( $global_styles_id ) {
+        Theme_Block_Styles::register();
         $request = new \WP_REST_Request( 'GET', '/wp/v2/global-styles/' . $global_styles_id );
         $request->set_param( 'context', 'edit' );
         $response = rest_do_request( $request );

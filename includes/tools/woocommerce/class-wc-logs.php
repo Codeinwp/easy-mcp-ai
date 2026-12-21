@@ -293,7 +293,7 @@ class WC_Logs {
         $ts      = self::db_timestamp( (string) $row['timestamp'] );
         $line    = false === $ts ? (string) $row['timestamp'] : gmdate( 'c', $ts );
         $line   .= ' ' . strtoupper( false === $level ? (string) $row['level'] : $level );
-        $line   .= ' ' . self::one_line( (string) $row['message'] );
+        $line   .= ' ' . self::one_line( self::redact_text( (string) $row['message'] ) );
         $context = isset( $row['context'] ) ? (string) $row['context'] : '';
         if ( '' !== $context ) {
             $line .= ' CONTEXT: ' . self::row_context( $context );
@@ -324,14 +324,14 @@ class WC_Logs {
             return self::redact_text( $json );
         }
         if ( ! preg_match( '/^\s*(?:a:\d+:\{|[sOC]:\d+:")/', $context ) ) {
-            return self::redact_text( self::one_line( $context ) );
+            return self::one_line( self::redact_text( $context ) );
         }
         $decoded = self::unserialized( $context );
         if ( is_array( $decoded ) ) {
             $json = \wp_json_encode( self::redact_structure( $decoded ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
             return false === $json ? self::SERIALIZED_OMITTED : self::redact_text( $json );
         }
-        return is_string( $decoded ) ? self::redact_text( self::one_line( $decoded ) ) : self::SERIALIZED_OMITTED;
+        return is_string( $decoded ) ? self::one_line( self::redact_text( $decoded ) ) : self::SERIALIZED_OMITTED;
     }
 
     private static function unserialized( string $data ) {

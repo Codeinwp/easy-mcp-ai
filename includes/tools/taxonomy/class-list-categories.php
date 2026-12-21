@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -75,12 +76,13 @@ class List_Categories extends Base_Tool {
                     'enum'        => array( 'asc', 'desc' ),
                     'default'     => 'asc',
                 ),
-            ),
+            ) + Translation_Read::term_properties(),
         );
     }
 
     public function execute( array $arguments ) {
-        $params = array();
+        $params   = array();
+        $language = Translation_Read::term_query_args( $arguments, 'category' );
 
         $params['per_page'] = isset( $arguments['per_page'] ) ? min( 100, max( 1, absint( $arguments['per_page'] ) ) ) : 100;
         $params['page']     = isset( $arguments['page'] ) ? absint( $arguments['page'] ) : 1;
@@ -110,7 +112,7 @@ class List_Categories extends Base_Tool {
             $request->set_param( $key, $value );
         }
 
-        $response = rest_do_request( $request );
+        $response = Translation_Read::list_terms( $request, 'category', $language );
 
         if ( $response->is_error() ) {
             $error = $response->as_error();
@@ -138,7 +140,7 @@ class List_Categories extends Base_Tool {
         }
 
         return array_merge(
-            array( 'categories' => $result ),
+            array( 'categories' => Translation_Read::label_term_rows( $result, 'category' ) ),
             $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $categories ) )
         );
     }

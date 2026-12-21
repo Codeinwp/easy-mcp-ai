@@ -83,7 +83,7 @@ final class Skills {
         if ( ! $result['ok'] ) {
             return null;
         }
-        if ( Skill_Sync::is_revoked( $result['public_key'] ) ) {
+        if ( Skill_Sync::is_signer_revoked( $result ) ) {
             return null;
         }
         return Skill_Set::from_release( $result['release'], Skill_Set::SOURCE_BUNDLED );

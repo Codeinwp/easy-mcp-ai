@@ -32,6 +32,7 @@ class Site_Meta_Handler extends Meta_Command {
         if ( ! $this->is_site_meta_supported() ) {
             $ctx->out->error( sprintf( self::NO_TABLE, $this->blogmeta_table() ) );
         }
+        $this->refuse_written_key( $inv, $ctx );
     }
 
     public function add( Invocation $inv, Context $ctx ): void {

@@ -124,12 +124,7 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
         if ( ! $this->is_present() ) {
             return sprintf( '%s is not active, so this layout can be read but not saved.', $this->label() );
         }
-        return $this->version_refusal( $this->tested_versions() ) ?? $this->builder_access_refusal( $post );
-    }
-
-    protected function builder_access_refusal( object $post ): ?string {
-        unset( $post );
-        return null;
+        return $this->version_refusal( $this->tested_versions() ) ?? $this->access_refusal( $post );
     }
 
     public function edit( object $post, array $ops, bool $dry_run, ?callable $fence = null ): array {

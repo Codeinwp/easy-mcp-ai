@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 
@@ -152,7 +153,7 @@ class List_Terms extends Base_Tool {
                     'description' => 'true: add each term\'s archive URL as `url`. Default false.',
                     'default'     => false,
                 ),
-            ),
+            ) + Translation_Read::term_properties(),
             'required'   => array( 'taxonomy' ),
         );
     }
@@ -176,7 +177,7 @@ class List_Terms extends Base_Tool {
 
         $params = $this->basic_params( $arguments );
 
-        $query_args = $this->term_query_args( $arguments, $tax_obj, $taxonomy );
+        $query_args = $this->term_query_args( $arguments, $tax_obj, $taxonomy ) + Translation_Read::term_query_args( $arguments, $taxonomy );
 
         $this->apply_orderby( $arguments, $params, $query_args );
 
@@ -209,7 +210,7 @@ class List_Terms extends Base_Tool {
         return array_merge(
             array(
                 'taxonomy' => $taxonomy,
-                'terms'    => $result,
+                'terms'    => Translation_Read::label_term_rows( $result, $taxonomy ),
             ),
             $this->pagination_meta( $response, $params['page'], $params['per_page'], count( (array) $terms ) )
         );

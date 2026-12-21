@@ -151,4 +151,16 @@ class Vendor_Calls {
     public function now(): float {
         return microtime( true );
     }
+
+    public function remote_get( string $url, array $args ) {
+        return \wp_remote_get( $url, $args );
+    }
+
+    public function get_transient( string $name ) {
+        return \get_transient( $name );
+    }
+
+    public function set_transient( string $name, $value, int $seconds ): void {
+        \set_transient( $name, $value, $seconds );
+    }
 }

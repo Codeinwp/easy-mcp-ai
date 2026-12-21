@@ -2,13 +2,15 @@
 
 namespace Easy_MCP_AI\Skills;
 
+use Easy_MCP_AI\Config;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
 final class Release_Verifier {
 
-    public static function verify( $release_bytes, $signature_file, array $roots, int $now, ?int $min_serial = null, ?int $min_revocations_issued = null ): array {
+    public static function verify( $release_bytes, $signature_file, array $roots, int $now, ?int $min_serial = null, ?int $min_revocations_issued = null, ?int $min_pq_revocations_issued = null ): array {
         $digest = self::signed_digest( $release_bytes, $signature_file );
         if ( ! $digest['ok'] ) {
             return $digest;
@@ -45,6 +47,15 @@ final class Release_Verifier {
         if ( ! $signed['ok'] ) {
             return $signed;
         }
+        $post_quantum = null;
+        if ( self::needs_second_chain( $roots ) ) {
+            $second = Post_Quantum_Chain::signer( $file, Post_Quantum_Chain::release_envelope( $release['serial'], $sha256 ), $roots, $now, $min_pq_revocations_issued );
+            if ( ! $second['ok'] ) {
+                return $second;
+            }
+            unset( $second['ok'] );
+            $post_quantum = $second;
+        }
         return array(
             'ok'                 => true,
             'keyid'              => $signed['keyid'],
@@ -52,7 +63,15 @@ final class Release_Verifier {
             'release'            => $release,
             'revocations_issued' => $signed['revocations_issued'],
             'revoked'            => $signed['revoked'],
+            'post_quantum'       => $post_quantum,
         );
+    }
+
+    public static function needs_second_chain( array $roots ): bool {
+        if ( true === Config::get( 'require_post_quantum' ) ) {
+            return true;
+        }
+        return in_array( Skill_Trust::POST_QUANTUM_ALG, array_column( $roots, 'alg' ), true ) && Post_Quantum_Chain::supported();
     }
 
     public static function signed_digest( $bytes, $signature_file ): array {
@@ -74,19 +93,14 @@ final class Release_Verifier {
 
     public static function signer( array $file, string $envelope, array $roots, int $now, ?int $min_revocations_issued ): array {
         $rev      = isset( $file['revocations'] ) ? $file['revocations'] : null;
-        $rev_root = ( is_array( $rev ) && isset( $rev['revoked'] ) && is_array( $rev['revoked'] ) && isset( $rev['root'] ) ) ? self::root( $roots, $rev['root'] ) : null;
+        $revoked  = ( is_array( $rev ) && isset( $rev['revoked'] ) && is_array( $rev['revoked'] ) ) ? self::revoked_keys( $rev['revoked'] ) : null;
+        $rev_root = ( null !== $revoked && isset( $rev['root'] ) ) ? Skill_Trust::root( $roots, 'Ed25519', $rev['root'] ) : null;
         if ( null === $rev_root || ! isset( $rev['issued'], $rev['sig'] ) || ! is_int( $rev['issued'] ) || ! is_string( $rev['sig'] )
             || ! self::ed25519_verify( $rev_root['public_key'], Skill_Trust::revocation_statement( $rev ), $rev['sig'] ) ) {
             return self::refuse( 'bad_revocations' );
         }
         if ( null !== $min_revocations_issued && $rev['issued'] < $min_revocations_issued ) {
             return self::refuse( 'revocations_rollback' );
-        }
-        $revoked = array();
-        foreach ( $rev['revoked'] as $entry ) {
-            if ( is_array( $entry ) && isset( $entry['public_key'] ) && is_string( $entry['public_key'] ) ) {
-                $revoked[ $entry['public_key'] ] = true;
-            }
         }
 
         $reasons = array();
@@ -96,7 +110,7 @@ final class Release_Verifier {
                 $reasons[] = 'key_revoked';
                 continue;
             }
-            $root = ( null !== $d && isset( $d['root'] ) ) ? self::root( $roots, $d['root'] ) : null;
+            $root = ( null !== $d && isset( $d['root'] ) ) ? Skill_Trust::root( $roots, 'Ed25519', $d['root'] ) : null;
             if ( null === $root ) {
                 $reasons[] = 'unknown_root';
                 continue;
@@ -133,6 +147,18 @@ final class Release_Verifier {
         );
     }
 
+    private static function revoked_keys( array $entries ): ?array {
+        $keys = array();
+        foreach ( $entries as $entry ) {
+            $key = $entry['public_key'] ?? null;
+            if ( ! is_string( $key ) || 1 !== preg_match( '/\A[A-Za-z0-9+\/]{43}=\z/', $key ) ) {
+                return null;
+            }
+            $keys[ $key ] = true;
+        }
+        return $keys;
+    }
+
     private static function ed25519_verify( $public_key_b64, string $message, $signature_b64 ): bool {
         if ( ! is_string( $public_key_b64 ) || ! is_string( $signature_b64 ) ) {
             return false;
@@ -147,15 +173,6 @@ final class Release_Verifier {
         } catch ( \Throwable $e ) {
             return false;
         }
-    }
-
-    private static function root( array $roots, $keyid ): ?array {
-        foreach ( $roots as $root ) {
-            if ( is_array( $root ) && isset( $root['keyid'], $root['public_key'] ) && $root['keyid'] === $keyid ) {
-                return $root;
-            }
-        }
-        return null;
     }
 
     private static function refuse( string $reason ): array {

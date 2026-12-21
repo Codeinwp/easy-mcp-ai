@@ -50,7 +50,7 @@ class Check_Conflicts {
         $foreign_rest_auth = self::foreign_rest_auth_callbacks( self::rest_auth_callback_names() );
 
         return array(
-            self::evaluate_competing_mcp( self::active_from( 'easy_mcp_ai_diagnostics_known_mcp_plugins', self::KNOWN_MCP_PLUGINS ) ),
+            self::evaluate_competing_mcp( self::active_from( 'easy_mcp_ai_diagnostics_known_mcp_plugins', self::KNOWN_MCP_PLUGINS ), self::root_discovery_owners() ),
             self::evaluate_security_plugins( self::active_from( 'easy_mcp_ai_diagnostics_known_security_plugins', self::KNOWN_SECURITY_PLUGINS ) ),
             self::evaluate_rest_filters( array() !== $foreign_rest_auth, $foreign_rest_auth, self::rest_auth_override_active(), self::rest_auth_observation(), self::foreign_rest_auth_identities() ),
             self::evaluate_hook_stripping( self::count_hook_reassertions(), self::change_capture_enabled() ),
@@ -59,29 +59,52 @@ class Check_Conflicts {
         );
     }
 
-    public static function evaluate_competing_mcp( $found ) {
+    public static function evaluate_competing_mcp( $found, ?array $root = array( 'owners' => array(), 'unattributed' => array(), 'unread' => array() ) ) {
+        $label    = __( 'No competing MCP plugin', 'easy-mcp-ai' );
+        $owners   = null === $root ? array() : $root['owners'];
+        $evidence = array(
+            'competing_mcp_plugins' => $found,
+            'root_discovery_owners' => $owners,
+        );
+        if ( null === $root || array() !== $root['unattributed'] ) {
+            $evidence['root_discovery_unattributed'] = null === $root ? null : $root['unattributed'];
+        }
+        $unread = null === $root ? array() : $root['unread'];
+        if ( array() !== $unread ) {
+            $evidence['root_discovery_unread'] = $unread;
+        }
+
+        if ( array() !== $owners ) {
+            return self::root_discovery_warning( $label, $owners, (array) $found, $evidence );
+        }
+
         if ( null === $found ) {
-            return Diagnostic_Result::unknown( 'e1', Diagnostic_Result::TIER_WARNING, __( 'No competing MCP plugin', 'easy-mcp-ai' ), __( 'Could not read the list of active plugins.', 'easy-mcp-ai' ) );
+            return Diagnostic_Result::unknown( 'e1', Diagnostic_Result::TIER_WARNING, $label, __( 'Could not read the list of active plugins.', 'easy-mcp-ai' ), $evidence );
         }
         $found = (array) $found;
-        $label = __( 'No competing MCP plugin', 'easy-mcp-ai' );
 
         if ( ! empty( $found ) ) {
             return Diagnostic_Result::warn(
                 'e1',
                 Diagnostic_Result::TIER_WARNING,
                 $label,
-                sprintf(
-                    count( $found ) > 1
-                        /* translators: %s: comma-separated plugin names. */
-                        ? __( 'Also active: %s. If they also serve MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin.', 'easy-mcp-ai' )
-                        /* translators: %s: a plugin name. */
-                        : __( 'Also active: %s. If it also serves MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin.', 'easy-mcp-ai' ),
-                    implode( ', ', $found )
-                ),
+                self::also_active_sentence( $found ),
                 __( 'Check which plugin your AI client is actually connected to. If it is the wrong one, keep a single MCP plugin active, deactivate the other, and reconnect.', 'easy-mcp-ai' ),
-                array( 'competing_mcp_plugins' => $found )
+                $evidence
             );
+        }
+
+        if ( null === $root ) {
+            return Diagnostic_Result::unknown( 'e1', Diagnostic_Result::TIER_WARNING, $label, __( 'Could not check which plugins are set up to answer the sign-in addresses at the root of this site.', 'easy-mcp-ai' ), $evidence );
+        }
+
+        if ( array() !== $unread ) {
+            $detail = count( $unread ) > 1
+                /* translators: %s: comma-separated plugin or theme names. */
+                ? __( 'Could not check whether these are set up to answer the sign-in addresses at the root of this site, because a file of theirs could not be read or is too large to read: %s.', 'easy-mcp-ai' )
+                /* translators: %s: a plugin or theme name. */
+                : __( 'Could not check whether %s is set up to answer the sign-in addresses at the root of this site, because one of its files could not be read or is too large to read.', 'easy-mcp-ai' );
+            return Diagnostic_Result::unknown( 'e1', Diagnostic_Result::TIER_WARNING, $label, sprintf( $detail, implode( ', ', array_column( $unread, 'name' ) ) ), $evidence );
         }
 
         return Diagnostic_Result::pass(
@@ -89,8 +112,85 @@ class Check_Conflicts {
             Diagnostic_Result::TIER_WARNING,
             $label,
             __( 'None found among the active plugins.', 'easy-mcp-ai' ),
-            array( 'competing_mcp_plugins' => array() )
+            $evidence
         );
+    }
+
+    private static function also_active_sentence( array $found ) {
+        return sprintf(
+            count( $found ) > 1
+                /* translators: %s: comma-separated plugin names. */
+                ? __( 'Also active: %s. If they also serve MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin.', 'easy-mcp-ai' )
+                /* translators: %s: a plugin name. */
+                : __( 'Also active: %s. If it also serves MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin.', 'easy-mcp-ai' ),
+            implode( ', ', $found )
+        );
+    }
+
+    private static function root_discovery_warning( $label, array $owners, array $found, array $evidence ) {
+        $names      = array_column( $owners, 'name' );
+        $ours_first = ! in_array( true, array_column( $owners, 'before_ours' ), true );
+        $many       = count( $names ) > 1;
+        if ( $ours_first ) {
+            $detail = $many
+                /* translators: %s: comma-separated plugin or theme names. */
+                ? __( 'These look set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server): %s. If they do, this plugin answers there first, so an AI client that signs in to one of them through those addresses may receive this plugin\'s sign-in details instead and fail to connect.', 'easy-mcp-ai' )
+                /* translators: %1$s: a plugin or theme name. */
+                : __( '%1$s looks set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server). If it does, this plugin answers there first, so an AI client that signs in to %1$s through those addresses may receive this plugin\'s sign-in details instead and fail to connect.', 'easy-mcp-ai' );
+        } else {
+            $detail = $many
+                /* translators: %s: comma-separated plugin or theme names. */
+                ? __( 'These look set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server): %s. Only one plugin can answer there, so an AI client that signs in through those addresses to a plugin that does not answer may receive another plugin\'s sign-in details and fail to connect.', 'easy-mcp-ai' )
+                /* translators: %s: a plugin or theme name. */
+                : __( '%s looks set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server). Only one plugin can answer there, so an AI client that signs in through those addresses to the plugin that does not answer may receive the other plugin\'s sign-in details and fail to connect.', 'easy-mcp-ai' );
+        }
+        $detail = sprintf( $detail, implode( ', ', $names ) );
+
+        $others = array_values( array_diff( $found, $names ) );
+        if ( array() !== $others ) {
+            $detail .= ' ' . self::also_active_sentence( $others );
+        }
+
+        return Diagnostic_Result::warn(
+            'e1',
+            Diagnostic_Result::TIER_WARNING,
+            $label,
+            $detail,
+            self::root_discovery_fix( array_values( array_unique( array_column( $owners, 'type' ) ) ) ),
+            $evidence
+        );
+    }
+
+    private static function root_discovery_fix( array $types ) {
+        if ( array( 'plugins' ) === $types ) {
+            return __( 'Check which plugin each of your AI clients connects to. If they all connect to this plugin, nothing needs to change. If one cannot sign in to another plugin, only one of them can serve AI sign-in at these addresses for now: keep active the one that client needs, deactivate the other, and reconnect.', 'easy-mcp-ai' );
+        }
+        $fix = __( 'Check which plugin each of your AI clients connects to. If they all connect to this plugin, nothing needs to change. If one cannot sign in to another plugin or theme, only one of them can serve AI sign-in at these addresses for now: keep the one that client needs, turn off the other, and reconnect.', 'easy-mcp-ai' );
+        if ( in_array( 'plugins', $types, true ) ) {
+            $fix .= ' ' . __( 'A plugin is turned off by deactivating it on the Plugins screen.', 'easy-mcp-ai' );
+        }
+        if ( in_array( 'mu_plugins', $types, true ) ) {
+            $fix .= ' ' . __( 'A must-use plugin cannot be deactivated: it is turned off by removing its file from the must-use plugins folder (usually wp-content/mu-plugins).', 'easy-mcp-ai' );
+        }
+        if ( in_array( 'themes', $types, true ) ) {
+            $fix .= ' ' . __( 'A theme is turned off by activating another theme on the Themes screen.', 'easy-mcp-ai' );
+        }
+        return $fix;
+    }
+
+    private static function root_discovery_owners() {
+        try {
+            if ( ! \Easy_MCP_AI\Auth\Usable_Credentials::oauth_enabled() ) {
+                return array(
+                    'owners'       => array(),
+                    'unattributed' => array(),
+                    'unread'       => array(),
+                );
+            }
+            return Root_Discovery_Owners::find();
+        } catch ( \Throwable $e ) {
+            return null;
+        }
     }
 
     public static function evaluate_security_plugins( $found ) {

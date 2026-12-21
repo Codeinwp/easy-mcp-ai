@@ -119,7 +119,8 @@ class Access_Presets {
             if ( class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) ) {
                 $cap = (string) \Easy_MCP_AI\MCP\Server::effective_required_capability( $record['category'], $cap );
             }
-            if ( '' === $cap || $wp_role->has_cap( $cap ) ) {
+            $granted = '' === $cap ? true : \Easy_MCP_AI\Plugin::role_grants( (string) $role, (array) $wp_role->capabilities, $cap );
+            if ( null === $granted ? $wp_role->has_cap( $cap ) : $granted ) {
                 $tools[] = (string) $name;
             }
         }

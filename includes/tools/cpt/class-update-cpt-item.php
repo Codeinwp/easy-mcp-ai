@@ -8,6 +8,7 @@ use Easy_MCP_AI\Tools\Content_Hash;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\Tools\Posts\Update_Post;
+use Easy_MCP_AI\Tools\WooCommerce\Product_Author;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -91,7 +92,7 @@ class Update_CPT_Item extends Base_Tool {
                 ),
                 'author'    => array(
                     'type'        => 'integer',
-                    'description' => 'Reassign the item to this user ID. Refused when the post type does not support "author".',
+                    'description' => 'Reassign the item to this user ID. Refused when the post type does not support "author", except a WooCommerce product, whose author is saved with the whole product; its reply then adds `author` and `author_changed` (false when it already had that author). Another user needs edit_others_products.',
                 ),
                 'parent'    => array(
                     'type'        => 'integer',
@@ -163,6 +164,9 @@ class Update_CPT_Item extends Base_Tool {
                 if ( null !== $rest_base && isset( $arguments['status'] ) ) {
                     $this->precheck_kept_status( $arguments, $rest_base );
                 }
+                if ( null !== $rest_base && isset( $arguments['author'] ) ) {
+                    $this->precheck_product_author( $arguments, $rest_base );
+                }
                 if ( isset( $arguments['rest_base'], $arguments['item_id'] ) && Translation_Write::asked( $arguments ) ) {
                     $rest_base = $this->resolve_post_type_rest_base( $arguments['rest_base'], 'rest_base' );
                     Translation_Write::plan( $arguments, Create_CPT_Item::post_type_for_rest_base( $rest_base )[0], $this->parse_required_id( $arguments['item_id'], 'item_id' ) );
@@ -213,7 +217,14 @@ class Update_CPT_Item extends Base_Tool {
         $this->refuse_builder_owned_write( $item_id, array_key_exists( 'content', $params ), (array) ( $params['meta'] ?? array() ) );
         $vendor_blocks = $this->settle_vendor_blocks( $params, $item_id );
 
-        $alone = $translation->alone( $params, $arguments );
+        $alone          = $translation->alone( $params, $arguments );
+        $product_author = null;
+        $author_changed = false;
+        if ( isset( $arguments['author'] ) && Product_Author::handles( $post_type ) ) {
+            $product_author = (int) $params['author'];
+            unset( $params['author'] );
+            Product_Author::check( $item_id, $product_author );
+        }
         if ( $alone ) {
             Content_Hash::refuse_if_changed( $item_id, $arguments );
         }
@@ -224,12 +235,21 @@ class Update_CPT_Item extends Base_Tool {
                 'post',
                 $post_type,
                 $item_id,
-                function () use ( $rest_base, $item_id, $params, $arguments ) {
+                function () use ( $rest_base, $item_id, $params, $arguments, $post_type, $product_author, &$author_changed ) {
                     return Content_Hash::while_unchanged(
                         $item_id,
                         $arguments,
-                        function () use ( $rest_base, $item_id, $params, $arguments ) {
-                            return $this->update_item( $rest_base, $item_id, $params, ! empty( $arguments['resave'] ) );
+                        function () use ( $rest_base, $item_id, $params, $arguments, $post_type, $product_author, &$author_changed ) {
+                            $data = null !== $product_author && array() === $params && empty( $arguments['resave'] )
+                                ? self::item_as_read( $item_id, $post_type )
+                                : $this->update_item( $rest_base, $item_id, $params, ! empty( $arguments['resave'] ) );
+                            if ( null !== $product_author ) {
+                                $author_changed = Product_Author::write( $item_id, $product_author );
+                            }
+                            if ( $author_changed ) {
+                                $data = array_merge( $data, self::item_as_read( $item_id, $post_type ) );
+                            }
+                            return $data;
                         }
                     );
                 }
@@ -241,6 +261,10 @@ class Update_CPT_Item extends Base_Tool {
             'status' => Status_Taxonomy::status_of( $data ),
             'link'   => $data['link'] ?? '',
         ) + Content_Hash::of_post( $item_id, true );
+        if ( null !== $product_author ) {
+            $result['author']         = $product_author;
+            $result['author_changed'] = $author_changed;
+        }
         if ( $meta_sent ) {
             $result = array_merge( $result, $this->ignored_meta_report( $params['meta'], $data['meta'] ?? null, $unstored, 'post', $meta_post_type ) );
         }
@@ -256,6 +280,19 @@ class Update_CPT_Item extends Base_Tool {
         }
         $params = self::content_params( $arguments );
         self::take_kept_status( $params, Create_CPT_Item::post_type_for_rest_base( $rest_base )[0], $item_id );
+    }
+
+    private function precheck_product_author( array $arguments, string $rest_base ): void {
+        if ( ! Product_Author::handles( Create_CPT_Item::post_type_for_rest_base( $rest_base )[0] ) ) {
+            return;
+        }
+        try {
+            $item_id = $this->parse_required_id( $arguments['item_id'] ?? null, 'item_id' );
+            $author  = $this->parse_required_id( $arguments['author'], 'author' );
+        } catch ( \InvalidArgumentException $e ) {
+            return;
+        }
+        Product_Author::check( $item_id, $author );
     }
 
     private static function take_kept_status( array &$params, string $post_type, int $item_id ): string {
@@ -323,6 +360,9 @@ class Update_CPT_Item extends Base_Tool {
             return;
         }
         list( $post_type, $post_type_object ) = Create_CPT_Item::post_type_for_rest_base( $rest_base );
+        if ( Product_Author::handles( $post_type ) ) {
+            $sent = array_values( array_diff( $sent, array( 'author' ) ) );
+        }
         Create_CPT_Item::refuse_unsupported_fields( $sent, $post_type_object, $post_type );
         Create_CPT_Item::refuse_unsupported_fields( $clear, $post_type_object, $post_type, 'clear' );
         if ( isset( $params['featured_media'] ) && $params['featured_media'] > 0 ) {

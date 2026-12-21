@@ -25,18 +25,21 @@ class Option_Handler extends Command_Handler {
     const CREDENTIAL_COMPOUNDS = array( 'purchasecode', 'licensecode', 'licencecode', 'connectionstring' );
 
     const SITE_SETTINGS = array(
-        'blogname'        => 'title',
-        'blogdescription' => 'description',
-        'timezone_string' => 'timezone',
-        'date_format'     => 'date_format',
-        'time_format'     => 'time_format',
-        'posts_per_page'  => 'posts_per_page',
-        'WPLANG'          => 'language',
-        'show_on_front'   => 'show_on_front',
-        'page_on_front'   => 'page_on_front',
-        'page_for_posts'  => 'page_for_posts',
-        'site_icon'       => 'site_icon',
-        'site_logo'       => 'site_logo',
+        'blogname'            => 'title',
+        'blogdescription'     => 'description',
+        'timezone_string'     => 'timezone',
+        'date_format'         => 'date_format',
+        'time_format'         => 'time_format',
+        'posts_per_page'      => 'posts_per_page',
+        'WPLANG'              => 'language',
+        'show_on_front'       => 'show_on_front',
+        'page_on_front'       => 'page_on_front',
+        'page_for_posts'      => 'page_for_posts',
+        'site_icon'           => 'site_icon',
+        'site_logo'           => 'site_logo',
+        'permalink_structure' => 'permalink_structure',
+        'category_base'       => 'category_base',
+        'tag_base'            => 'tag_base',
     );
 
     const UNTRAILING = array( 'siteurl', 'home', 'category_base', 'tag_base' );

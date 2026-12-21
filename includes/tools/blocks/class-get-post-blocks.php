@@ -89,7 +89,8 @@ class Get_Post_Blocks extends Base_Tool {
             throw new \RuntimeException( 'The post content could not be read in edit context.' );
         }
 
-        $root_blocks = parse_blocks( (string) $data['content']['raw'] );
+        $markup      = (string) $data['content']['raw'];
+        $root_blocks = Stored_Block_Settings::attach( parse_blocks( $markup ), $markup );
         $root        = array(
             'blockName'    => null,
             'attrs'        => array(),

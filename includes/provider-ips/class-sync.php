@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Provider_IPs;
 
 use Easy_MCP_AI\Config;
 use Easy_MCP_AI\Feed_Request;
+use Easy_MCP_AI\Skills\Release_Verifier;
 use Easy_MCP_AI\Skills\Skill_Trust;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -65,9 +66,13 @@ final class Sync {
     }
 
     public static function refresh(): string {
+        $roots = Skill_Trust::roots();
+        if ( Release_Verifier::needs_second_chain( $roots ) && ! self::drop_copy_without_second_signer() ) {
+            return self::finish( 'store_failed' );
+        }
         $state = self::state( true );
         $held  = self::held( $state, true );
-        $base  = self::base_url();
+        $base = self::base_url();
         $sig   = Feed_Request::get( $base . '/v1/list.sig', Skill_Trust::SIGNATURE_MAX_BYTES, self::AGENT );
         if ( ! $sig['ok'] ) {
             return self::finish( $sig['error'], array( $sig['detail'] ) );
@@ -87,10 +92,11 @@ final class Sync {
         $result = Verifier::verify(
             $body['body'],
             $file,
-            Skill_Trust::roots(),
+            $roots,
             time(),
             isset( $state['serial'] ) ? $state['serial'] : null,
-            isset( $state['revocations_issued'] ) ? $state['revocations_issued'] : null
+            isset( $state['revocations_issued'] ) ? $state['revocations_issued'] : null,
+            isset( $state['pq_revocations_issued'] ) ? $state['pq_revocations_issued'] : null
         );
         if ( ! $result['ok'] ) {
             return self::finish( 'refused', $result['reasons'] );
@@ -123,6 +129,18 @@ final class Sync {
             'list'       => $result['list'],
             'public_key' => $result['public_key'],
         );
+        $second      = $result['post_quantum'];
+        if ( null !== $second ) {
+            if ( isset( $state['pq_revocations_issued'] ) && $state['pq_revocations_issued'] > $second['revocations_issued'] ) {
+                return self::finish( 'refused', array( 'pq_revocations_rollback' ) );
+            }
+            if ( isset( $state['pq_revoked'] ) && in_array( $second['key_sha256'], $state['pq_revoked'], true ) ) {
+                return self::finish( 'refused', array( 'pq_key_revoked' ) );
+            }
+            $revocations['pq_revocations_issued'] = $second['revocations_issued'];
+            $revocations['pq_revoked']            = $second['revoked'];
+            $record['pq_key_sha256']              = $second['key_sha256'];
+        }
         \update_option( self::OPTION_LIST, $record, false );
         $landed = Config::read_uncached( self::OPTION_LIST ) === $record;
         Ranges::reset();
@@ -151,7 +169,37 @@ final class Sync {
         if ( isset( $state['revoked'] ) && in_array( $record['public_key'], $state['revoked'], true ) ) {
             return null;
         }
+        $second = self::second_signer( $record );
+        if ( null === $second ? true === Config::get( 'require_post_quantum' ) : ( isset( $state['pq_revoked'] ) && in_array( $second, $state['pq_revoked'], true ) ) ) {
+            return null;
+        }
         return Ranges::parse( $record['list'] );
+    }
+
+    private static function second_signer( array $record ): ?string {
+        $hash = $record['pq_key_sha256'] ?? null;
+        return is_string( $hash ) && 1 === preg_match( '/\A[0-9a-f]{64}\z/', $hash ) ? $hash : null;
+    }
+
+    private static function drop_copy_without_second_signer(): bool {
+        $record = Config::read_uncached( self::OPTION_LIST );
+        if ( ! is_array( $record ) || null !== self::second_signer( $record ) ) {
+            return true;
+        }
+        $copy  = isset( $record['list'] ) ? Ranges::parse( $record['list'] ) : null;
+        $state = self::state( true );
+        $revoked = isset( $state['revoked'], $record['public_key'] ) && in_array( $record['public_key'], $state['revoked'], true );
+        if ( null !== $copy && ! $revoked && ( ! isset( $state['serial'] ) || $state['serial'] < $copy['serial'] ) ) {
+            $state['serial'] = $copy['serial'];
+            \update_option( self::OPTION_STATE, $state, false );
+            $recorded = self::state( true );
+            if ( ! isset( $recorded['serial'] ) || $recorded['serial'] < $copy['serial'] ) {
+                return false;
+            }
+        }
+        \delete_option( self::OPTION_LIST );
+        Ranges::reset();
+        return null === Config::read_uncached( self::OPTION_LIST );
     }
 
     public static function state( bool $fresh = false ): array {
@@ -159,13 +207,13 @@ final class Sync {
         $raw   = is_array( $raw ) ? $raw : array();
         $now   = time();
         $state = array();
-        foreach ( array( 'serial', 'revocations_issued', 'last_check', 'last_success' ) as $key ) {
+        foreach ( array( 'serial', 'revocations_issued', 'pq_revocations_issued', 'last_check', 'last_success' ) as $key ) {
             $is_time = 0 === strpos( $key, 'last_' );
             if ( isset( $raw[ $key ] ) && is_int( $raw[ $key ] ) && $raw[ $key ] >= 0 && ( ! $is_time || $raw[ $key ] <= $now ) ) {
                 $state[ $key ] = $raw[ $key ];
             }
         }
-        foreach ( array( 'revoked', 'last_reasons' ) as $key ) {
+        foreach ( array( 'revoked', 'pq_revoked', 'last_reasons' ) as $key ) {
             if ( isset( $raw[ $key ] ) && is_array( $raw[ $key ] ) ) {
                 $state[ $key ] = array_values( array_filter( $raw[ $key ], 'is_string' ) );
             }
@@ -190,8 +238,11 @@ final class Sync {
 
     private static function finish( string $result, array $reasons = array(), array $fields = array() ): string {
         $state = self::state( true );
-        if ( isset( $fields['revocations_issued'], $state['revocations_issued'] ) && $state['revocations_issued'] > $fields['revocations_issued'] ) {
-            unset( $fields['revocations_issued'], $fields['revoked'] );
+        foreach ( array( '', 'pq_' ) as $chain ) {
+            $issued = $chain . 'revocations_issued';
+            if ( isset( $fields[ $issued ], $state[ $issued ] ) && $state[ $issued ] > $fields[ $issued ] ) {
+                unset( $fields[ $issued ], $fields[ $chain . 'revoked' ] );
+            }
         }
         $state                 = array_merge( $state, $fields );
         $state['last_check']   = time();

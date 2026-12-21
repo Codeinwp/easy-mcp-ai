@@ -166,38 +166,25 @@ trait Package_Guard {
 
     protected function interpret_install_result( $result, \WP_Ajax_Upgrader_Skin $skin, string $failed ): void {
         if ( is_wp_error( $result ) ) {
-            throw new \RuntimeException( $this->upgrader_error_text( $result ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw $this->upgrader_failure( $this->upgrader_error_text( $result ), $result, $skin );
         }
         if ( is_wp_error( $skin->result ) ) {
-            throw new \RuntimeException( $this->upgrader_error_text( $skin->result ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw $this->upgrader_failure( $this->upgrader_error_text( $skin->result ), $skin->result, $skin );
         }
         if ( $skin->get_errors()->has_errors() ) {
-            throw new \RuntimeException( $this->safe_message( wp_strip_all_tags( (string) $skin->get_error_messages() ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw $this->upgrader_failure( $this->safe_message( wp_strip_all_tags( (string) $skin->get_error_messages() ) ), $skin->get_errors(), $skin );
         }
         if ( null === $result || false === $result ) {
-            throw new \RuntimeException( $this->safe_message( $this->filesystem_failure_message() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw $this->upgrader_failure( $this->safe_message( $this->filesystem_failure_message() ), $this->filesystem_error(), $skin );
         }
         if ( true !== $result ) {
-            throw new \RuntimeException( $failed ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw $this->upgrader_failure( $failed, null, $skin );
         }
-    }
-
-    protected function upgrader_error_text( \WP_Error $error ): string {
-        $text = wp_strip_all_tags( (string) $error->get_error_message() );
-        $data = $error->get_error_data();
-        if ( is_string( $data ) && '' !== trim( $data ) ) {
-            $text .= ' ' . wp_strip_all_tags( $data );
-        }
-        $text = trim( $this->safe_message( $text ) );
-        return '' === $text ? 'WordPress refused the operation without giving a reason.' : $text;
     }
 
     protected function filesystem_failure_message(): string {
-        global $wp_filesystem;
-        if ( is_object( $wp_filesystem ) && isset( $wp_filesystem->errors ) && is_wp_error( $wp_filesystem->errors ) && $wp_filesystem->errors->has_errors() ) {
-            return (string) $wp_filesystem->errors->get_error_message();
-        }
-        return 'Unable to connect to the filesystem. Please confirm your credentials.';
+        $error = $this->filesystem_error();
+        return null === $error ? 'Unable to connect to the filesystem. Please confirm your credentials.' : (string) $error->get_error_message();
     }
 
     protected function new_upgrader_skin(): \WP_Ajax_Upgrader_Skin {

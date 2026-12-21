@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Tools\DFS;
 
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\DFS\DataforSEO_Client;
+use Easy_MCP_AI\DFS\Task_Arguments;
 use Easy_MCP_AI\External_Data_Flag;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -159,8 +160,14 @@ class Keywords_Search_Volume_Live extends Base_Tool {
 
 		$flags = array( 'search_partners', 'include_adult_keywords' );
 		foreach ( $optional_params as $param ) {
-			if ( isset( $arguments[ $param ] ) && '' !== $arguments[ $param ] && null !== $arguments[ $param ] ) {
-				$body[ $param ] = in_array( $param, $flags, true ) ? External_Data_Flag::read( $param, $arguments[ $param ] ) : $arguments[ $param ];
+			if ( isset( $arguments[ $param ] ) && ( '' !== $arguments[ $param ] || 'location_code' === $param ) ) {
+				if ( in_array( $param, $flags, true ) ) {
+					$body[ $param ] = External_Data_Flag::read( $param, $arguments[ $param ] );
+				} elseif ( 'location_code' === $param ) {
+					$body[ $param ] = Task_Arguments::whole( $param, $arguments[ $param ] );
+				} else {
+					$body[ $param ] = $arguments[ $param ];
+				}
 			}
 		}
 

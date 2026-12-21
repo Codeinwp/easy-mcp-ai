@@ -23,6 +23,8 @@ abstract class Meta_Command extends Command_Handler {
 
     const KEY_BYTES = 'wp_cli_run refuses to write a meta key containing a control character or a non-ASCII byte, or ending in a space: the meta tables compare keys without regard to accents, control characters or trailing spaces, so such a key can address another key\'s rows. Pass the key in plain ASCII, as `%s` prints it.';
 
+    const KEY_SLASH = "wp_cli_run refuses to write the meta key '%1\$s': WordPress removes its backslashes before it stores or matches the key, so the write would reach the key '%2\$s' without the checks that apply to that key. Name the key without backslashes.";
+
     const DELETE_EMPTY_VALUE = "wp_cli_run refuses an empty <value>: WordPress cannot delete only the rows that hold an empty string, and WP-CLI would delete every row of '%s'. Omit <value> to delete every row of the key.";
 
     const DELETE_ALL_WITH_KEY = 'No need to specify a meta key while deleting all custom fields.';
@@ -114,7 +116,14 @@ abstract class Meta_Command extends Command_Handler {
         if ( $write && self::unsafe_key( $key ) ) {
             return sprintf( self::KEY_BYTES, $this->list_command() );
         }
+        if ( $write && $this->unslashes_keys() && false !== strpos( $key, '\\' ) ) {
+            return sprintf( self::KEY_SLASH, $key, (string) \wp_unslash( $key ) );
+        }
         return null;
+    }
+
+    protected function unslashes_keys(): bool {
+        return true;
     }
 
     protected function key_is_secret( string $key ): bool {
@@ -756,7 +765,8 @@ abstract class Meta_Command extends Command_Handler {
         ksort( $all, SORT_STRING );
         $lines = array();
         foreach ( $all as $meta_key => $values ) {
-            $lines[] = sprintf( "%s %s meta '%s': %s → delete", $label, $id, $meta_key, self::count_values( (array) $values ) );
+            $effect  = null === $this->protect_key( (string) $meta_key, true ) ? 'delete' : 'kept, wp_cli_run does not delete it';
+            $lines[] = sprintf( "%s %s meta '%s': %s → %s", $label, $id, $meta_key, self::count_values( (array) $values ), $effect );
         }
         return $lines;
     }
@@ -835,6 +845,22 @@ abstract class Meta_Command extends Command_Handler {
         if ( null !== $refusal ) {
             $this->ctx->out->error( $refusal );
         }
+    }
+
+    protected function refuse_written_key( Invocation $inv, Context $ctx ): void {
+        $sub  = isset( $inv->leaf['name'] ) ? (string) $inv->leaf['name'] : '';
+        $args = array_values( $inv->args );
+        $at   = 'patch' === $sub ? 2 : 1;
+        if ( ! in_array( $sub, array( 'add', 'update', 'patch', 'delete', 'clean-duplicates' ), true ) || ! isset( $args[ $at ] ) ) {
+            return;
+        }
+        $this->begin( $inv, $ctx );
+        if ( 'delete' === $sub && Read_Value::flag( $inv->assoc, 'all' ) ) {
+            $args = $this->resolve_args( $inv->args, 'delete' );
+            $this->check_delete_args( $args, ! empty( $args[1] ) ? (string) $args[1] : '', true );
+            return;
+        }
+        $this->guard_key( (string) $args[ $at ], true );
     }
 
     private function delete_all( Invocation $inv, Context $ctx, $object_id ): void {

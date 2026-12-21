@@ -4,7 +4,7 @@ Tags: mcp, claude, chatgpt, wordpress-mcp, connector
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.7.1
+Stable tag: 2.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -247,26 +247,61 @@ Flexible SSL sends requests to your server over plain HTTP, so the OAuth sign-in
 
 == Changelog ==
 
-= 2.7.1 =
-- Fixed several permission checks on scripts, markup and posts a caller cannot read.
-- Fixed several sign-in, API key, connection access and admin screen issues.
-- Fixed several cases where AI edits could save wrong values or lose content.
-- Fixed forwarded REST requests bypassing switched-off tools.
-- Fixed the sign-in diagnostic naming a firewall for ordinary redirects.
-- Fixed overlapping widget moves undoing each others completed removals.
-- Fixed reading and deleting Rank Math and Redirection redirects with ID zero.
-- Fixed wp_replace_in_post refusing plain-HTML posts flagged as WPBakery layouts.
-- Fixed tool loading failing on hosts that disable a PHP function.
-- Fixed repeated schema transformation warnings from flooding PHP error logs.- Fixed several permission checks on scripts, markup and posts a caller cannot read.
-- Fixed several sign-in, API key, connection access and admin screen issues.
-- Fixed several cases where AI edits could save wrong values or lose content.
-- Fixed forwarded REST requests bypassing switched-off tools.
-- Fixed the sign-in diagnostic naming a firewall for ordinary redirects.
-- Fixed overlapping widget moves undoing each others completed removals.
-- Fixed reading and deleting Rank Math and Redirection redirects with ID zero.
-- Fixed wp_replace_in_post refusing plain-HTML posts flagged as WPBakery layouts.
-- Fixed tool loading failing on hosts that disable a PHP function.
-- Fixed repeated schema transformation warnings from flooding PHP error logs.
+= 2.8.0 =
+- Improved security for sign-in limits, multisite user lookups, and diagnostic output.
+- Improved error messages for plugin updates and SEO and CLI meta writes.
+- Added Gravity Forms tools for viewing and managing forms, fields, and entries.
+- Added tools to search and read logged WordPress emails.
+- Added tools to read and update LiteSpeed Cache performance settings.
+- Added warnings that name plugins set up to answer the sites root sign-in addresses.
+- Added a tool to copy LifterLMS quizzes into lessons and link translations.
+- Added tools to configure and read Variation Swatches attributes, terms, and global settings.
+- Added GiveWP tools and SureDonation abilities for managing donations through AI assistants.
+- Added YITH WooCommerce Wishlist tools for product counts, customer wishlists, and settings
+- Added MCP tools to read and update Estatik property price, rooms, area, and address fields.
+- Added tools to read and update W3 Total Cache browser and page cache settings.
+- Added Polylang tools for adding, updating, deleting, and configuring languages.
+- Added WPForms tools to read and edit notification settings and default choices.
+- Added post-quantum signature support.
+- Improved hosted sign-in key security.
+- Added an option to clear WP Rocket Used CSS during site-wide cache purges.
+- Added a tool that duplicates RafflePress giveaways with their entry actions, design, and templates.
+- Added permalink structure updates with automatic rewrite rule refreshes.
+- Added Elementor layout support for ID pickers, shadows, animations, and clearing choices.
+- Added tools to read Slider Revolution modules and edit slide layers per device
+- Added tools to read and edit pages built with the Brizy page builder
+- Added MCP tools for managing Link Whisper auto-linking rules.
+- Added Avada Forms tools for listing, reading, and editing fields and notifications
+- Added JetEngine integration tools for Profile Builder subpages, definitions, modules and content
+- Added Akismet tools to read comment spam verdicts and run Check for Spam
+- Added tools to read and update Oxygen 6 and Oxygen Classic page layouts.
+- Added tools to manage WP Job Manager job listings and plugin settings
+- Added AI Overviews and multimodal search options to Search Console performance queries
+- Added tools to read and edit Bricks Builder pages and header and footer templates
+- Added WPCode snippet tools that make code edits take effect immediately
+- Added Elementor post and term pickers, shadows, animations, and clearable choices.
+- Added ID picker, shadow, and animation field support for Elementor layouts
+- Added DataForSEO tools listing broken page URLs and their individual backlinks.
+- Added support for editing Divi 5.20 layouts and module visibility settings.
+- Added author reassignment for WooCommerce products to post, product, and WP-CLI update tools.
+- Added Divi 5 tools for design variables, global colors, presets, and module assignments.
+- Added MCP controls for Rank Math taxonomy archive titles, descriptions, and robots metadata.
+- Fixed restores and block edits to respect open editors and page builder permissions.
+- Fixed plugin deactivation failing during REST requests.
+- Fixed wp_clear_cache to detect proxy caches, report uncleared layers, and use supported purge tools.
+- Fixed site cache clearing to include ezCache pages.
+- Fixed MCP tools silently corrupting Polylang translation groups through term writes
+- Fixed global styles reads and saves dropping saved theme block-style variations.
+- Fixed revocation lists that hid revoked signing keys.
+- Fixed missing audit log entries for session-owner mismatch refusals.
+- Fixed OAuth token refreshes causing requests on existing MCP sessions to fail
+- Fixed wp_get_media errors for attachments without metadata.
+- Fixed draft giveaway copies inheriting the original giveaways start and end dates.
+- Fixed cache clearing to refresh WP-Optimize minified files and report unpurged Varnish caches.
+- Fixed tool calls rejecting text values inside lists, such as ACF conditional logic rules.
+- Fixed false refusal errors when saving Elementor loop item templates
+- Fixed approval form and card refusal messages to use the sites language.
+- Fixed broken styles on Divi 5 pages written by post update tools.
 
 [See changelog for all versions](https://easymcpai.com/changelog).
 

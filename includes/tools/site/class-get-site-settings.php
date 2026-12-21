@@ -14,7 +14,7 @@ class Get_Site_Settings extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Retrieves the current WordPress site settings. Returns { title, description, url, email (admin email), timezone, date_format, time_format, start_of_week, language, use_smilies, default_category, default_post_format, posts_per_page, show_on_front, page_on_front, page_for_posts, default_ping_status, default_comment_status, site_logo, site_icon }. Requires `manage_options` capability (administrators only).';
+        return 'Retrieves the current WordPress site settings. Returns { title, description, url, email (admin email), timezone, date_format, time_format, start_of_week, language, use_smilies, default_category, default_post_format, posts_per_page, show_on_front, page_on_front, page_for_posts, default_ping_status, default_comment_status, site_logo, site_icon, permalink_structure, category_base, tag_base } (the last three as WordPress reads them: "" for Plain permalinks and for the default bases). Requires `manage_options` capability (administrators only).';
     }
 
     public function get_category() {
@@ -65,6 +65,9 @@ class Get_Site_Settings extends Base_Tool {
             'default_comment_status' => $data['default_comment_status'] ?? null,
             'site_logo'              => $data['site_logo'] ?? null,
             'site_icon'              => $data['site_icon'] ?? null,
+            'permalink_structure'    => (string) get_option( 'permalink_structure' ),
+            'category_base'          => (string) get_option( 'category_base' ),
+            'tag_base'               => (string) get_option( 'tag_base' ),
         );
     }
 }

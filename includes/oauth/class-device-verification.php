@@ -305,7 +305,7 @@ class Device_Verification {
     }
 
     private function lookup_rate_limited() {
-        $ip   = \Easy_MCP_AI\Client_IP::get();
+        $ip   = \Easy_MCP_AI\Client_IP::rate_limit_subject( \Easy_MCP_AI\Client_IP::get() );
         $keys = array(
             'easy_mcp_ai_device_lookup_rl_ip_' . md5( $ip ),
             'easy_mcp_ai_device_lookup_rl_user_' . (int) get_current_user_id(),

@@ -123,7 +123,7 @@ final class WPBakery_Adapter extends Shortcode_Adapter {
         return parent::element_refusal( $tag );
     }
 
-    protected function builder_access_refusal( object $post ): ?string {
+    public function access_refusal( object $post ): ?string {
         if ( ! function_exists( 'vc_user_access' ) || ! function_exists( 'vc_check_post_type' ) || ! function_exists( 'vc_user_access_check_shortcode_edit' ) ) {
             return 'WPBakery\'s Role Manager cannot be read on this site, so this layout can be read but not edited.';
         }

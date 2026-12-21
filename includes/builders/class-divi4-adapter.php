@@ -169,13 +169,13 @@ final class Divi4_Adapter extends Shortcode_Adapter {
             }
             return $note . ' Easy MCP AI cannot save Divi 5 layouts on version ' . $this->version() . ' yet either, so make the change in Divi itself, or check for an Easy MCP AI update.';
         }
+        if ( $this->is_present() && null === $this->version_refusal( $this->tested_versions() ) && array() === $this->modules() ) {
+            return 'Divi\'s module registry could not be loaded on this site, so this layout can be read but not edited.';
+        }
         return parent::edit_refusal( $post );
     }
 
-    protected function builder_access_refusal( object $post ): ?string {
-        if ( array() === $this->modules() ) {
-            return 'Divi\'s module registry could not be loaded on this site, so this layout can be read but not edited.';
-        }
+    public function access_refusal( object $post ): ?string {
         return Divi_Access::refusal( $post );
     }
 

@@ -7,6 +7,7 @@ use Easy_MCP_AI\Cli_Router\Ids;
 use Easy_MCP_AI\Cli_Router\Invocation;
 use Easy_MCP_AI\Cli_Router\Read_Value;
 use Easy_MCP_AI\Cli_Router\Terms_Command;
+use Easy_MCP_AI\Multilingual\Translation_Taxonomies;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -80,6 +81,10 @@ final class Post_Term_Handler extends Terms_Command {
     }
 
     private function write_remaining( int $object_id, string $taxonomy, array $remove ) {
+        $refusal = Translation_Taxonomies::refusal( $taxonomy );
+        if ( null !== $refusal ) {
+            $this->ctx->out->error( $refusal );
+        }
         $current = \wp_get_object_terms( $object_id, $taxonomy );
         if ( ! is_array( $current ) ) {
             return $current;

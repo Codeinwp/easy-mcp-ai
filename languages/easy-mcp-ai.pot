@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: friends@themeisle.com\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-16T21:27:43+00:00\n"
+"POT-Creation-Date: 2026-12-21T14:54:44+00:00\n"
 "Project-Id-Version: Easy MCP AI\n"
 "Report-Msgid-Bugs-To: https://github.com/Codeinwp/wp-plugin-easy-mcp/issues\n"
 "X-Domain: easy-mcp-ai\n"
@@ -26,7 +26,7 @@ msgstr ""
 
 #. Description of the plugin
 #: easy-mcp-ai.php:5
-msgid "Connect Claude, ChatGPT & any AI to WordPress. Manage your entire site by chat — content, media, GA4, Search Console, SEO & more. 243 tools. Free."
+msgid "Connect Claude, ChatGPT & any AI to WordPress. Manage your entire site by chat: content, media, GA4, Search Console, SEO & more. 450+ tools. Free."
 msgstr ""
 
 #. Author of the plugin
@@ -128,7 +128,7 @@ msgstr ""
 
 #: includes/admin/class-app-page.php:305
 #: includes/admin/class-app-page.php:306
-#: includes/oauth/class-scope-map.php:992
+#: includes/oauth/class-scope-map.php:1082
 #: assets/build/page-activity.js:14
 #: assets/build/page-settings.js:10
 msgid "Change history"
@@ -1523,8 +1523,23 @@ msgstr ""
 msgid "Next keys"
 msgstr ""
 
+#. translators: %s: one-line summary of the operation waiting for approval.
+#: includes/approvals/class-approval-gate.php:1133
+#, php-format
+msgid "Approval required: %s"
+msgstr ""
+
+#: includes/approvals/class-approval-gate.php:1141
+msgid "Decision"
+msgstr ""
+
+#. translators: "approve" and "deny" are the two choices the AI client shows, exactly as written: keep both words in English.
+#: includes/approvals/class-approval-gate.php:1143
+msgid "approve to run this operation, deny to refuse it"
+msgstr ""
+
 #. translators: %s: one-line summary of the operation waiting for approval. Keep the two line breaks.
-#: includes/approvals/class-approval-gate.php:1179
+#: includes/approvals/class-approval-gate.php:1184
 #, php-format
 msgid ""
 "Approve or deny this request on the page at the link, then come back here and continue.\n"
@@ -1532,15 +1547,31 @@ msgid ""
 "Request: %s"
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1383
+#: includes/approvals/class-approval-gate.php:1283
+msgid "Unknown or expired approval, or it belongs to another credential."
+msgstr ""
+
+#: includes/approvals/class-approval-gate.php:1286
+msgid "This approval was already decided."
+msgstr ""
+
+#: includes/approvals/class-approval-gate.php:1289
+msgid "The card secret does not match this approval."
+msgstr ""
+
+#: includes/approvals/class-approval-gate.php:1292
+msgid "This approval was decided elsewhere first."
+msgstr ""
+
+#: includes/approvals/class-approval-gate.php:1388
 msgid "Only this page shows this request in full, so it can be approved only here. If your AI client is waiting for you, go back to it once you have decided."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1387
+#: includes/approvals/class-approval-gate.php:1392
 msgid "Your AI client offered an in-chat prompt for this first; this page is the fallback."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1389
+#: includes/approvals/class-approval-gate.php:1394
 msgid "Your AI client does not support in-chat approval prompts yet, so this page is used instead."
 msgstr ""
 
@@ -1690,7 +1721,7 @@ msgid "Send this to the %s team?"
 msgstr ""
 
 #: includes/approvals/class-approval-page.php:271
-#: includes/class-plugin.php:1049
+#: includes/class-plugin.php:1073
 #: includes/oauth/class-authorization-endpoint.php:1147
 #: includes/oauth/views/consent.php:729
 #: includes/oauth/views/device.php:161
@@ -1910,7 +1941,7 @@ msgstr ""
 msgid "Easy MCP AI: Invalid deployment settings use safe fallback values: %s"
 msgstr ""
 
-#: includes/class-plugin.php:1030
+#: includes/class-plugin.php:1054
 #: includes/oauth/class-authorization-endpoint.php:1122
 msgid "Authorization Error"
 msgstr ""
@@ -2554,216 +2585,269 @@ msgstr ""
 msgid "Find and remove the add_filter( 'easy_mcp_ai_oauth_enabled', ... ) call, usually in the active theme's functions.php or an mu-plugin. API tokens are unaffected and keep working."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:152
-#: includes/diagnostics/class-check-conflicts.php:155
+#: includes/diagnostics/class-check-conflicts.php:166
 msgid "No competing MCP plugin"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:152
-#: includes/diagnostics/class-check-conflicts.php:221
-#: includes/diagnostics/class-check-conflicts.php:614
+#: includes/diagnostics/class-check-conflicts.php:187
+#: includes/diagnostics/class-check-conflicts.php:373
+#: includes/diagnostics/class-check-conflicts.php:766
 msgid "Could not read the list of active plugins."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:169
+#: includes/diagnostics/class-check-conflicts.php:197
+msgid "Check which plugin your AI client is actually connected to. If it is the wrong one, keep a single MCP plugin active, deactivate the other, and reconnect."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:203
+msgid "Could not check which plugins are set up to answer the sign-in addresses at the root of this site."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:210
+#, php-format
+msgid "Could not check whether these are set up to answer the sign-in addresses at the root of this site, because a file of theirs could not be read or is too large to read: %s."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:212
+#, php-format
+msgid "Could not check whether %s is set up to answer the sign-in addresses at the root of this site, because one of its files could not be read or is too large to read."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:220
+msgid "None found among the active plugins."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:239
 #, php-format
 msgid "Also active: %s. If they also serve MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:171
+#: includes/diagnostics/class-check-conflicts.php:241
 #, php-format
 msgid "Also active: %s. If it also serves MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:174
-msgid "Check which plugin your AI client is actually connected to. If it is the wrong one, keep a single MCP plugin active, deactivate the other, and reconnect."
+#: includes/diagnostics/class-check-conflicts.php:265
+#, php-format
+msgid "These look set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server): %s. If they do, this plugin answers there first, so an AI client that signs in to one of them through those addresses may receive this plugin's sign-in details instead and fail to connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:183
-msgid "None found among the active plugins."
+#: includes/diagnostics/class-check-conflicts.php:267
+#, php-format
+msgid "%1$s looks set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server). If it does, this plugin answers there first, so an AI client that signs in to %1$s through those addresses may receive this plugin's sign-in details instead and fail to connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:216
+#: includes/diagnostics/class-check-conflicts.php:271
+#, php-format
+msgid "These look set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server): %s. Only one plugin can answer there, so an AI client that signs in through those addresses to a plugin that does not answer may receive another plugin's sign-in details and fail to connect."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:273
+#, php-format
+msgid "%s looks set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server). Only one plugin can answer there, so an AI client that signs in through those addresses to the plugin that does not answer may receive the other plugin's sign-in details and fail to connect."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:301
+msgid "Check which plugin each of your AI clients connects to. If they all connect to this plugin, nothing needs to change. If one cannot sign in to another plugin, only one of them can serve AI sign-in at these addresses for now: keep active the one that client needs, deactivate the other, and reconnect."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:303
+msgid "Check which plugin each of your AI clients connects to. If they all connect to this plugin, nothing needs to change. If one cannot sign in to another plugin or theme, only one of them can serve AI sign-in at these addresses for now: keep the one that client needs, turn off the other, and reconnect."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:305
+msgid "A plugin is turned off by deactivating it on the Plugins screen."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:308
+msgid "A must-use plugin cannot be deactivated: it is turned off by removing its file from the must-use plugins folder (usually wp-content/mu-plugins)."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:311
+msgid "A theme is turned off by activating another theme on the Themes screen."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:368
 msgid "Firewall and security plugins"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:233
+#: includes/diagnostics/class-check-conflicts.php:385
 #, php-format
 msgid "Detected: %s. These plugins work normally on most sites and nothing here indicates a problem. If an AI client cannot connect, a firewall rule refusing requests before WordPress sees them is worth ruling out: allow /wp-json/easy-mcp-ai/ and /.well-known/oauth-*, and check it is not filtering by user agent. Cover the ?rest_route=/easy-mcp-ai/ form of the same address too: a rule written only against the path silently misses it."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:235
+#: includes/diagnostics/class-check-conflicts.php:387
 #, php-format
 msgid "Detected: %s. This plugin works normally on most sites and nothing here indicates a problem. If an AI client cannot connect, a firewall rule refusing requests before WordPress sees them is worth ruling out: allow /wp-json/easy-mcp-ai/ and /.well-known/oauth-*, and check it is not filtering by user agent. Cover the ?rest_route=/easy-mcp-ai/ form of the same address too: a rule written only against the path silently misses it."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:251
+#: includes/diagnostics/class-check-conflicts.php:403
 msgid "No firewall plugin found among the active plugins. This cannot see protection that runs outside WordPress — a host-level firewall, a must-use plugin, or a CDN rule."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:307
+#: includes/diagnostics/class-check-conflicts.php:459
 msgid "REST API authentication unmodified"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:320
+#: includes/diagnostics/class-check-conflicts.php:472
 msgid "Identify the plugin the callback above belongs to and allow the easy-mcp-ai/v1 endpoints in its own REST settings. Then press Re-run checks."
 msgstr ""
 
 #. translators: 1: date, 2: a WP_Error code such as rest_cannot_access.
-#: includes/diagnostics/class-check-conflicts.php:330
+#: includes/diagnostics/class-check-conflicts.php:482
 #, php-format
 msgid "Measured on %1$s: a test request to this plugin's endpoints was refused with a sign-in challenge (%2$s) and let through to the plugin, which then checked the credential itself."
 msgstr ""
 
 #. translators: %s: date.
-#: includes/diagnostics/class-check-conflicts.php:337
+#: includes/diagnostics/class-check-conflicts.php:489
 #, php-format
 msgid "Measured on %s: a test request to this plugin's endpoints reached the plugin without being refused by that filter."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:344
+#: includes/diagnostics/class-check-conflicts.php:496
 msgid "AI routes get past REST authentication filters"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:345
+#: includes/diagnostics/class-check-conflicts.php:497
 msgid "Another plugin or theme filters REST API authentication on this site, and this plugin's own endpoints are exempted from a \"sign in required\" refusal there; the filter keeps protecting every other REST route."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:355
+#: includes/diagnostics/class-check-conflicts.php:507
 msgid "Whether the exemption lets a request through on this site has not been measured yet."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:356
+#: includes/diagnostics/class-check-conflicts.php:508
 msgid "Press Re-run checks: the connection test sends a real request through that filter and records what it answered."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:358
+#: includes/diagnostics/class-check-conflicts.php:510
 msgid "The filter callbacks have changed since the exemption was last measured, so the earlier measurement no longer applies."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:359
+#: includes/diagnostics/class-check-conflicts.php:511
 msgid "Press Re-run checks so the connection test measures the filter as it is now."
 msgstr ""
 
 #. translators: %s: date.
-#: includes/diagnostics/class-check-conflicts.php:363
+#: includes/diagnostics/class-check-conflicts.php:515
 #, php-format
 msgid "Measured on %s: a test request to this plugin's endpoints did not get through to the plugin. The exemption covers a \"sign in required\" refusal only; a refusal that enforces a policy (an IP or rate rule, or a plugin that blocks at dispatch, as Solid Security's and All-In-One Security's REST restrictions do) is not cleared, and the callback named here is the likely cause."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:373
+#: includes/diagnostics/class-check-conflicts.php:525
 msgid "Another plugin or theme filters REST API authentication on this site. This plugin exempts its own endpoints from a \"sign in required\" refusal there, but not from a policy refusal."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:402
+#: includes/diagnostics/class-check-conflicts.php:554
 msgid "Another plugin or theme filters REST API authentication on this site, and this plugin reaches WordPress through that API. Plugins that legitimately add their own authentication — WooCommerce, Jetpack and similar — are already excluded from this check, so what is named here is worth identifying: a \"disable REST API\" or \"restrict REST API\" feature works the same way."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:403
+#: includes/diagnostics/class-check-conflicts.php:555
 msgid "Identify the plugin the callback above belongs to. If it offers a \"disable REST API\" or \"restrict REST API\" setting, exempt the easy-mcp-ai/v1 namespace so AI clients can authenticate."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:424
+#: includes/diagnostics/class-check-conflicts.php:576
 msgid "Nothing was modifying REST authentication at the time this check ran."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:426
+#: includes/diagnostics/class-check-conflicts.php:578
 msgid "A plugin that only hooks in during a REST request would not be visible from the admin screen."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:468
+#: includes/diagnostics/class-check-conflicts.php:620
 msgid "Change tracking hooks stay registered"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:476
+#: includes/diagnostics/class-check-conflicts.php:628
 msgid "Could not read the change history table."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:486
+#: includes/diagnostics/class-check-conflicts.php:638
 msgid "Could not verify — change history recording is switched off, so no evidence is collected either way."
 msgstr ""
 
 #. translators: 1: number of recorded reassertion events, 2: number of days in the reporting window.
-#: includes/diagnostics/class-check-conflicts.php:497
+#: includes/diagnostics/class-check-conflicts.php:649
 #, php-format
 msgid "On %1$d occasion(s) in the last %2$d days, another plugin removed this plugin's tracking hooks during an AI request. They were re-registered automatically and the change was still recorded, so nothing was lost and no action is needed. If you are investigating missing history entries, Easy MCP AI → Activity → Change history lists the affected requests."
 msgstr ""
 
 #. translators: %d: number of days in the reporting window.
-#: includes/diagnostics/class-check-conflicts.php:514
+#: includes/diagnostics/class-check-conflicts.php:666
 #, php-format
 msgid "No hook removals recorded in the last %d days."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:548
+#: includes/diagnostics/class-check-conflicts.php:700
 msgid "Coming-soon and maintenance pages"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:557
+#: includes/diagnostics/class-check-conflicts.php:709
 msgid "Could not read the list of active plugins, so this was not checked."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:568
+#: includes/diagnostics/class-check-conflicts.php:720
 msgid "No coming-soon or maintenance plugin found among the active plugins. A holding page added by your theme or your host would not be visible from here."
 msgstr ""
 
 #. translators: %s: the plugin name, or a comma-separated list of plugin names when more than one is active.
-#: includes/diagnostics/class-check-conflicts.php:582
+#: includes/diagnostics/class-check-conflicts.php:734
 #, php-format
 msgid "Detected: %s. Nothing here indicates a problem — putting a site behind a holding page is a deliberate choice. Worth knowing, though: the screen where you approve an AI client is a normal page on the front of your site, not part of the admin area, so a holding page can hide it. If approving a connection never loads, allow the address ?easy_mcp_ai_oauth=authorize through, or switch the holding page off while you connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:609
+#: includes/diagnostics/class-check-conflicts.php:761
 msgid "Caching excludes API endpoints"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:623
+#: includes/diagnostics/class-check-conflicts.php:775
 msgid "No caching plugin found among the active plugins. Caching done by the host or a CDN is not visible from here."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:654
+#: includes/diagnostics/class-check-conflicts.php:806
 #, php-format
 msgid "%s are caching without an exclusion for this plugin's endpoints. A cached authentication or discovery response can make a connection succeed once and then fail, or keep working after a token is revoked."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:656
+#: includes/diagnostics/class-check-conflicts.php:808
 #, php-format
 msgid "%s is caching without an exclusion for this plugin's endpoints. A cached authentication or discovery response can make a connection succeed once and then fail, or keep working after a token is revoked."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:662
+#: includes/diagnostics/class-check-conflicts.php:814
 #, php-format
 msgid "Exclude %s from page caching in each of those plugins' settings."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:664
+#: includes/diagnostics/class-check-conflicts.php:816
 #, php-format
 msgid "Exclude %s from page caching in that plugin's settings."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:679
+#: includes/diagnostics/class-check-conflicts.php:831
 #, php-format
 msgid "Detected: %1$s. Their exclusion rules could not be read from here, so this was not verified either way. If AI connections drop or behave inconsistently, exclude %2$s from page caching."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:681
+#: includes/diagnostics/class-check-conflicts.php:833
 #, php-format
 msgid "Detected: %1$s. Its exclusion rules could not be read from here, so this was not verified either way. If AI connections drop or behave inconsistently, exclude %2$s from page caching."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:696
+#: includes/diagnostics/class-check-conflicts.php:848
 #, php-format
 msgid "Detected: %s. Their own exclusion rules already cover this plugin's endpoints."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:698
+#: includes/diagnostics/class-check-conflicts.php:850
 #, php-format
 msgid "Detected: %s. Its own exclusion rules already cover this plugin's endpoints."
 msgstr ""
 
 #. translators: 1: comma-separated list of all but the last item, 2: the last item.
 #. translators: 1, 2: client names
-#: includes/diagnostics/class-check-conflicts.php:806
+#: includes/diagnostics/class-check-conflicts.php:958
 #: assets/build/page-connections.js:18
 #: assets/build/page-dashboard.js:18
 #: assets/build/page-setup.js:18
@@ -2772,13 +2856,13 @@ msgid "%1$s and %2$s"
 msgstr ""
 
 #. translators: %s: comma-separated list of PHP callback names.
-#: includes/diagnostics/class-check-conflicts.php:1471
+#: includes/diagnostics/class-check-conflicts.php:1623
 #, php-format
 msgid "Found: %s."
 msgstr ""
 
 #. translators: %d: number of additional callbacks not listed.
-#: includes/diagnostics/class-check-conflicts.php:1478
+#: includes/diagnostics/class-check-conflicts.php:1630
 #, php-format
 msgid "And %d more."
 msgid_plural "And %d more."
@@ -4582,499 +4666,561 @@ msgstr ""
 msgid "Send for development"
 msgstr ""
 
-#: includes/history/class-change-recorder.php:864
+#: includes/history/class-change-recorder.php:884
 msgid "unavailable — this content type does not keep revisions, or revisions are switched off, so the previous body text was not stored anywhere"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:247
-#: includes/history/class-rebuild-planner.php:290
-#: includes/history/class-rebuild-planner.php:298
-#: includes/history/class-rebuild-planner.php:455
-#: includes/history/class-rebuild-planner.php:710
+#: includes/history/class-rebuild-planner.php:249
+#: includes/history/class-rebuild-planner.php:296
+#: includes/history/class-rebuild-planner.php:304
+#: includes/history/class-rebuild-planner.php:468
+#: includes/history/class-rebuild-planner.php:803
 msgid "the history restore"
-msgstr ""
-
-#: includes/history/class-rebuild-planner.php:251
-#, php-format
-msgid "this entry records a creation; %s never deletes"
 msgstr ""
 
 #: includes/history/class-rebuild-planner.php:253
 #, php-format
+msgid "this entry records a creation; %s never deletes"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:255
+#, php-format
 msgid "this entry records a creation; %1$s never deletes — %2$s removes it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:273
+#: includes/history/class-rebuild-planner.php:279
 msgid "a deleted user cannot be recreated: the email is never recorded and a new account needs a password"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:275
+#: includes/history/class-rebuild-planner.php:281
 #, php-format
 msgid "a deleted user cannot be recreated: the email is never recorded and a new account needs a password. Their content went to user %d"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:284
+#: includes/history/class-rebuild-planner.php:290
 msgid "no tool writes comment meta"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:286
+#: includes/history/class-rebuild-planner.php:292
 msgid "no tool writes network options"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:290
+#: includes/history/class-rebuild-planner.php:296
 #, php-format
 msgid "WooCommerce objects are not rebuilt by %s yet"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:293
+#: includes/history/class-rebuild-planner.php:299
 msgid "raw database entries are a record, not something a tool can write back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:295
+#: includes/history/class-rebuild-planner.php:301
 msgid "the change happened in another service; nothing local can put it back"
 msgstr ""
 
 #. translators: 1: wp_history_apply, or "the history restore", 2: object type
-#: includes/history/class-rebuild-planner.php:298
+#: includes/history/class-rebuild-planner.php:304
 #, php-format
 msgid "%1$s does not rebuild %2$s entries"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:409
+#: includes/history/class-rebuild-planner.php:415
 msgid "no previous state was recorded for this post"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:440
+#: includes/history/class-rebuild-planner.php:453
 msgid "redacted: the log never keeps a password"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:442
-#: includes/history/class-rebuild-planner.php:613
-#: includes/history/class-rebuild-planner.php:796
-#: includes/history/class-rebuild-planner.php:954
-#: includes/history/class-rebuild-planner.php:995
-#: includes/history/class-rebuild-planner.php:1078
-#: includes/history/class-rebuild-planner.php:1177
+#: includes/history/class-rebuild-planner.php:455
+#: includes/history/class-rebuild-planner.php:698
+#: includes/history/class-rebuild-planner.php:893
+#: includes/history/class-rebuild-planner.php:1130
+#: includes/history/class-rebuild-planner.php:1171
+#: includes/history/class-rebuild-planner.php:1259
+#: includes/history/class-rebuild-planner.php:1358
 #, php-format
 msgid "%s has no argument for it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:442
-#: includes/history/class-rebuild-planner.php:796
+#: includes/history/class-rebuild-planner.php:455
+#: includes/history/class-rebuild-planner.php:893
 msgid "the post update tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:455
+#: includes/history/class-rebuild-planner.php:468
 #, php-format
 msgid "putting a post back in the trash is not a rebuild; %s never trashes"
 msgstr ""
 
 #. translators: %s: post status
 #. translators: %s: comment status
-#: includes/history/class-rebuild-planner.php:460
-#: includes/history/class-rebuild-planner.php:1170
+#: includes/history/class-rebuild-planner.php:473
+#: includes/history/class-rebuild-planner.php:1351
 #, php-format
 msgid "the tool cannot set the status \"%s\""
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:465
-#: includes/history/class-rebuild-planner.php:960
+#: includes/history/class-rebuild-planner.php:478
+#: includes/history/class-rebuild-planner.php:1136
 msgid "the previous value was empty, and the tool keeps the current value when given an empty string"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:484
-#: includes/history/class-rebuild-planner.php:968
-#: includes/history/class-rebuild-planner.php:1087
-#: includes/history/class-rebuild-planner.php:1182
+#: includes/history/class-rebuild-planner.php:497
+#: includes/history/class-rebuild-planner.php:1144
+#: includes/history/class-rebuild-planner.php:1268
+#: includes/history/class-rebuild-planner.php:1363
 msgid "nothing in this entry can be written back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:485
-#: includes/history/class-rebuild-planner.php:969
-#: includes/history/class-rebuild-planner.php:1088
-#: includes/history/class-rebuild-planner.php:1183
+#: includes/history/class-rebuild-planner.php:498
+#: includes/history/class-rebuild-planner.php:1145
+#: includes/history/class-rebuild-planner.php:1269
+#: includes/history/class-rebuild-planner.php:1364
 msgid "no recorded field changed"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:510
-#: includes/history/class-rebuild-planner.php:523
+#. translators: %s: the page builder's own reason, a sentence.
+#: includes/history/class-rebuild-planner.php:525
+#, php-format
+msgid "the page builder does not let this account change it: %s"
+msgstr ""
+
+#. translators: %s: the page builder's own reason, a sentence.
+#: includes/history/class-rebuild-planner.php:550
+#, php-format
+msgid "the page builder does not let this account create it: %s"
+msgstr ""
+
+#. translators: %d: post id
+#: includes/history/class-rebuild-planner.php:568
+#, php-format
+msgid "another user has post %d open in an editor, and their next save there would replace what this entry puts back; apply it once they close it"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:591
+#: includes/history/class-rebuild-planner.php:604
 msgid "the previous body was empty, and the tool keeps the current body when given an empty string"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:513
-#: includes/history/class-rebuild-planner.php:528
+#: includes/history/class-rebuild-planner.php:594
+#: includes/history/class-rebuild-planner.php:609
 msgid "the previous body was \"0\", and WordPress's REST update stores that as an empty body"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:539
+#: includes/history/class-rebuild-planner.php:620
 msgid "a revision goes with its parent post; the parent entry carries the body"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:542
+#: includes/history/class-rebuild-planner.php:623
 msgid "a deleted media file cannot be rebuilt: the file itself is never recorded (the entry keeps its details and URL)"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:550
-#: includes/history/class-rebuild-planner.php:978
+#: includes/history/class-rebuild-planner.php:631
+#: includes/history/class-rebuild-planner.php:1154
 msgid "no pre-delete snapshot was recorded"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:553
+#: includes/history/class-rebuild-planner.php:634
 msgid "this entry was written before permanent deletes kept the body; recreating it would leave the post empty"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:558
+#: includes/history/class-rebuild-planner.php:639
 msgid "a value the recreated post needs cannot be given back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:562
+#: includes/history/class-rebuild-planner.php:643
 msgid "the post had no title, and the create tools require one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:567
+#: includes/history/class-rebuild-planner.php:652
 msgid "the recreated post gets a new id; entries after it in this call use the new one"
 msgstr ""
 
 #. translators: %s: post status
-#: includes/history/class-rebuild-planner.php:576
+#: includes/history/class-rebuild-planner.php:661
 #, php-format
 msgid "recreated as a draft: the tool cannot set the status \"%s\""
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:580
+#: includes/history/class-rebuild-planner.php:665
 msgid "the site's Draft mode setting makes the recreated post a draft"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:613
+#: includes/history/class-rebuild-planner.php:698
 msgid "the item create tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:626
+#: includes/history/class-rebuild-planner.php:711
 #, php-format
 msgid "%s has no argument for the parent or menu order"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:626
+#: includes/history/class-rebuild-planner.php:711
 msgid "the create tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:631
+#: includes/history/class-rebuild-planner.php:716
 msgid "redacted: if the post had a password, set it again by hand"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:651
+#: includes/history/class-rebuild-planner.php:736
 msgid "the post format could not be set on the recreated post"
 msgstr ""
 
 #. translators: %s: post format slug
-#: includes/history/class-rebuild-planner.php:658
+#: includes/history/class-rebuild-planner.php:743
 #, php-format
 msgid "the post format \"%s\" is not one WordPress knows, so the recreated post has none"
 msgstr ""
 
 #. translators: 1: wp_history_apply, or "the history restore", 2: post type
-#: includes/history/class-rebuild-planner.php:710
+#: includes/history/class-rebuild-planner.php:803
 #, php-format
 msgid "%1$s does not rebuild \"%2$s\" posts"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:734
+#: includes/history/class-rebuild-planner.php:827
 msgid "the entry does not name the meta key"
 msgstr ""
 
 #. translators: 1: wp_update_user, or "a user update", 2: change-history entry id
-#: includes/history/class-rebuild-planner.php:742
+#: includes/history/class-rebuild-planner.php:835
 #, php-format
 msgid "WordPress's storage of the user's roles, which %1$s rewrites; entry %2$d puts the roles back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:742
+#: includes/history/class-rebuild-planner.php:835
 msgid "a user update"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:745
+#: includes/history/class-rebuild-planner.php:838
 #, php-format
 msgid "WordPress's storage of the user's roles, which %s never writes; apply the user entry that changed the roles"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:745
-#: includes/history/class-rebuild-planner.php:777
+#: includes/history/class-rebuild-planner.php:838
+#: includes/history/class-rebuild-planner.php:870
 msgid "the user meta tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:748
+#: includes/history/class-rebuild-planner.php:841
 msgid "the key held several values; the meta tools write one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:756
-#: includes/history/class-rebuild-planner.php:1207
-#: includes/history/class-rebuild-planner.php:1362
+#: includes/history/class-rebuild-planner.php:849
+#: includes/history/class-rebuild-planner.php:1388
+#: includes/history/class-rebuild-planner.php:1543
 msgid "the previous value was not captured"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:761
-#: includes/history/class-rebuild-planner.php:1211
+#: includes/history/class-rebuild-planner.php:854
+#: includes/history/class-rebuild-planner.php:1392
 msgid "the previous value cannot be given back"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:777
+#: includes/history/class-rebuild-planner.php:870
 #, php-format
 msgid "%s writes a string, and the previous value was not one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:786
+#: includes/history/class-rebuild-planner.php:879
 msgid "the post this meta belongs to no longer exists"
 msgstr ""
 
 #. translators: %s: page template file
-#: includes/history/class-rebuild-planner.php:806
+#: includes/history/class-rebuild-planner.php:903
 #, php-format
 msgid "the template \"%s\" is not one the active theme offers for this post type, so WordPress would refuse it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:819
+#: includes/history/class-rebuild-planner.php:916
 msgid "the previous image URL was not text"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:823
+#: includes/history/class-rebuild-planner.php:920
 #, php-format
 msgid "Yoast's image URL goes back through %s, which this connection cannot use on this site"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:823
-#: includes/history/class-rebuild-planner.php:1458
+#: includes/history/class-rebuild-planner.php:920
+#: includes/history/class-rebuild-planner.php:1643
 msgid "Yoast's SEO tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:838
+#: includes/history/class-rebuild-planner.php:935
 msgid "the key is not registered for the REST API on this post type, so a history restore does not write it; write it with wp_update_post_meta"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:839
+#: includes/history/class-rebuild-planner.php:936
 msgid "the key is not registered for the REST API on this post type, so a history restore does not write it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:894
+#: includes/history/class-rebuild-planner.php:991
 msgid "the entry does not name the taxonomy"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:898
+#: includes/history/class-rebuild-planner.php:995
 msgid "the previous set could not be read when the change was recorded"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:901
+#: includes/history/class-rebuild-planner.php:998
 msgid "the previous set includes terms that could not be identified"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:911
+#: includes/history/class-rebuild-planner.php:1020
 msgid "an earlier version recorded this entry, and recorded an added tag with an empty previous set whatever tags the post had, so restoring it could remove them"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:916
+#: includes/history/class-rebuild-planner.php:1025
 msgid "WordPress always gives a post a category, so an empty category list cannot be restored"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:919
+#: includes/history/class-rebuild-planner.php:1028
 #, php-format
 msgid "%s cannot empty a taxonomy"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:919
-#: includes/history/class-rebuild-planner.php:1011
+#: includes/history/class-rebuild-planner.php:1028
+#: includes/history/class-rebuild-planner.php:1187
 msgid "the post terms tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:945
-msgid "no previous state was recorded for this term"
+#: includes/history/class-rebuild-planner.php:1048
+msgid "the post had no Polylang language, and no tool removes one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:954
+#: includes/history/class-rebuild-planner.php:1054
+msgid "the media tools take no Polylang language"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1068
+msgid "the language it had is no longer one of the site's Polylang languages"
+msgstr ""
+
+#. translators: %s: a tool name, or the words that stand for it
+#: includes/history/class-rebuild-planner.php:1072
+#, php-format
+msgid "a term's Polylang language is not written back; send lang to %s"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1072
+#: includes/history/class-rebuild-planner.php:1130
 msgid "the term update tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:991
+#. translators: %s: a tool name, or the words that stand for it
+#: includes/history/class-rebuild-planner.php:1075
+#, php-format
+msgid "Polylang's translation groups are not written back; link it again with %s"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1075
+msgid "the translation link tool"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1098
+#, php-format
+msgid "a Polylang language is not recreated as a term; add it again with %s"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1098
+#: includes/history/class-rebuild-planner.php:1100
+msgid "Polylang's languages screen"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1100
+#, php-format
+msgid "a Polylang language is not written back as a term; change it with %s"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1121
+msgid "no previous state was recorded for this term"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1167
 msgid "the recreated term gets a new id; entries after it in this call use the new one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:995
+#: includes/history/class-rebuild-planner.php:1171
 msgid "the term create tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1011
+#: includes/history/class-rebuild-planner.php:1187
 #, php-format
 msgid "this taxonomy is not for posts; %s cannot re-attach its objects"
 msgstr ""
 
 #. translators: %d: number of posts
-#: includes/history/class-rebuild-planner.php:1026
+#: includes/history/class-rebuild-planner.php:1207
 #, php-format
 msgid "%d post that carried the term no longer exists"
 msgid_plural "%d posts that carried the term no longer exist"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/history/class-rebuild-planner.php:1029
+#: includes/history/class-rebuild-planner.php:1210
 msgid "the term was on more objects than the log keeps; only the recorded ones are re-attached"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1069
+#: includes/history/class-rebuild-planner.php:1250
 #, php-format
 msgid "the user had no role, and %s cannot remove every role"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1069
-#: includes/history/class-rebuild-planner.php:1078
+#: includes/history/class-rebuild-planner.php:1250
+#: includes/history/class-rebuild-planner.php:1259
 msgid "the user update tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1075
+#: includes/history/class-rebuild-planner.php:1256
 msgid "redacted: the log never keeps an email address"
 msgstr ""
 
 #. translators: %d: change-history entry id
-#: includes/history/class-rebuild-planner.php:1084
+#: includes/history/class-rebuild-planner.php:1265
 #, php-format
 msgid "a step of this call's role change; entry %d puts the roles back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1108
+#: includes/history/class-rebuild-planner.php:1289
 msgid "no previous state was recorded for this comment"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1114
+#: includes/history/class-rebuild-planner.php:1295
 msgid "the comment text cannot be given back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1126
+#: includes/history/class-rebuild-planner.php:1307
 msgid "this site requires a name and an email for a new comment (Settings > Discussion), and the change history never keeps the email"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1135
+#: includes/history/class-rebuild-planner.php:1316
 msgid "the recreated comment gets a new id"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1136
+#: includes/history/class-rebuild-planner.php:1317
 msgid "never recorded"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1140
+#: includes/history/class-rebuild-planner.php:1321
 #, php-format
 msgid "%s cannot set a parent, so the reply is recreated outside its thread"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1140
-#: includes/history/class-rebuild-planner.php:1144
-#: includes/history/class-rebuild-planner.php:1148
+#: includes/history/class-rebuild-planner.php:1321
+#: includes/history/class-rebuild-planner.php:1325
+#: includes/history/class-rebuild-planner.php:1329
 msgid "the comment create tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1144
+#: includes/history/class-rebuild-planner.php:1325
 #, php-format
 msgid "%s cannot set the date"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1148
+#: includes/history/class-rebuild-planner.php:1329
 #, php-format
 msgid "%s cannot set the registered author"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1161
+#: includes/history/class-rebuild-planner.php:1342
 msgid "the previous text was empty"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1177
+#: includes/history/class-rebuild-planner.php:1358
 msgid "the comment update tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1193
+#: includes/history/class-rebuild-planner.php:1374
 msgid "this entry records one part of an option; no tool writes a part"
 msgstr ""
 
 #. translators: %s: option name
-#: includes/history/class-rebuild-planner.php:1203
+#: includes/history/class-rebuild-planner.php:1384
 #, php-format
 msgid "no tool writes the option \"%s\"; its previous value is in this entry for a person to restore"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1254
+#: includes/history/class-rebuild-planner.php:1435
 #, php-format
 msgid "site_logo did not exist before this entry, so WordPress showed the theme's own custom_logo then; it names attachment %d now, and writing 0 would hide it. wp_update_theme_mod sets custom_logo"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1256
+#: includes/history/class-rebuild-planner.php:1437
 #, php-format
 msgid "site_logo did not exist before this entry, so WordPress showed the theme's own custom_logo then; it names attachment %d now, and writing 0 would hide it"
 msgstr ""
 
 #. translators: %d: change-history entry id
-#: includes/history/class-rebuild-planner.php:1282
+#: includes/history/class-rebuild-planner.php:1463
 #, php-format
 msgid "a step of this call's homepage change; entry %d puts the homepage settings back"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1335
+#: includes/history/class-rebuild-planner.php:1516
 #, php-format
 msgid "a page ID the site kept while its homepage showed the latest posts; it had no effect there, and %s refuses one sent with show_on_front \"posts\""
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1335
+#: includes/history/class-rebuild-planner.php:1516
 msgid "the site settings tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1386
+#: includes/history/class-rebuild-planner.php:1567
 msgid "the post no longer exists"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1393
+#: includes/history/class-rebuild-planner.php:1578
 msgid "no post it names exists any more"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1397
+#: includes/history/class-rebuild-planner.php:1582
 msgid "the post is recreated by this same call, with its sticky flag"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1398
+#: includes/history/class-rebuild-planner.php:1583
 msgid "no post was stuck or unstuck"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1449
+#: includes/history/class-rebuild-planner.php:1634
 msgid "WordPress's queue of pings and enclosures to send; it fills it again when the post is published"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1452
+#: includes/history/class-rebuild-planner.php:1637
 msgid "WordPress's own record of a trash, not content of the post"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1458
+#: includes/history/class-rebuild-planner.php:1643
 #, php-format
 msgid "Yoast's attachment id for a social image, which %s sets from the image URL each time it writes one; applying the URL's entry sets it again, and an id repaired on its own is not put back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1463
+#: includes/history/class-rebuild-planner.php:1648
 msgid "Rank Math's attachment id for a social image, which is set from the image URL each time the URL is written; applying the URL's entry sets it again"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1474
+#: includes/history/class-rebuild-planner.php:1659
 msgid "WooCommerce's record of when the customer last changed; it stamps it again on the next profile update"
 msgstr ""
 
 #. translators: %s: taxonomy name
-#: includes/history/class-rebuild-planner.php:1480
+#: includes/history/class-rebuild-planner.php:1665
 #, php-format
 msgid "WordPress's cache of the %s hierarchy; it rebuilds it itself"
 msgstr ""
@@ -5086,7 +5232,7 @@ msgstr ""
 #. translators: %s: the plugin behind an ability prefix (e.g. "Core", "WPForms")
 #. translators: %s: the plugin behind an ability prefix (e.g. "Core", "WPForms", "All in One SEO (AIOSEO): aioseo-posts")
 #: includes/oauth/class-ability-scopes.php:463
-#: includes/oauth/class-scope-map.php:1129
+#: includes/oauth/class-scope-map.php:1235
 #, php-format
 msgid "Abilities — %s"
 msgstr ""
@@ -5554,357 +5700,421 @@ msgstr ""
 msgid "A role limit cannot be saved on this site yet. Approve without one and try again later."
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:940
+#: includes/oauth/class-scope-map.php:1014
 msgid "Posts & pages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:941
+#: includes/oauth/class-scope-map.php:1015
 msgid "Custom content types"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:942
+#: includes/oauth/class-scope-map.php:1016
 msgid "Media library"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:943
+#: includes/oauth/class-scope-map.php:1017
 msgid "Categories, tags & other taxonomies"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:944
+#: includes/oauth/class-scope-map.php:1018
 msgid "Comments"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:945
+#: includes/oauth/class-scope-map.php:1019
 msgid "User list & profiles"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:946
+#: includes/oauth/class-scope-map.php:1020
 msgid "Menus"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:947
+#: includes/oauth/class-scope-map.php:1021
 msgid "Patterns & reusable blocks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:948
+#: includes/oauth/class-scope-map.php:1022
 msgid "Plugins — turn on, off & update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:949
+#: includes/oauth/class-scope-map.php:1023
 msgid "Themes — switch & update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:950
+#: includes/oauth/class-scope-map.php:1024
 msgid "Site settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:952
+#: includes/oauth/class-scope-map.php:1026
 msgid "Advanced Custom Fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:953
+#: includes/oauth/class-scope-map.php:1027
 msgid "Advanced Custom Fields — post & page fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:955
+#: includes/oauth/class-scope-map.php:1029
 msgid "The Events Calendar"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:970
+#: includes/oauth/class-scope-map.php:1060
 msgid "Yoast SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:971
+#: includes/oauth/class-scope-map.php:1061
 msgid "All in One SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:972
+#: includes/oauth/class-scope-map.php:1062
 msgid "Rank Math SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:973
+#: includes/oauth/class-scope-map.php:1063
 #: assets/build/page-tools.js:10
 msgid "Google Search Console"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:974
+#: includes/oauth/class-scope-map.php:1064
 msgid "Google Analytics"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:975
+#: includes/oauth/class-scope-map.php:1065
 msgid "DataforSEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:976
+#: includes/oauth/class-scope-map.php:1066
 #: assets/build/page-tools.js:12
 msgid "Semrush"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:977
+#: includes/oauth/class-scope-map.php:1067
 msgid "Ahrefs domain rating"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:978
+#: includes/oauth/class-scope-map.php:1068
 #: assets/build/page-tools.js:14
 msgid "SE Ranking"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:979
+#: includes/oauth/class-scope-map.php:1069
 msgid "SEOPress"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:980
+#: includes/oauth/class-scope-map.php:1070
 msgid "Slim SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:981
+#: includes/oauth/class-scope-map.php:1071
 msgid "The SEO Framework"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:982
+#: includes/oauth/class-scope-map.php:1072
 msgid "Squirrly SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:983
+#: includes/oauth/class-scope-map.php:1073
 msgid "Extra fields on categories, tags & other terms"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:984
+#: includes/oauth/class-scope-map.php:1074
 msgid "Extra profile fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:985
+#: includes/oauth/class-scope-map.php:1075
 msgid "Site appearance"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:986
+#: includes/oauth/class-scope-map.php:1076
 msgid "Widgets & sidebars"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:987
+#: includes/oauth/class-scope-map.php:1077
 msgid "WooCommerce webhooks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:988
+#: includes/oauth/class-scope-map.php:1078
 msgid "WooCommerce store setup"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:989
+#: includes/oauth/class-scope-map.php:1079
 msgid "Users — create"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:990
+#: includes/oauth/class-scope-map.php:1080
 msgid "Users — update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:991
+#: includes/oauth/class-scope-map.php:1081
 msgid "Users — delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:993
+#: includes/oauth/class-scope-map.php:1083
 #: assets/build/page-activity.js:14
 #: assets/build/page-settings.js:10
 msgid "Audit log"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:994
+#: includes/oauth/class-scope-map.php:1084
 msgid "Site Health, scheduled tasks & error log"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:995
+#: includes/oauth/class-scope-map.php:1085
 msgid "WordPress core update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:996
+#: includes/oauth/class-scope-map.php:1086
 msgid "Plugins — install & delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:997
+#: includes/oauth/class-scope-map.php:1087
 msgid "Themes — install & delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:998
+#: includes/oauth/class-scope-map.php:1088
 msgid "WP-CLI commands"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:999
+#: includes/oauth/class-scope-map.php:1089
 msgid "REST API routes"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1000
+#: includes/oauth/class-scope-map.php:1090
 msgid "REST API routes — delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1001
+#: includes/oauth/class-scope-map.php:1091
 msgid "Clear caches"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1002
+#: includes/oauth/class-scope-map.php:1092
 msgid "Send email to site users"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1015
+#: includes/oauth/class-scope-map.php:1105
 msgid "Deleting a file can’t be undone"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1016
+#: includes/oauth/class-scope-map.php:1106
 msgid "Names, emails and roles of site accounts"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1017
+#: includes/oauth/class-scope-map.php:1107
 msgid "Can change email, password and role"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1018
+#: includes/oauth/class-scope-map.php:1108
 msgid "Account deleted for good; posts move or are deleted"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1019
+#: includes/oauth/class-scope-map.php:1109
 msgid "Lists block menus too; edits classic menus only"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1020
+#: includes/oauth/class-scope-map.php:1110
 msgid "Read also covers templates, global styles and the theme list"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1021
+#: includes/oauth/class-scope-map.php:1111
 msgid "Read: Customizer and CSS. Write also: templates and styles"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1022
-#: includes/oauth/class-scope-map.php:1023
+#: includes/oauth/class-scope-map.php:1112
+#: includes/oauth/class-scope-map.php:1113
 msgid "Also from a ZIP or URL; can replace code. Deletes are final"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1024
+#: includes/oauth/class-scope-map.php:1114
 msgid "Title, tagline, dates, language, homepage; reads admin email"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1025
+#: includes/oauth/class-scope-map.php:1115
 msgid "Products, orders, customers, coupons; reads store settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1026
+#: includes/oauth/class-scope-map.php:1116
 msgid "Webhooks send store data to outside URLs"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1027
+#: includes/oauth/class-scope-map.php:1117
 msgid "Address, currency, shipping, payment methods and tax"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1028
+#: includes/oauth/class-scope-map.php:1118
 msgid "Includes other content types and options pages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1029
+#: includes/oauth/class-scope-map.php:1119
 msgid "Includes your private messages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1030
+#: includes/oauth/class-scope-map.php:1120
 msgid "Divi performance settings and the Theme Builder list"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1031
+#: includes/oauth/class-scope-map.php:1121
 msgid "Write can change where form emails go"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1032
+#: includes/oauth/class-scope-map.php:1122
 msgid "Write can delete slides; Smart Slider keeps no trash for them"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1033
-msgid "Write can delete fields and forms"
+#: includes/oauth/class-scope-map.php:1123
+msgid "Write changes layer text, sizes and positions on live sliders"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1034
+#: includes/oauth/class-scope-map.php:1124
+msgid "Write can delete fields and forms and redirect form emails"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1125
+msgid "Write adds giveaways, copied from existing ones"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1126
+msgid "Write adds and removes links in published posts"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1127
 msgid "Write can delete fields and change the message after submitting"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1035
+#: includes/oauth/class-scope-map.php:1128
 msgid "Write can delete fields and change what forms ask visitors"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1036
-msgid "Write changes the text plugins and themes show"
+#: includes/oauth/class-scope-map.php:1129
+msgid "Write can delete fields and change where form emails go"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1037
-msgid "Write changes what visitors read in each language"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1038
-msgid "Write can change where the site's email is sent from and stop it"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1039
-msgid "Write can add, change and remove post types and taxonomies"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1040
-msgid "Visitors' IP addresses, login names and the URLs they asked for"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1041
-msgid "Write can delete content types, fields and their values"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1042
-msgid "Write also changes site-wide SEO settings"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1043
-msgid "Write changes the site-wide JSON-LD identity"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1044
-msgid "Paid lookups, billed to your DataForSEO account"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1045
-msgid "Paid lookups, billed to your Semrush account"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1046
-msgid "Paid lookups, billed to your SE Ranking account"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1047
-msgid "Any route your role allows, even areas unticked above"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1048
-msgid "Deletes through any route your role allows"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1049
-msgid "Write: put back AI changes, if that area also has Write"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1050
-msgid "Every AI call and failed sign-in, all users. Admins only"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1051
-msgid "Write: run a scheduled task now"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1052
-msgid "Other addresses, except the admin email, need a person’s OK"
-msgstr ""
-
-#: includes/oauth/class-scope-map.php:1053
-msgid "Can change options, roles, capabilities and permalinks"
+#: includes/oauth/class-scope-map.php:1130
+msgid "Write copies quizzes, with their correct answers, into lessons"
 msgstr ""
 
 #: includes/oauth/class-scope-map.php:1131
-msgid "WordPress’s own abilities, and any without a plugin prefix"
+msgid "Write changes the text plugins and themes show"
 msgstr ""
 
 #: includes/oauth/class-scope-map.php:1132
+msgid "Write changes what visitors read in each language"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1133
+msgid "Write adds and deletes languages and changes URL settings"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1134
+msgid "Job listings; write also changes the job board's settings"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1135
+msgid "Donor details; write refunds donations and cancels subscriptions"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1136
+msgid "Write can change where the site's email is sent from and stop it"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1137
+msgid "Write changes how product options look in the shop"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1138
+msgid "Read includes the products each customer saved"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1139
+msgid "Write can add, change and remove post types and taxonomies"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1140
+msgid "Visitors' IP addresses, login names and the URLs they asked for"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1141
+msgid "Write sends pending comments to Akismet and moves the spam"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1142
+msgid "Write changes how every page's CSS, scripts and images load"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1143
+msgid "Write changes how every page is cached and its server rules"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1144
+msgid "Every email the site sent: who it went to and what it said"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1145
+msgid "Write can delete property images and files when confirmed"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1146
+msgid "Write can delete content types, fields and their values"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1147
+msgid "Write can delete post types, fields and their values"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1148
+msgid "Write also changes site-wide SEO settings"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1149
+msgid "Write changes the site-wide JSON-LD identity"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1150
+msgid "Paid lookups, billed to your DataForSEO account"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1151
+msgid "Paid lookups, billed to your Semrush account"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1152
+msgid "Paid lookups, billed to your SE Ranking account"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1153
+msgid "Any route your role allows, even areas unticked above"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1154
+msgid "Deletes through any route your role allows"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1155
+msgid "Write: put back AI changes, if that area also has Write"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1156
+msgid "Every AI call and failed sign-in, all users. Admins only"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1157
+msgid "Write: run a scheduled task now"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1158
+msgid "Other addresses, except the admin email, need a person’s OK"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1159
+msgid "Can change options, roles, capabilities and permalinks"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1237
+msgid "WordPress’s own abilities, and any without a plugin prefix"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1238
 msgid "Read or Write as the plugin declares each ability"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1170
+#: includes/oauth/class-scope-map.php:1276
 msgid "Core"
 msgstr ""
 
@@ -6579,14 +6789,14 @@ msgid "Also flush the object cache (Redis or Memcached), which resets the rate l
 msgstr ""
 
 #: includes/tools/cache/class-clear-cache.php:156
-msgid "Also delete the minified CSS and JS files the cache plugins built; pages rebuild them on their next view."
+msgid "Also make the cache plugins serve newly minified CSS and JS files, or new Used CSS; pages rebuild them on their next view."
 msgstr ""
 
 #: includes/tools/cache/class-clear-cache.php:158
 msgid "Visitors refill the caches from the server afterwards; no content or setting is deleted."
 msgstr ""
 
-#: includes/tools/class-base-tool.php:528
+#: includes/tools/class-base-tool.php:544
 msgid "(no title)"
 msgstr ""
 
@@ -6630,6 +6840,64 @@ msgstr ""
 #: includes/tools/contact-form-7/class-update-form.php:75
 #, php-format
 msgid "Update contact form #%1$d \"%2$s\": %3$s"
+msgstr ""
+
+#: includes/tools/estatik/class-update-property.php:88
+msgid "Estatik deletes no attachment."
+msgstr ""
+
+#. translators: %s: attachment IDs and titles
+#: includes/tools/estatik/class-update-property.php:97
+#, php-format
+msgid "Estatik permanently deletes attachment %s, file included."
+msgstr ""
+
+#. translators: 1: subscription id, 2: what happens at the gateway
+#: includes/tools/givewp/class-cancel-subscription.php:71
+#, php-format
+msgid "Cancel GiveWP subscription #%1$d. %2$s"
+msgstr ""
+
+#: includes/tools/givewp/class-cancel-subscription.php:74
+msgid "GiveWP tells the payment gateway to stop charging the donor."
+msgstr ""
+
+#: includes/tools/givewp/class-cancel-subscription.php:75
+msgid "Its gateway is not active on this site: only the site's record is marked cancelled."
+msgstr ""
+
+#. translators: 1: comma-separated campaign ids, 2: destination campaign id
+#: includes/tools/givewp/class-merge-campaigns.php:61
+#, php-format
+msgid "Merge GiveWP campaigns %1$s into campaign #%2$d, then permanently delete campaigns %1$s."
+msgstr ""
+
+#. translators: 1: donation id, 2: amount and currency, 3: payment gateway name, 4: donation mode
+#: includes/tools/givewp/class-refund-donation.php:73
+#, php-format
+msgid "Refund GiveWP donation #%1$d in full (%2$s) through %3$s, %4$s mode. The money goes back to the donor."
+msgstr ""
+
+#. translators: 1: campaign id, 2: campaign title, 3: JSON of the fields being set
+#: includes/tools/givewp/class-update-campaign.php:104
+#, php-format
+msgid "Update GiveWP campaign #%1$d (%2$s): set %3$s"
+msgstr ""
+
+#: includes/tools/givewp/class-update-campaign.php:110
+msgid "Archiving sets the campaign's published donation forms and its page to draft."
+msgstr ""
+
+#. translators: 1: donation id, 2: JSON of the fields being set
+#: includes/tools/givewp/class-update-donation.php:112
+#, php-format
+msgid "Update GiveWP donation #%1$d: set %2$s"
+msgstr ""
+
+#. translators: %s: list of GiveWP email names and who receives them
+#: includes/tools/givewp/class-update-donation.php:120
+#, php-format
+msgid "GiveWP will send: %s."
 msgstr ""
 
 #: includes/tools/history/class-history-apply.php:222

@@ -35,14 +35,27 @@ final class Tool_Directories {
         'divi'                => 'divi',
         'contact-form-7'      => 'contact-form-7',
         'smart-slider-3'      => 'smart-slider',
+        'slider-revolution'   => 'slider-revolution',
         'wpforms'             => 'wpforms',
+        'rafflepress'         => 'rafflepress',
+        'link-whisper'        => 'link-whisper',
         'fluentform'          => 'fluentform',
         'forminator'          => 'forminator',
+        'avada-forms'         => 'avada-forms',
+        'lifterlms'           => 'lifterlms',
         'loco-translate'      => 'loco-translate',
         'translatepress'      => 'translatepress',
+        'polylang'            => 'polylang',
+        'wp-job-manager'      => 'wp-job-manager',
+        'givewp'              => 'givewp',
         'wp-mail-smtp'        => 'wp-mail-smtp',
         'custom-post-type-ui' => 'custom-post-type-ui',
         'wordfence'           => 'wordfence',
+        'akismet'             => 'akismet',
+        'litespeed-cache'     => 'litespeed-cache',
+        'w3-total-cache'      => 'w3-total-cache',
+        'wp-mail-logging'     => 'wp-mail-logging',
+        'estatik'             => 'estatik',
         'pods'                => 'pods',
         'buddypress'          => 'buddypress',
         'yoast-seo'           => 'seo/yoast',
@@ -63,6 +76,16 @@ final class Tool_Directories {
     const OCEANWP = 'oceanwp';
 
     const GENERATEPRESS = 'generatepress';
+
+    const JETENGINE = 'jetengine';
+
+    const JETENGINE_DATA = 'jetengine-data';
+
+    const JETENGINE_CCT = 'jetengine-cct';
+
+    const VARIATION_SWATCHES = 'variation-swatches';
+
+    const YITH_WISHLIST = 'yith-wishlist';
 
     const TEMPLATES = 'templates';
 
@@ -151,6 +174,19 @@ final class Tool_Directories {
         'Easy_MCP_AI\\Tools\\Smart_Slider\\Reorder_Slides'    => array( 'wp_smartslider_reorder_slides', array( 'unfiltered_html' ) ),
         'Easy_MCP_AI\\Tools\\WP_Mail_SMTP\\Get_Settings'      => array( 'wp_mailsmtp_get_settings', array( 'mailsmtp_store' ) ),
         'Easy_MCP_AI\\Tools\\WP_Mail_SMTP\\Update_Settings'   => array( 'wp_mailsmtp_update_settings', array( 'mailsmtp_store' ) ),
+        'Easy_MCP_AI\\Tools\\Avada_Forms\\List_Forms'           => array( 'wp_avada_list_forms', array( 'avada_forms' ) ),
+        'Easy_MCP_AI\\Tools\\Avada_Forms\\Get_Form'             => array( 'wp_avada_get_form', array( 'avada_forms' ) ),
+        'Easy_MCP_AI\\Tools\\Avada_Forms\\Update_Field'         => array( 'wp_avada_update_field', array( 'avada_forms' ) ),
+        'Easy_MCP_AI\\Tools\\Avada_Forms\\Add_Field'            => array( 'wp_avada_add_field', array( 'avada_forms' ) ),
+        'Easy_MCP_AI\\Tools\\Avada_Forms\\Move_Field'           => array( 'wp_avada_move_field', array( 'avada_forms' ) ),
+        'Easy_MCP_AI\\Tools\\Avada_Forms\\Delete_Field'         => array( 'wp_avada_delete_field', array( 'avada_forms' ) ),
+        'Easy_MCP_AI\\Tools\\Avada_Forms\\Update_Form_Settings' => array( 'wp_avada_update_form_settings', array( 'avada_forms' ) ),
+        'Easy_MCP_AI\\Tools\\Polylang\\Get_Settings'          => array( 'wp_polylang_get_settings', array( 'polylang_rest' ) ),
+        'Easy_MCP_AI\\Tools\\Polylang\\Update_Settings'       => array( 'wp_polylang_update_settings', array( 'polylang_rest' ) ),
+        'Easy_MCP_AI\\Tools\\Polylang\\Add_Language'          => array( 'wp_polylang_add_language', array( 'polylang_rest' ) ),
+        'Easy_MCP_AI\\Tools\\Polylang\\Update_Language'       => array( 'wp_polylang_update_language', array( 'polylang_rest' ) ),
+        'Easy_MCP_AI\\Tools\\Polylang\\Delete_Language'       => array( 'wp_polylang_delete_language', array( 'polylang_rest' ) ),
+        'Easy_MCP_AI\\Tools\\Polylang\\Set_Missing_Languages' => array( 'wp_polylang_set_missing_languages', array( 'polylang_rest' ) ),
     );
 
     const REQUIREMENT_STATUS = array(
@@ -162,11 +198,11 @@ final class Tool_Directories {
     );
 
     public static function enabled(): array {
-        return array_values( array_unique( array_merge( self::ALWAYS_ON, self::templates(), self::external_data(), self::plugin_groups(), self::builders(), self::translations(), self::oceanwp(), self::generatepress() ) ) );
+        return array_values( array_unique( array_merge( self::ALWAYS_ON, self::templates(), self::external_data(), self::plugin_groups(), self::builders(), self::translations(), self::oceanwp(), self::generatepress(), self::variation_swatches(), self::yith_wishlist(), self::jetengine() ) ) );
     }
 
     public static function all(): array {
-        return array_values( array_unique( array_merge( self::ALWAYS_ON, array( self::TEMPLATES ), self::EXTERNAL_DATA, array_values( self::PLUGIN_GROUPS ), array( self::BUILDERS, self::TRANSLATIONS, self::OCEANWP, self::GENERATEPRESS ) ) ) );
+        return array_values( array_unique( array_merge( self::ALWAYS_ON, array( self::TEMPLATES ), self::EXTERNAL_DATA, array_values( self::PLUGIN_GROUPS ), array( self::BUILDERS, self::TRANSLATIONS, self::OCEANWP, self::GENERATEPRESS, self::VARIATION_SWATCHES, self::YITH_WISHLIST, self::JETENGINE, self::JETENGINE_DATA, self::JETENGINE_CCT ) ) ) );
     }
 
     public static function external_data(): array {
@@ -394,6 +430,10 @@ final class Tool_Directories {
                 return Integration_State::unfiltered_html_disallowed();
             case 'mailsmtp_store':
                 return function_exists( 'wp_mail_smtp' ) && null !== \Easy_MCP_AI\Tools\WP_Mail_SMTP\Mail_SMTP_Settings::unavailable();
+            case 'polylang_rest':
+                return Integration_State::polylang_rest_api_missing();
+            case 'avada_forms':
+                return class_exists( 'Fusion_Form_Builder' ) && null !== \Easy_MCP_AI\Tools\Avada_Forms\Avada_Forms_Store::unavailable();
         }
         if ( 'cloud_salts' === $requirement ) {
             return class_exists( '\\Easy_MCP_AI\\Cloud\\Cloud_Credentials' ) && ! \Easy_MCP_AI\Cloud\Cloud_Credentials::can_encrypt();
@@ -424,6 +464,28 @@ final class Tool_Directories {
 
     public static function generatepress(): array {
         return class_exists( 'GeneratePress_Elements_Helper', false ) && \Easy_MCP_AI\Tools\GeneratePress\GP_Elements::present() ? array( self::GENERATEPRESS ) : array();
+    }
+
+    public static function jetengine(): array {
+        if ( ! function_exists( 'jet_engine' ) ) {
+            return array();
+        }
+        $directories = array( self::JETENGINE_DATA );
+        if ( class_exists( 'Jet_Engine\\Modules\\Profile_Builder\\Module', false ) && \Easy_MCP_AI\Tools\JetEngine\Profile_Builder::present() ) {
+            $directories[] = self::JETENGINE;
+        }
+        if ( class_exists( 'Jet_Engine\\Modules\\Custom_Content_Types\\Module', false ) && null !== \Easy_MCP_AI\Tools\JetEngine_Cct\Cct_Item_Tool::manager() ) {
+            $directories[] = self::JETENGINE_CCT;
+        }
+        return $directories;
+    }
+
+    public static function variation_swatches(): array {
+        return function_exists( 'woo_variation_swatches' ) && class_exists( 'WooCommerce', false ) ? array( self::VARIATION_SWATCHES ) : array();
+    }
+
+    public static function yith_wishlist(): array {
+        return function_exists( 'yith_wcwl_wishlists' ) && class_exists( 'WooCommerce', false ) && ! defined( 'YITH_WCWL_PREMIUM' ) && ! defined( 'YITH_WCWL_EXTENDED' ) ? array( self::YITH_WISHLIST ) : array();
     }
 
     public static function plugin_groups(): array {

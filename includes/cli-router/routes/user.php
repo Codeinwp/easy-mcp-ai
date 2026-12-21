@@ -184,6 +184,7 @@ return array(
         'method'  => 'add',
         'tools'   => array( 'wp_update_user_meta' ),
         'write'   => true,
+        'preflight' => 'preflight_key',
         'params'  => array( 'user', 'key', 'value', 'format' ),
     ),
     'user meta delete'                       => array(
@@ -192,6 +193,7 @@ return array(
         'method'  => 'delete',
         'tools'   => array( 'wp_delete_user_meta' ),
         'write'   => true,
+        'preflight' => 'preflight_key',
         'params'  => array( 'user', 'key', 'value' ),
     ),
     'user meta get'                          => array(
@@ -216,6 +218,7 @@ return array(
         'method'  => 'patch',
         'tools'   => array( 'wp_get_user_meta', 'wp_update_user_meta' ),
         'write'   => true,
+        'preflight' => 'preflight_key',
         'params'  => array( 'action', 'id', 'key', 'key-path', 'value', 'format' ),
     ),
     'user meta pluck'                        => array(
@@ -232,6 +235,7 @@ return array(
         'method'  => 'update',
         'tools'   => array( 'wp_get_user_meta', 'wp_update_user_meta' ),
         'write'   => true,
+        'preflight' => 'preflight_key',
         'params'  => array( 'user', 'key', 'value', 'format' ),
     ),
 

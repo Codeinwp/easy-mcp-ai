@@ -106,7 +106,7 @@ final class Divi_Theme_Options {
         return $before;
     }
 
-    private static function refresh(): void {
+    public static function refresh(): void {
         global $et_theme_options, $shortname;
         if ( ! function_exists( 'et_options_stored_in_one_row' ) || ! et_options_stored_in_one_row() || ! is_string( $shortname ) || '' === $shortname ) {
             return;

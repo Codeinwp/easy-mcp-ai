@@ -163,7 +163,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
     }
 
     protected function call_route( array $arguments ): array {
-        list( $method, $path, $query, $body, $resolved ) = $this->checked_call( $arguments );
+        list( $method, $path, $query, $body, $resolved, $json ) = $this->checked_call( $arguments );
         $this->refuse_unapproved_code( $method, $path, $resolved, $arguments );
         $server = \rest_get_server();
 
@@ -171,9 +171,9 @@ abstract class Rest_Route_Tool extends Base_Tool {
         if ( ! empty( $query ) ) {
             $request->set_query_params( $query );
         }
-        if ( ! empty( $body ) ) {
+        if ( null !== $json ) {
             $request->set_header( 'content-type', 'application/json' );
-            $request->set_body( \wp_json_encode( $body ) );
+            $request->set_body( $json );
         }
         $fields = self::fields_argument( $arguments );
         if ( null !== $fields ) {
@@ -213,7 +213,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
             $response->set_data( \Easy_MCP_AI\Credential_Options::mask_values( $response->get_data(), \Easy_MCP_AI\Credential_Options::value_masks() )[0] );
             throw self::error_for( $method, $path, $response );
         }
-        return $this->result( $method, $path, $resolved, self::readings( $query, self::body_as_sent( $body ), $fields ), $query, $response, $before, $notes );
+        return $this->result( $method, $path, $resolved, self::readings( $query, $body, $fields ), $query, $response, $before, $notes );
     }
 
     private static function writes_widget_layout( string $method, array $resolved ): bool {
@@ -324,6 +324,10 @@ abstract class Rest_Route_Tool extends Base_Tool {
         $path     = Route_Gate::normalize_path( $arguments['route'] ?? null );
         $query    = self::object_argument( $arguments, 'query' );
         $body     = $this->sends_body() ? self::object_argument( $arguments, 'body' ) : array();
+        $json     = null;
+        if ( array() !== $body ) {
+            list( $body, $json ) = self::body_as_sent( $body );
+        }
         $resolved = Route_Gate::resolve_loading( \rest_get_server(), $method, $path );
         $refusal  = Route_Gate::refusal( $method, $resolved, $body + $query );
         if ( null === $refusal ) {
@@ -334,8 +338,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
         }
         $params = self::params_as_read( $query, $body );
         if ( null === $refusal ) {
-            $sent_body    = self::body_as_sent( $body );
-            $switched_off = self::switched_off_tool_refusal( $method, $resolved, self::readings( $query, $sent_body, self::fields_argument( $arguments ) ), $sent_body );
+            $switched_off = self::switched_off_tool_refusal( $method, $resolved, self::readings( $query, $body, self::fields_argument( $arguments ) ), $body );
             if ( null !== $switched_off ) {
                 throw Detailed_Runtime_Error::for_validation( $switched_off ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
@@ -352,10 +355,22 @@ abstract class Rest_Route_Tool extends Base_Tool {
         if ( null !== $secret ) {
             throw Detailed_Runtime_Error::for_validation( $secret ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        return array( $method, $path, $query, $body, $resolved );
+        return array( $method, $path, $query, $body, $resolved, $json );
     }
 
     private function refuse_builder_owned_route_write( string $path, array $query, array $body ): void {
+        $copied = self::copied_post_id( $path, $query, $body );
+        if ( $copied > 0 ) {
+            $source = \get_post( $copied );
+            if ( ! is_object( $source ) || ! \current_user_can( 'read_post', $copied ) ) {
+                throw new \InvalidArgumentException( sprintf( 'Post %d not found.', $copied ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+            self::refuse_builder_copy( $source );
+            $refusal = Dedicated_Tools::copy_refusal( $source );
+            if ( null !== $refusal ) {
+                throw Detailed_Runtime_Error::for_validation( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+        }
         $sent = self::as_read( $body, $query );
         $products = '#^/(?:wc/v\d+|wc-analytics)/products(?:/\d+/variations)?';
         if ( 1 === preg_match( $products . '/(\d+)/?$#i', $path, $product ) ) {
@@ -397,6 +412,26 @@ abstract class Rest_Route_Tool extends Base_Tool {
             return;
         }
         $this->refuse_builder_owned_write( (int) $post->ID, array_key_exists( 'content', $sent ), isset( $sent['meta'] ) && is_array( $sent['meta'] ) ? $sent['meta'] : array() );
+    }
+
+    private static function copied_post_id( string $path, array $query, array $body ): int {
+        if ( 1 === preg_match( '#^/(?:wc/v\d+|wc-analytics)/products/(\d+)/duplicate/?$#i', $path, $product ) ) {
+            return (int) $product[1];
+        }
+        if ( 1 === preg_match( '#^/post-duplicator/v1/duplicate-post/?$#i', $path ) ) {
+            $id = $body['original_id'] ?? null;
+            return \absint( is_object( $id ) ? (array) $id : $id );
+        }
+        if ( 1 === preg_match( '#^/elementor/v1/site-navigation/duplicate-post/?$#i', $path ) ) {
+            $sent = $body['post_id'] ?? null;
+            $read = $sent ?? ( $query['post_id'] ?? null );
+            if ( ! \rest_is_integer( $read ) ) {
+                return 0;
+            }
+            $id = \absint( array_key_exists( 'post_id', $body ) ? $sent : $read );
+            return 0 === $id && isset( $GLOBALS['post']->ID ) ? \absint( $GLOBALS['post']->ID ) : $id;
+        }
+        return 0;
     }
 
     private static function as_read( array $body, array $query ): array {
@@ -698,7 +733,12 @@ abstract class Rest_Route_Tool extends Base_Tool {
     }
 
     private static function body_as_sent( array $body ): array {
-        return (array) json_decode( (string) \wp_json_encode( $body ), true );
+        $json = \wp_json_encode( $body );
+        $read = false === $json ? null : json_decode( $json, true );
+        if ( ! is_array( $read ) ) {
+            throw new \InvalidArgumentException( sprintf( 'body cannot be sent as JSON (%s). Nothing was changed.', \json_last_error_msg() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        return array( $read, $json );
     }
 
     private static function hint( string $method, array $resolved, array $readings ): ?string {
@@ -772,6 +812,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
         $storage  = new Upgrader_Download_Storage();
         $then     = '';
         $response = null;
+        self::prepare_global_styles_request( $request->get_route() );
         \add_filter( 'rest_dispatch_request', $confirm, PHP_INT_MIN, 3 );
         try {
             $response = Wp_Die_Trap::run(

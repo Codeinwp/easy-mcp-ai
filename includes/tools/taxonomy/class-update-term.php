@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
 use Easy_MCP_AI\Tools\Posts\Update_Post;
@@ -16,7 +17,7 @@ class Update_Term extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates a term in any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Optional updateable fields: `name`, `slug`, `description`, `parent`, `clear_description` (boolean, default false: true empties the description). Returns { id, name, slug, description, parent, count, taxonomy, changed } — `changed` is false when the term already had every value sent, so nothing changed. Capability resolved dynamically via taxonomy cap->edit_terms. Passing an empty string for `description` preserves the existing value (it is not cleared) — use `clear_description: true` to blank it. Pass `parent` as `0` (or `null`) to clear the parent and move the term to the top level. Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.';
+        return 'Updates a term in any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Optional updateable fields: `name`, `slug`, `description`, `parent`, `clear_description` (boolean, default false: true empties the description). Returns { id, name, slug, description, parent, count, taxonomy, changed } — `changed` is false when the term already had every value sent, so nothing changed. Capability resolved dynamically via taxonomy cap->edit_terms. Passing an empty string for `description` preserves the existing value (it is not cleared) — use `clear_description: true` to blank it. Pass `parent` as `0` (or `null`) to clear the parent and move the term to the top level. Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.' . Translation_Write::term_description();
     }
 
     public function get_category() {
@@ -69,7 +70,7 @@ class Update_Term extends Base_Tool {
                     'description' => 'true: set the description to empty (an empty `description` string keeps the current one). Cannot be combined with a non-empty `description`. Default false.',
                     'default'     => false,
                 ),
-            ),
+            ) + Translation_Write::term_properties(),
             'required'   => array( 'term_id', 'taxonomy' ),
         );
     }
@@ -108,7 +109,8 @@ class Update_Term extends Base_Tool {
         $before = get_term( $term_id, $taxonomy );
 
         $this->refuse_switched_off_term_route( 'POST', $taxonomy, true );
-        $data = $this->rest_request( 'POST', '/' . $namespace . '/' . $rest_base . '/' . $term_id, $params );
+        $translation = Translation_Write::plan_term( $arguments, $taxonomy, $term_id, true );
+        $data        = $this->rest_request( $translation->alone( $params, $arguments ) ? 'GET' : 'POST', '/' . $namespace . '/' . $rest_base . '/' . $term_id, $params );
 
         $result = array(
             'id'          => (int) ( $data['id'] ?? $term_id ),
@@ -119,8 +121,9 @@ class Update_Term extends Base_Tool {
             'count'       => (int) ( $data['count'] ?? 0 ),
             'taxonomy'    => $taxonomy,
         );
-        $result['changed'] = self::term_changed( $before, $result );
-        return $result;
+        $translated        = $translation->finish( $term_id );
+        $result['changed'] = self::term_changed( $before, $result ) || ! empty( $translated['translation']['changed'] );
+        return $result + $translated;
     }
 
     private function update_params( array $arguments ): array {
@@ -129,7 +132,7 @@ class Update_Term extends Base_Tool {
         if ( null !== $parent ) {
             $params['parent'] = $parent;
         }
-        if ( empty( $params ) ) {
+        if ( empty( $params ) && ! Translation_Write::asked( $arguments ) ) {
             throw new \InvalidArgumentException( 'At least one updateable field (name, slug, description, parent, clear_description) must be provided.' );
         }
         return $params;
@@ -153,6 +156,9 @@ class Update_Term extends Base_Tool {
         self::parent_param( $arguments );
         $this->precheck_other_taxonomy( $arguments, 'term_id', is_string( $arguments['taxonomy'] ?? null ) ? $arguments['taxonomy'] : '', 'update' );
         $this->refuse_switched_off_term_route( 'POST', $arguments['taxonomy'] ?? null, true );
+        if ( is_string( $arguments['taxonomy'] ?? null ) && Update_Post::is_whole_number( $arguments['term_id'] ?? null ) ) {
+            Translation_Write::plan_term( $arguments, $arguments['taxonomy'], (int) $arguments['term_id'] );
+        }
     }
 
     private function name_and_slug_params( array $arguments ): array {

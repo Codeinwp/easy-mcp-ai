@@ -80,6 +80,7 @@ class Get_Global_Styles extends Base_Tool {
             return $this->with_extras( $this->none_stored(), $arguments, $merged );
         }
 
+        Theme_Block_Styles::register();
         $request  = new \WP_REST_Request( 'GET', '/wp/v2/global-styles/' . $global_styles_id );
         $request->set_param( 'context', 'edit' );
         $response = rest_do_request( $request );

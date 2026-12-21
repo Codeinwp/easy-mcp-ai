@@ -245,8 +245,11 @@ class Get_Site_Health extends Base_Tool {
             }
             return $out;
         }
-        if ( is_bool( $value ) || is_int( $value ) || is_float( $value ) || null === $value ) {
+        if ( is_bool( $value ) || null === $value ) {
             return $value;
+        }
+        if ( is_int( $value ) || is_float( $value ) ) {
+            return Text_Redactor::redact_named_number( $value, $key );
         }
         $redacted = Text_Redactor::redact_value( self::text( $value ), $key );
         if ( is_string( $redacted ) && '' !== $root && '/' !== $root ) {

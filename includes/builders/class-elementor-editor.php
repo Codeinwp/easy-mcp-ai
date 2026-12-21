@@ -41,7 +41,9 @@ final class Elementor_Editor {
 
     const REPLACE_KINDS = array( 'text', 'html', 'code' );
 
-    const FIELD_KINDS = array( 'text', 'html', 'code', 'select', 'number', 'boolean', 'color', 'size', 'spacing', 'gap', 'gallery', 'icon' );
+    const COLOR_VALUE = '/^(?:#[0-9a-fA-F]{3,8}|rgba?\([0-9.,%\s]+\)|hsla?\([0-9.,%\s]+\)|)$/';
+
+    const FIELD_KINDS = array( 'text', 'html', 'code', 'select', 'number', 'boolean', 'color', 'size', 'spacing', 'gap', 'gallery', 'icon', 'ids', 'shadow' );
 
     const SIDES = array(
         'spacing' => array( 'top', 'right', 'bottom', 'left' ),
@@ -83,6 +85,8 @@ final class Elementor_Editor {
 
     private $v4_unloaded;
 
+    private $picked;
+
     private $refs = array();
 
     private $taken = array();
@@ -93,7 +97,7 @@ final class Elementor_Editor {
 
     private $widths_written = array();
 
-    public function __construct( callable $fields_of, callable $media, callable $nested, bool $unfiltered, bool $containers, ?callable $kses = null, ?callable $hidden = null, ?callable $v4_unavailable = null, ?callable $icons = null, ?callable $svg = null, ?callable $v4_unloaded = null ) {
+    public function __construct( callable $fields_of, callable $media, callable $nested, bool $unfiltered, bool $containers, ?callable $kses = null, ?callable $hidden = null, ?callable $v4_unavailable = null, ?callable $icons = null, ?callable $svg = null, ?callable $v4_unloaded = null, ?callable $picked = null ) {
         $this->fields_of  = $fields_of;
         $this->media      = $media;
         $this->nested     = $nested;
@@ -113,6 +117,9 @@ final class Elementor_Editor {
             return null;
         };
         $this->v4_unloaded = $v4_unloaded ?? static function (): ?array {
+            return null;
+        };
+        $this->picked = $picked ?? static function (): ?int {
             return null;
         };
     }
@@ -1592,7 +1599,7 @@ final class Elementor_Editor {
             }
             $checked = 'list' === $spec['kind'] && isset( $spec['item_fields'] ) && ( $creating || ! is_array( $stored[ $field ] ?? null ) )
                 ? $this->list_value( $spec, $value, $hint )
-                : $this->field_value( $spec, $value );
+                : $this->field_value( $spec, $value, $stored[ $field ] ?? null );
             if ( is_array( $checked ) && isset( $checked['error'] ) ) {
                 $problems[] = sprintf( 'field "%s" %s', $field, $checked['error'] );
                 continue;
@@ -1658,7 +1665,7 @@ final class Elementor_Editor {
         return \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? sprintf( ' (see `item_fields` of "%s" in wp_list_layout_elements with type "%s")', $list, $type ) : '';
     }
 
-    private function field_value( array $spec, $value ) {
+    private function field_value( array $spec, $value, $stored = null ) {
         $kind = $spec['kind'];
         if ( ! in_array( $kind, self::FIELD_KINDS, true ) ) {
             $hint = array(
@@ -1697,6 +1704,12 @@ final class Elementor_Editor {
         if ( 'gallery' === $kind ) {
             return $this->gallery_value( $value );
         }
+        if ( 'ids' === $kind ) {
+            return $this->ids_value( $spec, $value );
+        }
+        if ( 'shadow' === $kind ) {
+            return self::shadow_value( $spec, $value, $stored );
+        }
         if ( 'icon' === $kind ) {
             return 'icons' === $spec['control'] ? $this->icons_value( $spec, $value ) : self::class_icon_value( $spec, $value );
         }
@@ -1708,7 +1721,7 @@ final class Elementor_Editor {
             return self::sides_value( $spec, $value );
         }
         if ( 'color' === $kind ) {
-            $valid = is_string( $value ) && 1 === preg_match( '/^(?:#[0-9a-fA-F]{3,8}|rgba?\([0-9.,%\s]+\)|hsla?\([0-9.,%\s]+\)|)$/', $value );
+            $valid = is_string( $value ) && 1 === preg_match( self::COLOR_VALUE, $value );
             return $valid ? $value : array( 'error' => 'must be a colour such as #1a2b3c, or "" to clear it' );
         }
         if ( ! is_string( $value ) ) {
@@ -1757,6 +1770,65 @@ final class Elementor_Editor {
             );
         }
         return $images;
+    }
+
+    private function ids_value( array $spec, $value ) {
+        $picker = $spec['ids'] ?? array( 'object' => 'post', 'types' => array() );
+        $many   = ! empty( $spec['multiple'] );
+        $what   = 'term' === $picker['object'] ? 'term' : 'post';
+        $limits = array_filter( array( implode( ', ', $picker['types'] ), implode( ', ', $picker['status'] ?? array() ) ) );
+        foreach ( $picker['meta'] ?? array() as $key => $values ) {
+            $limits[] = sprintf( '%s: %s', $key, implode( ', ', $values ) );
+        }
+        $among = array() === $limits ? '' : sprintf( ' (%s)', implode( '; ', $limits ) );
+        $shape  = $many
+            ? sprintf( 'takes a list of %s IDs%s, such as [12, 15], or [] to empty it', $what, $among )
+            : sprintf( 'takes one %s ID%s, or "" or [] to empty it', $what, $among );
+        $sent   = '' === $value ? array() : ( is_array( $value ) ? $value : array( $value ) );
+        if ( array_values( $sent ) !== $sent || ( ! $many && is_array( $value ) && array() !== $value ) ) {
+            return array( 'error' => $shape );
+        }
+        $stored = array();
+        foreach ( $sent as $raw ) {
+            $id = is_int( $raw ) || ( is_string( $raw ) && ctype_digit( $raw ) ) ? (int) $raw : 0;
+            if ( $id <= 0 ) {
+                return array( 'error' => $shape );
+            }
+            $kept = ( $this->picked )( $picker, $id );
+            if ( null === $kept ) {
+                return array( 'error' => sprintf( 'holds %d, which is not the ID of a %s%s%s', $id, $what, $among, 'post' === $what ? ' that this account can read' : '' ) );
+            }
+            $stored[] = (string) $kept;
+        }
+        $stored = array_values( array_unique( $stored ) );
+        return $many ? $stored : ( $stored[0] ?? '' );
+    }
+
+    private static function shadow_value( array $spec, $value, $stored ) {
+        $parts = $spec['parts'] ?? array();
+        $names = array_keys( $parts );
+        if ( ! is_array( $value ) || array() === $value || array() !== array_diff( array_map( 'strval', array_keys( $value ) ), $names ) ) {
+            return array( 'error' => sprintf( 'takes an object of %s: numbers in pixels and `color` a colour such as rgba(0,0,0,0.5)', implode( ', ', $names ) ) );
+        }
+        $shadow = array_merge( $parts, array_intersect_key( is_array( $stored ) ? $stored : array(), $parts ) );
+        foreach ( $value as $part => $sent ) {
+            if ( 'color' === $part ) {
+                if ( '' === $sent ) {
+                    return array( 'error' => '`color` cannot be empty: Elementor writes no shadow without a colour. To remove the shadow, switch its toggle off (the field its `condition` names)' );
+                }
+                if ( ! is_string( $sent ) || 1 !== preg_match( self::COLOR_VALUE, $sent ) ) {
+                    return array( 'error' => '`color` must be a colour such as #1a2b3c or rgba(0,0,0,0.5)' );
+                }
+                $shadow['color'] = $sent;
+                continue;
+            }
+            $number = is_numeric( $sent ) && ! is_bool( $sent ) ? $sent + 0 : null;
+            if ( ! is_int( $number ) && ! ( is_float( $number ) && is_finite( $number ) ) ) {
+                return array( 'error' => sprintf( '`%s` must be a finite number of pixels', $part ) );
+            }
+            $shadow[ $part ] = $number;
+        }
+        return $shadow;
     }
 
     private function icons_value( array $spec, $value ) {

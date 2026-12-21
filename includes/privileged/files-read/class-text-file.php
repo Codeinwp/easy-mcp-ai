@@ -10,6 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Text_File {
 
     const LINE_BYTES = 8192;
+    const MAX_REDACT_BYTES = 16384;
     const BINARY_PROBE_BYTES = 8192;
     const CUT_MARKER = ' [line cut at 8192 bytes]';
 
@@ -19,6 +20,9 @@ final class Text_File {
     public $redacted_lines = 0;
     public $invalid_utf8_lines = 0;
     private $in_pem = false;
+    private $before = array();
+    private $labels = array();
+    private $raw_tail;
 
     private function __construct( $handle, int $size, int $mtime ) {
         $this->handle = $handle;
@@ -68,8 +72,21 @@ final class Text_File {
         if ( null === $raw ) {
             return null;
         }
-        $pem = $this->pem_line( $raw );
-        return null === $pem ? $this->clean( $raw ) : $pem;
+        $tail = $this->raw_tail;
+        $line = Text_Redactor::with_tail_words( (string) $tail, fn(): string => $this->redacted( $raw ) );
+        $this->remember( $raw );
+        return self::cut( $line, null !== $tail );
+    }
+
+    private function redacted( string $raw ): string {
+        return $this->pem_line( $raw ) ?? $this->clean( $raw );
+    }
+
+    private static function cut( string $line, bool $cut ): string {
+        if ( ! $cut && strlen( $line ) <= self::LINE_BYTES ) {
+            return $line;
+        }
+        return Text_Redactor::utf8_head( $line, self::LINE_BYTES ) . self::CUT_MARKER;
     }
 
     public function skip_line(): bool {
@@ -78,7 +95,17 @@ final class Text_File {
             return false;
         }
         $this->pem_line( $raw );
+        $this->remember( $raw );
         return true;
+    }
+
+    private function remember( string $raw ): void {
+        $this->before[] = $raw;
+        $this->labels[] = Text_Redactor::names_next_line( $raw );
+        if ( count( $this->before ) >= Text_Redactor::CONTEXT_LINES ) {
+            array_shift( $this->before );
+            array_shift( $this->labels );
+        }
     }
 
     private function pem_line( string $raw ): ?string {
@@ -102,17 +129,36 @@ final class Text_File {
         if ( false === $line ) {
             return null;
         }
-        if ( "\n" === substr( $line, -1 ) ) {
-            return rtrim( $line, "\r\n" );
+        $part  = $line;
+        $edge  = null;
+        $words = '';
+        while ( "\n" !== substr( $part, -1 ) ) {
+            $part = fgets( $this->handle, self::LINE_BYTES + 1 );
+            if ( false === $part ) {
+                break;
+            }
+            if ( null === $edge ) {
+                $line .= $part;
+                if ( strlen( $line ) <= self::MAX_REDACT_BYTES + 2 ) {
+                    continue;
+                }
+                $part = (string) substr( $line, self::MAX_REDACT_BYTES - Text_Redactor::WORD_EDGE_BYTES );
+                $edge = '';
+            }
+            $words = Text_Redactor::more_number_words( $words, $edge . $part, 1, true );
+            $edge  = substr( $edge . $part, -Text_Redactor::WORD_EDGE_BYTES );
         }
-        if ( feof( $this->handle ) ) {
-            return rtrim( $line, "\r" );
+        $line           = rtrim( $line, "\r\n" );
+        $this->raw_tail = null;
+        if ( null !== $edge ) {
+            $this->raw_tail = Text_Redactor::more_number_words( $words, $edge, 1, false );
+        } elseif ( strlen( $line ) > self::MAX_REDACT_BYTES ) {
+            $this->raw_tail = Text_Redactor::number_words( $line, self::MAX_REDACT_BYTES - Text_Redactor::WORD_EDGE_BYTES );
         }
-        do {
-            $rest = fgets( $this->handle, self::LINE_BYTES + 1 );
-        } while ( false !== $rest && "\n" !== substr( $rest, -1 ) );
-        $cut = function_exists( 'mb_strcut' ) ? mb_strcut( $line, 0, strlen( $line ), 'UTF-8' ) : $line;
-        return $cut . self::CUT_MARKER;
+        if ( null !== $this->raw_tail ) {
+            $line = Text_Redactor::utf8_head( $line, self::MAX_REDACT_BYTES );
+        }
+        return $line;
     }
 
     public function clean( string $line ): string {
@@ -120,7 +166,7 @@ final class Text_File {
             ++$this->invalid_utf8_lines;
             $line = self::to_utf8( $line );
         }
-        $redacted = self::redact( $line );
+        $redacted = self::redact( Text_Redactor::redact_after( Text_Redactor::lines_named_from( $this->before, $this->labels ), $line ) );
         if ( $redacted !== $line ) {
             ++$this->redacted_lines;
         }

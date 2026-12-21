@@ -81,6 +81,9 @@ final class Unseen_Abilities {
                 ? Dynamic_Tool_Registrar::normalize_identifier( (string) strstr( $parsed['name'], '/', true ) )
                 : $parsed['plugin'];
             foreach ( Vendor_Abilities::CLASSES as $class ) {
+                if ( 'single' === $parsed['kind'] && $class::always_registered( $parsed['name'] ) ) {
+                    continue;
+                }
                 if ( Dynamic_Tool_Registrar::normalize_identifier( rtrim( $class::PREFIX, '/' ) ) === $prefix && $class::plugin_loaded() && ! $class::own_abilities_registered() ) {
                     $vendors[ $class::VENDOR ] = true;
                 }

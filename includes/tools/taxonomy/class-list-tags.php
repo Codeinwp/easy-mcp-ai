@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Taxonomy;
 
+use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -71,12 +72,13 @@ class List_Tags extends Base_Tool {
                     'description' => 'Whether to hide tags with no posts assigned. Default false.',
                     'default'     => false,
                 ),
-            ),
+            ) + Translation_Read::term_properties(),
         );
     }
 
     public function execute( array $arguments ) {
-        $params = array();
+        $params   = array();
+        $language = Translation_Read::term_query_args( $arguments, 'post_tag' );
 
         $params['per_page'] = isset( $arguments['per_page'] ) ? min( 100, max( 1, absint( $arguments['per_page'] ) ) ) : 100;
         $params['page']     = isset( $arguments['page'] ) ? absint( $arguments['page'] ) : 1;
@@ -102,7 +104,7 @@ class List_Tags extends Base_Tool {
             $request->set_param( $key, $value );
         }
 
-        $response = rest_do_request( $request );
+        $response = Translation_Read::list_terms( $request, 'post_tag', $language );
 
         if ( $response->is_error() ) {
             $error = $response->as_error();
@@ -129,7 +131,7 @@ class List_Tags extends Base_Tool {
         }
 
         return array_merge(
-            array( 'tags' => $result ),
+            array( 'tags' => Translation_Read::label_term_rows( $result, 'post_tag' ) ),
             $this->pagination_meta( $response, $params['page'], $params['per_page'], count( $tags ) )
         );
     }

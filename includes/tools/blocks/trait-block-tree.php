@@ -89,7 +89,7 @@ trait Block_Tree {
             $segments = array_merge( $parent, array( $position ) );
             $children = ( isset( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ) ? $block['innerBlocks'] : array();
             $count    = count( $this->addressable_indexes( $children ) );
-            $attrs    = ( isset( $block['attrs'] ) && is_array( $block['attrs'] ) && ! empty( $block['attrs'] ) ) ? $block['attrs'] : new \stdClass();
+            $attrs    = ( isset( $block['attrs'] ) && is_array( $block['attrs'] ) && ! empty( $block['attrs'] ) ) ? Stored_Block_Settings::restore( $block ) : new \stdClass();
 
             $item = array(
                 'path'               => implode( '.', $segments ),
@@ -175,7 +175,7 @@ trait Block_Tree {
     }
 
     protected function parse_markup_for_insert( $markup, $label, $post_type ) {
-        $blocks = parse_blocks( (string) $markup );
+        $blocks = Stored_Block_Settings::attach( parse_blocks( (string) $markup ), (string) $markup );
         $out    = array();
         foreach ( $blocks as $block ) {
             if ( empty( $block['blockName'] ) ) {

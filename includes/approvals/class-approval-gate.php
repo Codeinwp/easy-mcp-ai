@@ -607,14 +607,19 @@ class Approval_Gate {
                     'method' => 'elicitation/create',
                     'params' => array(
                         'mode'            => 'form',
-                        'message'         => sprintf( 'Approval required: %s', $row['preview'] ),
+                        'message'         => sprintf(
+                            /* translators: %s: one-line summary of the operation waiting for approval. */
+                            __( 'Approval required: %s', 'easy-mcp-ai' ),
+                            $row['preview']
+                        ),
                         'requestedSchema' => array(
                             'type'       => 'object',
                             'properties' => array(
                                 'decision' => array(
                                     'type'        => 'string',
-                                    'title'       => 'Decision',
-                                    'description' => 'approve to run this operation, deny to refuse it',
+                                    'title'       => __( 'Decision', 'easy-mcp-ai' ),
+                                    /* translators: "approve" and "deny" are the two choices the AI client shows, exactly as written: keep both words in English. */
+                                    'description' => __( 'approve to run this operation, deny to refuse it', 'easy-mcp-ai' ),
                                     'enum'        => array( 'approve', 'deny' ),
                                 ),
                             ),
@@ -700,16 +705,16 @@ class Approval_Gate {
     public function decide_from_card( $approval_id, $secret, array $identity, $approve ) {
         $row = preg_match( '/^[0-9a-f-]{36}$/', (string) $approval_id ) ? $this->store->find( (string) $approval_id ) : null;
         if ( ! $row || ! $this->row_is_valid( $row, $identity ) ) {
-            return array( 'ok' => false, 'message' => 'Unknown or expired approval, or it belongs to another credential.' );
+            return array( 'ok' => false, 'message' => __( 'Unknown or expired approval, or it belongs to another credential.', 'easy-mcp-ai' ) );
         }
         if ( self::STATUS_PENDING !== $row['status'] ) {
-            return array( 'ok' => false, 'message' => 'This approval was already decided.' );
+            return array( 'ok' => false, 'message' => __( 'This approval was already decided.', 'easy-mcp-ai' ) );
         }
         if ( '' === (string) $row['card_secret_hash'] || ! hash_equals( (string) $row['card_secret_hash'], hash( 'sha256', (string) $secret ) ) ) {
-            return array( 'ok' => false, 'message' => 'The card secret does not match this approval.' );
+            return array( 'ok' => false, 'message' => __( 'The card secret does not match this approval.', 'easy-mcp-ai' ) );
         }
         if ( ! $this->store->decide( $row['approval_id'], $approve ? self::STATUS_APPROVED : self::STATUS_DENIED, (int) $identity['wp_user_id'], self::VIA_CARD, $this->now_mysql() ) ) {
-            return array( 'ok' => false, 'message' => 'This approval was decided elsewhere first.' );
+            return array( 'ok' => false, 'message' => __( 'This approval was decided elsewhere first.', 'easy-mcp-ai' ) );
         }
         return array( 'ok' => true, 'message' => $approve ? 'Approved; call the original tool again to run it.' : 'Denied.' );
     }

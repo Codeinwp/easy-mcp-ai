@@ -56,6 +56,14 @@ abstract class Meta_Field_Provider {
         return '';
     }
 
+    public function mirrored_field( string $key ): string {
+        return '';
+    }
+
+    public function hands_off_to_tool( string $field ): bool {
+        return true;
+    }
+
     public function write_tool_for( string $key ): string {
         return array_key_exists( $key, $this->get_fields() ) ? (string) $this->get_dedicated_tool() : '';
     }

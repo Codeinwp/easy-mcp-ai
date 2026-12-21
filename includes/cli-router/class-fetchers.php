@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\Cli_Router;
 
 use Easy_MCP_AI\Drafts\Strict_Ceiling;
 use Easy_MCP_AI\Drafts\Strict_Refusal;
+use Easy_MCP_AI\Tools\Users\Site_Users;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -147,7 +148,7 @@ final class Fetchers {
             return false;
         }
         if ( ! is_string( $arg ) ) {
-            return \get_user_by( 'login', true === $arg ? '1' : ( is_scalar( $arg ) && false !== $arg ? (string) $arg : '' ) );
+            return self::user_by( 'login', true === $arg ? '1' : ( is_scalar( $arg ) && false !== $arg ? (string) $arg : '' ) );
         }
         if ( is_numeric( $arg ) ) {
             return self::user_by_id( $arg, $out );
@@ -155,12 +156,16 @@ final class Fetchers {
         if ( function_exists( 'is_email' ) && \is_email( $arg ) ) {
             return self::user_by_email( $arg );
         }
-        return \get_user_by( 'login', $arg );
+        return self::user_by( 'login', $arg );
+    }
+
+    private static function user_by( string $field, string $value ) {
+        return Site_Users::reachable( \get_user_by( $field, $value ) );
     }
 
     private static function user_by_id( string $arg, ?Output $out ) {
-        $check = \get_user_by( 'login', $arg );
-        $user  = \get_user_by( 'id', $arg );
+        $check = self::user_by( 'login', $arg );
+        $user  = self::user_by( 'id', $arg );
         if ( $check && $user && null !== $out ) {
             $out->warning( sprintf( self::USER_AMBIGUOUS, $arg ) );
         }
@@ -168,9 +173,9 @@ final class Fetchers {
     }
 
     private static function user_by_email( string $arg ) {
-        $user = \get_user_by( 'email', $arg );
+        $user = self::user_by( 'email', $arg );
         if ( ! $user ) {
-            $user = \get_user_by( 'login', $arg );
+            $user = self::user_by( 'login', $arg );
         }
         return $user;
     }
