@@ -3,7 +3,7 @@
  * Plugin Name: Easy MCP AI - Connector for Claude, ChatGPT & SEO Data
  * Plugin URI:  https://easymcpai.com
  * Description: Connect Claude, ChatGPT & any AI to WordPress. Manage your entire site by chat: content, media, GA4, Search Console, SEO & more. 450+ tools. Free.
- * Version:     2.8.0
+ * Version:     2.9.0
  * Author:      EasyMCPAI
  * Author URI:  https://easymcpai.com/
  * License:     GPL-2.0-or-later
@@ -27,6 +27,11 @@ require_once __DIR__ . '/includes/functions.php';
 
 $GLOBALS['easy_mcp_ai_ini_memory_limit'] = ini_get( 'memory_limit' );
 
+$easy_mcp_ai_short_path = (string) Easy_MCP_AI\Config::get( 'mcp_path' );
+if ( '' !== $easy_mcp_ai_short_path ) {
+    Easy_MCP_AI\MCP\Public_Path::route_request();
+}
+
 if ( isset( $_SERVER['REQUEST_URI'] ) && false !== stripos( rawurldecode( (string) $_SERVER['REQUEST_URI'] ), '/easy-mcp-ai' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only path match, not stored/output.
     Easy_MCP_AI\Memory_Failures::watch();
 }
@@ -48,6 +53,7 @@ unset( $easy_mcp_ai_rest_route, $easy_mcp_ai_path, $easy_mcp_ai_method, $easy_mc
 
 if ( isset( $_SERVER['REQUEST_URI'] ) ) {
     $easy_mcp_ai_req = (string) $_SERVER['REQUEST_URI']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only path match, not stored/output.
+    $easy_mcp_ai_short_return = '#/' . $easy_mcp_ai_short_path . '/authorize/*(?:[?&\#]|$)#D';
     $easy_mcp_ai_own = (
         false !== strpos( $easy_mcp_ai_req, '/.well-known/oauth-' )
         || false !== strpos( $easy_mcp_ai_req, '/.well-known/openid-configuration' )
@@ -79,6 +85,7 @@ if ( isset( $_SERVER['REQUEST_URI'] ) ) {
             false !== strpos( $easy_mcp_ai_decoded, '/easy-mcp-ai/v1/' )
             || false !== strpos( $easy_mcp_ai_decoded, 'easy_mcp_ai_oauth=' )
             || false !== strpos( $easy_mcp_ai_decoded, '/easy-mcp-ai/authorize' )
+            || ( '' !== $easy_mcp_ai_short_path && 1 === preg_match( $easy_mcp_ai_short_return, $easy_mcp_ai_decoded ) )
         );
         unset( $easy_mcp_ai_decoded );
     }
@@ -96,7 +103,8 @@ if ( isset( $_SERVER['REQUEST_URI'] ) ) {
         foreach ( array( $easy_mcp_ai_rt, rawurldecode( $easy_mcp_ai_rt ) ) as $easy_mcp_ai_candidate ) {
             if ( false !== strpos( $easy_mcp_ai_candidate, '/easy-mcp-ai/v1/' )
                 || false !== strpos( $easy_mcp_ai_candidate, 'easy_mcp_ai_oauth=' )
-                || false !== strpos( $easy_mcp_ai_candidate, '/easy-mcp-ai/authorize' ) ) {
+                || false !== strpos( $easy_mcp_ai_candidate, '/easy-mcp-ai/authorize' )
+                || ( '' !== $easy_mcp_ai_short_path && 1 === preg_match( $easy_mcp_ai_short_return, $easy_mcp_ai_candidate ) ) ) {
                 $easy_mcp_ai_own = true;
                 break;
             }
@@ -128,10 +136,11 @@ if ( isset( $_SERVER['REQUEST_URI'] ) ) {
             unset( $easy_mcp_ai_hdrs );
         }
     }
-    unset( $easy_mcp_ai_req, $easy_mcp_ai_own );
+    unset( $easy_mcp_ai_req, $easy_mcp_ai_own, $easy_mcp_ai_short_return );
 }
+unset( $easy_mcp_ai_short_path );
 
-define( 'EASY_MCP_AI_VERSION', '2.8.0' );
+define( 'EASY_MCP_AI_VERSION', '2.9.0' );
 define( 'EASY_MCP_AI_PLUGIN_FILE', __FILE__ );
 define( 'EASY_MCP_AI_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EASY_MCP_AI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

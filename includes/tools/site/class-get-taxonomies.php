@@ -15,7 +15,7 @@ class Get_Taxonomies extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists the registered WordPress taxonomies (built-in and plugin-added) the tools can reach: those with REST API access enabled, then public taxonomies hidden from the REST API (`rest_api: false`) that belong to a hidden post type the CPT tools open; the term tools reach those by their slug. Returns { taxonomies: [{ slug, name, description, rest_base, types (post types it applies to), hierarchical, rest_api }] }. `hierarchical=true` means terms support parent/child nesting (like categories); `hierarchical=false` means flat (like tags). Use `rest_base` when calling REST taxonomy endpoints directly.';
+        return 'Lists the registered WordPress taxonomies (built-in and plugin-added) the tools can reach: those with REST API access enabled, then taxonomies hidden from the REST API (`rest_api: false`) that have an admin screen, a private one only for a user who can assign its terms; the term tools reach those by their slug. Returns { taxonomies: [{ slug, name, description, rest_base, types (post types it applies to), hierarchical, rest_api }] }. `hierarchical=true` means terms support parent/child nesting (like categories); `hierarchical=false` means flat (like tags). Use `rest_base` when calling REST taxonomy endpoints directly.';
     }
 
     public function get_category() {

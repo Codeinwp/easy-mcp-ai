@@ -9,9 +9,13 @@ final class Role_Ceiling {
 
     const ACCOUNT_CAPS = array( 'edit_user', 'promote_user', 'delete_user', 'remove_user' );
 
+    const LIMIT_NAME = 'this connection\'s role limit';
+
     private static $allowed = array();
 
     private static $record = array();
+
+    private static $asking = 0;
 
     public static function apply( int $user_id, array $roles ): void {
         $site_roles = Connect_Policy::site_roles();
@@ -23,12 +27,17 @@ final class Role_Ceiling {
                 }
             }
         }
-        self::$allowed[ $user_id ] = $allowed;
+        self::$allowed[ $user_id ] = self::with_core_grants( $allowed );
         self::$record[ $user_id ]  = array_fill_keys( $roles, true );
         if ( false === \has_filter( 'map_meta_cap', array( self::class, 'filter' ) ) ) {
             \add_filter( 'map_meta_cap', array( self::class, 'filter' ), PHP_INT_MAX, 4 );
         }
         self::refresh_user_setup( $user_id );
+    }
+
+    private static function with_core_grants( array $allowed ): array {
+        $allowed = \wp_maybe_grant_resume_extensions_caps( \wp_maybe_grant_install_languages_cap( $allowed ) );
+        return \is_multisite() ? $allowed : \wp_maybe_grant_site_health_caps( $allowed, array(), array(), new \WP_User() );
     }
 
     public static function lift( int $user_id ): void {
@@ -59,9 +68,25 @@ final class Role_Ceiling {
         return isset( self::$allowed[ $user_id ] );
     }
 
+    public static function who_lacks( string $cap, string $account ): string {
+        return self::refuses( (int) \get_current_user_id(), $cap ) ? self::LIMIT_NAME : $account;
+    }
+
+    public static function refuses( int $user_id, string $cap ): bool {
+        if ( ! self::is_limited( $user_id ) || ! in_array( 'do_not_allow', \map_meta_cap( $cap, $user_id ), true ) ) {
+            return false;
+        }
+        self::$asking = $user_id;
+        try {
+            return \user_can( $user_id, $cap );
+        } finally {
+            self::$asking = 0;
+        }
+    }
+
     public static function filter( $caps, $cap, $user_id, $args = array() ) {
         $user_id = (int) $user_id;
-        if ( ! isset( self::$allowed[ $user_id ] ) || ! is_array( $caps ) ) {
+        if ( ! isset( self::$allowed[ $user_id ] ) || self::$asking === $user_id || ! is_array( $caps ) ) {
             return $caps;
         }
         if ( in_array( $cap, self::ACCOUNT_CAPS, true ) && isset( $args[0] ) && (int) $args[0] === $user_id ) {

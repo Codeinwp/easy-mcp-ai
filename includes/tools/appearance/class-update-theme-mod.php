@@ -16,7 +16,7 @@ class Update_Theme_Mod extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Changes one theme mod of the active theme, as publishing it in Appearance → Customize does: the setting\'s own validation and sanitizing run. `key` must be a Customizer setting the theme or a plugin registers (wp_get_theme_mods with include_editable: true lists them, with defaults and choices). On the Astra and GeneratePress themes, the theme\'s own settings are accepted too: keys of its options, sent as astra-settings[<name>] (for example astra-settings[footer-copyright-editor]) or generate_settings[<name>] and generate_spacing_settings[<name>] (for example generate_settings[container_width]); include_editable with search lists them; send `value` in the shape the setting stores (see its default): an object or list when the default is one (it replaces the stored value whole), otherwise a string, number or boolean. Refused, with nothing written: unknown keys, site options, menu locations, custom_css_post_id, Additional CSS (use wp_update_custom_css), values of another shape and values the setting rejects. Live: { published: true, changed, key, previous, value, stored, warning?, also_changed? } — `changed` is whether the setting\'s own theme mod changed: false when the value, as the setting sanitizes it, was already stored. Not live: { published: false, staged: true, key, value, checked, preview_url, share_url, message, reason?, also_changed? } — with publish: false, or when this site stops the Customizer outside its own screen or the setting stores nothing for a changed value (`reason`), the change waits in the Customizer draft for a person to publish at preview_url (login required); share_url shows it on the site to anyone with the link, until it is published. `also_changed` lists the options and theme mods the theme\'s or a plugin\'s save code changed during the call besides this one (names and actions only); it is absent when there were none.';
+        return 'Changes one theme mod of the active theme, as publishing it in Appearance → Customize does: the setting\'s own validation and sanitizing run. `key` must be a Customizer setting the theme or a plugin registers (wp_get_theme_mods with include_editable: true lists them, with defaults and choices). On Astra and GeneratePress, the theme\'s own settings are accepted too: keys of its options, sent as astra-settings[<name>], or generate_settings[<name>] and generate_spacing_settings[<name>] (for example generate_settings[container_width]); include_editable with search lists them. On Flatsome, the options of its Advanced screen are accepted too; those only that screen has have no draft, so publish: false is refused. Send `value` in the shape the setting stores (see its default): an object or list when the default is one (it replaces the stored value whole), otherwise a string, number or boolean. Refused, with nothing written: unknown keys, site options, menu locations, custom_css_post_id, Additional CSS (use wp_update_custom_css), values of another shape and values the setting rejects. Live: { published: true, changed, key, previous, value, stored, warning?, also_changed? } — `changed` is whether the setting\'s own theme mod changed: false when the value, as the setting sanitizes it, was already stored. Not live: { published: false, staged: true, key, value, checked, preview_url, share_url, message, reason?, also_changed? } — with publish: false, or when this site stops the Customizer outside its own screen or the setting stores nothing for a changed value (`reason`), the change waits in the Customizer draft for a person to publish at preview_url (login required); share_url shows it on the site to anyone with the link, until it is published. `also_changed` lists the options and theme mods the theme\'s or a plugin\'s save code changed during the call besides this one (names and actions only); it is absent when there were none.';
     }
 
     public function get_category() {
@@ -42,7 +42,7 @@ class Update_Theme_Mod extends Base_Tool {
             'properties' => array(
                 'key'     => array(
                     'type'        => 'string',
-                    'description' => 'Customizer setting id of the theme mod to change; on Astra also astra-settings[<name>], on GeneratePress generate_settings[<name>] and generate_spacing_settings[<name>].',
+                    'description' => 'Customizer setting id of the theme mod to change; on Astra also astra-settings[<name>], on GeneratePress generate_settings[<name>] and generate_spacing_settings[<name>], on Flatsome also the options of its Advanced screen.',
                 ),
                 'value'   => array(
                     'description' => 'New value, in the shape the setting stores (see its default): an object or list when the default is one, otherwise a string, number or boolean.',
@@ -59,7 +59,7 @@ class Update_Theme_Mod extends Base_Tool {
                 ),
                 'publish' => array(
                     'type'        => 'boolean',
-                    'description' => 'Make the change live (default true). false stages it in the Customizer draft for a person to review and publish.',
+                    'description' => 'Make the change live (default true). false stages it in the Customizer draft for a person to review and publish; refused for an option only Flatsome\'s Advanced screen has.',
                 ),
             ),
             'required'   => array( 'key', 'value' ),
@@ -85,6 +85,16 @@ class Update_Theme_Mod extends Base_Tool {
             throw $denied;
         }
         Customizer_Settings::assert_can_customize();
+        $advanced = $publish ? Flatsome_Advanced_Options::find( $key ) : null;
+        if ( null !== $advanced ) {
+            $watch = Customizer_Side_Changes::watch();
+            try {
+                $result = Flatsome_Advanced_Options::update( $advanced, $value );
+            } finally {
+                $watch->stop();
+            }
+            return $watch->add_to( $result, array( $key ), array( 'rewrite_rules' ) );
+        }
         if ( ! Customizer_Settings::is_customizer_available() || ! Customizer_Changeset::is_available() ) {
             throw new \RuntimeException( Customizer_Settings::NO_CUSTOMIZER );
         }
@@ -143,6 +153,10 @@ class Update_Theme_Mod extends Base_Tool {
                     $setting = Customizer_Settings::resolve_writable_setting( $manager, $key );
                     $value = Theme_Mod_Value::conform( (string) $setting->id, $setting->default, $value );
                     Customizer_Settings::validate_value( $manager, $setting, $value );
+                    $refusal = $publish || null === Flatsome_Advanced_Options::find( $key ) ? null : Flatsome_Advanced_Options::html_refusal( $key, $value );
+                    if ( null !== $refusal ) {
+                        throw $refusal;
+                    }
                     $checked = $setting;
 
                     return $publish
@@ -152,6 +166,9 @@ class Update_Theme_Mod extends Base_Tool {
             );
         } catch ( \Throwable $e ) {
             if ( $unknown || ( $entered && null === $checked ) ) {
+                throw $e;
+            }
+            if ( null !== Flatsome_Advanced_Options::find( $key ) ) {
                 throw $e;
             }
             return self::staged( null === $checked ? $key : (string) $checked->id, $value, null !== $checked, $e );

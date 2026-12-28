@@ -64,7 +64,7 @@ class Change_Recorder {
         'default_category', 'default_comment_status', 'default_ping_status',
         'posts_per_page', 'date_format', 'time_format', 'start_of_week',
         'timezone_string', 'permalink_structure', 'show_on_front', 'page_on_front', 'page_for_posts',
-        'site_icon', 'site_logo',
+        'site_icon', 'site_logo', 'wp_page_for_privacy_policy',
         'easy_mcp_ai_force_draft_on_create', 'easy_mcp_ai_draft_mode', 'easy_mcp_ai_disabled_tools', 'easy_mcp_ai_enabled_tools', 'easy_mcp_ai_allowed_tool_patterns',
     );
 
@@ -75,10 +75,12 @@ class Change_Recorder {
         'easy_mcp_ai_layout_lock_',
         'easy_mcp_ai_yoast_settings_lock', 'easy_mcp_ai_rank_math_settings_lock',
         'easy_mcp_ai_aioseo_settings_lock',
+        'easy_mcp_ai_yoast_llms_txt_lock',
         'easy_mcp_ai_squirrly_settings_lock',
         'easy_mcp_ai_divi_options_lock',
         'easy_mcp_ai_divi_global_data_lock',
         'easy_mcp_ai_w3tc_settings_lock',
+        'easy_mcp_ai_litespeed_settings_lock',
         'easy_mcp_ai_essential_addons_lock',
         'easy_mcp_ai_premium_addons_lock',
         'easy_mcp_ai_happy_addons_lock',
@@ -92,7 +94,10 @@ class Change_Recorder {
         'easy_mcp_ai_oceanwp_modules_lock',
         'easy_mcp_ai_jetengine_data_lock',
         'easy_mcp_ai_jetengine_profile_builder_lock',
+        'easy_mcp_ai_ase_lock',
+        'admin_site_enhancements_extra',
         'easy_mcp_ai_estatik_lock',
+        'easy_mcp_ai_tablepress_tables_lock',
         'easy_mcp_ai_swatches_lock',
         'easy_mcp_ai_yithwishlist_lock',
         'easy_mcp_ai_cptui_lock_',
@@ -101,6 +106,7 @@ class Change_Recorder {
         'easy_mcp_ai_givewp_refund_lock_',
         'easy_mcp_ai_linkwhisper_rule_lock_',
         'easy_mcp_ai_theme_mods_lock',
+        'easy_mcp_ai_wpvivid_lock', 'wpvivid_task_list', 'wpvivid_backup_list', 'clean_task',
         'easy_mcp_ai_widgets_lock',
         'easy_mcp_ai_cloud_register', 'easy_mcp_ai_cloud_key', 'easy_mcp_ai_cloud_site_id',
         'easy_mcp_ai_tool_policy_lock',
@@ -117,7 +123,7 @@ class Change_Recorder {
         'easy_mcp_ai_learnpress_enable_pending', 'easy_mcp_ai_elementor_enable_pending', 'easy_mcp_ai_abilities_tick_lock',
         'easy_mcp_ai_approval_void_',
         'easy_mcp_ai_oauth_site_host', 'easy_mcp_ai_oauth_cimd_state', 'easy_mcp_ai_oauth_cimd_checked_since', 'easy_mcp_ai_oauth_root_discovery',
-        'easy_mcp_ai_diagnostics_last_run', 'easy_mcp_ai_header_probe_secret', 'easy_mcp_ai_rest_auth_observed',
+        'easy_mcp_ai_diagnostics_last_run', 'easy_mcp_ai_diagnostics_switches', 'easy_mcp_ai_header_probe_secret', 'easy_mcp_ai_rest_auth_observed',
         'easy_mcp_ai_gsc_sites_cache', 'easy_mcp_ai_gsc_sites_cache_owner',
         'easy_mcp_ai_ga_properties_cache', 'easy_mcp_ai_ga_properties_cache_owner', 'easy_mcp_ai_external_data_balances',
         'easy_mcp_ai_skills_release', 'easy_mcp_ai_skills_state',
@@ -362,10 +368,7 @@ class Change_Recorder {
         if ( (string) $data['post_content'] === $old ) {
             return;
         }
-        if ( ! $this->revisions_available( $existing ) ) {
-            return;
-        }
-        $revision = $this->latest_saved_revision( $post_id );
+        $revision = Revision_Baseline::keeps_previous( $existing ) ? $this->latest_saved_revision( $post_id ) : null;
         if ( $revision && isset( $revision->post_content ) && (string) $revision->post_content === $old ) {
             $this->post_content_source_before[ $post_id ] = array( 'content_revision_id' => (int) $revision->ID );
             return;
@@ -433,18 +436,16 @@ class Change_Recorder {
             return;
         }
 
-        if ( is_array( $changed ) && in_array( 'post_content', $changed, true ) && ! $this->revisions_available( $post ) ) {
-            $after = is_array( $after ) ? $after : array();
-            $after['content_capture'] = __( 'unavailable — this content type does not keep revisions, or revisions are switched off, so the previous body text was not stored anywhere', 'easy-mcp-ai' );
-        }
-
-        if ( 'update' === $action && is_array( $content_source ) && is_array( $before )
-            && in_array( 'post_content', $changed, true )
-        ) {
+        $body_changed = in_array( 'post_content', $changed, true );
+        $previous     = Revision_Baseline::keeps_previous( $post );
+        if ( 'update' === $action && is_array( $content_source ) && $body_changed ) {
             $before = array_merge( $before, $content_source );
         }
+        if ( $body_changed && ! $previous ) {
+            list( $before, $after ) = $this->keep_bodies( $post, $before, $after );
+        }
 
-        $row_id = $this->write_row( array(
+        $row    = array(
             'action'         => $action,
             'object_type'    => 'post',
             'object_id'      => (string) $post_id,
@@ -453,17 +454,39 @@ class Change_Recorder {
             'after_value'    => $after,
             'changed_fields' => $changed,
             'revision_id'    => $this->latest_revision_id( $post_id ),
-        ) );
+        );
+        $row_id = $this->write_row( $row );
 
         if ( $row_id ) {
             $this->pending_revision_links[ $post_id ] = (int) $row_id;
+            if ( 'update' === $action && ! $previous ) {
+                $this->report_kept( (int) $row_id, $row );
+            }
         }
 
         unset( $this->post_before[ $post_id ] );
     }
 
-    private function revisions_available( $post ) {
-        return ! is_object( $post ) || Revision_Baseline::keeps_revisions( $post );
+    private function keep_bodies( $post, $before, array $after ): array {
+        $body = (string) ( $post->post_content ?? '' );
+        $kept = Revision_Baseline::keeps_revisions( $post ) || Rebuild_Planner::rebuilds_type( (string) ( $post->post_type ?? '' ) );
+        if ( ! $kept || ! isset( $before['post_content'] ) ) {
+            unset( $before['post_content'] );
+            $after['content_capture'] = __( 'unavailable — this content type does not keep revisions, or revisions are switched off, so the previous body text was not stored anywhere', 'easy-mcp-ai' );
+            return array( $before, $after );
+        }
+        if ( max( strlen( $before['post_content'] ), strlen( $body ) ) > Change_Redactor::MAX_BYTES ) {
+            unset( $before['post_content'] );
+            $after['content_capture'] = __( 'unavailable — WordPress keeps no revision of the previous body text, and the body before or after this change is over 256 KB, the most change history keeps, so it was not stored anywhere', 'easy-mcp-ai' );
+            return array( $before, $after );
+        }
+        $after['post_content'] = $body;
+        return array( $before, $after );
+    }
+
+    private function report_kept( int $row_id, array $row ): void {
+        $fields = Rebuild_Planner::restorable_fields( self::stored_values( array( 'id' => $row_id ) + $row ) );
+        Revision_Baseline::kept_by_history( (int) $row['object_id'], preg_replace( '/^post_/', '', $fields ) );
     }
 
     public function on_wp_after_insert_post( $post_id, $post, $update, $post_before ) {
@@ -564,7 +587,7 @@ class Change_Recorder {
         if ( ! $changed ) {
             return;
         }
-        $this->write_row( array(
+        $row    = array(
             'action'         => 'update',
             'object_type'    => 'post',
             'object_id'      => (string) $post_id,
@@ -572,7 +595,11 @@ class Change_Recorder {
             'before_value'   => $before,
             'after_value'    => $after,
             'changed_fields' => $changed,
-        ) );
+        );
+        $row_id = $this->write_row( $row );
+        if ( $row_id ) {
+            $this->report_kept( (int) $row_id, $row );
+        }
     }
 
     public function on_delete_attachment( $post_id ) {

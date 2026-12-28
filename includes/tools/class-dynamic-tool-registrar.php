@@ -10,6 +10,7 @@ class Dynamic_Tool_Registrar {
     const NAMESPACE_CAPABILITIES = array(
         'cartflows' => 'cartflows_manage_flows_steps',
         'akismet'   => 'moderate_comments',
+        'wp-rocket' => 'rocket_manage_options',
     );
 
     public function register_to( Tool_Registry $registry ) {
@@ -53,12 +54,12 @@ class Dynamic_Tool_Registrar {
                 $description .= ' ' . $policy_note;
             }
 
-            $raw_input_schema  = method_exists( $ability, 'get_input_schema' ) ? $ability->get_input_schema() : null;
+            $raw_input_schema  = method_exists( $ability, 'get_input_schema' ) ? \Easy_MCP_AI\Compat\Vendor_Abilities::readable_schema( $ability->get_input_schema() ) : null;
             $raw_input_schema  = Ability_Input_Policy::strip_schema( $slug, $raw_input_schema );
             $input_needs_wrap  = self::schema_needs_value_wrapper( $raw_input_schema );
             $input_schema      = self::finalize_input_schema( $raw_input_schema );
 
-            $raw_output_schema = method_exists( $ability, 'get_output_schema' ) ? $ability->get_output_schema() : null;
+            $raw_output_schema = method_exists( $ability, 'get_output_schema' ) ? \Easy_MCP_AI\Compat\Vendor_Abilities::readable_schema( $ability->get_output_schema() ) : null;
             $output_needs_wrap = self::schema_needs_value_wrapper( $raw_output_schema );
             $output_schema     = self::finalize_output_schema( $raw_output_schema );
 
@@ -88,14 +89,37 @@ class Dynamic_Tool_Registrar {
                     $nf_before = \Easy_MCP_AI\Compat\Ninja_Forms_Abilities::before( $captured_slug, $exec_args );
                     $sf_before = \Easy_MCP_AI\Compat\Sureforms_Replies::before( $captured_slug, $exec_args );
                     $wc_before = \Easy_MCP_AI\Compat\Wpcode_Replies::snapshot( $captured_slug, $exec_args );
+                    $sr_before = \Easy_MCP_AI\Compat\Surerank_Replies::before( $captured_slug, $exec_args );
+                    $ss_before = \Easy_MCP_AI\Compat\Siteseo_Replies::before( $captured_slug, $exec_args );
+                    $rm_before = \Easy_MCP_AI\Compat\Wprm_Replies::before( $captured_slug, $exec_args );
+                    $wr_before = Ability_Input_Policy::ROCKET_SETTER === $captured_slug ? \Easy_MCP_AI\Compat\Wp_Rocket_Replies::stored() : null;
+                    $is_acpt   = 0 === strpos( $captured_slug, 'acpt/' );
+                    $ac_before = $is_acpt ? \Easy_MCP_AI\Compat\Acpt_Replies::before( $captured_slug, $exec_args ) : null;
                     $result    = $ability->execute( $exec_args );
+                    $is_elementor = 0 === strpos( $captured_slug, 'elementor/' );
                     if ( \is_wp_error( $result ) ) {
-                        throw self::error_of( $result );
+                        throw ( $is_elementor ? \Easy_MCP_AI\Compat\Elementor_Classic_Widgets::refusal( $captured_slug, $exec_args, $result ) : null ) ?? self::error_of( $result );
                     }
                     $result = \Easy_MCP_AI\Compat\Ninja_Forms_Abilities::reply( $captured_slug, $exec_args, $result, $nf_before );
                     $result = \Easy_MCP_AI\Compat\Sureforms_Replies::reply( $captured_slug, $exec_args, $result, $sf_before );
                     $result = \Easy_MCP_AI\Compat\Wpforms_Replies::reply( $captured_slug, $exec_args, $result );
                     $result = \Easy_MCP_AI\Compat\Wpcode_Replies::reply( $captured_slug, $exec_args, $result, $wc_before );
+                    $result = \Easy_MCP_AI\Compat\Surerank_Replies::reply( $captured_slug, $exec_args, $result, $sr_before );
+                    $result = \Easy_MCP_AI\Compat\Siteseo_Replies::reply( $captured_slug, $exec_args, $result, $ss_before );
+                    if ( 'mailpoet/update-newsletter-draft' === $captured_slug ) {
+                        $result = \Easy_MCP_AI\Compat\Mailpoet_Replies::update_reply( $exec_args, $result );
+                    }
+                    $result = \Easy_MCP_AI\Compat\Wprm_Replies::reply( $exec_args, $result, $rm_before );
+                    if ( null !== $wr_before ) {
+                        $result = \Easy_MCP_AI\Compat\Wp_Rocket_Replies::reply( $exec_args, $result, $wr_before );
+                    }
+                    if ( $is_acpt ) {
+                        $result = \Easy_MCP_AI\Compat\Acpt_Replies::reply( $captured_slug, $exec_args, $result, $ac_before );
+                    }
+                    if ( $is_elementor ) {
+                        $result = \Easy_MCP_AI\Compat\Elementor_Bulk_Replies::reply( $exec_args, $result );
+                        $result = \Easy_MCP_AI\Compat\Elementor_Classic_Widgets::reply( $captured_slug, $exec_args, $result );
+                    }
                     $result = Ability_Output_Policy::apply( $captured_slug, $result );
 
                     return $output_needs_wrap ? array( 'value' => $result ) : $result;
@@ -105,20 +129,24 @@ class Dynamic_Tool_Registrar {
                     $sent    = self::sent_input( $ability, $arguments, $input_needs_wrap );
                     return self::call_refusal( $ability, $captured_slug, $sent, self::ability_input( $ability, $sent, $input_needs_wrap ) );
                 },
-                'input_refusal' => function ( array $arguments, &$prepared = null ) use ( $captured_ability, $captured_slug, $input_needs_wrap ): ?\Exception {
+                'input_refusal' => function ( array $arguments ) use ( $captured_ability, $captured_slug, $input_needs_wrap ): ?\Exception {
                     $ability   = self::current_ability( $captured_slug, $captured_ability );
                     $sent      = self::sent_input( $ability, $arguments, $input_needs_wrap );
                     $input     = self::ability_input( $ability, $sent, $input_needs_wrap );
                     $violation = Ability_Input_Policy::violation( $captured_slug, $sent );
                     if ( null === $violation ) {
-                        return self::input_refusal( $ability, $input, $prepared );
+                        $prepared = null;
+                        $refusal  = self::input_refusal( $ability, $input, $prepared );
+                        $refused = null === $refusal && 0 === strpos( $captured_slug, 'acpt/' ) ? \Easy_MCP_AI\Compat\Acpt_Replies::refusal( $captured_slug, $prepared ) : null;
+                        return null === $refused ? $refusal : new \Easy_MCP_AI\MCP\Plan_Refusal( $refused->getMessage(), $refused->get_details() );
                     }
                     try {
                         $accepted = null === self::input_refusal( $ability, $input );
                     } catch ( \Throwable $e ) {
                         $accepted = false;
                     }
-                    return $accepted ? new \Easy_MCP_AI\MCP\Plan_Refusal( $violation ) : new \RuntimeException( $violation );
+                    $refusal = \Easy_MCP_AI\MCP\Detailed_Runtime_Error::fitted( $violation );
+                    return $accepted ? new \Easy_MCP_AI\MCP\Plan_Refusal( $refusal->getMessage(), $refusal->get_details() ) : $refusal;
                 },
             );
             if ( null !== $output_schema ) {
@@ -181,7 +209,7 @@ class Dynamic_Tool_Registrar {
     private static function call_refusal( object $ability, string $slug, $sent, $input ): ?\RuntimeException {
         $violation = Ability_Input_Policy::violation( $slug, $sent );
         if ( null !== $violation ) {
-            return new \RuntimeException( $violation );
+            return \Easy_MCP_AI\MCP\Detailed_Runtime_Error::fitted( $violation );
         }
         $refusal = self::input_refusal( $ability, $input, $prepared );
         if ( null !== $refusal ) {
@@ -197,7 +225,11 @@ class Dynamic_Tool_Registrar {
         if ( false === $permission ) {
             return new \RuntimeException( "Permission denied for ability: {$slug}" );
         }
-        return \Easy_MCP_AI\Compat\Elementor_Abilities::unavailable( $slug, $prepared ) ?? \Easy_MCP_AI\Compat\Elementor_Abilities::restore_refusal( $slug, $prepared );
+        return \Easy_MCP_AI\Compat\Elementor_Abilities::unavailable( $slug, $prepared )
+            ?? \Easy_MCP_AI\Compat\Elementor_Abilities::restore_refusal( $slug, $prepared )
+            ?? \Easy_MCP_AI\Compat\Siteseo_Replies::refusal( $slug, $prepared )
+            ?? ( 0 === strpos( $slug, 'acpt/' ) ? \Easy_MCP_AI\Compat\Acpt_Replies::refusal( $slug, $prepared ) : null )
+            ?? ( Ability_Input_Policy::ELEMENTOR_SITE_PARTS === $slug && is_array( $prepared ) ? \Easy_MCP_AI\Compat\Elementor_Bulk_Replies::create_refusal( $prepared['operations'] ?? null ) : null );
     }
 
     private static function input_refusal( object $ability, $input, &$prepared = null ): ?\RuntimeException {
@@ -234,7 +266,7 @@ class Dynamic_Tool_Registrar {
         if ( 'ability_invalid_input' === $error->get_error_code() ) {
             return \Easy_MCP_AI\MCP\Detailed_Runtime_Error::for_validation( $error->get_error_message() );
         }
-        return new \RuntimeException( $error->get_error_message() );
+        return new \RuntimeException( $error->get_error_message(), \Easy_MCP_AI\Compat\Wprm_Replies::NOT_FOUND === $error->get_error_code() ? 403 : 0 );
     }
 
     private static function permission_refusal( string $reason ): \RuntimeException {

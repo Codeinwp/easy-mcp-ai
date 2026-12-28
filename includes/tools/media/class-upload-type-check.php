@@ -415,7 +415,7 @@ final class Upload_Type_Check {
         }
         if ( self::guard_refuses( $core, $type, $filename ) ) {
             throw new Detailed_Tool_Error(
-                sprintf( 'Refused: this account lacks unfiltered_html, and this file\'s content reads as %1$s, which can carry a script; only a plugin on this site accepts it as %2$s. Nothing was uploaded.', $actual, $type ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                sprintf( 'Refused: %1$s lacks unfiltered_html, and this file\'s content reads as %2$s, which can carry a script. Nothing was uploaded.', \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( 'unfiltered_html', 'this account' ), $actual ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
                 sprintf( 'WordPress\'s own check does not accept this content as %1$s; a plugin\'s upload rule on this site does. A browser can run a script in such a file when it is opened from the site, so this tool uploads it only for an account with the unfiltered_html capability. %2$s', $type, self::who_can() ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             );
         }
@@ -472,6 +472,9 @@ final class Upload_Type_Check {
     private static function who_can(): string {
         if ( defined( 'DISALLOW_UNFILTERED_HTML' ) && DISALLOW_UNFILTERED_HTML ) {
             return 'No account on this site has it (DISALLOW_UNFILTERED_HTML is set): upload the file in the Media Library instead.';
+        }
+        if ( \Easy_MCP_AI\Auth\Role_Ceiling::refuses( (int) get_current_user_id(), 'unfiltered_html' ) ) {
+            return 'This account has it, but this connection is limited to a role without it: connect again with another role or access level, or upload the file in the Media Library.';
         }
         if ( is_multisite() ) {
             return 'On this network only super admins have it; the Media Library is the other way to upload the file.';

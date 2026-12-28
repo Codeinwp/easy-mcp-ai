@@ -202,7 +202,7 @@ class Admin_Routes {
     public function ai_prompt_text() {
         return Support_Text::ai_prompt(
             \home_url(),
-            \rest_url( 'easy-mcp-ai/v1/mcp' ),
+            \Easy_MCP_AI\MCP\Public_Path::url(),
             defined( 'EASY_MCP_AI_VERSION' ) ? EASY_MCP_AI_VERSION : ''
         );
     }

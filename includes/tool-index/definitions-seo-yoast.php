@@ -228,10 +228,70 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\SEO\\Yoast_Get_Settings' => array(
-        'description' => 'Gets Yoast SEO\'s site-wide title and social settings: the title separator (with every separator Yoast offers), the SEO title, meta description, social title, social description and social image templates for each content type, and the default social image used when a page has none. Content types are named post_type:<name>, archive:<post type> (a custom post type\'s archive), taxonomy:<name>, home (used only while the homepage shows the latest posts; a static homepage uses its page\'s own SEO), author_archive, date_archive, search and 404; a field Yoast does not have for a type is left out. Templates keep Yoast\'s variables such as %%title%% and %%sep%%. Returns { separator: { key, character, options }, templates: [ { content_type, title, description, social_title, social_description, social_image: { id, url } } ], default_social_image: { id, url }, noindex_author_archive, noindex_date_archive, locked } — noindex_author_archive and noindex_date_archive are true while Yoast keeps author or date archives out of search results (Yoast\'s default: date archives true, author archives false); locked lists settings a network administrator locked for this site. Change them with wp_yoast_update_settings. Requires Yoast\'s wpseo_manage_options capability (administrators and SEO managers).',
+        'description' => 'Gets Yoast SEO\'s site-wide title and social settings: the title separator (with every separator Yoast offers), the SEO title, meta description, social title, social description and social image templates for each content type, and the default social image used when a page has none. Content types are named post_type:<name>, archive:<post type> (a custom post type\'s archive), taxonomy:<name>, home (used only while the homepage shows the latest posts; a static homepage uses its page\'s own SEO), author_archive, date_archive, search and 404; a field Yoast does not have for a type is left out. Templates keep Yoast\'s variables such as %%title%% and %%sep%%. Returns { separator: { key, character, options }, templates: [ { content_type, title, description, social_title, social_description, social_image: { id, url }, noindex } ], default_social_image: { id, url }, noindex_author_archive, noindex_date_archive, locked } — noindex is true while Yoast keeps that content type out of search results and its sitemap (Yoast\'s "Show in search results" off; only post types, their archives, taxonomies and the author and date archives have it), and noindex_author_archive and noindex_date_archive repeat it for the author and date archives (Yoast\'s default: date archives true, author archives false); locked lists settings a network administrator locked for this site. Change them with wp_yoast_update_settings. Requires Yoast\'s wpseo_manage_options capability (administrators and SEO managers).',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => (object) array(),
+        ),
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Yoast_Get_Llms_Txt' => array(
+        'description' => 'Gets Yoast SEO\'s llms.txt settings: whether Yoast writes the file (off by default), whether Yoast picks the pages it lists or the site owner does, and the pages picked. Returns { enabled, selection_mode, pages, other_page_ids, other_page_ids_limit, file, notices }. selection_mode is auto (Yoast lists cornerstone and recently changed pages) or manual (only the selected pages). pages lists each selected page as { argument, id, title, url }, in the file\'s order (title and url empty when your account cannot read the page), with a problem when Yoast does not list it (deleted, unpublished, password protected or noindex); argument is the setting that selects it: about_us_page_id, contact_page_id, terms_page_id, privacy_policy_page_id, shop_page_id or other_page_ids. file is { url, status, message }: status is written, not_written (message says why, e.g. a hand-made llms.txt Yoast does not overwrite), pending, off or left_behind. notices names settings that leave the selection without effect. The selection covers pages only: Yoast always picks the posts, other post types and terms of the file itself and has no list of excluded items; an item set to noindex is left out. Not available on a multisite network, where Yoast has no llms.txt. Requires Yoast\'s wpseo_manage_options capability (administrators and SEO managers).',
+        'inputSchema' => array(
+            'type' => 'object',
+            'properties' => (object) array(),
+        ),
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Yoast_Update_Llms_Txt' => array(
+        'description' => 'Updates Yoast SEO\'s llms.txt settings, as Yoast\'s Settings screen does; Yoast then writes the file again at once. Send only what changes. enabled switches the file on (Yoast\'s default is off) or off, which deletes it. selection_mode is auto (Yoast lists cornerstone and recently changed pages) or manual (only the selected pages). about_us_page_id, contact_page_id, terms_page_id, privacy_policy_page_id and shop_page_id each select one page, 0 clears it; other_page_ids is the whole list of other pages, so send every page to keep; [] clears it. Selected pages are used only in manual mode. Only published pages can be selected: one that is missing, unpublished, password protected or noindex, an ID of another post type, or a page selected twice is refused, and nothing is changed. The selection covers pages only: Yoast always picks the posts, other post types and terms of the file itself and has no list of excluded items; set an item to noindex to leave it out. Returns { updated, changed_fields, unchanged_fields, not_saved, removed_pages, settings }: updated is false when nothing changed; not_saved lists settings that do not hold the value sent after the save; removed_pages lists pages selected earlier that Yoast can no longer list, taken out in manual mode; settings is what is stored now, and its file.status says whether Yoast wrote the file: not_written means the settings are stored but the public file is unchanged, and file.message says why. Not available on a multisite network, where Yoast has no llms.txt. Requires Yoast\'s wpseo_manage_options capability (administrators and SEO managers).',
+        'inputSchema' => array(
+            'type' => 'object',
+            'properties' => array(
+                'enabled' => array(
+                    'type' => 'boolean',
+                    'description' => 'true has Yoast write llms.txt and keep it up to date; false deletes the file Yoast wrote.',
+                ),
+                'selection_mode' => array(
+                    'type' => 'string',
+                    'enum' => array(
+                        'auto',
+                        'manual',
+                    ),
+                    'description' => 'auto: Yoast picks the pages. manual: only the selected pages are listed.',
+                ),
+                'about_us_page_id' => array(
+                    'type' => 'integer',
+                    'minimum' => 0,
+                    'description' => 'ID of the published page listed as the About us page; 0 clears it.',
+                ),
+                'contact_page_id' => array(
+                    'type' => 'integer',
+                    'minimum' => 0,
+                    'description' => 'ID of the published page listed as the Contact page; 0 clears it.',
+                ),
+                'terms_page_id' => array(
+                    'type' => 'integer',
+                    'minimum' => 0,
+                    'description' => 'ID of the published page listed as the Terms page; 0 clears it.',
+                ),
+                'privacy_policy_page_id' => array(
+                    'type' => 'integer',
+                    'minimum' => 0,
+                    'description' => 'ID of the published page listed as the Privacy policy page; 0 clears it.',
+                ),
+                'shop_page_id' => array(
+                    'type' => 'integer',
+                    'minimum' => 0,
+                    'description' => 'ID of the published page listed as the Shop page; 0 clears it.',
+                ),
+                'other_page_ids' => array(
+                    'type' => 'array',
+                    'items' => array(
+                        'type' => 'integer',
+                        'minimum' => 1,
+                    ),
+                    'description' => 'IDs of the other published pages to list, in the file\'s order. Replaces the whole list; [] clears it. Yoast stores at most 100.',
+                ),
+            ),
         ),
     ),
 );

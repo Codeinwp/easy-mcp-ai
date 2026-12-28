@@ -82,8 +82,8 @@ final class Shortcode_Editor {
 
     private function apply_op( string $content, array $op, Shortcode_Marks $marks, int $number ) {
         $name = isset( $op['op'] ) && is_string( $op['op'] ) ? $op['op'] : '';
-        if ( ! in_array( $name, self::OPS, true ) ) {
-            return sprintf( 'unknown `op` "%s"; one of %s.', $name, implode( ', ', self::OPS ) );
+        if ( ! in_array( $name, $this->adapter->ops(), true ) ) {
+            return sprintf( 'unknown `op` "%s"; one of %s.', $name, implode( ', ', $this->adapter->ops() ) );
         }
         if ( isset( $op['list'] ) || isset( $op['item'] ) ) {
             return sprintf( '`list` and `item` address the items of an Elementor list; %s elements have none, so give the element\'s own `field`.', $this->adapter->label() );
@@ -105,9 +105,9 @@ final class Shortcode_Editor {
         }
         $rules = $this->adapter->structure_rules();
         if ( null === $rules ) {
-            return sprintf( '%s is not available for %s layouts yet; they take set_text, set_link, set_image and set_fields.', $name, $this->adapter->label() );
+            return sprintf( '%s is not available for %s layouts yet; they take %s.', $name, $this->adapter->label(), implode( ', ', array_diff( $this->adapter->ops(), Shortcode_Structure::OPS ) ) );
         }
-        $moved = ( new Shortcode_Structure( $this->adapter, $rules ) )->apply( $content, $op, $marks, $number );
+        $moved = ( new Shortcode_Structure( $this->adapter, $rules, $this->unfiltered ) )->apply( $content, $op, $marks, $number );
         if ( is_string( $moved ) ) {
             return $moved;
         }
@@ -296,7 +296,7 @@ final class Shortcode_Editor {
         if ( '' !== $expect && $expect !== $type ) {
             return sprintf( 'element "%s" is a %s, not the expected %s.', $address, $type, $expect );
         }
-        foreach ( $path as $holder ) {
+        foreach ( $path as $depth => $holder ) {
             if ( Shortcode_Tree::TEXT === $holder['tag'] ) {
                 continue;
             }
@@ -305,25 +305,108 @@ final class Shortcode_Editor {
                 $inside = $holder === $item ? '' : sprintf( ' is inside a %s, which', $holder['tag'] );
                 return sprintf( 'element "%s" (%s)%s: %s', $address, $type, $inside, $refusal );
             }
+            if ( $holder !== $item && $this->adapter->writes_code( $holder['tag'] ) ) {
+                $owner = implode( '.', array_slice( explode( '.', $address ), 0, $depth + 1 ) );
+                return sprintf( 'element "%s" (%s) is the code of the %s that holds it; edit element "%s" instead.', $address, $type, $holder['tag'], $owner );
+            }
         }
-        if ( Shortcode_Tree::TEXT === $type ) {
-            return $this->text_item( $content, $item, $name, $op, $address );
-        }
-        $fields = $this->adapter->element_fields( $type );
+        $fields = Shortcode_Tree::TEXT === $type ? array() : $this->adapter->element_fields( $type );
         if ( null === $fields ) {
             return sprintf( '%s has no %s element we know the fields of, so "%s" cannot be edited.', $this->adapter->label(), $type, $address );
         }
         $fields = array_values( $fields );
+        if ( 'replace_text' === $name ) {
+            $op = $this->replacement( $item, $op, $address, $fields );
+            if ( is_string( $op ) ) {
+                return $op;
+            }
+        }
+        $applied = Shortcode_Tree::TEXT === $type ? $this->text_item( $content, $item, $name, $op, $address ) : $this->element_edit( $content, $item, $op, $address, $fields );
+        if ( 'replace_text' === $name && is_array( $applied ) ) {
+            list( $at, , $length ) = $applied['splice'];
+            $stored = substr( $applied['content'], $at, $length );
+            if ( self::CONTENT === $op['field'] && '' !== trim( $stored ) && ( self::find( $this->adapter->layout_items( $applied['content'] ), $address )['content'] ?? null ) !== $stored ) {
+                return sprintf( 'the replacement would change where an element of the layout ends, so "%s" was not changed.', $address );
+            }
+            $applied['result'] += Text_Replacement::result( (string) $applied['result']['before'], (string) $applied['result']['after'], $op['search'], $op['replace'] );
+        }
+        return $applied;
+    }
 
-        if ( 'set_text' === $name && self::CONTENT === $this->text_field( $op, $type ) ) {
+    private function replacement( array $item, array $op, string $address, array $fields ) {
+        $args = Text_Replacement::arguments( $op );
+        if ( is_string( $args ) ) {
+            return $args;
+        }
+        $type  = $item['tag'];
+        $where = sprintf( 'element "%s"', $address );
+        $texts = $this->texts( $item, $fields );
+        $field = isset( $op['field'] ) && is_string( $op['field'] ) ? $op['field'] : '';
+        if ( '' === $field ) {
+            if ( array() === $texts ) {
+                return sprintf( 'element "%s" (%s) has no text field.', $address, $type );
+            }
+            $holder = Text_Replacement::holder( $texts, $args['search'], $where );
+            if ( is_string( $holder ) ) {
+                return $holder;
+            }
+            $field = $holder['field'];
+        }
+        if ( ! isset( $texts[ $field ] ) ) {
+            return self::field_problem( $type, $field, self::field_spec( $fields, $field ), self::TEXT_KINDS, 'replace_text' ) ?? sprintf( 'element "%s" (%s) holds no text in "%s".', $address, $type, $field );
+        }
+        if ( self::CONTENT === $field && ! $this->adapter->writes_code( $type ) ) {
+            if ( false !== strpbrk( $args['search'], '[]' ) && false !== strpbrk( $args['replace'], '[]' ) ) {
+                return '`search` and `replace` both hold a square bracket. A bracket is written here as text (&#91;), so a shortcode replaced this way would stop working; send only the part of it that changes, without its brackets.';
+            }
+            $args['replace'] = $this->adapter->encode_content( $type, $args['replace'] );
+        }
+        $replaced = Text_Replacement::replaced( $texts[ $field ], $args, $field, $where );
+        if ( is_string( $replaced ) ) {
+            return $replaced;
+        }
+        return array_merge(
+            $op,
+            array(
+                'field'   => $field,
+                'replace' => $args['replace'],
+                'value'   => $replaced['value'],
+            )
+        );
+    }
+
+    private function texts( array $item, array $fields ): array {
+        if ( Shortcode_Tree::TEXT === $item['tag'] ) {
+            return array( self::CONTENT => (string) $item['content'] );
+        }
+        $decoded = $this->adapter->decoded_atts( $item['tag'], $item['atts'] );
+        $texts   = array();
+        foreach ( $fields as $spec ) {
+            $name = (string) ( $spec['name'] ?? '' );
+            if ( self::CONTENT !== $name && in_array( $spec['kind'] ?? '', self::TEXT_KINDS, true ) ) {
+                $texts[ $name ] = isset( $decoded[ $name ] ) && is_string( $decoded[ $name ] ) ? $decoded[ $name ] : '';
+            }
+        }
+        $enclosed = self::field_spec( $fields, self::CONTENT );
+        if ( null !== $item['content'] && ( $this->adapter->writes_code( $item['tag'] ) || in_array( $enclosed['kind'] ?? '', self::TEXT_KINDS, true ) ) ) {
+            $texts[ self::CONTENT ] = $this->adapter->decoded_content( $item['tag'], $item['content'] );
+        }
+        return $texts;
+    }
+
+    private function element_edit( string $content, array $item, array $op, string $address, array $fields ) {
+        $name = (string) $op['op'];
+        $type = $item['tag'];
+        if ( in_array( $name, array( 'set_text', 'replace_text' ), true ) && self::CONTENT === $this->text_field( $op, $type ) ) {
             return $this->enclosed( $content, $item, $op, $address );
         }
         $changes = $this->attribute_changes( $name, $op, $item, $fields );
         if ( is_string( $changes ) ) {
             return $changes;
         }
+        $edited = array_merge( $item, array( 'atts' => array_filter( array_replace( $item['atts'], $changes ), 'is_string' ) ) );
         foreach ( array_keys( $changes ) as $attribute ) {
-            $refusal = $this->adapter->field_refusal( $item, (string) $attribute );
+            $refusal = $this->adapter->field_refusal( $edited, (string) $attribute );
             if ( null !== $refusal ) {
                 return sprintf( 'element "%s" (%s): %s', $address, $type, $refusal );
             }
@@ -359,14 +442,18 @@ final class Shortcode_Editor {
     }
 
     private function text_item( string $content, array $item, string $name, array $op, string $address ) {
-        if ( 'set_text' !== $name ) {
-            return sprintf( '"%s" is text between elements; only set_text changes it.', $address );
+        if ( ! in_array( $name, array( 'set_text', 'replace_text' ), true ) ) {
+            return sprintf( '"%s" is text between elements; only %s.', $address, in_array( 'replace_text', $this->adapter->ops(), true ) ? 'set_text and replace_text change it' : 'set_text changes it' );
         }
         $text   = (string) $item['content'];
-        $lead   = strlen( $text ) - strlen( ltrim( $text ) );
-        $length = strlen( trim( $text ) );
-        $at     = $item['start'] + $lead;
-        $own    = substr( $content, $at, $length );
+        $lead   = 0;
+        $length = strlen( $text );
+        if ( 'set_text' === $name ) {
+            $lead   = $length - strlen( ltrim( $text ) );
+            $length = strlen( trim( $text ) );
+        }
+        $at  = $item['start'] + $lead;
+        $own = substr( $content, $at, $length );
         if ( $own !== substr( $this->adapter->masked( $content ), $at, $length ) ) {
             return sprintf( 'the text of "%s" runs into the builder\'s own wrapper, so it is not edited here.', $address );
         }
@@ -374,7 +461,7 @@ final class Shortcode_Editor {
         if ( is_array( $value ) ) {
             return $value['error'];
         }
-        $stored = $this->adapter->encode_content( Shortcode_Tree::TEXT, $value );
+        $stored = 'replace_text' === $name ? $value : $this->adapter->encode_content( Shortcode_Tree::TEXT, $value );
         $next   = substr_replace( $content, $stored, $at, $length );
         return array(
             'content' => $next,
@@ -384,6 +471,10 @@ final class Shortcode_Editor {
     }
 
     private function enclosed( string $content, array $item, array $op, string $address ) {
+        $code = $this->adapter->writes_code( $item['tag'] );
+        if ( $code && ! $this->unfiltered ) {
+            return sprintf( 'element "%s" (%s) holds code (HTML or script), which only an account that may post unfiltered HTML can change.', $address, $item['tag'] );
+        }
         if ( null === $item['content'] || $item['content_at'] < 0 ) {
             return sprintf( 'element "%s" (%s) has no enclosed content to write; give `field`.', $address, $item['tag'] );
         }
@@ -403,7 +494,8 @@ final class Shortcode_Editor {
         if ( is_array( $value ) ) {
             return $value['error'];
         }
-        $stored = $this->adapter->encode_content( $item['tag'], $value );
+        $name   = (string) $op['op'];
+        $stored = 'replace_text' === $name && ! $code ? $value : $this->adapter->encode_content( $item['tag'], $value );
         $next   = substr_replace( $content, $stored, $item['content_at'], strlen( $item['content'] ) );
         $after  = self::find( $this->adapter->layout_items( $next ), $address );
         if ( null === $after ) {
@@ -411,7 +503,7 @@ final class Shortcode_Editor {
         }
         return array(
             'content' => $next,
-            'result'  => self::result( 'set_text', $address, $item['tag'], self::CONTENT, self::value( $this->adapter, $item, 'set_text', self::CONTENT ), self::value( $this->adapter, $after, 'set_text', self::CONTENT ), $stored !== $item['content'] ),
+            'result'  => self::result( $name, $address, $item['tag'], self::CONTENT, self::value( $this->adapter, $item, $name, self::CONTENT ), self::value( $this->adapter, $after, $name, self::CONTENT ), $stored !== $item['content'] ),
             'splice'  => array( $item['content_at'], strlen( $item['content'] ), strlen( $stored ) ),
         );
     }
@@ -431,24 +523,23 @@ final class Shortcode_Editor {
             return $this->field_changes( $op, $fields, $type );
         }
         $role  = array(
-            'set_text'  => 'text',
-            'set_link'  => 'link',
-            'set_image' => 'image',
+            'set_text'     => 'text',
+            'replace_text' => 'text',
+            'set_link'     => 'link',
+            'set_image'    => 'image',
         )[ $name ];
-        $kinds = 'set_text' === $name ? self::TEXT_KINDS : array( $role );
+        $kinds = 'text' === $role ? self::TEXT_KINDS : array( $role );
         $field = isset( $op['field'] ) && is_string( $op['field'] ) && '' !== $op['field'] ? $op['field'] : ( $roles[ $role ] ?? '' );
         if ( '' === $field ) {
             return sprintf( '%s elements have no %s field; give `field`%s.', $type, $role, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? sprintf( ' (see wp_list_layout_elements with type "%s")', $type ) : '' );
         }
-        $spec = self::field_spec( $fields, $field );
-        if ( null === $spec ) {
-            return sprintf( '%s elements have no field "%s"%s.', $type, $field, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? sprintf( ' (see wp_list_layout_elements with type "%s")', $type ) : '' );
-        }
-        if ( ! in_array( $spec['kind'] ?? '', $kinds, true ) ) {
-            return sprintf( 'field "%s" holds %s, which %s does not write.', $field, (string) ( $spec['kind'] ?? 'other' ), $name );
+        $spec    = self::field_spec( $fields, $field );
+        $problem = self::field_problem( $type, $field, $spec, $kinds, $name );
+        if ( null === $spec || null !== $problem ) {
+            return (string) $problem;
         }
 
-        if ( 'set_text' === $name ) {
+        if ( 'text' === $role ) {
             $value = $this->html_value( $op );
             if ( is_array( $value ) ) {
                 return $value['error'];
@@ -478,6 +569,16 @@ final class Shortcode_Editor {
             return sprintf( 'attachment %d is not an image in the media library that this account can use.', $id );
         }
         return $this->adapter->image_attributes( $type, $field, $spec, $media );
+    }
+
+    private static function field_problem( string $type, string $field, ?array $spec, array $kinds, string $name ): ?string {
+        if ( null === $spec ) {
+            return sprintf( '%s elements have no field "%s"%s.', $type, $field, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? sprintf( ' (see wp_list_layout_elements with type "%s")', $type ) : '' );
+        }
+        if ( ! in_array( $spec['kind'] ?? '', $kinds, true ) ) {
+            return sprintf( 'field "%s" holds %s, which %s does not write.', $field, (string) ( $spec['kind'] ?? 'other' ), $name );
+        }
+        return null;
     }
 
     private function field_changes( array $op, array $fields, string $type ) {
@@ -529,6 +630,10 @@ final class Shortcode_Editor {
             }
             return is_scalar( $default ) && '' !== (string) $default ? '' : null;
         }
+        if ( ! empty( $spec['multiple'] ) ) {
+            $items = $this->list_value( $spec, $value );
+            return is_array( $items ) ? $items : ( '' === $items ? null : $this->adapter->encode_attribute( $type, $field, $spec, $items ) );
+        }
         if ( ! is_scalar( $value ) || is_bool( $value ) ) {
             return array( 'error' => 'must be a string or a number' );
         }
@@ -537,12 +642,9 @@ final class Shortcode_Editor {
             return null;
         }
         if ( 'select' === $kind ) {
-            $options = isset( $spec['options'] ) && is_array( $spec['options'] ) ? array_map( 'strval', $spec['options'] ) : array();
-            if ( array() !== $options && ! in_array( $value, $options, true ) ) {
-                return array( 'error' => sprintf( 'must be one of: %s', implode( ', ', array_map( array( __CLASS__, 'quoted' ), $options ) ) ) );
-            }
-            if ( array() === $options && 1 !== preg_match( '/^[\w-]+$/', $value ) ) {
-                return array( 'error' => 'has no list of allowed values here, so it takes only a plain value of letters, digits, - and _' );
+            $refusal = self::option_problem( $spec, $value );
+            if ( null !== $refusal ) {
+                return array( 'error' => $refusal );
             }
         } elseif ( 'number' === $kind ) {
             $units = isset( $spec['units'] ) && is_array( $spec['units'] ) ? array_map( 'strval', $spec['units'] ) : array();
@@ -571,6 +673,44 @@ final class Shortcode_Editor {
         }
         $refusal = $this->adapter->value_refusal( $type, $field, $value );
         return null !== $refusal ? array( 'error' => $refusal ) : $this->adapter->encode_attribute( $type, $field, $spec, $value );
+    }
+
+    private static function option_problem( array $spec, string $value ): ?string {
+        $options = isset( $spec['options'] ) && is_array( $spec['options'] ) ? array_map( 'strval', $spec['options'] ) : array();
+        if ( array() !== $options ) {
+            return in_array( $value, $options, true ) ? null : sprintf( 'must be one of: %s', implode( ', ', array_map( array( __CLASS__, 'quoted' ), $options ) ) );
+        }
+        return 1 === preg_match( '/^[\w-]+$/', $value ) ? null : 'has no list of allowed values here, so it takes only a plain value of letters, digits, - and _';
+    }
+
+    private function list_value( array $spec, $value ) {
+        $is_gallery = 'gallery' === ( $spec['kind'] ?? '' );
+        $items      = is_string( $value ) ? preg_split( '/\s*,\s*/', trim( $value ), -1, PREG_SPLIT_NO_EMPTY ) : ( is_int( $value ) ? array( $value ) : $value );
+        if ( ! is_array( $items ) ) {
+            return array( 'error' => $is_gallery ? 'must be a list of image attachment IDs' : 'must be a list of values' );
+        }
+        $stored = array();
+        foreach ( $items as $item ) {
+            if ( ! is_int( $item ) && ! is_string( $item ) ) {
+                return array( 'error' => $is_gallery ? 'must be a list of image attachment IDs' : 'must be a list of values' );
+            }
+            $item = (string) $item;
+            if ( $is_gallery && ( ! ctype_digit( $item ) || null === ( $this->media )( (int) $item ) ) ) {
+                return array( 'error' => sprintf( 'lists %s, which is not an image in the media library that this account can use', self::quoted( $item ) ) );
+            }
+            $refusal = $is_gallery ? null : self::option_problem( $spec, $item );
+            if ( null !== $refusal ) {
+                return array( 'error' => $refusal );
+            }
+            $stored[] = $item;
+        }
+        if ( $is_gallery && array() === $stored ) {
+            return array( 'error' => 'needs at least one image; to show none, remove the element' );
+        }
+        if ( array() === $stored && '' !== (string) ( $spec['default'] ?? '' ) ) {
+            return array( 'error' => sprintf( 'needs at least one value, because the builder shows its default (%s) for none; to show none, remove the element', $spec['default'] ) );
+        }
+        return implode( ',', $stored );
     }
 
     private function html_value( array $op ) {

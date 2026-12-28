@@ -49,6 +49,7 @@ abstract class Base_Tool {
             'wp_bp_'       => 'BuddyPress',
             'wp_tec_'      => 'Events Calendar',
             'wp_redirection_' => 'Redirection',
+            'wp_301_'      => '301 Redirects',
             'wp_sitekit_'  => 'Site Kit',
             'wp_divi_'     => 'Divi',
             'wp_oceanwp_'  => 'OceanWP',
@@ -71,15 +72,25 @@ abstract class Base_Tool {
             'wp_polylang_'       => 'Polylang',
             'wp_jobmanager_'     => 'WP Job Manager',
             'wp_givewp_'         => 'GiveWP',
+            'wp_mailster_'       => 'Mailster',
             'wp_mailsmtp_' => 'WP Mail SMTP',
             'wp_cptui_'    => 'Custom Post Type UI',
             'wp_wordfence_' => 'Wordfence',
+            'wp_sgs_'       => 'SiteGround Security',
+            'wp_sucuri_'    => 'Sucuri',
+            'wp_siteguard_' => 'SiteGuard',
             'wp_akismet_'  => 'Akismet',
             'wp_litespeed_' => 'LiteSpeed Cache',
             'wp_w3tc_'      => 'W3 Total Cache',
             'wp_mail_logging_' => 'WP Mail Logging',
+            'wp_wsal_'         => 'WP Activity Log',
             'wp_estatik_'  => 'Estatik',
+            'wp_tablepress_' => 'TablePress',
+            'wp_newsletter_' => 'Newsletter',
+            'wp_updraftplus_' => 'UpdraftPlus',
+            'wp_wpvivid_' => 'WPvivid',
             'wp_pods_'     => 'Pods',
+            'wp_ase_'      => 'ASE',
             'wp_yoast_'    => 'Yoast',
             'wp_rm_'       => 'Rank Math',
             'wp_seranking_' => 'SE Ranking',
@@ -601,7 +612,7 @@ abstract class Base_Tool {
         }
     }
 
-    private function precheck_id( array $arguments, string $id_key ): ?int {
+    protected function precheck_id( array $arguments, string $id_key ): ?int {
         try {
             return $this->parse_required_id( $arguments[ $id_key ] ?? null, $id_key );
         } catch ( \InvalidArgumentException $e ) {
@@ -723,7 +734,11 @@ abstract class Base_Tool {
             }
             \Easy_MCP_AI\MCP\Html_Loss_Guard::released( $post_id );
         }
-        $refusal = array() === $meta ? null : \Easy_MCP_AI\Builders\Builder_Registry::layout_write_refusal( $post, $meta );
+        if ( array() === $meta ) {
+            return;
+        }
+        self::refuse_elementor_template_meta( $meta );
+        $refusal = \Easy_MCP_AI\Builders\Builder_Registry::layout_write_refusal( $post, $meta );
         if ( null !== $refusal ) {
             throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -733,7 +748,15 @@ abstract class Base_Tool {
         if ( ! is_array( $meta ) || array() === $meta ) {
             return;
         }
+        self::refuse_elementor_template_meta( $meta );
         $refusal = \Easy_MCP_AI\Builders\Builder_Registry::layout_write_refusal( null, $meta );
+        if ( null !== $refusal ) {
+            throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+    }
+
+    private static function refuse_elementor_template_meta( array $meta ): void {
+        $refusal = \Easy_MCP_AI\Builders\Elementor_Template_Meta::first_refusal( $meta );
         if ( null !== $refusal ) {
             throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -744,6 +767,7 @@ abstract class Base_Tool {
         if ( null === $stored ) {
             return array();
         }
+        self::refuse_layout_copy_edit( $post_id, $params['content'] );
         $settled           = ( new Blocks\Vendor_Block_Rules() )->settle( $stored, $params['content'], true );
         $params['content'] = $settled['content'];
         return self::vendor_block_reply( $settled['completed'], $settled['warnings'] );
@@ -754,8 +778,18 @@ abstract class Base_Tool {
         if ( null === $stored ) {
             return array();
         }
+        self::refuse_layout_copy_edit( $post_id, $content );
         $settled = ( new Blocks\Vendor_Block_Rules() )->settle( $stored, $content, false );
         return self::vendor_block_reply( array(), $settled['warnings'] );
+    }
+
+    protected static function refuse_layout_copy_edit( int $post_id, string $content ): void {
+        $post    = $post_id > 0 && \Easy_MCP_AI\Builders\Builder_Registry::any_present() ? get_post( $post_id ) : null;
+        $adapter = is_object( $post ) && current_user_can( 'edit_post', $post_id ) ? \Easy_MCP_AI\Builders\Builder_Registry::for_post( $post ) : null;
+        $refusal = null === $adapter ? null : $adapter->content_edit_refusal( $post, $content );
+        if ( null !== $refusal ) {
+            throw \Easy_MCP_AI\Builders\Layout_Adapter::refusal( array( $refusal ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
     }
 
     private static function stored_content( int $post_id ): ?string {
@@ -828,6 +862,9 @@ abstract class Base_Tool {
             }
             if ( $product_id > 0 ) {
                 $this->refuse_builder_owned_write( $product_id, array_key_exists( 'description', $item ), $meta );
+                if ( isset( $item['description'] ) && is_string( $item['description'] ) ) {
+                    self::refuse_layout_copy_edit( $product_id, $item['description'] );
+                }
             } else {
                 self::refuse_new_post_layout_meta( $meta );
             }
@@ -1343,16 +1380,18 @@ abstract class Base_Tool {
         return true;
     }
 
-    protected function ignored_meta_report( array $sent, $persisted, array $unstored, string $object_type = 'post', string $post_type = '' ): array {
+    protected function ignored_meta_report( array $sent, $persisted, array $watched, string $object_type = 'post', string $post_type = '' ): array {
         $registered = self::takes_meta( $object_type, $post_type ) ? self::rest_meta_names( $object_type, $post_type ) : array();
         $persisted  = is_array( $persisted ) ? $persisted : array();
         $ignored    = array();
         foreach ( array_keys( $sent ) as $key ) {
-            if ( ! array_key_exists( $key, $persisted ) && ! isset( $registered[ $key ] ) ) {
+            $found = $watched[ $key ] ?? '';
+            if ( \Easy_MCP_AI\Meta\Meta_Write_Watch::LATE === $found
+                || ( \Easy_MCP_AI\Meta\Meta_Write_Watch::STORED !== $found && ! array_key_exists( $key, $persisted ) && ! isset( $registered[ $key ] ) ) ) {
                 $ignored[] = (string) $key;
             }
         }
-        $unstored = array_values( array_diff( $unstored, $ignored ) );
+        $unstored = array_values( array_diff( array_map( 'strval', array_keys( $watched, \Easy_MCP_AI\Meta\Meta_Write_Watch::ANSWERED, true ) ), $ignored ) );
         if ( empty( $ignored ) && empty( $unstored ) ) {
             return array();
         }
@@ -1604,7 +1643,13 @@ abstract class Base_Tool {
 
     private function dispatch_post_update_as_sent( \WP_REST_Request $request, int $post_id, bool $resave, array $sent ) {
         $expected = Stored_Post_Fields::expected( $sent, true );
-        $response = $this->dispatch_post_update_unchecked( $request, $post_id, $resave );
+        $response = Mailster_Campaigns::while_held(
+            $post_id,
+            function () use ( $request, $post_id, $resave ) {
+                Mailster_Campaigns::refuse_status( (string) get_post_type( $post_id ), $request->get_param( 'status' ), $post_id );
+                return $this->dispatch_post_update_unchecked( $request, $post_id, $resave );
+            }
+        );
         if ( ! is_wp_error( $response ) && ! $response->is_error() ) {
             Stored_Post_Fields::refuse_unstored( $post_id, (string) get_post_type( $post_id ), $expected, 'updated' );
         }

@@ -133,9 +133,8 @@ class Comment_Meta_Handler extends Meta_Command {
         parent::delete( $inv, $ctx );
     }
 
-    protected function pods_object( $object_id ): ?array {
-        unset( $object_id );
-        return array( 'comment', 'comment' );
+    protected function field_owner( $object_id ): ?array {
+        return array( 'comment', 'comment', (int) $object_id );
     }
 
     protected function check_object_id( $object_id, string $subcommand ) {

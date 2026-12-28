@@ -24,6 +24,11 @@ abstract class Action {
         $this->resolver = $resolver;
     }
 
+    protected function path_required(): string {
+        $folder = $this->resolver->folder();
+        return '' === $folder ? 'path is required: a file relative to wp-content.' : sprintf( 'path is required: a file relative to the listed folder "%s".', $folder );
+    }
+
     abstract public function run( array $arguments ): array;
 
     protected static function default_dir(): string {
@@ -62,7 +67,7 @@ abstract class Action {
         return function_exists( 'rest_sanitize_boolean' ) ? (bool) \rest_sanitize_boolean( $arguments[ $key ] ) : (bool) $arguments[ $key ];
     }
 
-    protected static function fit_list( array $response, string $key ): array {
+    public static function fit_list( array $response, string $key ): array {
         $budget = self::response_budget();
         if ( strlen( self::json( $response ) ) <= $budget ) {
             return $response;

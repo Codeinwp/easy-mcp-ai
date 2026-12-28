@@ -1,9 +1,11 @@
 <?php
 namespace Easy_MCP_AI\Feedback;
 
+use Easy_MCP_AI\Admin\Plugin_Integration_Registry;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Tools\Switched_Off_Inventory;
 use Easy_MCP_AI\MCP\Tool_Status;
+use Easy_MCP_AI\Tools\Dynamic_Tool;
 use Easy_MCP_AI\Tools\Tool_Directories;
 use Easy_MCP_AI\Tools\Tool_State;
 
@@ -36,6 +38,7 @@ class Feedback_Availability {
         'acf'                 => array( 'acf', 'advanced custom fields', 'secure custom fields' ),
         'the-events-calendar' => array( 'events calendar', 'tribe events' ),
         'redirection'         => array( 'redirection plugin', 'redirection by john godley' ),
+        'eps-301-redirects'   => array( '301 redirects plugin', 'wp 301 redirects', 'eps 301 redirects' ),
         'site-kit'            => array( 'site kit', 'sitekit' ),
         'divi'                => array( 'divi' ),
         'contact-form-7'      => array( 'contact form 7', 'cf7' ),
@@ -53,15 +56,25 @@ class Feedback_Availability {
         'polylang'            => array( 'polylang' ),
         'wp-job-manager'      => array( 'wp job manager', 'job manager' ),
         'givewp'              => array( 'givewp', 'give wp' ),
+        'mailster'            => array( 'mailster' ),
         'custom-post-type-ui' => array( 'custom post type ui', 'cpt ui', 'cptui' ),
         'wp-mail-smtp'        => array( 'wp mail smtp', 'mail smtp' ),
         'wordfence'           => array( 'wordfence' ),
+        'sg-security'         => array( 'siteground security', 'sg security' ),
+        'sucuri'              => array( 'sucuri' ),
+        'siteguard'           => array( 'siteguard' ),
         'akismet'             => array( 'akismet' ),
         'litespeed-cache'     => array( 'litespeed cache', 'litespeed' ),
         'w3-total-cache'      => array( 'w3 total cache', 'w3tc' ),
         'wp-mail-logging'     => array( 'wp mail logging', 'mail logging' ),
+        'wp-activity-log'     => array( 'wp activity log', 'wp security audit log', 'wsal' ),
         'estatik'             => array( 'estatik' ),
+        'tablepress'          => array( 'tablepress', 'table press' ),
+        'newsletter'          => array( 'newsletter plugin', 'thenewsletterplugin' ),
+        'updraftplus'         => array( 'updraftplus', 'updraft plus', 'updraft' ),
+        'wpvivid'             => array( 'wpvivid' ),
         'pods'                => array( 'pods plugin', 'pods framework', 'advanced content type' ),
+        'ase'                 => array( 'admin and site enhancements', 'admin site enhancements', 'ase pro' ),
         'buddypress'          => array( 'buddypress' ),
         'yoast-seo'           => array( 'yoast' ),
         'rank-math'           => array( 'rank math', 'rankmath' ),
@@ -92,7 +105,7 @@ class Feedback_Availability {
         );
     }
 
-    private static function tool_matches( string $text, array $words, ?object $registry, ?callable $status_of, string $self ): array {
+    private static function tool_matches( string $text, array $words, ?object $registry, ?callable $status_of, string $self, bool $lookup = false ): array {
         if ( null === $registry || ! method_exists( $registry, 'get_all_tool_names' ) || ! method_exists( $registry, 'get_tool' ) ) {
             return array();
         }
@@ -100,7 +113,8 @@ class Feedback_Availability {
         $found = array();
         foreach ( (array) $registry->get_all_tool_names() as $name ) {
             $name = (string) $name;
-            if ( $name === $self || ! self::name_matches( $name, $text, $words ) ) {
+            $named = $name === $self ? null : self::tool_named( $name, $text, $words, $registry, $lookup );
+            if ( null === $named ) {
                 continue;
             }
             $status = null !== $status_of ? $status_of( $name ) : null;
@@ -114,7 +128,7 @@ class Feedback_Availability {
             if ( 'available' === $status['status'] ) {
                 continue;
             }
-            $found[] = self::tool_match( $name, $status );
+            $found[] = self::tool_match( $name, $status ) + ( 'plugin' === $named ? array( 'by_plugin' => true ) : array() );
         }
         $registered = array_map( 'strval', (array) $registry->get_all_tool_names() );
         foreach ( Tool_Directories::hidden_tool_records() as $name => $record ) {
@@ -156,13 +170,22 @@ class Feedback_Availability {
     }
 
     public static function out_of_reach( string $query, ?object $registry, callable $status_of, string $self ): array {
-        $found = array();
-        foreach ( self::tool_matches( strtolower( $query ), self::words( $query ), $registry, $status_of, $self ) as $match ) {
-            if ( isset( $match['why'] ) && in_array( $match['case'], array( self::NO_ACCESS, self::BLOCKED ), true ) ) {
-                $found[] = array( 'case' => $match['case'], 'name' => $match['name'], 'label' => $match['label'], 'why' => $match['why'] );
+        $text   = strtolower( $query );
+        $words  = self::words( $query );
+        $named  = array();
+        $plugin = array();
+        foreach ( self::tool_matches( $text, $words, $registry, $status_of, $self, true ) as $match ) {
+            if ( ! isset( $match['why'] ) || ! in_array( $match['case'], array( self::NO_ACCESS, self::BLOCKED ), true ) ) {
+                continue;
+            }
+            $found = array( 'case' => $match['case'], 'name' => $match['name'], 'label' => $match['label'], 'why' => $match['why'] );
+            if ( isset( $match['by_plugin'] ) ) {
+                $plugin[] = $found;
+            } else {
+                $named[] = $found;
             }
         }
-        return $found;
+        return array_merge( $named, $plugin );
     }
 
     private static function access_case( string $status ): string {
@@ -185,14 +208,56 @@ class Feedback_Availability {
     private static function ability_matches( string $text, array $words ): array {
         $found = array();
         foreach ( Switched_Off_Inventory::abilities() as $entry ) {
-            $slug          = (string) $entry['slug'];
-            $ability_words = self::words( str_replace( array( '/', '-' ), ' ', substr( $slug, (int) strpos( $slug, '/' ) ) ) );
-            $exact         = false !== strpos( $text, strtolower( $slug ) );
-            if ( $exact || ( count( $ability_words ) >= 2 && self::in_order( $ability_words, $words ) ) ) {
+            $slug = (string) $entry['slug'];
+            if ( self::ability_named( $slug, $text, $words ) ) {
                 $found[] = array( 'case' => self::ABILITY, 'name' => $slug, 'label' => $entry['label'] !== $slug ? $entry['label'] . ' (' . $slug . ')' : $slug, 'where' => $entry['where'] );
             }
         }
         return $found;
+    }
+
+    private static function ability_named( string $slug, string $text, array $words ): bool {
+        if ( self::slug_in( $slug, $text ) ) {
+            return true;
+        }
+        $parts = self::words( substr( $slug, (int) strpos( $slug, '/' ) ) );
+        return count( $parts ) >= 2 && self::in_order( $parts, $words );
+    }
+
+    private static function slug_in( string $slug, string $text ): bool {
+        return 1 === preg_match( '/(?<![a-z0-9_-])' . preg_quote( strtolower( $slug ), '/' ) . '(?![a-z0-9_-])/', $text );
+    }
+
+    private static function tool_named( string $name, string $text, array $words, ?object $registry, bool $lookup ): ?string {
+        if ( self::name_matches( $name, $text, $words ) ) {
+            return 'tool';
+        }
+        $tool = null !== $registry && 0 === strpos( $name, 'wp_ability_' ) ? $registry->get_tool( $name ) : null;
+        $slug = $tool instanceof Dynamic_Tool ? $tool->get_ability() : null;
+        if ( null === $slug ) {
+            return null;
+        }
+        if ( $lookup ? self::ability_named( $slug, $text, $words ) : self::slug_in( $slug, $text ) ) {
+            return 'tool';
+        }
+        return $lookup && self::plugin_named( (string) strstr( $slug, '/', true ), $words ) ? 'plugin' : null;
+    }
+
+    private static function plugin_named( string $namespace, array $words ): bool {
+        if ( '' === $namespace || 'core' === $namespace ) {
+            return false;
+        }
+        $integration = Plugin_Integration_Registry::group_for_ability_prefix( $namespace );
+        $names       = null === $integration
+            ? array( $namespace, Switched_Off_Inventory::ability_vendor( $namespace ) )
+            : array_merge( array( $namespace ), self::INTEGRATION_PHRASES[ $integration['slug'] ] ?? array() );
+        $query       = ' ' . implode( ' ', $words ) . ' ';
+        foreach ( $names as $name ) {
+            if ( false !== strpos( $query, ' ' . implode( ' ', self::words( $name ) ) . ' ' ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static function refusal( array $found, bool $list_tool = false ): Detailed_Tool_Error {

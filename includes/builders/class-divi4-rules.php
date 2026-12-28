@@ -96,8 +96,14 @@ final class Divi4_Rules implements Structure_Rules {
         return array( '_builder_version' => $this->version );
     }
 
-    public function copy_drops(): array {
+    public function copy_changes( string $tag ): array {
+        unset( $tag );
         return array();
+    }
+
+    public function leave_refusal( array $item, array $chain, ?array $to ): ?string {
+        unset( $item, $chain, $to );
+        return null;
     }
 
     public function fixed_refusal( string $tag ): ?string {

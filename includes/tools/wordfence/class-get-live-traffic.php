@@ -301,6 +301,6 @@ class Get_Live_Traffic extends Base_Tool {
         if ( '' === $m[2] ) {
             return ! in_array( $source, array( 'request.path', 'request.uri' ), true );
         }
-        return Url_Secrets::is_secret_parameter( $m[2] );
+        return Url_Secrets::is_secret_parameter( substr( $key, strlen( $m[1] ), strlen( $m[2] ) ) );
     }
 }

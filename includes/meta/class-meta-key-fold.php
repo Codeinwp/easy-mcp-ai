@@ -25,6 +25,11 @@ final class Meta_Key_Fold {
         return self::matches( $key, $known, $table, false, true );
     }
 
+    public static function begins_with( string $key, string $prefix, string $table ): bool {
+        $head = mb_substr( (string) preg_replace( '/[\p{M}\p{C}]+/u', '', $key ), 0, strlen( $prefix ), 'UTF-8' );
+        return $head === $prefix || null !== self::folded_onto( $head, array( $prefix ), $table );
+    }
+
     public static function reset_request_state(): void {
         self::$columns     = array();
         self::$ascii_rules = array();
@@ -79,10 +84,6 @@ final class Meta_Key_Fold {
 
     private static function ascii_equal( string $a, string $b, array $rules ): bool {
         return self::by_rules( $a, $rules ) === self::by_rules( $b, $rules );
-    }
-
-    public static function column_fold( string $key, string $table ): string {
-        return self::by_rules( $key, self::ascii_rules( $table ) );
     }
 
     private static function by_rules( string $key, array $rules ): string {

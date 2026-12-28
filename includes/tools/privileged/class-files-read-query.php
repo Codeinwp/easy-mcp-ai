@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Privileged;
 
 use Easy_MCP_AI\Tools\Privileged_Tool;
+use Easy_MCP_AI\Privileged\File_Folders;
 use Easy_MCP_AI\Privileged\Files_Read\Action;
 use Easy_MCP_AI\Privileged\Files_Read\List_Action;
 use Easy_MCP_AI\Privileged\Files_Read\Outline_Action;
@@ -23,12 +24,19 @@ class Files_Read_Query extends Privileged_Tool {
         'outline' => Outline_Action::class,
     );
 
+    const LISTS = array(
+        'list'   => 'entries',
+        'search' => 'matches',
+    );
+
     private $resolver;
     private $searcher;
+    private $folders;
 
-    public function __construct( ?Resolver $resolver = null, ?Searcher $searcher = null ) {
+    public function __construct( ?Resolver $resolver = null, ?Searcher $searcher = null, ?File_Folders $folders = null ) {
         $this->resolver = $resolver;
         $this->searcher = $searcher;
+        $this->folders  = $folders;
     }
 
     public function get_name() {
@@ -45,7 +53,7 @@ class Files_Read_Query extends Privileged_Tool {
             . '"read" (`path` to a file, at most 2 MB): numbered lines "N<tab>text"; `offset` is the first line (default 1), `limit` the count (default 500, at most 2000); when `truncated` is true, call again with `offset` set to `next_offset`. Binary files return their size only. '
             . '"search" (`text`, optional `path` to a folder or file, default the active theme): matches with `path`, `line` and an `excerpt`, like grep -rn; `regex` true takes a PCRE pattern without delimiters; case-insensitive unless `case_sensitive`; `extensions` limits file types; `max_results` default 100, at most 500; stops after 20 seconds or 5,000 files with `budget_exhausted` true. '
             . '"list" (optional `path` to a folder, default the active theme; "" is wp-content): entries with `readable`; `recursive` with `max_depth` (default 5, at most 10); `glob` filters names. '
-            . 'Arguments of another action are refused. Paths are relative to wp-content, with / separators. Never read: anything outside wp-content (WordPress core, wp-config.php), dot-files, uploads, mu-plugins, backup and cache folders, this plugin, wp-config copies, Composer\'s auth.json, and files that are not source or text (logs, SQL dumps, archives, keys); vendor and node_modules are skipped by list and search unless `path` names them. Lines that look like credentials come back as [REDACTED], and lines are redacted before they are searched; that is a second line of defence, not a guarantee.';
+            . 'Arguments of another action are refused. Paths are relative to wp-content, with / separators; `folder` names a folder outside it that the site owner listed. Never read: anything outside those (WordPress core, wp-config.php), dot-files, this plugin, wp-config copies, Composer\'s auth.json, files that are not source or text (logs, SQL dumps, archives, keys), and under wp-content uploads, mu-plugins, backup and cache folders; vendor and node_modules are skipped by list and search unless `path` names them. Lines that look like credentials come back as [REDACTED], and lines are redacted before they are searched; that is a second line of defence, not a guarantee.';
     }
 
     public function get_input_schema() {
@@ -60,6 +68,10 @@ class Files_Read_Query extends Privileged_Tool {
                 'path'           => array(
                     'type'        => 'string',
                     'description' => 'Relative to wp-content, e.g. "themes/twentytwentyfive/functions.php". Required for read and outline; for search and list a folder, default the active theme.',
+                ),
+                'folder'         => array(
+                    'type'        => 'string',
+                    'description' => 'Any action: a folder outside wp-content that the site owner listed in wp-config.php (EASY_MCP_AI_FILE_FOLDERS), by its name; `path` is then relative to that folder, and "" or no `path` is the folder itself for list and search. Only static files are read there: html, htm, css, js, mjs, json, txt, md, svg, xml. A list of wp-content gives the listed names in `folders`. Leave out for wp-content.',
                 ),
                 'offset'         => array(
                     'type'        => 'integer',
@@ -125,20 +137,52 @@ class Files_Read_Query extends Privileged_Tool {
     }
 
     protected function run( array $arguments ) {
-        return $this->action( $arguments )->run( $arguments );
+        $folder = self::folder_argument( $arguments );
+        unset( $arguments['folder'] );
+        if ( '' !== $folder && ! isset( $arguments['path'] ) ) {
+            $arguments['path'] = '';
+        }
+        $result = $this->action( $arguments, $folder )->run( $arguments );
+        if ( '' !== $folder ) {
+            $result = array( 'folder' => $folder ) + $result;
+        } elseif ( 'list' === $arguments['action'] && array() !== $this->folders()->names() ) {
+            $result['folders'] = $this->folders()->names();
+        }
+        $list = self::LISTS[ $arguments['action'] ] ?? null;
+        return null === $list ? $result : Action::fit_list( $result, $list );
     }
 
-    private function action( array $arguments ): Action {
+    private function action( array $arguments, string $folder ): Action {
         $name = $arguments['action'] ?? null;
         if ( ! is_string( $name ) || ! isset( self::ACTIONS[ $name ] ) ) {
             throw new \InvalidArgumentException( 'action is required: one of outline, read, search, list.' );
         }
         $class = self::ACTIONS[ $name ];
         self::refuse_foreign( $name, $class::ARGUMENTS, $arguments );
+        $resolver = '' === $folder ? $this->content_resolver() : Resolver::for_folder( $this->folders(), $folder );
+        return 'search' === $name ? new Search_Action( $resolver, $this->searcher ) : new $class( $resolver );
+    }
+
+    private function content_resolver(): Resolver {
         if ( null === $this->resolver ) {
             $this->resolver = Resolver::for_site();
         }
-        return 'search' === $name ? new Search_Action( $this->resolver, $this->searcher ) : new $class( $this->resolver );
+        return $this->resolver;
+    }
+
+    private function folders(): File_Folders {
+        if ( null === $this->folders ) {
+            $this->folders = File_Folders::for_site();
+        }
+        return $this->folders;
+    }
+
+    private static function folder_argument( array $arguments ): string {
+        $folder = $arguments['folder'] ?? '';
+        if ( ! is_string( $folder ) ) {
+            throw new \InvalidArgumentException( 'folder must be text: the name of a folder the site owner listed.' );
+        }
+        return $folder;
     }
 
     private static function refuse_foreign( string $name, array $accepted, array $arguments ): void {

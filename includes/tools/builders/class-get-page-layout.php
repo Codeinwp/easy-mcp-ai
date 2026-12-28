@@ -2,8 +2,8 @@
 namespace Easy_MCP_AI\Tools\Builders;
 
 use Easy_MCP_AI\Builders\Builder_Registry;
-use Easy_MCP_AI\Builders\Elementor_Adapter;
 use Easy_MCP_AI\Builders\Layout_Adapter;
+use Easy_MCP_AI\Builders\Layout_Starter;
 use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
@@ -28,7 +28,7 @@ class Get_Page_Layout extends Base_Tool {
 
     public function get_description() {
         $edit = Post_Type_Tool_Hint::may_describe( 'wp_update_page_layout' ) ? 'wp_update_page_layout' : 'a layout edit';
-        return 'Reads the layout of a post, page, template, UX Block or Divi Theme Builder layout built with a page builder (Elementor, Breakdance, Oxygen, Bricks, Brizy, WPBakery, Flatsome, Divi 4 or 5) from the builder\'s own data, which post tools do not show. Detects the builder per item. Required: `post_id`. Optional: `element` (an address from a read; returns it with its settings), `depth` (levels to expand, default 4, max 12), `include_settings` (each element\'s stored settings). Returns { post_id, builder, builder_version, version, editable, element_count, elements: [{ address, type, label, text (excerpt), image, link, flags, lists, children_count, children | has_children }] }; `lists`: an Elementor widget\'s lists of items (repeaters: accordion tabs, icon-list items): [{ list, label, items: [{ item, label }], flags? }], where `item` is the id ' . $edit . ' takes with `list` (flags: `not_stored`, `no_ids`, `hidden`). `editable` says whether ' . $edit . ' can change the item (`edit_note`: why not), and `version` is what that edit sends. Addresses: Elementor, Breakdance, Oxygen 6, Bricks or Brizy ids, else zero-based paths ("0.1"). `references` lists the reply\'s elements that render another post (a Flatsome UX Block, a Divi global module): edit that post instead. Flag `atomic` marks Elementor V4 elements, which Elementor\'s own abilities edit (see `vendor_route`, which for Breakdance, Oxygen 6 and Bricks names their abilities that change structure); `code` marks elements that run HTML or script. A reply is cut to ' . number_format( self::budget() ) . ' characters: deeper levels stop expanding first (has_children), then settings below the root, then an element read pages its children and lists, a list read its root elements (`*_omitted`); a cut list gives `next_offset` for `list_offset`; a cut reply has `truncated: true` and a `hint`. For a Gutenberg or classic post `builder` is null, `use` names the tool to read it, and `start` whether ' . $edit . ' can make it an Elementor page, from which `elements`. Requires edit access to the item.';
+        return 'Reads the layout of a post, page, template, UX Block or Divi Theme Builder layout built with a page builder (Elementor, Breakdance, Oxygen, Bricks, Brizy, Themify, Cornerstone, WPBakery, Flatsome, Divi 4 or 5) from its own data, which post tools do not show. Required: `post_id`. Optional: `element` (an address from a read; returns it with its settings), `depth` (levels, default 4, max 12), `include_settings` (the stored settings). Returns { post_id, builder, builder_version, version, editable, element_count, elements: [{ address, type, label, text, image, link, dynamic (tag-filled fields), flags, lists, children_count, children | has_children }] }; `lists`: an Elementor widget\'s lists of items (repeaters: accordion tabs): [{ list, label, items: [{ item, label, container? }], flags? }], where `item` is the id ' . $edit . ' takes with `list` (flags: `not_stored`, `no_ids`, `hidden`). `editable` says whether ' . $edit . ' can change the item (`edit_note`: why not), and `version` is what that edit sends. Addresses: ids, or zero-based paths ("0.1") on Cornerstone, Oxygen Classic, WPBakery, Flatsome and Divi. `references` lists the reply\'s elements that render another post (a Flatsome UX Block, a Themify layout part): edit that post instead. Flag `atomic` marks Elementor V4 elements, which Elementor\'s own abilities edit (see `vendor_route`, which for Breakdance, Oxygen 6 and Bricks names their abilities that change structure); `code` marks elements that run HTML or script. A reply is cut to ' . number_format( self::budget() ) . ' characters: deeper levels stop expanding first (has_children), then settings below the root, then an element read pages its children and lists, a list read its root elements (`*_omitted`); a cut list gives `next_offset` for `list_offset`; a cut reply has `truncated: true` and a `hint`. For a Gutenberg or classic post `builder` is null, `use` names the tool to read it, and `start` whether ' . $edit . ' can make it an Elementor, Themify or Divi 5 page, from `elements`. Requires edit access to the item.';
     }
 
     public function get_category() {
@@ -677,25 +677,38 @@ class Get_Page_Layout extends Base_Tool {
     }
 
     private function not_a_builder_page( object $post ): array {
+        $holds = Builder_Registry::layout_in_content( $post );
+        if ( null !== $holds ) {
+            return array(
+                'post_id'         => (int) $post->ID,
+                'post_type'       => $post->post_type,
+                'title'           => $post->post_title,
+                'builder'         => $holds->id(),
+                'builder_label'   => $holds->label(),
+                'builder_version' => $holds->version(),
+                'editable'        => false,
+                'edit_note'       => Builder_Registry::unread_layout( $post ),
+                'use'             => null,
+            );
+        }
         $present = array_map(
             static function ( Layout_Adapter $adapter ): string {
                 return $adapter->label();
             },
             Builder_Registry::present()
         );
-        $blocks    = function_exists( 'has_blocks' ) && has_blocks( $post->post_content );
-        $elementor = Builder_Registry::get( 'elementor' );
-        $reply     = array(
+        $blocks = function_exists( 'has_blocks' ) && has_blocks( $post->post_content );
+        $reply  = array(
             'post_id'          => (int) $post->ID,
             'post_type'        => $post->post_type,
             'title'            => $post->post_title,
             'builder'          => null,
             'builders_on_site' => $present,
-            'version'          => $elementor instanceof Elementor_Adapter ? $elementor->start_version( $post ) : Layout_Adapter::unbuilt_version( $post ),
+            'version'          => Builder_Registry::start_version( $post ),
             'use'              => null,
-            'note'             => $blocks
+            'note'             => Builder_Registry::builder_off( $post ) ?? ( $blocks
                 ? 'This item is not built with a supported page builder; its content is Gutenberg blocks.'
-                : 'This item is not built with a supported page builder; its content is classic post content.',
+                : 'This item is not built with a supported page builder; its content is classic post content.' ),
         );
         $type = (string) $post->post_type;
         if ( $blocks ) {
@@ -712,29 +725,38 @@ class Get_Page_Layout extends Base_Tool {
                 }
             }
         }
-        if ( $elementor instanceof Elementor_Adapter ) {
-            $reply['start'] = self::start_offer( $elementor, $post );
+        $offer = self::start_offer( $post );
+        if ( null !== $offer ) {
+            $reply['start'] = $offer;
         }
         return $reply;
     }
 
-    private static function start_offer( Elementor_Adapter $elementor, object $post ): array {
-        $refusal = $elementor->start_refusal( $post );
-        if ( null !== $refusal ) {
-            return array(
-                'builder'   => 'elementor',
+    private static function start_offer( object $post ): ?array {
+        $refused = null;
+        foreach ( Builder_Registry::starters() as $starter ) {
+            $refusal = $starter->start_refusal( $post );
+            if ( null === $refusal ) {
+                return self::start_layout( $starter, $post );
+            }
+            $refused = $refused ?? array(
+                'builder'   => $starter->id(),
                 'available' => false,
                 'note'      => $refusal,
             );
         }
+        return $refused;
+    }
+
+    private static function start_layout( Layout_Starter $starter, object $post ): array {
         $elements = array();
-        foreach ( $elementor->seed_nodes( $post ) as $node ) {
+        foreach ( $starter->seed_nodes( $post ) as $node ) {
             $elements[] = self::item( $node, 1, self::MAX_DEPTH, 0 );
         }
         return array(
-            'builder'   => 'elementor',
+            'builder'   => $starter->id(),
             'available' => true,
-            'note'      => ( Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) ? 'wp_update_page_layout with `start: "elementor"`, this `version` and `ops` makes' : 'A layout edit with `start: "elementor"`, this `version` and `ops` would make' ) . ' this item an Elementor page. The ops apply to `elements`, the layout Elementor\'s editor makes from the post content when it first opens the item (empty when there is no content), so they may edit, remove or add beside it by these addresses. As in Elementor\'s own first open, block markup, dynamic blocks and synced patterns included, is stored as saved in a Text Editor widget, and Elementor renders those blocks when it prints the page. Elementor then replaces the post content with the layout\'s plain text.',
+            'note'      => sprintf( Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) ? 'wp_update_page_layout with `start: "%1$s"`, this `version` and `ops` makes this item %2$s' : 'A layout edit with `start: "%1$s"`, this `version` and `ops` would make this item %2$s', $starter->id(), $starter->start_note() ),
             'elements'  => $elements,
         );
     }
@@ -744,7 +766,7 @@ class Get_Page_Layout extends Base_Tool {
             'address' => $node['address'],
             'type'    => $node['type'],
         );
-        foreach ( array( 'label', 'text', 'image', 'link', 'flags', 'lists' ) as $key ) {
+        foreach ( array( 'label', 'text', 'image', 'link', 'dynamic', 'flags', 'lists' ) as $key ) {
             if ( null !== $node[ $key ] && '' !== $node[ $key ] && array() !== $node[ $key ] ) {
                 $item[ $key ] = $node[ $key ];
             }

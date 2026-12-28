@@ -12,7 +12,7 @@ final class Outline_Action extends Action {
     public function run( array $arguments ): array {
         $path = self::string_argument( $arguments, 'path', '' );
         if ( '' === trim( $path ) ) {
-            throw new \InvalidArgumentException( 'path is required: a file relative to wp-content.' );
+            throw new \InvalidArgumentException( $this->path_required() );
         }
         $file = $this->resolver->resolve( $path, false );
         $kind = Outliner::kind( $file['rel'] );

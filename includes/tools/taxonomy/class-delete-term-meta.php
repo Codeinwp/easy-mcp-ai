@@ -86,6 +86,7 @@ class Delete_Term_Meta extends Base_Tool {
 
         $this->assert_term_meta_key_allowed( $key, $term, 'delete_term_meta' );
         \Easy_MCP_AI\Meta\Pods_Fields::refuse( 'term', (string) $term->taxonomy, $key, true );
+        \Easy_MCP_AI\Meta\Ase_Fields::refuse( 'term', $term_id, $key, true );
 
         $this->refuse_delete_value_read_as_empty( $arguments );
         $value_provided = array_key_exists( 'value', $arguments );

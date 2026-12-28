@@ -5,12 +5,16 @@ use Easy_MCP_AI\Approvals\Approval_Gate;
 use Easy_MCP_AI\Builders\Builder_Registry;
 use Easy_MCP_AI\Builders\Layout_Adapter;
 use Easy_MCP_AI\Builders\Layout_Lock;
+use Easy_MCP_AI\Builders\Shortcode_Adapter;
+use Easy_MCP_AI\Builders\WPBakery_Adapter;
+use Easy_MCP_AI\Builders\WPBakery_Text_Edit;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Tools\Appearance\Customizer_Changeset;
 use Easy_MCP_AI\Tools\Appearance\Update_Custom_Css;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Content_Hash;
+use Easy_MCP_AI\Tools\Mailster_Campaigns;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\Tools\Privacy_Requests;
 use Easy_MCP_AI\Tools\Theme_Posts;
@@ -51,7 +55,7 @@ class Replace_In_Post extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Performs search-and-replace inside ONE field of a post without re-uploading the full content. Required: `id`, `field` (post_content|post_excerpt|post_title), `search`, `replace`. Optional: `regex` (default false), `max_replacements` (-1 = unlimited), `expected_count` (refuse unless `search` matches exactly this many times). Refused with nothing written: no match, `search` equal to `replace` (literal mode), and in post_content an edit that would change which blocks there are or their order or nesting, or change a block\'s settings without its HTML (use wp_update_post_blocks for those). A Customizer changeset (pending Customizer changes) is refused: use wp_update_theme_mod. A post holding a plugin\'s own settings (a WPForms form or template, a Meta Box or ACF definition, or a revision of one) is refused, whether or not the plugin is active. In post_content, a page WPBakery, Flatsome or Divi builds from its content is refused. A template, template part, the global styles, Additional CSS or another theme post needs what its own appearance tool needs. Limits: field 1 MB (20 KB in regex mode), result 2 MB, pattern 500 chars. Regex mode also rejects nested quantifiers and lowers pcre.backtrack_limit. Site owners can disable regex entirely via the `easy_mcp_ai_replace_in_post_allow_regex` filter. Returns { id, field, changed, matches_found, replacements_count, content_length_before, content_length_after, blocks_changed (post_content with blocks, when the edit changed any), ' . Content_Hash::WRITE_FIELDS . ' }. To count or locate the matches first without editing, use wp_find_in_post with the same search. Major token-saver for small edits to large posts.';
+        return 'Performs search-and-replace inside ONE field of a post without re-uploading the full content. Required: `id`, `field` (post_content|post_excerpt|post_title), `search`, `replace`. Optional: `regex` (default false), `max_replacements` (-1 = unlimited), `expected_count` (refuse unless `search` matches exactly this many times). Refused with nothing written: no match, `search` equal to `replace` (literal mode), and in post_content an edit that would change which blocks there are or their order or nesting, or change a block\'s settings without its HTML (use wp_update_post_blocks for those). A Customizer changeset (pending Customizer changes) is refused: use wp_update_theme_mod. A post holding a plugin\'s own settings (a WPForms form or template, a Meta Box or ACF definition, or a revision of one) is refused, whether or not the plugin is active. In post_content, a page Flatsome or Divi builds from its content is refused, and one WPBakery builds needs `expected_count` and takes only an edit of text or attribute values that leaves every shortcode in place. A template, template part, the global styles, Additional CSS or another theme post needs what its own appearance tool needs. Limits: field 1 MB (20 KB in regex mode), result 2 MB, pattern 500 chars. Regex mode also rejects nested quantifiers and lowers pcre.backtrack_limit. Site owners can disable regex entirely via the `easy_mcp_ai_replace_in_post_allow_regex` filter. Returns { id, field, changed, matches_found, replacements_count, content_length_before, content_length_after, blocks_changed (post_content with blocks, when the edit changed any), ' . Content_Hash::WRITE_FIELDS . ' }. To count or locate the matches first without editing, use wp_find_in_post with the same search. Major token-saver for small edits to large posts.';
     }
 
     public function get_category() {
@@ -104,7 +108,7 @@ class Replace_In_Post extends Base_Tool {
                 ),
                 'expected_count'   => array(
                     'type'        => 'integer',
-                    'description' => 'Optional. How many times `search` must match in the field. Any other number is refused before anything is written, with the number found. Counts every match, also those max_replacements leaves.',
+                    'description' => 'Optional. How many times `search` must match in the field. Any other number is refused before anything is written, with the number found. Counts every match, also those max_replacements leaves. Required for the post_content of a page built with WPBakery.',
                 ),
             ),
             'required'   => array( 'id', 'field', 'search', 'replace' ),
@@ -182,10 +186,10 @@ class Replace_In_Post extends Base_Tool {
             self::refuse_uneditable( $post );
             self::refuse_ungranted_theme_post( $post );
         } elseif ( null !== $post ) {
-            $layout = 'post_content' === ( $arguments['field'] ?? null ) ? self::content_layout_builder( $post ) : null;
+            $layout = 'post_content' === ( $arguments['field'] ?? null ) ? Builder_Registry::layout_in_content( $post ) : null;
             if ( ( null !== $layout || null !== Theme_Posts::update_tool( (string) $post->post_type ) ) && current_user_can( 'edit_post', (int) $post->ID ) ) {
                 self::refuse_ungranted_theme_post( $post );
-                self::refuse_builder_layout_edit( $post, $layout );
+                self::builder_layout_edit( $post, $layout, isset( $arguments['expected_count'] ) );
             }
         }
         if ( null !== $checked && null !== $checked['pattern'] ) {
@@ -397,27 +401,36 @@ class Replace_In_Post extends Base_Tool {
         }
     }
 
-    private static function refuse_builder_layout_edit( object $post, ?Layout_Adapter $adapter ): void {
+    private static function builder_layout_edit( object $post, ?Layout_Adapter $adapter, bool $counted ): ?WPBakery_Text_Edit {
         if ( null === $adapter ) {
-            return;
+            return null;
         }
-        $refusal = sprintf( 'Post %1$d is built with %2$s, whose layout is its content: a text replacement can break it. Nothing was changed.', (int) $post->ID, $adapter->label() );
-        $opened = Builder_Registry::for_post( $post );
-        if ( Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) && null !== $opened && $opened->id() === $adapter->id() && null === $adapter->edit_refusal( $post ) ) {
-            $refusal .= ' Change its text with wp_update_page_layout.';
-        } else {
-            $refusal .= sprintf( ' Change it in %s.', $adapter->label() );
+        $opened    = Builder_Registry::for_post( $post );
+        $reachable = Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) && null !== $opened && $opened->id() === $adapter->id() && null === $adapter->edit_refusal( $post );
+        $text_edit = $adapter instanceof WPBakery_Adapter ? new WPBakery_Text_Edit( $adapter ) : null;
+        if ( null !== $text_edit && $text_edit->runs_here() ) {
+            $refusal = $text_edit->refusal( $post, $counted, $reachable ? ' Or change one field of an element with wp_update_page_layout.' : '' );
+            if ( null !== $refusal ) {
+                throw $refusal;
+            }
+            return $text_edit;
         }
+        $refusal = sprintf( 'Post %1$d is built with %2$s, whose layout is its content: a text replacement can break it. Nothing was changed.', (int) $post->ID, $adapter->label() )
+            . ( $reachable ? ' Change its text with wp_update_page_layout.' : sprintf( ' Change it in %s.', $adapter->label() ) );
         throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }
 
-    private static function content_layout_builder( object $post ): ?Layout_Adapter {
+    private static function stored_content_note( string $saved, string $stored ): ?string {
+        if ( $saved === $stored ) {
+            return null;
+        }
         foreach ( Builder_Registry::present() as $adapter ) {
-            if ( $adapter->content_holds_layout( $post ) ) {
-                return $adapter;
+            $note = $adapter instanceof Shortcode_Adapter ? $adapter->conversion_note( $saved, $stored ) : null;
+            if ( null !== $note ) {
+                return $note;
             }
         }
-        return null;
+        return 'WordPress stored the content differently from what this edit saved: a plugin filter changed it, or it held HTML this account may not post. Read the post again to see what it holds.';
     }
 
     private function edit( array $checked, string $lock ): array {
@@ -442,9 +455,10 @@ class Replace_In_Post extends Base_Tool {
             throw new \InvalidArgumentException( $refusal ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         self::refuse_uneditable( $post );
+        $layout_edit = null;
         if ( 'post_content' === $field ) {
             $this->refuse_builder_owned_write( $post_id, true );
-            self::refuse_builder_layout_edit( $post, self::content_layout_builder( $post ) );
+            $layout_edit = self::builder_layout_edit( $post, Builder_Registry::layout_in_content( $post ), null !== $checked['expected'] );
         }
 
         $subject = (string) $post->{$field};
@@ -538,6 +552,9 @@ class Replace_In_Post extends Base_Tool {
             }
             $blocks = $inspection['changed'];
             $reply += $this->refuse_broken_vendor_blocks( $new_value, $post_id );
+            if ( null !== $layout_edit ) {
+                $layout_edit->check( $post_id, $subject, $new_value );
+            }
         }
 
         if ( ! Layout_Lock::holds( $post_id, $lock ) ) {
@@ -546,20 +563,34 @@ class Replace_In_Post extends Base_Tool {
 
         $this->refuse_switched_off_post_update( get_post( $post_id ), true );
 
+        $saved_content = 'post_content' === $field ? $new_value : (string) $post->post_content;
+
         $update = array(
             'ID'            => $post_id,
             $field          => $new_value,
             'page_template' => null,
         );
-        $updated = wp_update_post( wp_slash( $update ), true );
+        $updated = Mailster_Campaigns::while_held(
+            $post_id,
+            static function () use ( $update ) {
+                return wp_update_post( wp_slash( $update ), true );
+            }
+        );
         if ( is_wp_error( $updated ) ) {
             throw new \RuntimeException( $updated->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
 
+        $css_warning = null !== $layout_edit ? $layout_edit->rebuild_css( $post_id ) : null;
         $this->invalidate_post_cache( $post_id );
 
         $after_post = get_post( $post_id );
         $stored     = $after_post ? (string) $after_post->{$field} : $new_value;
+
+        $content_note = $after_post ? self::stored_content_note( $saved_content, (string) $after_post->post_content ) : null;
+        $warnings     = array_values( array_filter( array( $css_warning, $content_note ) ) );
+        if ( array() !== $warnings ) {
+            $reply['warnings'] = $warnings;
+        }
 
         $reply['changed']              = $stored !== $subject;
         $reply['content_length_after'] = strlen( $stored );
@@ -581,6 +612,10 @@ class Replace_In_Post extends Base_Tool {
             $encoded = null === $checked['pattern'] ? htmlspecialchars( $checked['search'], ENT_NOQUOTES | ENT_HTML5, 'UTF-8', false ) : $checked['search'];
             if ( $encoded !== $checked['search'] && false !== strpos( $subject, $encoded ) ) {
                 throw new \RuntimeException( sprintf( 'search matched nothing in %s, so nothing was changed. The text is stored with HTML entities: in search, write < as &lt;, > as &gt;, and & as &amp; unless it starts an entity.', $checked['field'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+            $percent = null === $checked['pattern'] ? rawurlencode( $checked['search'] ) : $checked['search'];
+            if ( $percent !== $checked['search'] && false !== strpos( $subject, $percent ) ) {
+                throw new \RuntimeException( sprintf( 'search matched nothing in %s, so nothing was changed. The text is stored percent-encoded: write search and replace that way (https://a.b/ is https%%3A%%2F%%2Fa.b%%2F).', $checked['field'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
             throw new \RuntimeException( sprintf( 'search matched nothing in %s of post %d, so nothing was changed.', $checked['field'], $post_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }

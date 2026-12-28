@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Drafts;
 
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -18,11 +20,21 @@ final class Strict_Ceiling {
 
     const COMMENT_CAPS = array( 'edit_comment', 'edit_comment_meta', 'add_comment_meta', 'delete_comment_meta' );
 
-    const SHOWN_TYPES = array( 'wp_block', 'cartflows_step', 'bricks_template' );
+    const SHOWN_TYPES = array( 'wp_block', 'cartflows_step', 'bricks_template', 'us_page_block', 'us_content_template', 'wprm_recipe', self::ELEMENTOR_TEMPLATES );
+
+    const ELEMENTOR_TEMPLATES = 'elementor_library';
+
+    const ELEMENTOR_TYPE_META = '_elementor_template_type';
+
+    const ELEMENTOR_KIT_OPTION = 'elementor_active_kit';
 
     const CHILD_TYPES = array( 'product_variation' );
 
+    const SHOWN_IN_KEYS = array( 'wprm_recipe' => 'wprm_parent_post_id' );
+
     const POST_WRITE_CAPS = array( 'edit_post', 'delete_post', 'publish_post', 'edit_post_meta', 'add_post_meta', 'delete_post_meta' );
+
+    const META_CAPS = array( 'edit_post_meta', 'add_post_meta', 'delete_post_meta' );
 
     private static $depth = 0;
 
@@ -154,10 +166,13 @@ final class Strict_Ceiling {
         $post  = is_numeric( $first ) ? \get_post( (int) $first ) : null;
         $known = is_object( $post ) && isset( $post->post_type, $post->ID );
         if ( $known ) {
-            if ( ! self::is_content_type( (string) $post->post_type ) ) {
+            if ( ! self::is_content( $post ) ) {
+                if ( in_array( $cap, self::META_CAPS, true ) && self::ELEMENTOR_TYPE_META === ( $args[1] ?? null ) && self::active_kit() === (int) $post->ID ) {
+                    return self::refuse_cap( (int) $post->ID );
+                }
                 return self::is_live_child( $post ) && is_string( $cap ) && isset( self::$post_caps[ $cap ] ) ? self::refuse_cap( (int) $post->ID ) : $caps;
             }
-            if ( is_string( $cap ) && isset( self::$post_caps[ $cap ] ) && self::is_live( $post ) ) {
+            if ( is_string( $cap ) && isset( self::$post_caps[ $cap ] ) && self::is_on_live_pages( $post ) ) {
                 return self::refuse_cap( (int) $post->ID );
             }
         }
@@ -190,7 +205,7 @@ final class Strict_Ceiling {
         }
         $type = isset( $data['post_type'] ) ? (string) $data['post_type'] : 'post';
         $id   = is_array( $postarr ) && ! empty( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
-        if ( ! self::is_content_type( $type ) ) {
+        if ( ! self::is_content_type( $type ) || ( self::ELEMENTOR_TEMPLATES === $type && ( 0 === $id ? self::is_new_kit( $postarr ) : self::active_kit() === $id ) ) ) {
             return $data;
         }
         $to = isset( $data['post_status'] ) ? (string) $data['post_status'] : '';
@@ -205,6 +220,10 @@ final class Strict_Ceiling {
         if ( self::is_live_status( $from ) || self::is_live_status( $to ) ) {
             self::refuse_write( $id, Strict_Refusal::for_save( $id, $from, $to ) );
         }
+        $shown_in = self::shown_in( \get_post( $id ) );
+        if ( $shown_in > 0 ) {
+            self::refuse_write( $id, Strict_Refusal::for_shown( $id, $shown_in, 'save' ) );
+        }
         return $data;
     }
 
@@ -212,7 +231,11 @@ final class Strict_Ceiling {
         if ( self::$lifted > 0 || ! is_object( $post ) || ! isset( $post->ID, $post->post_type ) ) {
             return $delete;
         }
-        if ( self::is_content_type( (string) $post->post_type ) && self::is_live( $post ) ) {
+        $shown_in = self::shown_in( $post );
+        if ( $shown_in > 0 ) {
+            self::refuse_write( (int) $post->ID, Strict_Refusal::for_shown( (int) $post->ID, $shown_in, 'delete' ) );
+        }
+        if ( self::is_content( $post ) && self::is_live( $post ) ) {
             self::refuse_write( (int) $post->ID, Strict_Refusal::for_delete( (int) $post->ID, (string) $post->post_status ) );
         }
         if ( self::is_live_child( $post ) ) {
@@ -273,7 +296,7 @@ final class Strict_Ceiling {
         $match    = $switched ? 'NOT IN' : 'IN';
         $statuses = implode( ', ', array_fill( 0, count( $listed ), '%s' ) );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the placeholders are built above; one read per removal.
-        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_type, MIN(ID) AS ID FROM {$wpdb->posts} WHERE post_author = %d AND post_status {$match} ( {$statuses} ) GROUP BY post_type", array_merge( array( $user_id ), $listed ) ) );
+        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_type, MIN(ID) AS ID FROM {$wpdb->posts} WHERE post_author = %d AND post_status {$match} ( {$statuses} ) AND ID <> %d GROUP BY post_type", array_merge( array( $user_id ), $listed, array( self::active_kit() ) ) ) );
         foreach ( is_array( $rows ) ? $rows : array() as $row ) {
             $type = is_object( $row ) && isset( $row->post_type ) ? (string) $row->post_type : '';
             if ( '' !== $type && ( ! \post_type_exists( $type ) || self::is_content_type( $type ) ) ) {
@@ -288,7 +311,23 @@ final class Strict_Ceiling {
             return \post_type_exists( $type );
         }
         $object = \get_post_type_object( $type );
-        return is_object( $object ) && \is_post_type_viewable( $object ) && empty( $object->exclude_from_search );
+        if ( ! is_object( $object ) ) {
+            return false;
+        }
+        return \is_post_type_viewable( $object ) ? empty( $object->exclude_from_search ) : Hidden_Post_Types::has_open( $type );
+    }
+
+    private static function is_content( $post ): bool {
+        return self::is_content_type( (string) $post->post_type ) && self::active_kit() !== (int) $post->ID;
+    }
+
+    private static function active_kit(): int {
+        $id = (int) \get_option( self::ELEMENTOR_KIT_OPTION );
+        return self::ELEMENTOR_TEMPLATES === \get_post_type( $id ) && 'kit' === \get_post_meta( $id, self::ELEMENTOR_TYPE_META, true ) ? $id : 0;
+    }
+
+    private static function is_new_kit( $postarr ): bool {
+        return 'kit' === ( $postarr['meta_input'][ self::ELEMENTOR_TYPE_META ] ?? '' );
     }
 
     private static function is_live_child( $post ): bool {
@@ -301,6 +340,17 @@ final class Strict_Ceiling {
 
     private static function is_live_parent( $parent ): bool {
         return isset( $parent->post_type ) && self::is_content_type( (string) $parent->post_type ) && self::is_live( $parent );
+    }
+
+    private static function shown_in( $post ): int {
+        $key = isset( $post->ID, $post->post_type ) ? ( self::SHOWN_IN_KEYS[ (string) $post->post_type ] ?? '' ) : '';
+        $id  = '' === $key ? 0 : (int) \get_post_meta( (int) $post->ID, $key, true );
+        $parent = $id > 0 ? \get_post( $id ) : null;
+        return is_object( $parent ) && self::is_live_parent( $parent ) ? $id : 0;
+    }
+
+    public static function is_on_live_pages( $post ): bool {
+        return self::is_live( $post ) || self::shown_in( $post ) > 0;
     }
 
     public static function denied_caps(): array {

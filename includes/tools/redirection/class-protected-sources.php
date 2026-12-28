@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Redirection;
 
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
+use Easy_MCP_AI\MCP\Public_Path;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -86,6 +87,7 @@ final class Protected_Sources {
             'the home page'    => 'every visitor would be sent away',
             'the sign-in page' => 'nobody could sign in',
             'the REST API'     => 'the editor and this connection could break',
+            'the MCP address'  => 'AI clients connected through it would lose the site',
         );
         $tail    = sprintf( ': %1$s. If the user asked for exactly this, resend with %2$s: true.', $why[ $taken['page'] ], self::OVERRIDE );
         $address = '/' === $taken['address'] ? '/' : ltrim( $taken['address'], '/' );
@@ -159,9 +161,14 @@ final class Protected_Sources {
                 return array( 'page' => 'the sign-in page', 'address' => $address );
             }
         }
-        $rest = ( new \Red_Url_Match( $pages['rest'] ) )->get_url();
-        if ( $key === $rest || 0 === strpos( $key, $rest . '/' ) ) {
-            return array( 'page' => 'the REST API', 'address' => $pages['rest'] );
+        if ( Public_Path::answers( $url ) ) {
+            return array( 'page' => 'the MCP address', 'address' => $pages['short'] );
+        }
+        foreach ( $pages['rest'] as $address ) {
+            $rest = ( new \Red_Url_Match( $address ) )->get_url();
+            if ( $key === $rest || 0 === strpos( $key, $rest . '/' ) ) {
+                return array( 'page' => 'the REST API', 'address' => $address );
+            }
         }
         $at     = strpos( $url, '?' );
         $params = array();
@@ -185,19 +192,24 @@ final class Protected_Sources {
                 $samples[] = array( 'page' => 'the sign-in page', 'address' => $path . $query );
             }
         }
-        foreach ( array( $pages['rest'], $pages['home'] . '?rest_route=/', $pages['home'] . 'index.php?rest_route=/' ) as $base ) {
+        foreach ( array_merge( $pages['rest'], array( $pages['home'] . '?rest_route=/', $pages['home'] . 'index.php?rest_route=/' ) ) as $base ) {
             foreach ( array( '', self::MCP_ROUTE ) as $route ) {
                 $samples[] = array( 'page' => 'the REST API', 'address' => $base . $route );
             }
         }
+        if ( '' !== $pages['short'] ) {
+            $samples[] = array( 'page' => 'the MCP address', 'address' => $pages['short'] );
+            $samples[] = array( 'page' => 'the MCP address', 'address' => $pages['short'] . '/authorize' );
+        }
         return $samples;
     }
 
-    private static function pages(): array {
+    public static function pages(): array {
         return array(
             'home'    => trailingslashit( self::path_of( home_url( '/' ) ) ),
-            'rest'    => trailingslashit( self::path_of( home_url( '/' . rest_get_url_prefix() . '/' ) ) ),
+            'rest'    => array( self::path_of( home_url( '/' . rest_get_url_prefix() . '/' ) ), self::path_of( home_url( '/index.php/' . rest_get_url_prefix() . '/' ) ) ),
             'sign_in' => array_values( array_unique( array( self::path_of( site_url( '/wp-login.php' ) ), self::path_of( wp_login_url() ) ) ) ),
+            'short'   => Public_Path::short_path(),
         );
     }
 

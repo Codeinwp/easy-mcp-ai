@@ -191,6 +191,7 @@ class Update_Post_Blocks extends Base_Tool {
         $built       = self::block_shape( $root['innerBlocks'] );
         unset( $root );
         self::refuse_other_blocks( $built, $written );
+        self::refuse_layout_copy_edit( $post_id, $written );
         $settled  = ( new Vendor_Block_Rules() )->settle( (string) $data['content']['raw'], $written, true );
         $content  = $settled['content'];
         $warnings = array_merge( $warnings, $settled['warnings'] );

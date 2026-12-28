@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Posts;
 use Easy_MCP_AI\Multilingual\Translation_Read;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
+use Easy_MCP_AI\Tools\Hidden_Post_Types;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
@@ -56,7 +57,7 @@ class Get_Post_Full extends Base_Tool {
                 ),
                 'post_type' => array(
                     'type'        => 'string',
-                    'description' => 'The REST base for the post type (e.g. posts, pages, product). Default: posts. A post_type slug is also accepted.',
+                    'description' => 'The REST base for the post type (e.g. posts, pages, product). Default: posts. A post_type slug is also accepted, and is how to name a type hidden from the REST API that the CPT tools open.',
                     'default'     => 'posts',
                 ),
                 'include'   => array(
@@ -108,7 +109,17 @@ class Get_Post_Full extends Base_Tool {
 
     public function execute( array $arguments ) {
         $this->validate_required( $arguments, array( 'id' ) );
-        $post_id   = $this->parse_required_id( $arguments['id'], 'id' );
+        $post_id = $this->parse_required_id( $arguments['id'], 'id' );
+        return Hidden_Post_Types::run_for_post(
+            $post_id,
+            function () use ( $arguments, $post_id ): array {
+                Hidden_Post_Types::refuse_unreadable_post( $post_id );
+                return $this->read( $arguments, $post_id );
+            }
+        );
+    }
+
+    private function read( array $arguments, int $post_id ): array {
         $post_type = ! empty( $arguments['post_type'] )
             ? $this->resolve_post_type_rest_base( $arguments['post_type'], 'post_type' )
             : 'posts';

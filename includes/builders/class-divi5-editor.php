@@ -99,6 +99,9 @@ final class Divi5_Editor {
             $block = $result['block'];
             unset( $results[ $index ]['block'] );
             $results[ $index ]['address'] = $block instanceof Divi5_Block && isset( $where[ spl_object_id( $block ) ] ) ? $where[ spl_object_id( $block ) ] : null;
+            if ( isset( $result['columns'] ) ) {
+                $results[ $index ]['columns'] = array_values( array_intersect_key( $where, array_flip( array_map( 'spl_object_id', $result['columns'] ) ) ) );
+            }
         }
         return array(
             'content'  => $tree->serialize(),
@@ -314,7 +317,7 @@ final class Divi5_Editor {
     private function insert( array $op, int $number ) {
         $type = isset( $op['element_type'] ) && is_string( $op['element_type'] ) ? trim( $op['element_type'] ) : '';
         if ( '' === $type || ! $this->rules->insertable( $type ) ) {
-            return sprintf( '`element_type` "%s" is not an element insert writes; give a module type%s (rows and sections are copied with duplicate).', $type, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? ' wp_list_layout_elements lists' : '' );
+            return sprintf( '`element_type` "%s" is not an element insert writes; give a module type%s, "divi/section" or "divi/row" (a row brings its columns).', $type, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? ' wp_list_layout_elements lists' : '' );
         }
         if ( in_array( $type, self::CODE_MODULES, true ) ) {
             return sprintf( 'a %s holds code (HTML or script), which insert never creates; add it in the Divi Builder.', $type );
@@ -331,10 +334,15 @@ final class Divi5_Editor {
         if ( ! $ref['ok'] ) {
             return $ref['text'];
         }
-        $attrs                 = new \stdClass();
-        $attrs->builderVersion = $this->version; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Divi's own attribute name.
-        $block                 = Divi5_Block::make( $type, $attrs, ! $this->rules->holds_elements( $type ) );
-        $results               = array( array_merge( self::moved( 'insert', $ref['text'], $block, true ), array( 'ref' => $ref['text'] ) ) );
+        $block = $this->new_block( $type, $op );
+        if ( is_string( $block ) ) {
+            return $block;
+        }
+        $results = array( array_merge( self::moved( 'insert', $ref['text'], $block, true ), array( 'ref' => $ref['text'] ) ) );
+        $row     = Divi5_Rules::SECTION === $type ? ( $block->children[0] ?? null ) : $block;
+        if ( null !== $row && Divi5_Rules::ROW === $row->name ) {
+            $results[0]['columns'] = $row->children;
+        }
         $text = ( $this->roles_of )( $type )['text'] ?? '';
         if ( isset( $op['value'] ) && '' !== $text && isset( $op['fields'] ) && is_array( $op['fields'] ) && array_key_exists( $text, $op['fields'] ) ) {
             return sprintf( 'the text of the new %s is sent twice, in `value` and in `fields` as "%s"; send it once.', $type, $text );
@@ -351,6 +359,25 @@ final class Divi5_Editor {
         $this->refs[ $ref['text'] ] = $block;
         $this->parents[]            = $place['parent'];
         return $results;
+    }
+
+    private function new_block( string $type, array $op ) {
+        $op = array_filter(
+            $op,
+            static function ( $value ): bool {
+                return ! in_array( $value, array( null, '', array() ), true );
+            }
+        );
+        if ( isset( $op['children'] ) ) {
+            return 'Divi takes no `children`: insert the element with a `ref` such as "$new", then each element inside it with an insert of its own; "$new.0" is its first child.';
+        }
+        if ( Divi5_Structure::builds( $type ) ) {
+            return Divi5_Structure::build( $type, $op, $this->version );
+        }
+        if ( isset( $op['columns'] ) || isset( $op['structure'] ) ) {
+            return sprintf( '`columns` and `structure` are for a new "divi/row" or "divi/section", not a %s.', $type );
+        }
+        return Divi5_Block::make( $type, (object) array( 'builderVersion' => $this->version ), ! $this->rules->holds_elements( $type ) );
     }
 
     private function follow( array $op, string $type ): array {

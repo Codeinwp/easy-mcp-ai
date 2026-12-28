@@ -23,26 +23,33 @@ final class Code_Tools_Addon {
     const AGENT_GROUP = 'addon:code-tools';
 
     const FOR_AGENTS = array(
-        'wp_privileged_execute_php_run'   => array(
+        'wp_privileged_execute_php_run'        => array(
             'title'    => 'Run PHP',
             'summary'  => 'Runs PHP code inside WordPress, like `wp eval`.',
             'doing'    => 'Running PHP code',
             'covers'   => 'run PHP code, execute PHP, wp eval, wp shell',
             'commands' => array( 'eval', 'eval-file', 'shell' ),
         ),
-        'wp_privileged_sql_run'           => array(
+        'wp_privileged_sql_run'                => array(
             'title'    => 'Run SQL',
             'summary'  => 'Runs one SQL statement on the site\'s database, like `wp db query`.',
             'doing'    => 'Running SQL',
             'covers'   => 'run SQL, database query, wp db query',
             'commands' => array( 'db query' ),
         ),
-        'wp_privileged_files_write_apply' => array(
+        'wp_privileged_files_write_apply'      => array(
             'title'    => 'Write Files',
             'summary'  => 'Creates, changes or deletes a theme or plugin file under wp-content.',
             'doing'    => 'Writing theme and plugin files',
             'covers'   => 'write a file, edit a theme file, edit functions.php, create a plugin file',
             'commands' => array(),
+        ),
+        'wp_privileged_files_write_debug_mode' => array(
+            'title'    => 'Debug Mode',
+            'summary'  => 'Switches WP_DEBUG and WP_DEBUG_LOG on or off in wp-config.php.',
+            'doing'    => 'Switching WP_DEBUG and WP_DEBUG_LOG on or off',
+            'covers'   => 'turn on debug logging, enable WP_DEBUG, WP_DEBUG_LOG, debug.log, wp config set',
+            'commands' => array( 'config set', 'config update', 'config add' ),
         ),
     );
 
@@ -50,9 +57,10 @@ final class Code_Tools_Addon {
 
     public static function tools(): array {
         return array(
-            'wp_privileged_execute_php_run'   => \__( 'Runs PHP code on this site. Part of the Code Tools add-on, for staging, development and local sites.', 'easy-mcp-ai' ),
-            'wp_privileged_sql_run'           => \__( 'Runs SQL on this site’s database. Part of the Code Tools add-on, for staging, development and local sites.', 'easy-mcp-ai' ),
-            'wp_privileged_files_write_apply' => \__( 'Creates, changes and deletes files under wp-content. Part of the Code Tools add-on, for staging, development and local sites.', 'easy-mcp-ai' ),
+            'wp_privileged_execute_php_run'        => \__( 'Runs PHP code on this site. Part of the Code Tools add-on, for staging, development and local sites.', 'easy-mcp-ai' ),
+            'wp_privileged_sql_run'                => \__( 'Runs SQL on this site’s database. Part of the Code Tools add-on, for staging, development and local sites.', 'easy-mcp-ai' ),
+            'wp_privileged_files_write_apply'      => \__( 'Creates, changes and deletes files under wp-content. Part of the Code Tools add-on, for staging, development and local sites.', 'easy-mcp-ai' ),
+            'wp_privileged_files_write_debug_mode' => \__( 'Switches WP_DEBUG and WP_DEBUG_LOG on or off in wp-config.php. Part of the Code Tools add-on, for staging, development and local sites.', 'easy-mcp-ai' ),
         );
     }
 

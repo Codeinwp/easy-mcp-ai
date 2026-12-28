@@ -14,7 +14,7 @@ class Get_Theme_Mods extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Reads the active theme\'s stored theme mods (the Customizer values classic themes keep: logo, colours, layout). Returns { stylesheet, mods }. `keys` limits the result; a key with nothing stored is null (the theme uses its default), and `foo[bar]` reads inside the `foo` mod. On Astra and GeneratePress, a key of the theme\'s own options (astra-settings[<name>], generate_settings[<name>], generate_spacing_settings[<name>]) reads what the theme reads: the stored value, else the theme\'s default. `include_editable: true` also returns `editable`: the settings wp_update_theme_mod and wp_delete_theme_mod accept, as { key, default, label, control_type, choices }; it runs the theme\'s Customizer code, so it is slower. `search` keeps only the settings whose key or label holds every word of it. On the Astra and GeneratePress themes, the theme\'s own settings (keys of its astra-settings option, about a thousand, or of its generate_settings and generate_spacing_settings options, about 350) are listed only with `search`, at most 50, each as { key, label?, default, value } with `value` what the theme reads now, and `editable_note` says when more match or how to search. Additional CSS is read with wp_get_custom_css.';
+        return 'Reads the active theme\'s stored theme mods (the Customizer values classic themes keep: logo, colours, layout). Returns { stylesheet, mods }. `keys` limits the result; a key with nothing stored is null (the theme uses its default), and `foo[bar]` reads inside the `foo` mod. On Astra and GeneratePress, a key of the theme\'s own options (astra-settings[<name>], generate_settings[<name>], generate_spacing_settings[<name>]) reads what the theme reads: the stored value, else the theme\'s default. `include_editable: true` also returns `editable`: the settings wp_update_theme_mod and wp_delete_theme_mod accept, as { key, default, label, control_type, choices }; it runs the theme\'s Customizer code, so it is slower. `search` keeps only the settings whose key or label holds every word of it. On the Astra and GeneratePress themes, the theme\'s own settings (keys of its astra-settings option, about a thousand, or of its generate_settings and generate_spacing_settings options, about 350) are listed only with `search`, at most 50, each as { key, label?, default, value } with `value` what the theme reads now, and `editable_note` says when more match or how to search. On Flatsome, the options of its Advanced screen are listed too, with `screen` (where they are set) and `description`. Additional CSS is read with wp_get_custom_css.';
     }
 
     public function get_category() {
@@ -92,9 +92,10 @@ class Get_Theme_Mods extends Base_Tool {
             Customizer_Settings::assert_can_customize();
             $listed             = Customizer_Settings::with_manager(
                 static function ( $manager ) use ( $search ): array {
-                    $own = Theme_Options::describe( $manager, $search );
+                    $own        = Theme_Options::describe( $manager, $search );
+                    $customizer = Customizer_Settings::describe_editable( $manager, $search );
                     return array(
-                        'rows' => array_merge( Customizer_Settings::describe_editable( $manager, $search ), $own['rows'] ),
+                        'rows' => array_merge( $customizer, Flatsome_Advanced_Options::describe( $search, array_column( $customizer, 'key' ) ), $own['rows'] ),
                         'note' => $own['note'],
                     );
                 }

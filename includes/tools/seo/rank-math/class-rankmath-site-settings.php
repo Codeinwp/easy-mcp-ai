@@ -55,6 +55,7 @@ final class Rankmath_Site_Settings {
 		'norton_verify'              => array( 'type' => 'general', 'key' => 'norton_verify', 'kind' => 'verify', 'label' => 'Norton Safe Web Verification ID' ),
 		'post_type_archives'         => array( 'type' => 'titles', 'key' => self::ARCHIVE_KEY, 'kind' => 'archives', 'label' => '<Post type> Archive Title" and "<Post type> Archive Description' ),
 		'taxonomy_archives'          => array( 'type' => 'titles', 'key' => self::TAXONOMY_KEY, 'kind' => 'taxonomy_archives', 'label' => '<Taxonomy> Archive Titles", "<Taxonomy> Archive Descriptions" and "<Taxonomy> Archives Robots Meta' ),
+		'post_type_schemas'          => array( 'type' => 'titles', 'key' => self::SCHEMA_KEY, 'kind' => 'schemas', 'label' => 'Schema Type", "Article Type", "Headline" and "Description', 'module' => 'rich-snippet' ),
 	);
 
 	const ARCHIVE_KEY = 'pt_%s_archive_%s';
@@ -72,6 +73,24 @@ final class Rankmath_Site_Settings {
 
 	const ROBOTS = array( 'index', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet' );
 
+	const SCHEMA_KEY = 'pt_%s_%s';
+
+	const SCHEMA_FIELDS = array(
+		'schema_type'  => array( 'default_rich_snippet', 'selectSearch' ),
+		'article_type' => array( 'default_article_type', 'toggleGroup' ),
+		'headline'     => array( 'default_snippet_name', 'selectVariable' ),
+		'description'  => array( 'default_snippet_desc', 'selectVariable' ),
+	);
+
+	const SCHEMA_TYPES = array( 'article', 'book', 'course', 'event', 'jobposting', 'music', 'person', 'product', 'recipe', 'restaurant', 'service', 'software', 'video' );
+
+	const ARTICLE_TYPES = array( 'Article', 'BlogPosting', 'NewsArticle' );
+
+	const SCHEMA_DEFAULTS = array(
+		'headline'    => '%seo_title%',
+		'description' => '%seo_description%',
+	);
+
 	const ARCHIVE_FALLBACK = '%pt_plural% Archive %page% %sep% %sitename%';
 
 	const VERIFY_TAGS = array(
@@ -84,8 +103,9 @@ final class Rankmath_Site_Settings {
 	);
 
 	const MODULES = array(
-		'image-seo' => 'Image SEO',
-		'local-seo' => 'Local SEO',
+		'image-seo'    => 'Image SEO',
+		'local-seo'    => 'Local SEO',
+		'rich-snippet' => 'Schema (Structured Data)',
 	);
 
 	const ADDRESS_PARTS = array( 'streetAddress', 'addressLocality', 'addressRegion', 'postalCode', 'addressCountry' );
@@ -145,6 +165,7 @@ final class Rankmath_Site_Settings {
 		'norton_verify'              => 'Printed on the home page only, as <meta name="norton-safeweb-site-verification" content="…">.',
 		'post_type_archives'         => 'The title and meta description of a post type\'s archive page (such as /books/), one row per post type that has an archive. Rank Math variables such as %pt_plural%, %page% and %sep% are kept. Rows and fields not sent are kept; "" makes Rank Math print its fallback, "' . self::ARCHIVE_FALLBACK . '", for the description too.',
 		'taxonomy_archives'          => 'The title, meta description and robots meta of a taxonomy\'s term archive pages (such as /tag/news/), one row per taxonomy Rank Math covers. Rank Math variables such as %term%, %page% and %sep% are kept in the title and description. robots is used only while custom_robots is true; otherwise the archives get Rank Math\'s Global Meta robots. A term with robots of its own (set in its Rank Math SEO controls) keeps them; an empty term is noindex while noindex_empty_taxonomies is on; noindex also takes the taxonomy\'s terms without robots of their own out of Rank Math\'s sitemap. Rows and fields not sent are kept.',
+		'post_type_schemas'          => 'The schema each post type\'s posts get by default, one row per post type Rank Math covers. schema_type is Rank Math\'s name for it: off (None), article, product, service and so on. Existing posts without a schema of their own print it only when it is article, or product for a WooCommerce or Easy Digital Downloads product; any other type is only what the editor starts a new post with. article_type (Article, BlogPosting or NewsArticle) is used while schema_type is article. headline and description are templates such as %title%, and "" puts Rank Math\'s default back. Rows and fields not sent are kept.',
 	);
 
 	const FIELD_TYPES = array(
@@ -169,6 +190,7 @@ final class Rankmath_Site_Settings {
 		'verify'   => 'text',
 		'archives' => 'selectVariable',
 		'taxonomy_archives' => 'selectVariable',
+		'schemas'  => 'selectVariable',
 		'image'    => 'file',
 	);
 
@@ -226,6 +248,8 @@ final class Rankmath_Site_Settings {
 				return self::archives( $stored );
 			case 'taxonomy_archives':
 				return self::taxonomy_archives( $stored );
+			case 'schemas':
+				return self::post_type_schemas( $stored );
 		}
 		$text = is_scalar( $raw ) ? (string) $raw : '';
 		if ( 'urls' === $definition['kind'] ) {
@@ -252,6 +276,57 @@ final class Rankmath_Site_Settings {
 			foreach ( self::ARCHIVE_FIELDS as $field ) {
 				$raw           = $stored[ sprintf( self::ARCHIVE_KEY, $post_type, $field ) ] ?? '';
 				$row[ $field ] = is_scalar( $raw ) ? (string) $raw : '';
+			}
+			$rows[] = $row;
+		}
+		return $rows;
+	}
+
+	public static function schema_post_types(): array {
+		return array_map( 'strval', array_values( (array) \RankMath\Helper::get_accessible_post_types() ) );
+	}
+
+	public static function is_shop_product( string $post_type ): bool {
+		foreach ( Rankmath_Post_Schema::SHOP_TYPES as $shop ) {
+			if ( $shop['post_type'] === $post_type && class_exists( $shop['class'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static function is_web_story( string $post_type ): bool {
+		return 'web-story' === $post_type && defined( 'WEBSTORIES_VERSION' );
+	}
+
+	public static function schema_choices( string $post_type ): array {
+		if ( self::is_shop_product( $post_type ) ) {
+			return array( 'off', 'product' );
+		}
+		if ( self::is_web_story( $post_type ) ) {
+			return array( 'off', 'article' );
+		}
+		$converted = static function (): bool {
+			return true;
+		};
+		add_filter( 'pre_option_rank_math_review_posts_converted', $converted, PHP_INT_MAX );
+		try {
+			return array_map( 'strval', array_keys( (array) \RankMath\Helper::choices_rich_snippet_types( true, $post_type ) ) );
+		} finally {
+			remove_filter( 'pre_option_rank_math_review_posts_converted', $converted, PHP_INT_MAX );
+		}
+	}
+
+	private static function post_type_schemas( array $stored ): array {
+		$rows = array();
+		foreach ( self::schema_post_types() as $post_type ) {
+			$row = array( 'post_type' => $post_type );
+			foreach ( self::SCHEMA_FIELDS as $field => $definition ) {
+				$raw           = $stored[ sprintf( self::SCHEMA_KEY, $post_type, $definition[0] ) ] ?? '';
+				$row[ $field ] = is_scalar( $raw ) ? (string) $raw : '';
+			}
+			if ( ! self::is_on( $row['schema_type'] ) ) {
+				$row['schema_type'] = 'off';
 			}
 			$rows[] = $row;
 		}
@@ -338,8 +413,8 @@ final class Rankmath_Site_Settings {
 			return self::robots_unserved_reason();
 		}
 		$module = self::FIELDS[ $field ]['module'] ?? '';
-		if ( 'image-seo' === $module && ! \RankMath\Helper::is_module_active( $module ) ) {
-			return 'Rank Math\'s Image SEO module is off, so this setting does nothing. Switch it on under Rank Math › Dashboard › Modules in wp-admin.';
+		if ( in_array( $module, array( 'image-seo', 'rich-snippet' ), true ) && ! \RankMath\Helper::is_module_active( $module ) ) {
+			return sprintf( 'Rank Math\'s %s module is off, so this setting does nothing. Switch it on under Rank Math › Dashboard › Modules in wp-admin.', self::MODULES[ $module ] );
 		}
 		if ( 'local-seo' === $module && ! \RankMath\Helper::is_module_active( $module ) ) {
 			return 'Rank Math\'s Local SEO module is off, so Rank Math\'s settings screen does not offer this setting, and the Organization or Person in the site\'s schema carries only its name, logo and social profiles. Switch the module on under Rank Math › Dashboard › Modules in wp-admin.';

@@ -106,7 +106,7 @@ class Dashboard_Controller extends Admin_Rest_Controller {
                 'toolsEnabled' => $tools,
                 'preset'       => null,
             ),
-            'mcpUrl'        => \rest_url( 'easy-mcp-ai/v1/mcp' ),
+            'mcpUrl'        => \Easy_MCP_AI\MCP\Public_Path::url(),
             'connectorName' => self::connector_name( \get_bloginfo( 'name' ) ),
             'usageAsk'      => $usage_ask,
             'reviewAsk'     => ! $usage_ask && Review_Ask::due(),

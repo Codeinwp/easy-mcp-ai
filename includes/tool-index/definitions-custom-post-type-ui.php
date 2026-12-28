@@ -66,7 +66,7 @@ return array(
                 ),
                 'show_in_rest' => array(
                     'type' => 'boolean',
-                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a public post type that has admin screens.',
+                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a post type that has admin screens.',
                 ),
                 'has_archive' => array(
                     'type' => 'boolean',
@@ -323,7 +323,7 @@ return array(
                 ),
                 'show_in_rest' => array(
                     'type' => 'boolean',
-                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a public post type that has admin screens.',
+                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a post type that has admin screens.',
                 ),
                 'has_archive' => array(
                     'type' => 'boolean',
@@ -619,7 +619,7 @@ return array(
                 ),
                 'show_in_rest' => array(
                     'type' => 'boolean',
-                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a public post type that has admin screens.',
+                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a post type that has admin screens.',
                 ),
                 'show_tagcloud' => array(
                     'type' => 'boolean',
@@ -815,7 +815,7 @@ return array(
                 ),
                 'show_in_rest' => array(
                     'type' => 'boolean',
-                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a public post type that has admin screens.',
+                    'description' => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a post type that has admin screens.',
                 ),
                 'show_tagcloud' => array(
                     'type' => 'boolean',

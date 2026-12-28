@@ -106,6 +106,11 @@ final class Route_Gate {
         throw new \RuntimeException( sprintf( 'No REST route matches %s. Use wp_rest_routes to list the routes of a namespace.', $path ) );
     }
 
+    public static function as_registered( string $route, string $path ): string {
+        $fixed = substr( $route, 0, strcspn( $route, '([\\?*+{|' ) );
+        return 0 === strncasecmp( $path, $fixed, strlen( $fixed ) ) ? $fixed . substr( $path, strlen( $fixed ) ) : $path;
+    }
+
     public static function resolve_loading( $server, string $method, string $path ): array {
         if ( ! self::matches_path( $server, $path ) ) {
             self::load_routes_for( $server, $path );

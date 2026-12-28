@@ -205,6 +205,21 @@ return array(
         'requires' => array(),
         'static' => true,
     ),
+    'Easy_MCP_AI\\Tools\\Taxonomy\\Replace_In_Term_Meta' => array(
+        'name' => 'wp_replace_in_term_meta',
+        'category' => 'taxonomy',
+        'annotations' => array(
+            'title' => 'Replace In Term Meta',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'idempotentHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'read',
+        'requires' => array(),
+        'static' => true,
+    ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Delete_Term_Meta' => array(
         'name' => 'wp_delete_term_meta',
         'category' => 'taxonomy',

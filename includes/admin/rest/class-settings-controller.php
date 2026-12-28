@@ -9,6 +9,7 @@ use Easy_MCP_AI\Admin\Tool_Catalogue;
 use Easy_MCP_AI\Approvals\Approval_Gate;
 use Easy_MCP_AI\Auth\Connect_Policy;
 use Easy_MCP_AI\Config;
+use Easy_MCP_AI\Diagnostics\Diagnostics;
 use Easy_MCP_AI\Drafts\Draft_Mode;
 use Easy_MCP_AI\Provider_IPs\Sync as Provider_IP_Sync;
 use Easy_MCP_AI\Tools\Tool_Policy;
@@ -350,6 +351,9 @@ class Settings_Controller extends Admin_Rest_Controller {
         }
         if ( array_intersect_key( $writes, array_flip( array( 'ip_whitelist', 'ip_whitelist_allow_providers' ) ) ) ) {
             Provider_IP_Sync::arm();
+        }
+        if ( array_intersect_key( $writes, array_flip( array( 'disabled_tools', 'allowed_tool_patterns' ) ) ) ) {
+            Diagnostics::expire();
         }
         return $this->ok( $this->payload() );
     }

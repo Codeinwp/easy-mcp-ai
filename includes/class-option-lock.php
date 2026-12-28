@@ -8,6 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Option_Lock {
 
+    const DEADLOCK_TRIES = 5;
+
     public static function acquire( string $name, int $ttl ): string {
         global $wpdb;
         $now   = time();
@@ -16,7 +18,7 @@ final class Option_Lock {
             return add_option( $name, $token, '', false ) ? $token : '';
         }
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- an atomic lock cannot go through the options cache.
-        $won = (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $token ) );
+        $won = self::write( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $token ) );
         if ( 1 !== $won ) {
             if ( self::failed() ) {
                 return '';
@@ -29,7 +31,7 @@ final class Option_Lock {
             if ( $time > 0 && $now - $time < $ttl ) {
                 return '';
             }
-            $won = (int) $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $token, $name, $held ) );
+            $won = self::write( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $token, $name, $held ) );
         }
         // phpcs:enable
         wp_cache_delete( $name, 'options' );
@@ -62,6 +64,17 @@ final class Option_Lock {
         return '' !== (string) ( $wpdb->last_error ?? '' );
     }
 
+    private static function write( $sql ): int {
+        global $wpdb;
+        for ( $try = 1; true; $try++ ) {
+            $changed = (int) $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- prepared by every caller; an atomic lock cannot go through the options cache.
+            if ( $try >= self::DEADLOCK_TRIES || 0 !== strpos( (string) ( $wpdb->last_error ?? '' ), 'Deadlock found' ) ) {
+                return $changed;
+            }
+            usleep( random_int( 1000, 20000 ) );
+        }
+    }
+
     public static function renew( string $name, string $token ): string {
         global $wpdb;
         $now  = time();
@@ -70,8 +83,7 @@ final class Option_Lock {
             wp_cache_delete( $name, 'options' );
             return get_option( $name ) === $token && update_option( $name, $next, false ) ? $next : '';
         }
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- an atomic check-and-renew cannot go through the options cache.
-        $won = (int) $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $next, $name, $token ) );
+        $won = self::write( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $next, $name, $token ) );
         wp_cache_delete( $name, 'options' );
         return 1 === $won ? $next : '';
     }
@@ -94,8 +106,7 @@ final class Option_Lock {
             }
             return;
         }
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- releases only the row this request wrote.
-        $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $token ) );
+        self::write( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, $token ) );
         wp_cache_delete( $name, 'options' );
         wp_cache_delete( 'notoptions', 'options' );
     }

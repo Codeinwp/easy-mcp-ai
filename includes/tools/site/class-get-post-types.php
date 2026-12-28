@@ -15,7 +15,7 @@ class Get_Post_Types extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists the registered WordPress post types the tools can reach: those with REST API access enabled, then custom types hidden from the REST API (`rest_api: false`) that are public with an admin screen. Returns { post_types: [{ slug, name, description, rest_base, hierarchical, rest_api }] }. The CPT tools (`wp_list_cpt_items`, `wp_get_cpt_item`, etc.) and every tool with a `post_type` argument accept either a type\'s `rest_base` or its `slug`; a hidden type is reached by its slug, and only through the CPT tools. Use this to find which post types exist.';
+        return 'Lists the registered WordPress post types the tools can reach: those with REST API access enabled, then custom types hidden from the REST API (`rest_api: false`) that have an admin screen, a private one only for a user who can edit its items. Returns { post_types: [{ slug, name, description, rest_base, hierarchical, rest_api }] }. The CPT tools (`wp_list_cpt_items`, `wp_get_cpt_item`, etc.) and every tool with a `post_type` argument accept either a type\'s `rest_base` or its `slug`; a hidden type is reached by its slug. Use this to find which post types exist.';
     }
 
     public function get_category() {

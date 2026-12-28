@@ -102,6 +102,19 @@ class Vendor_Calls {
         return isset( $_SERVER[ $key ] ) && is_string( $_SERVER[ $key ] ) ? \wp_unslash( $_SERVER[ $key ] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared, never output or stored.
     }
 
+    public function has_server( string $key ): bool {
+        return isset( $_SERVER[ $key ] );
+    }
+
+    public function env( string $key ): string {
+        return isset( $_ENV[ $key ] ) && is_string( $_ENV[ $key ] ) ? $_ENV[ $key ] : '';
+    }
+
+    public function host_name(): string {
+        $name = gethostname();
+        return is_string( $name ) ? $name : '';
+    }
+
     public function headers_list(): array {
         return array_values( headers_list() );
     }

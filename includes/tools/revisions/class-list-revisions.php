@@ -15,7 +15,7 @@ class List_Revisions extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists all saved revisions of a WordPress post. Required: `post_id`. Optional: `per_page` (default 10, max 100), `page`. Returns { revisions: [{ id, author, date, title, excerpt, content_length }], post_id, total, total_pages, page, per_page } — `content_length` is the character count of the revision content (full content is omitted for performance; use `wp_get_revision` with both `post_id` + `revision_id` to read full content). To restore a revision, use `wp_restore_revision` (preferred) rather than manually copying its `title`, `content`, and `excerpt` into `wp_update_post`. This tool is listed as `read` regardless of the parent post\'s type, but WordPress requires edit-level access on that specific parent (edit_posts for posts, edit_pages for pages, or a CPT\'s own capability) — a low-privilege caller may still see a permission error depending on which post_id is targeted.';
+        return 'Lists all saved revisions of a WordPress post. Required: `post_id`. Optional: `per_page` (default 10, max 100), `page`. Returns { revisions: [{ id, author, date, title, excerpt, content_length }], post_id, total, total_pages, page, per_page } and, for a post WordPress keeps no revisions of, a `notice` saying so — `content_length` is the character count of the revision content (full content is omitted for performance; use `wp_get_revision` with both `post_id` + `revision_id` to read full content). To restore a revision, use `wp_restore_revision` (preferred) rather than manually copying its `title`, `content`, and `excerpt` into `wp_update_post`. This tool is listed as `read` regardless of the parent post\'s type, but WordPress requires edit-level access on that specific parent (edit_posts for posts, edit_pages for pages, or a CPT\'s own capability) — a low-privilege caller may still see a permission error depending on which post_id is targeted.';
     }
 
     public function get_category() {
@@ -77,7 +77,16 @@ class List_Revisions extends Base_Tool {
         $per_page = isset( $arguments['per_page'] ) ? min( 100, max( 1, absint( $arguments['per_page'] ) ) ) : 10;
         $page     = isset( $arguments['page'] ) ? absint( $arguments['page'] ) : 1;
 
-        $request = new \WP_REST_Request( 'GET', $this->post_rest_route( $post_id ) . '/revisions' );
+        $route  = $this->post_rest_route( $post_id ) . '/revisions';
+        $post   = get_post( $post_id );
+        $notice = Unrevisioned_Post::notice( $post );
+        $notice = null === $notice ? array() : array( 'notice' => $notice );
+        if ( Unrevisioned_Post::has_no_route( $post ) ) {
+            Unrevisioned_Post::require_edit( $post );
+            return $notice + $this->no_revisions( $post_id, $page, $per_page );
+        }
+
+        $request = new \WP_REST_Request( 'GET', $route );
         $request->set_param( 'per_page', $per_page );
         $request->set_param( 'page', $page );
         $request->set_param( 'context', 'edit' );
@@ -87,11 +96,7 @@ class List_Revisions extends Base_Tool {
         if ( $response->is_error() ) {
             $error = $response->as_error();
             if ( $this->is_invalid_page_error( $error ) ) {
-                return array_merge(
-                    array( 'revisions' => array() ),
-                    $this->pagination_meta( null, $page, $per_page, 0 ),
-                    array( 'post_id' => $post_id )
-                );
+                return $notice + $this->no_revisions( $post_id, $page, $per_page );
             }
             throw new \RuntimeException( $error->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -111,8 +116,17 @@ class List_Revisions extends Base_Tool {
         }
 
         return array_merge(
+            $notice,
             array( 'revisions' => $result ),
             $this->pagination_meta( $response, $page, $per_page, count( $revisions ) ),
+            array( 'post_id' => $post_id )
+        );
+    }
+
+    private function no_revisions( int $post_id, int $page, int $per_page ): array {
+        return array_merge(
+            array( 'revisions' => array() ),
+            $this->pagination_meta( null, $page, $per_page, 0 ),
             array( 'post_id' => $post_id )
         );
     }

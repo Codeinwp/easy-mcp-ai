@@ -100,21 +100,6 @@ final class Option_Guard {
         return null !== $row && self::is_protected( $row );
     }
 
-    public static function database_reads_as( string $option, array $names ): bool {
-        if ( in_array( \Easy_MCP_AI\Ascii::lower( trim( $option ) ), $names, true ) ) {
-            return true;
-        }
-        if ( array() === $names || 1 !== preg_match( '/[^\x20-\x7E]/', $option ) ) {
-            return false;
-        }
-        $match = self::collation_match( $option, $names );
-        if ( null !== $match ) {
-            return $match;
-        }
-        $row = self::stored_spelling( $option );
-        return null !== $row && in_array( \Easy_MCP_AI\Ascii::lower( $row ), $names, true );
-    }
-
     private static function collation_match( string $option, array $names ): ?bool {
         global $wpdb;
         if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) || ! method_exists( $wpdb, 'prepare' ) ) {

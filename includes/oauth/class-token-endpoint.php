@@ -909,7 +909,9 @@ class Token_Endpoint {
     }
 
     public static function own_resource_uris(): array {
-        return \Easy_MCP_AI\Multilingual\Translation_Registry::every_language_form( rest_url( self::NAMESPACE_V1 . '/mcp' ) );
+        $forms = \Easy_MCP_AI\Multilingual\Translation_Registry::every_language_form( rest_url( self::NAMESPACE_V1 . '/mcp' ) );
+        $short = \Easy_MCP_AI\MCP\Public_Path::short_url();
+        return '' === $short ? $forms : array_merge( $forms, \Easy_MCP_AI\Multilingual\Translation_Registry::every_language_form( $short ) );
     }
 
     public static function canonicalize_resource_uri( string $uri ): string {

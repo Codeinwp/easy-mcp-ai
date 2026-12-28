@@ -9,7 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Update_Product extends Base_Tool {
 
+    use Product_Gtin;
     use Product_Images;
+    use Product_Meta;
     use Product_Terms;
 
     public function get_name() {
@@ -17,7 +19,7 @@ class Update_Product extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates an existing WooCommerce product (PATCH semantics). Required: `id`. Optional: `name`, `status` (draft/publish/pending/private), `regular_price` (string, e.g. "29.99"), `sale_price` (string — set to "" to remove a sale), `description`, `short_description`, `sku`, `manage_stock` (boolean), `stock_quantity` (integer), `stock_status` (instock/outofstock/onbackorder), `categories` (array of { id }), `tags` (array of { id }), `images` (see below), `featured` (boolean), `catalog_visibility` (visible/catalog/search/hidden), `tax_status` (taxable/shipping/none), `tax_class`, `date_on_sale_from`, `date_on_sale_to`, `backorders` (no/notify/yes), `sold_individually` (boolean), `weight`, `dimensions` (object with length/width/height), `attributes`, `upsell_ids` (array of product IDs), `cross_sell_ids` (array of product IDs), `author` (user ID the product belongs to: WordPress emails that user new reviews while comment notifications are on, and marketplace plugins read it as the vendor; another user needs edit_others_products). `categories`, `tags`, `attributes`, `upsell_ids` and `cross_sell_ids` replace the stored list; `[]` empties it (categories fall back to the store default category). Images: the first is the featured image, the rest the gallery in order; the list replaces both and `[]` removes all. Prefer { id } (media library) over { src }, which is downloaded again as a new media item. To change the gallery, send the whole list read from wp_wc_get_product (if the product has no featured image, that list is the gallery alone and its first image becomes featured). Returns `id`, `name`, `status`, `permalink`, plus `images` as saved when sent, and `author` and `author_changed` (false when the product already had that author) when `author` is sent. To unpublish/hide without deleting set status="draft". Requires WooCommerce active.';
+        return 'Updates an existing WooCommerce product (PATCH semantics). Required: `id`. Optional: `name`, `status` (draft/publish/pending/private), `regular_price` (string, e.g. "29.99"), `sale_price` (string — set to "" to remove a sale), `description`, `short_description`, `sku`, `global_unique_id` (GTIN, UPC, EAN or ISBN, as text; "" removes it), `manage_stock` (boolean), `stock_quantity` (integer), `stock_status` (instock/outofstock/onbackorder), `categories` (array of { id }), `tags` (array of { id }), `images` (see below), `featured` (boolean), `catalog_visibility` (visible/catalog/search/hidden), `tax_status` (taxable/shipping/none), `tax_class`, `date_on_sale_from`, `date_on_sale_to`, `backorders` (no/notify/yes), `sold_individually` (boolean), `virtual`, `downloadable` (booleans), `weight`, `dimensions` (object with length/width/height), `attributes`, `upsell_ids`, `cross_sell_ids` (arrays of product IDs), `author` (user ID the product belongs to: WordPress emails that user new reviews while comment notifications are on, and marketplace plugins read it as the vendor; another user needs edit_others_products), `meta_data` (custom fields: { key, value }; null deletes). `categories`, `tags`, `attributes`, `upsell_ids` and `cross_sell_ids` replace the stored list; `[]` empties it (categories fall back to the store default category). Images: the first is the featured image, the rest the gallery in order; the list replaces both and `[]` removes all. Prefer { id } (media library) over { src }, which is downloaded again as a new media item. To change the gallery, send the whole list read from wp_wc_get_product (if the product has no featured image, that list is the gallery alone and its first image becomes featured). Returns `id`, `name`, `status`, `permalink`, plus `images`, `global_unique_id` and `meta_data` as saved, each when sent, and `author` and `author_changed` (false when the product already had that author) when `author` is sent. To unpublish/hide without deleting set status="draft". Requires WooCommerce active.';
     }
 
     public function get_category() {
@@ -69,6 +71,7 @@ class Update_Product extends Base_Tool {
                     'type'        => 'string',
                     'description' => 'Unique product SKU.',
                 ),
+                'global_unique_id'  => self::gtin_schema(),
                 'stock_quantity'    => array(
                     'type'        => 'integer',
                     'description' => 'Stock quantity.',
@@ -147,6 +150,14 @@ class Update_Product extends Base_Tool {
                     'type'        => 'boolean',
                     'description' => 'Whether to limit purchases to one per order.',
                 ),
+                'virtual'            => array(
+                    'type'        => 'boolean',
+                    'description' => 'Whether the product is virtual (no shipping required).',
+                ),
+                'downloadable'       => array(
+                    'type'        => 'boolean',
+                    'description' => 'Whether the product is downloadable.',
+                ),
                 'weight'             => array(
                     'type'        => 'string',
                     'description' => 'Product weight.',
@@ -179,6 +190,7 @@ class Update_Product extends Base_Tool {
                     'type'        => 'integer',
                     'description' => 'ID of the user to reassign the product to (its post author). WooCommerce\'s own API has no such field, so WordPress saves the whole product for it. Assigning it to another user needs the edit_others_products capability.',
                 ),
+                'meta_data'          => self::meta_data_schema( true ),
             ),
             'required'   => array( 'id' ),
         );
@@ -197,6 +209,8 @@ class Update_Product extends Base_Tool {
             }
             Product_Author::check( $id, $author );
         }
+        $this->precheck_gtin( $arguments, 'id' );
+        $this->precheck_meta_data( $arguments, 'id', 'product' );
     }
 
     public function execute( array $arguments ) {
@@ -225,6 +239,9 @@ class Update_Product extends Base_Tool {
         }
         if ( isset( $arguments['sku'] ) ) {
             $params['sku'] = sanitize_text_field( $arguments['sku'] );
+        }
+        if ( isset( $arguments['global_unique_id'] ) ) {
+            $params['global_unique_id'] = $this->checked_gtin( $arguments['global_unique_id'], $id, '/wc/v3/products' );
         }
         if ( isset( $arguments['stock_quantity'] ) ) {
             $params['stock_quantity'] = self::whole_number_arg( $arguments['stock_quantity'], 'stock_quantity', 'a whole number (negative for backorders)' );
@@ -271,6 +288,12 @@ class Update_Product extends Base_Tool {
         if ( isset( $arguments['sold_individually'] ) ) {
             $params['sold_individually'] = (bool) $arguments['sold_individually'];
         }
+        if ( isset( $arguments['virtual'] ) ) {
+            $params['virtual'] = (bool) $arguments['virtual'];
+        }
+        if ( isset( $arguments['downloadable'] ) ) {
+            $params['downloadable'] = (bool) $arguments['downloadable'];
+        }
         if ( isset( $arguments['weight'] ) ) {
             $params['weight'] = sanitize_text_field( $arguments['weight'] );
         }
@@ -287,6 +310,9 @@ class Update_Product extends Base_Tool {
         if ( isset( $arguments['cross_sell_ids'] ) ) {
             $params['cross_sell_ids'] = $this->product_ids_param( $this->parse_json_param( $arguments['cross_sell_ids'], 'cross_sell_ids' ), 'cross_sell_ids' );
         }
+        if ( isset( $arguments['meta_data'] ) ) {
+            $params['meta_data'] = $this->checked_meta_data( $arguments['meta_data'], $id, 'product' );
+        }
 
         $author = isset( $arguments['author'] ) ? $this->parse_required_id( $arguments['author'], 'author' ) : null;
         if ( null !== $author ) {
@@ -294,6 +320,9 @@ class Update_Product extends Base_Tool {
         }
 
         $this->refuse_builder_owned_write( $id, array_key_exists( 'description', $params ) );
+        if ( isset( $params['description'] ) ) {
+            self::refuse_layout_copy_edit( $id, (string) $params['description'] );
+        }
 
         if ( null !== $author && array() === $params ) {
             list( $data, $unstored_alt ) = array( $this->rest_request( 'GET', '/wc/v3/products/' . $id ), array() );
@@ -321,6 +350,8 @@ class Update_Product extends Base_Tool {
         if ( isset( $params['images'] ) ) {
             $reply['images'] = $this->images_reply( $data['images'] ?? array() );
         }
+        $reply = self::with_saved_gtin( $reply, $params, $data );
+        $reply = $this->with_saved_meta( $reply, $params, $data, '/wc/v3/products/' . $id );
         if ( null !== $author ) {
             $reply['author']         = $author;
             $reply['author_changed'] = $author_changed;

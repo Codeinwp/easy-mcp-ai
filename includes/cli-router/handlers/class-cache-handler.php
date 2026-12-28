@@ -326,7 +326,7 @@ class Cache_Handler extends Command_Handler {
         if ( array() !== $path && Acf_Password_Values::hides_cached( $group, $key, (string) $path[0] ) ) {
             $value = Acf_Password_Values::masked_value( $value );
         }
-        $effect = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . self::shown( $key, $group, $value );
+        $effect = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . ( Option_Handler::path_is_secret( array_map( 'strval', $path ), $value ) ? Option_Handler::MASK : self::shown( $key, $group, $value ) );
         return array( sprintf( "Object cache key '%s' in group '%s': %s → %s, %s", $key, $group, $this->current( $key, $group ), $effect, self::expiry_text( (int) Read_Value::flag( $inv->assoc, 'expiration' ) ) ) );
     }
 
@@ -649,7 +649,7 @@ class Cache_Handler extends Command_Handler {
             return self::RUNTIME_STATE;
         }
         $found = $this->cache_get_found( $key, $group );
-        return $found[1] ? self::shown( $key, $group, $found[0] ) : '(not set)';
+        return $found[1] ? self::stored( $found[0], self::shown( $key, $group, $found[0] ) ) : '(not set)';
     }
 
     private static function expiry_text( $expiration ): string {

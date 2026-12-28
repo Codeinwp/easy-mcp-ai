@@ -16,7 +16,7 @@ class Delete_Term extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Deletes a term from any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Returns { deleted: true, term_id, taxonomy }. Capability resolved dynamically via taxonomy cap->delete_terms. Note: deleting a term removes the term-object relationships but does not delete the related posts. Deletes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too. If the term still exists after WordPress answers (a plugin or theme answered the request in its place), the call is an error.';
+        return 'Deletes a term from any taxonomy exposed in the REST API (show_in_rest), or one hidden from it that has an admin screen (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Returns { deleted: true, term_id, taxonomy }. Capability resolved dynamically via taxonomy cap->delete_terms. Note: deleting a term removes the term-object relationships but does not delete the related posts. Deletes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too. If the term still exists after WordPress answers (a plugin or theme answered the request in its place), the call is an error.';
     }
 
     public function get_category() {
@@ -82,7 +82,7 @@ class Delete_Term extends Base_Tool {
 
     private function preview_collection_route( string $taxonomy ): ?string {
         $tax_obj = '' !== $taxonomy && function_exists( 'get_taxonomy' ) ? \get_taxonomy( $taxonomy ) : null;
-        if ( ! $tax_obj ) {
+        if ( ! $tax_obj || ! Hidden_Post_Types::may_read_taxonomy( $taxonomy, $tax_obj ) ) {
             return null;
         }
         $rest_base = ! empty( $tax_obj->rest_base ) ? $tax_obj->rest_base : $taxonomy;

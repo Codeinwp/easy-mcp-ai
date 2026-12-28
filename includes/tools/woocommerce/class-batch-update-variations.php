@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Batch_Update_Variations extends Base_Tool {
 
     use Batch_Reply;
+    use Product_Gtin;
 
     public function get_name() {
         return 'wp_wc_batch_update_variations';
@@ -71,6 +72,9 @@ class Batch_Update_Variations extends Base_Tool {
 
     public function precheck( array $arguments ): void {
         $this->refuse_switched_off_action( 'POST', '/wc/v3/products/{product_id}/variations/batch', self::batch_items_of( $arguments ) );
+        if ( class_exists( 'WooCommerce' ) ) {
+            $this->checked_batch_gtins( $arguments, null );
+        }
     }
 
     public function throttle_units( array $arguments ) {
@@ -118,6 +122,7 @@ class Batch_Update_Variations extends Base_Tool {
             throw new \InvalidArgumentException( 'At least one of `create`, `update`, or `delete` must be provided and non-empty.' );
         }
         WC_Meta_Data::refuse_in_batch( $arguments, false );
+        $body = $this->checked_batch_gtins( $body, '/wc/v3/products/' . $product_id . '/variations' );
         $this->refuse_builder_owned_product_writes( array_merge( $body['create'] ?? array(), $body['update'] ?? array() ) );
         $this->refuse_switched_off_action( 'POST', '/wc/v3/products/{product_id}/variations/batch', $body );
 

@@ -9,14 +9,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Update_Product_Variation extends Base_Tool {
 
+    use Product_Gtin;
     use Product_Images;
+    use Product_Meta;
 
     public function get_name() {
         return 'wp_wc_update_product_variation';
     }
 
     public function get_description() {
-        return 'Updates an existing WooCommerce product variation (PUT/PATCH semantics). Required: `product_id`, `id`. Optional: `regular_price`, `sale_price` (set "" to remove a sale), `sku`, `stock_quantity`, `manage_stock`, `stock_status` (instock/outofstock/onbackorder), `status` (publish/private), `weight`, `description`, `virtual`, `downloadable`, `attributes` (array of {name, option}; [] clears them, so the variation matches any value), `image` ({id} or {src}, as for product images; {} removes it), `gallery_image_ids` (WooCommerce 11.1+: media library image IDs in order; replaces the gallery, [] clears it, the main image is left out). Returns the updated variation summary, plus `image` / `gallery_image_ids` as saved, each when sent. Requires WooCommerce active.';
+        return 'Updates an existing WooCommerce product variation (PUT/PATCH semantics). Required: `product_id`, `id`. Optional: `regular_price`, `sale_price` (set "" to remove a sale), `sku`, `global_unique_id` (GTIN, UPC, EAN or ISBN, as text; "" removes it), `stock_quantity`, `manage_stock`, `stock_status` (instock/outofstock/onbackorder), `status` (publish/private), `weight`, `description`, `virtual`, `downloadable`, `attributes` (array of {name, option}; [] clears them, so the variation matches any value), `image` ({id} or {src}, as for product images; {} removes it), `gallery_image_ids` (WooCommerce 11.1+: media library image IDs in order; replaces the gallery, [] clears it, the main image is left out), `meta_data` (custom fields: array of {key, value}; value null deletes one). Returns the updated variation summary, plus `image` / `gallery_image_ids` / `global_unique_id` / `meta_data` as saved, each when sent. Requires WooCommerce active.';
     }
 
     public function get_category() {
@@ -60,6 +62,7 @@ class Update_Product_Variation extends Base_Tool {
                     'type'        => 'string',
                     'description' => 'Variation SKU.',
                 ),
+                'global_unique_id' => self::gtin_schema(),
                 'stock_quantity' => array(
                     'type'        => 'integer',
                     'description' => 'Stock quantity.',
@@ -114,9 +117,15 @@ class Update_Product_Variation extends Base_Tool {
                     'description' => 'WooCommerce 11.1+: media library image IDs, in order. Replaces the gallery; [] clears it.',
                     'items'       => array( 'type' => 'integer' ),
                 ),
+                'meta_data'      => self::meta_data_schema( true ),
             ),
             'required'   => array( 'product_id', 'id' ),
         );
+    }
+
+    public function precheck( array $arguments ): void {
+        $this->precheck_gtin( $arguments, 'id' );
+        $this->precheck_meta_data( $arguments, 'id', 'product_variation' );
     }
 
     public function execute( array $arguments ) {
@@ -138,6 +147,9 @@ class Update_Product_Variation extends Base_Tool {
         }
         if ( isset( $arguments['sku'] ) ) {
             $params['sku'] = sanitize_text_field( $arguments['sku'] );
+        }
+        if ( isset( $arguments['global_unique_id'] ) ) {
+            $params['global_unique_id'] = $this->checked_gtin( $arguments['global_unique_id'], $id, '/wc/v3/products/' . $product_id . '/variations' );
         }
         if ( isset( $arguments['stock_quantity'] ) ) {
             $params['stock_quantity'] = self::whole_number_arg( $arguments['stock_quantity'], 'stock_quantity', 'a whole number (negative for backorders)' );
@@ -173,6 +185,9 @@ class Update_Product_Variation extends Base_Tool {
             $params['gallery_image_ids'] = $this->variation_gallery_param( $arguments['gallery_image_ids'] );
             $this->require_variation_gallery_support( $product_id );
         }
+        if ( isset( $arguments['meta_data'] ) ) {
+            $params['meta_data'] = $this->checked_meta_data( $arguments['meta_data'], $id, 'product_variation' );
+        }
 
         list( $data, $unstored_alt ) = $this->with_image_alt_watched(
             $params,
@@ -192,6 +207,8 @@ class Update_Product_Variation extends Base_Tool {
             'stock_quantity' => $data['stock_quantity'] ?? null,
             'attributes'     => $data['attributes'] ?? array(),
         ) );
+        $reply = self::with_saved_gtin( $reply, $params, $data );
+        $reply = $this->with_saved_meta( $reply, $params, $data, '/wc/v3/products/' . $product_id . '/variations/' . $id );
         return $this->with_unstored_alt( $reply, $unstored_alt );
     }
 }

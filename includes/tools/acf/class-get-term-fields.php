@@ -35,7 +35,7 @@ class Get_Term_Fields extends Base_Tool {
             'type'       => 'object',
             'properties' => array(
                 'term_id'  => array( 'type' => 'integer', 'description' => 'The ID of the taxonomy term.' ),
-                'taxonomy' => array( 'type' => 'string',  'description' => 'The REST base of the taxonomy (e.g. "categories", "tags", or a custom taxonomy slug).' ),
+                'taxonomy' => array( 'type' => 'string',  'description' => 'The term\'s taxonomy: its name (e.g. "category", "post_tag", "product_cat") or its REST base (e.g. "categories", "tags").' ),
             ),
             'required' => array( 'term_id', 'taxonomy' ),
         );
@@ -46,7 +46,14 @@ class Get_Term_Fields extends Base_Tool {
         $this->validate_required( $arguments, array( 'term_id', 'taxonomy' ) );
         $term_id  = $this->parse_required_id( $arguments['term_id'], 'term_id' );
         $taxonomy = $this->validate_rest_route_segment( $arguments['taxonomy'], 'taxonomy' );
-        return array( 'term_id' => $term_id, 'taxonomy' => $taxonomy )
-            + $this->acf_read( 'term', $term_id, '/wp/v2/' . $taxonomy . '/' . $term_id );
+        return $this->with_acf_term(
+            $taxonomy,
+            $term_id,
+            'get',
+            function ( string $name, string $route ) use ( $taxonomy, $term_id ): array {
+                return array( 'term_id' => $term_id, 'taxonomy' => $taxonomy )
+                    + $this->acf_read( 'term', $term_id, $route );
+            }
+        );
     }
 }

@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\History;
 
 use Easy_MCP_AI\Multilingual\Translation_Taxonomies;
+use Easy_MCP_AI\Tools\Tablepress\Tablepress_Store;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -14,17 +15,18 @@ class Rebuild_Planner {
     const NEW_ID = '{new_id}';
 
     const SITE_SETTINGS = array(
-        'blogname'        => 'title',
-        'blogdescription' => 'description',
-        'timezone_string' => 'timezone',
-        'date_format'     => 'date_format',
-        'time_format'     => 'time_format',
-        'posts_per_page'  => 'posts_per_page',
-        'show_on_front'   => 'show_on_front',
-        'page_on_front'   => 'page_on_front',
-        'page_for_posts'  => 'page_for_posts',
-        'site_icon'       => 'site_icon',
-        'site_logo'       => 'site_logo',
+        'blogname'                   => 'title',
+        'blogdescription'            => 'description',
+        'timezone_string'            => 'timezone',
+        'date_format'                => 'date_format',
+        'time_format'                => 'time_format',
+        'posts_per_page'             => 'posts_per_page',
+        'show_on_front'              => 'show_on_front',
+        'page_on_front'              => 'page_on_front',
+        'page_for_posts'             => 'page_for_posts',
+        'site_icon'                  => 'site_icon',
+        'site_logo'                  => 'site_logo',
+        'wp_page_for_privacy_policy' => 'page_for_privacy_policy',
     );
 
     const IMAGE_SETTINGS = array( 'site_icon', 'site_logo' );
@@ -33,7 +35,7 @@ class Rebuild_Planner {
 
     const PAGE_OPTIONS = array( 'page_on_front', 'page_for_posts' );
 
-    const INTEGER_SETTINGS = array( 'posts_per_page', 'page_on_front', 'page_for_posts', 'site_icon', 'site_logo' );
+    const INTEGER_SETTINGS = array( 'posts_per_page', 'page_on_front', 'page_for_posts', 'site_icon', 'site_logo', 'page_for_privacy_policy' );
 
     const UNSUPPORTED_POST_TYPES = array(
         'revision', 'nav_menu_item', 'wp_template', 'wp_template_part', 'wp_global_styles',
@@ -225,6 +227,20 @@ class Rebuild_Planner {
         return 'refuse' === $plan['status'] || 'skip' === $plan['status'] ? $plan['reason'] : null;
     }
 
+    public static function restorable_fields( array $row ): array {
+        if ( ! self::rebuilds_type( (string) ( $row['object_subtype'] ?? '' ) ) ) {
+            return array();
+        }
+        $planner = new self();
+        $plan    = $planner->plan( $row );
+        $drift   = $planner->drift( $row, $plan, true );
+        if ( ! $drift['readable'] || array() !== $drift['moved'] ) {
+            return array();
+        }
+        $title = (string) ( $plan['calls'][0]['arguments']['title'] ?? '' );
+        return array_values( array_diff( $plan['restore_fields'], \sanitize_text_field( $title ) === $title ? array() : array( 'post_title' ) ) );
+    }
+
     public static function count_calls( array $plans ) {
         $n = 0;
         foreach ( $plans as $plan ) {
@@ -254,6 +270,11 @@ class Rebuild_Planner {
         return array( 'update' => 'wp_update_cpt_item', 'create' => 'wp_create_cpt_item', 'id_arg' => 'item_id', 'kind' => 'cpt', 'rest_base' => $rest_base );
     }
 
+    public static function rebuilds_type( string $post_type ): bool {
+        return Tablepress_Store::POST_TYPE === $post_type
+            || ( null !== self::post_tools( $post_type ) && ! \Easy_MCP_AI\Tools\Hidden_Post_Types::has_open( $post_type ) );
+    }
+
     private static function post_field_map( $kind ) {
         $map = array(
             'post_title'   => 'title',
@@ -278,6 +299,9 @@ class Rebuild_Planner {
     }
 
     private function plan_post_update( array $row ) {
+        if ( Tablepress_Store::POST_TYPE === ( $row['object_subtype'] ?? '' ) ) {
+            return $this->plan_table_update( $row );
+        }
         $tools = self::post_tools( (string) ( $row['object_subtype'] ?? '' ) );
         if ( null === $tools ) {
             return self::unsupported_post_type( $row );
@@ -367,6 +391,97 @@ class Rebuild_Planner {
                 : self::skip( __( 'no recorded field changed', 'easy-mcp-ai' ) );
         }
         return self::restore( $calls, $not_restored, $restore );
+    }
+
+    private function plan_table_update( array $row ): array {
+        $tool = 'wp_tablepress_update_table';
+        if ( null !== Tablepress_Store::unavailable() ) {
+            return self::refuse( __( 'TablePress is not active, and only it writes its tables', 'easy-mcp-ai' ) );
+        }
+        try {
+            $table = Tablepress_Store::require_table( Tablepress_Store::table_id( (int) $row['object_id'] ) );
+        } catch ( \RuntimeException $e ) {
+            return self::refuse( __( 'TablePress no longer lists this table, or reports it as corrupted', 'easy-mcp-ai' ) );
+        }
+        $before = self::before( $row );
+        if ( ! $before ) {
+            return self::refuse( __( 'no previous state was recorded for this post', 'easy-mcp-ai' ) );
+        }
+        $sent         = array();
+        $restore      = array();
+        $not_restored = array();
+        foreach ( self::changed( $row ) as $field ) {
+            if ( 'post_content' === $field ) {
+                $body = $this->body_before( $row, $before );
+                $data = isset( $body['content'] ) ? json_decode( $body['content'], true ) : null;
+                if ( ! is_array( $data ) || array() === $data ) {
+                    $not_restored[ $field ] = $body['reason'] ?? __( 'the previous content was not a table TablePress can read', 'easy-mcp-ai' );
+                    continue;
+                }
+                if ( self::may_show_hidden_cells( $row, $table, $data ) ) {
+                    $not_restored[ $field ] = __( 'the table hides or hid rows or columns, and putting its cells back could show what they hold', 'easy-mcp-ai' );
+                    continue;
+                }
+                $sent['operations'] = array( array( 'op' => 'replace_data', 'data' => $data ) );
+            } elseif ( 'post_title' === $field || 'post_excerpt' === $field ) {
+                $problem = self::value_problem( $row, $before[ $field ] ?? null );
+                if ( null !== $problem ) {
+                    $not_restored[ $field ] = $problem;
+                    continue;
+                }
+                $sent[ 'post_title' === $field ? 'name' : 'description' ] = (string) $before[ $field ];
+            } else {
+                /* translators: %s: a tool name, or the words that stand for it */
+                $not_restored[ $field ] = sprintf( __( '%s has no argument for it', 'easy-mcp-ai' ), self::tool_or( $tool, __( 'the TablePress update tool', 'easy-mcp-ai' ) ) );
+                continue;
+            }
+            $restore[] = $field;
+        }
+        if ( array() === $sent ) {
+            return array() === $not_restored
+                ? self::skip( __( 'no recorded field changed', 'easy-mcp-ai' ) )
+                : self::refuse( __( 'nothing in this entry can be written back', 'easy-mcp-ai' ), $not_restored );
+        }
+        $arguments = array( 'id' => $table['id'], 'version' => Tablepress_Store::version( $table ) ) + $sent;
+        return self::restore( array( array( 'tool' => $tool, 'arguments' => $arguments ) ), $not_restored, $restore );
+    }
+
+    private static function may_show_hidden_cells( array $row, array $table, array $data ): bool {
+        $now  = $table['visibility'];
+        $then = $now;
+        try {
+            $change = ( new Change_Log_Repository() )->first_change_after( 'meta', $row['object_id'] . ':' . Tablepress_Store::VISIBILITY_META, (int) $row['id'] );
+        } catch ( \RuntimeException $e ) {
+            return true;
+        }
+        if ( null !== $change ) {
+            $before = json_decode( (string) ( $change['before_value'] ?? '' ), true );
+            $then   = json_decode( (string) ( $before['value'] ?? '' ), true );
+        }
+        if ( ! isset( $then['rows'], $then['columns'] ) ) {
+            return true;
+        }
+        $hidden = array(
+            'rows'    => array_keys( $now['rows'], 0, true ),
+            'columns' => array_keys( $now['columns'], 0, true ),
+        );
+        if ( array( array(), array() ) === array_values( $hidden ) && ! in_array( 0, array_merge( $then['rows'], $then['columns'] ), true ) ) {
+            return false;
+        }
+        if ( $then !== $now ) {
+            return true;
+        }
+        foreach ( $hidden['rows'] as $place ) {
+            if ( ( $data[ $place ] ?? null ) !== $table['data'][ $place ] ) {
+                return true;
+            }
+        }
+        foreach ( $hidden['columns'] as $place ) {
+            if ( array_column( $data, $place ) !== array_column( $table['data'], $place ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function builder_access_refusal( int $post_id, string $body ): ?string {
@@ -702,6 +817,10 @@ class Rebuild_Planner {
                     ? __( 'the key is not registered for the REST API on this post type, so a history restore does not write it; write it with wp_update_post_meta', 'easy-mcp-ai' )
                     : __( 'the key is not registered for the REST API on this post type, so a history restore does not write it', 'easy-mcp-ai' )
             );
+        }
+        $unreadable = \Easy_MCP_AI\Builders\Elementor_Template_Meta::refusal( $key, $value );
+        if ( null !== $unreadable ) {
+            return self::refuse( $unreadable );
         }
         $provider = \Easy_MCP_AI\Meta\Meta_Exposure::exposing_provider( $type, $key );
         $why      = $provider ? (string) $provider->value_refusal( $key, $value, $post_id ) : '';
@@ -1092,8 +1211,19 @@ class Rebuild_Planner {
         if ( null !== $problem ) {
             return self::refuse( __( 'the previous value cannot be given back', 'easy-mcp-ai' ), array( 'value' => $problem ) );
         }
+        $value = self::setting_value( $name, $before['value'] );
+        if ( 'wp_page_for_privacy_policy' === $name ) {
+            $target  = $this->id( 'post', $value );
+            $pending = $target === $value && isset( $this->recreated_post_types[ $value ] );
+            $refusal = \Easy_MCP_AI\Tools\Site\Update_Site_Settings::privacy_page_refusal( $pending ? 0 : $target );
+            if ( null !== $refusal ) {
+                /* translators: 1: wp_update_site_settings, or the words that stand for it, 2: its refusal */
+                return self::refuse( sprintf( __( '%1$s would refuse it: %2$s', 'easy-mcp-ai' ), self::tool_or( 'wp_update_site_settings', __( 'the site settings tool', 'easy-mcp-ai' ) ), $refusal ) );
+            }
+            $value = $target;
+        }
         return self::restore(
-            array( array( 'tool' => 'wp_update_site_settings', 'arguments' => array( self::SITE_SETTINGS[ $name ] => self::setting_value( $name, $before['value'] ) ) ) ),
+            array( array( 'tool' => 'wp_update_site_settings', 'arguments' => array( self::SITE_SETTINGS[ $name ] => $value ) ) ),
             array(),
             array( 'value' )
         );
@@ -1467,7 +1597,7 @@ class Rebuild_Planner {
     private static function delete_tool_for( array $row ) {
         switch ( (string) ( $row['object_type'] ?? '' ) ) {
             case 'post':
-                $by_type = array( 'post' => 'wp_delete_post', 'page' => 'wp_delete_page', 'attachment' => 'wp_delete_media' );
+                $by_type = array( 'post' => 'wp_delete_post', 'page' => 'wp_delete_page', 'attachment' => 'wp_delete_media', Tablepress_Store::POST_TYPE => 'wp_tablepress_delete_table' );
                 return $by_type[ (string) ( $row['object_subtype'] ?? '' ) ] ?? 'wp_delete_cpt_item';
             case 'term':
                 $taxonomy = (string) ( $row['object_subtype'] ?? ( $row['after_value']['taxonomy'] ?? '' ) );

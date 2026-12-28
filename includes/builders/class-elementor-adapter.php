@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-final class Elementor_Adapter extends Layout_Adapter {
+final class Elementor_Adapter extends Layout_Adapter implements Layout_Starter {
 
     const EDIT_MODE_KEY = '_elementor_edit_mode';
 
@@ -49,8 +49,6 @@ final class Elementor_Adapter extends Layout_Adapter {
     );
 
     const TABS = array( 'content', 'layout', 'style', 'advanced' );
-
-    const START_STATUSES = array( 'draft', 'auto-draft', 'pending' );
 
     const CONTENT_KEPT     = 'kept';
     const CONTENT_RESTORED = 'restored';
@@ -105,6 +103,12 @@ final class Elementor_Adapter extends Layout_Adapter {
 
     const ADDON_PICKER = 'eael-select2';
 
+    const WOODMART_PICKER = 'wd_autocomplete';
+
+    const ADDON_CHOICES = array( 'wd_buttons', self::SMARTMAG_CHOICE, 'imagechoose' );
+
+    const SMARTMAG_CHOICE = 'bunyad-selectize';
+
     private $widgets_manager;
 
     private $documents;
@@ -113,13 +117,18 @@ final class Elementor_Adapter extends Layout_Adapter {
 
     private $devices;
 
+    private $tags_manager;
+
+    private $tags = array();
+
     private $save_rows = null;
 
-    public function __construct( ?callable $widgets_manager = null, ?callable $documents = null, ?callable $elements_manager = null, ?callable $devices = null ) {
+    public function __construct( ?callable $widgets_manager = null, ?callable $documents = null, ?callable $elements_manager = null, ?callable $devices = null, ?callable $tags_manager = null ) {
         $this->widgets_manager  = $widgets_manager;
         $this->documents        = $documents;
         $this->elements_manager = $elements_manager;
         $this->devices          = $devices;
+        $this->tags_manager     = $tags_manager;
     }
 
     public function id(): string {
@@ -199,16 +208,19 @@ final class Elementor_Adapter extends Layout_Adapter {
             if ( 'html' === $type ) {
                 $flags[] = 'code';
             }
+            $tags    = Elementor_Dynamic_Tags::bound( $settings );
+            $shown   = array_diff_key( $settings, $tags );
             $nodes[] = self::node(
                 array(
                     'address'  => isset( $element['id'] ) ? (string) $element['id'] : '',
                     'type'     => $type,
-                    'text'     => self::excerpt( self::plain( $settings[ $roles['text'] ?? '' ] ?? self::fallback_text( $settings ) ) ),
-                    'image'    => isset( $roles['image'] ) ? self::image( self::plain( $settings[ $roles['image'] ] ?? null ) ) : null,
-                    'link'     => isset( $roles['link'] ) ? self::link( self::plain( $settings[ $roles['link'] ] ?? null ) ) : null,
+                    'text'     => self::excerpt( self::plain( $shown[ $roles['text'] ?? '' ] ?? self::fallback_text( $shown ) ) ),
+                    'image'    => isset( $roles['image'] ) ? self::image( self::plain( $shown[ $roles['image'] ] ?? null ) ) : null,
+                    'link'     => isset( $roles['link'] ) ? self::link( self::plain( $shown[ $roles['link'] ] ?? null ) ) : null,
+                    'dynamic'  => $tags,
                     'settings' => $settings,
                     'flags'    => $flags,
-                    'lists'    => 'widget' === $el_type && ! $atomic ? $this->lists( $type, $settings ) : array(),
+                    'lists'    => 'widget' === $el_type && ! $atomic ? $this->lists( $type, $settings, isset( $element['elements'] ) && is_array( $element['elements'] ) ? array_values( $element['elements'] ) : array() ) : array(),
                     'children' => isset( $element['elements'] ) && is_array( $element['elements'] ) ? $this->build( $element['elements'] ) : array(),
                 )
             );
@@ -318,6 +330,11 @@ final class Elementor_Adapter extends Layout_Adapter {
         self::refuse_front_end_controls( $controls );
         $devices = $this->active_devices();
         $stack   = self::declared_text( $controls );
+        $offered = array();
+        $tags    = $this->dynamic_tags();
+        foreach ( $tags as $tag ) {
+            $offered = array_merge( $offered, $tag['categories'] );
+        }
         $fields  = array();
         foreach ( $controls as $control ) {
             if ( ! is_array( $control ) || self::is_device_copy( $control, $devices ) ) {
@@ -328,12 +345,85 @@ final class Elementor_Adapter extends Layout_Adapter {
                 continue;
             }
             $field = self::field( $control, true, $devices, $stack );
-            if ( null !== $field ) {
-                $field['tab'] = $on;
-                $fields[]     = $field;
+            if ( null === $field ) {
+                continue;
             }
+            $field['tab'] = $on;
+            $categories   = array_values( array_intersect( self::tag_categories( $control ), $offered ) );
+            if ( array() !== $categories ) {
+                $field['dynamic'] = $categories;
+                $default          = Elementor_Dynamic_Tags::read( $control['dynamic']['default'] ?? null );
+                if ( null !== $default && array() !== array_intersect( $tags[ $default['tag'] ]['categories'] ?? array(), $categories ) ) {
+                    $field['dynamic_default'] = $default;
+                }
+            }
+            $fields[] = $field;
         }
         return $fields;
+    }
+
+    private static function tag_categories( array $control ): array {
+        $of_type = self::control_type_settings( $control['type'] ?? null )['dynamic'] ?? array();
+        $dynamic = array_merge( is_array( $of_type ) ? $of_type : array(), isset( $control['dynamic'] ) && is_array( $control['dynamic'] ) ? $control['dynamic'] : array() );
+        return empty( $dynamic['active'] ) || ! isset( $dynamic['categories'] ) || ! is_array( $dynamic['categories'] ) ? array() : array_values( array_map( 'strval', $dynamic['categories'] ) );
+    }
+
+    public function dynamic_tags(): array {
+        $administrator = current_user_can( 'manage_options' );
+        if ( isset( $this->tags[ (int) $administrator ] ) ) {
+            return $this->tags[ (int) $administrator ];
+        }
+        $manager = $this->tags_manager();
+        $tags    = array();
+        if ( null !== $manager ) {
+            $widgets = $this->widgets();
+            $widget  = reset( $widgets );
+            self::refuse_front_end_controls( is_object( $widget ) && method_exists( $widget, 'get_controls' ) ? (array) $widget->get_controls() : array() );
+        }
+        foreach ( null === $manager ? array() : (array) $manager->get_tags() as $name => $info ) {
+            $name = (string) $name;
+            if ( null !== Elementor_Dynamic_Tags::refusal( $name, self::tag_class( $info ), $administrator ) ) {
+                continue;
+            }
+            $tag = $manager->create_tag( '', $name, array() );
+            if ( ! is_object( $tag ) ) {
+                continue;
+            }
+            $group         = $tag->get_group();
+            $tags[ $name ] = array(
+                'name'       => $name,
+                'title'      => (string) $tag->get_title(),
+                'group'      => is_array( $group ) ? (string) reset( $group ) : (string) $group,
+                'categories' => array_values( array_map( 'strval', (array) $tag->get_categories() ) ),
+                'settings'   => self::content_fields( (array) $tag->get_controls(), array() ),
+            );
+        }
+        $this->tags[ (int) $administrator ] = $tags;
+        return $tags;
+    }
+
+    public function dynamic_tag( string $name ) {
+        $tags = $this->dynamic_tags();
+        if ( isset( $tags[ $name ] ) ) {
+            return $tags[ $name ];
+        }
+        $manager    = $this->tags_manager();
+        $registered = null === $manager ? array() : (array) $manager->get_tags();
+        return isset( $registered[ $name ] )
+            ? (string) Elementor_Dynamic_Tags::refusal( $name, self::tag_class( $registered[ $name ] ), current_user_can( 'manage_options' ) )
+            : sprintf( 'this site registers no dynamic tag "%s"%s.', $name, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? ' (wp_list_layout_elements with `dynamic_tags: true` lists the tags this tool sets)' : '' );
+    }
+
+    private static function tag_class( $info ): string {
+        return is_array( $info ) && isset( $info['class'] ) && is_string( $info['class'] ) ? $info['class'] : '';
+    }
+
+    private function tags_manager(): ?object {
+        if ( null !== $this->tags_manager ) {
+            return ( $this->tags_manager )();
+        }
+        $manager = class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->dynamic_tags ) ? \Elementor\Plugin::$instance->dynamic_tags : null;
+        return is_object( $manager ) && method_exists( $manager, 'get_tags' ) && method_exists( $manager, 'create_tag' ) ? $manager : null;
     }
 
     public function hidden_fields( string $type, array $settings, array $names ): array {
@@ -468,10 +558,11 @@ final class Elementor_Adapter extends Layout_Adapter {
         $repeater   = self::is_repeater( (string) $control['type'] );
         $picker     = self::picker( $control );
         $animations = self::animation_names( (string) $control['type'] );
+        $options    = $animations ?? self::option_keys( $control );
         $kind       = self::CONTROL_KINDS[ $control['type'] ] ?? 'other';
         if ( null !== $picker ) {
             $kind = 'ids';
-        } elseif ( null !== $animations ) {
+        } elseif ( null !== $animations || ( array() !== $options && in_array( $control['type'], self::ADDON_CHOICES, true ) ) ) {
             $kind = 'select';
         }
         $field = array(
@@ -494,14 +585,13 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( ! empty( $control['conditions'] ) && is_array( $control['conditions'] ) ) {
             $field['conditions'] = $control['conditions'];
         }
-        $options = $animations ?? self::option_keys( $control );
-        if ( array() !== $options && in_array( $control['type'], self::TOGGLE_CONTROLS, true ) && false !== ( $control['toggle'] ?? true ) && ! in_array( '', $options, true ) ) {
+        if ( array() !== $options && self::can_click_off( $control ) && ! in_array( '', $options, true ) ) {
             $options[] = '';
         }
         if ( array() !== $options ) {
             $field['options'] = $options;
         }
-        if ( ( 'select2' === $control['type'] || null !== $picker ) && ! empty( $control['multiple'] ) ) {
+        if ( ( in_array( $control['type'], array( 'select2', self::SMARTMAG_CHOICE ), true ) || null !== $picker ) && ! empty( $control['multiple'] ) ) {
             $field['multiple'] = true;
         }
         if ( null !== $picker ) {
@@ -543,6 +633,13 @@ final class Elementor_Adapter extends Layout_Adapter {
             }
         }
         return $field;
+    }
+
+    private static function can_click_off( array $control ): bool {
+        if ( 'wd_buttons' === $control['type'] ) {
+            return ! empty( $control['allowed_unselect'] );
+        }
+        return in_array( $control['type'], self::TOGGLE_CONTROLS, true ) && false !== ( $control['toggle'] ?? true );
     }
 
     private static function declares_nothing( array $control, ?string $stack, array $devices ): bool {
@@ -623,6 +720,9 @@ final class Elementor_Adapter extends Layout_Adapter {
             }
             return 'post_type' === $source ? array( 'object' => 'post', 'types' => $types, 'status' => array( 'publish' ) ) : null;
         }
+        if ( self::WOODMART_PICKER === $type ) {
+            return self::woodmart_picker( $control );
+        }
         $picks = isset( $control['autocomplete'] ) && is_array( $control['autocomplete'] ) ? $control['autocomplete'] : array();
         if ( ! in_array( $type, self::QUERY_CONTROLS, true ) || ! isset( $picks['object'] ) || ! is_string( $picks['object'] ) ) {
             return null;
@@ -646,6 +746,19 @@ final class Elementor_Adapter extends Layout_Adapter {
                 return array( 'object' => 'post', 'types' => array( self::LIBRARY_TYPE ) ) + $limits;
             case 'attachment':
                 return array( 'object' => 'post', 'types' => array( 'attachment' ) ) + $limits;
+        }
+        return null;
+    }
+
+    private static function woodmart_picker( array $control ): ?array {
+        if ( ! empty( $control['query_type'] ) ) {
+            return null;
+        }
+        switch ( $control['search'] ?? '' ) {
+            case 'woodmart_get_posts_by_query':
+                return array( 'object' => 'post', 'types' => self::named_types( $control['post_type'] ?? null ), 'status' => array( 'publish' ) );
+            case 'woodmart_get_taxonomies_by_query':
+                return array( 'object' => 'term', 'types' => self::named_types( $control['taxonomy'] ?? null ), 'by' => 'term_id' );
         }
         return null;
     }
@@ -755,15 +868,39 @@ final class Elementor_Adapter extends Layout_Adapter {
         return is_object( $controls ) && method_exists( $controls, 'get_control' ) && is_a( $controls->get_control( $type ), 'Elementor\\Control_Repeater' );
     }
 
-    public function is_nested_widget( string $type ): bool {
+    public function nested_widget( string $type ): ?array {
         $widget = $this->widget( $type );
-        return null !== $widget && is_a( $widget, 'Elementor\\Modules\\NestedElements\\Base\\Widget_Nested_Base' );
+        if ( null === $widget || ! is_a( $widget, 'Elementor\\Modules\\NestedElements\\Base\\Widget_Nested_Base' ) ) {
+            return null;
+        }
+        $config     = method_exists( $widget, 'get_config' ) ? $widget->get_config() : array();
+        $defaults   = isset( $config['defaults'] ) && is_array( $config['defaults'] ) ? $config['defaults'] : array();
+        $containers = array();
+        foreach ( isset( $defaults['elements'] ) && is_array( $defaults['elements'] ) ? $defaults['elements'] : array() as $child ) {
+            if ( ! is_array( $child ) || 'container' !== ( $child['elType'] ?? '' ) ) {
+                $containers = array();
+                break;
+            }
+            $containers[] = array( 'settings' => isset( $child['settings'] ) && is_array( $child['settings'] ) ? $child['settings'] : array() );
+        }
+        $list = array_search( 'nested-elements-repeater', array_column( (array) $widget->get_controls(), 'type', 'name' ), true );
+        return array(
+            'list'        => false === $list ? '' : (string) $list,
+            'title_field' => (string) ( $defaults['repeater_title_setting'] ?? '' ),
+            'title'       => (string) ( $defaults['elements_title'] ?? '' ),
+            'containers'  => $containers,
+        );
     }
 
     private function element_type( string $type ): ?object {
         if ( ! in_array( $type, Elementor_Editor::CONTAINERS, true ) ) {
             return $this->widget( $type );
         }
+        $element = $this->registered_element( $type );
+        return null !== $element && method_exists( $element, 'get_controls' ) ? $element : null;
+    }
+
+    private function registered_element( string $type ): ?object {
         $manager = null;
         if ( null !== $this->elements_manager ) {
             $manager = call_user_func( $this->elements_manager );
@@ -771,7 +908,7 @@ final class Elementor_Adapter extends Layout_Adapter {
             $manager = \Elementor\Plugin::$instance->elements_manager;
         }
         $element = is_object( $manager ) && method_exists( $manager, 'get_element_types' ) ? $manager->get_element_types( $type ) : null;
-        return is_object( $element ) && method_exists( $element, 'get_controls' ) ? $element : null;
+        return is_object( $element ) ? $element : null;
     }
 
     private function widget( string $type ): ?object {
@@ -779,7 +916,7 @@ final class Elementor_Adapter extends Layout_Adapter {
         return isset( $widgets[ $type ] ) && is_object( $widgets[ $type ] ) && method_exists( $widgets[ $type ], 'get_controls' ) ? $widgets[ $type ] : null;
     }
 
-    private function lists( string $type, array $settings ): array {
+    private function lists( string $type, array $settings, array $children = array() ): array {
         $widget = $this->widget( $type );
         if ( null === $widget ) {
             return array();
@@ -788,6 +925,8 @@ final class Elementor_Adapter extends Layout_Adapter {
         $devices  = $this->active_devices();
         $stack    = self::declared_text( $controls );
         $lists    = array();
+        $paired   = array() === $children ? '' : ( $this->nested_widget( $type )['list'] ?? '' );
+        $containers = count( $children ) === count( array_keys( array_column( $children, 'elType' ), 'container', true ) ) ? $children : array();
         foreach ( $controls as $control ) {
             if ( ! is_array( $control ) || 'content' !== ( $control['tab'] ?? 'content' ) ) {
                 continue;
@@ -818,6 +957,13 @@ final class Elementor_Adapter extends Layout_Adapter {
                         'item'  => $id,
                         'label' => self::row_label( $row, isset( $control['title_field'] ) && is_string( $control['title_field'] ) ? $control['title_field'] : '', $field['item_fields'] ),
                     );
+                }
+                if ( $paired === $field['name'] && count( $containers ) === count( $entry['items'] ) ) {
+                    foreach ( $containers as $index => $container ) {
+                        if ( isset( $container['id'] ) && is_scalar( $container['id'] ) ) {
+                            $entry['items'][ $index ]['container'] = (string) $container['id'];
+                        }
+                    }
                 }
             }
             if ( ! self::control_visible( $widget, $control, $controls, $settings ) ) {
@@ -857,6 +1003,11 @@ final class Elementor_Adapter extends Layout_Adapter {
         foreach ( $controls as $other ) {
             if ( is_array( $other ) && isset( $other['name'] ) && ! array_key_exists( $other['name'], $values ) && array_key_exists( 'default', $other ) ) {
                 $values[ $other['name'] ] = $other['default'];
+            }
+        }
+        foreach ( isset( $settings[ Elementor_Editor::DYNAMIC_KEY ] ) && is_array( $settings[ Elementor_Editor::DYNAMIC_KEY ] ) ? $settings[ Elementor_Editor::DYNAMIC_KEY ] : array() as $name => $tag ) {
+            if ( is_string( $tag ) && '' !== $tag ) {
+                $values[ $name ] = isset( $values[ $name ] ) && is_array( $values[ $name ] ) ? array_fill_keys( array_keys( $values[ $name ] ), $tag ) : $tag;
             }
         }
         try {
@@ -1024,6 +1175,10 @@ final class Elementor_Adapter extends Layout_Adapter {
 
     public function seed_nodes( object $post ): array {
         return $this->build( $this->seed( $post ) );
+    }
+
+    public function start_note(): string {
+        return 'an Elementor page. The ops apply to `elements`, the layout Elementor\'s editor makes from the post content when it first opens the item (empty when there is no content), so they may edit, remove or add beside it by these addresses. As in Elementor\'s own first open, block markup, dynamic blocks and synced patterns included, is stored as saved in a Text Editor widget, and Elementor renders those blocks when it prints the page. Elementor then replaces the post content with the layout\'s plain text.';
     }
 
     private static function seed_ids( object $post, int $count ): array {
@@ -1273,7 +1428,7 @@ final class Elementor_Adapter extends Layout_Adapter {
                 return $this->tab_fields( $type, 'all' );
             },
             array( __CLASS__, 'library_image' ),
-            array( $this, 'is_nested_widget' ),
+            array( $this, 'nested_widget' ),
             current_user_can( 'unfiltered_html' ),
             self::feature_active( 'container' ),
             null,
@@ -1282,9 +1437,14 @@ final class Elementor_Adapter extends Layout_Adapter {
             array( __CLASS__, 'icon_libraries' ),
             array( __CLASS__, 'library_svg' ),
             array( $this, 'v4_unloaded' ),
-            array( __CLASS__, 'picked' )
+            array( __CLASS__, 'picked' ),
+            array( $this, 'dynamic_tag' ),
+            array( $this, 'v4_children' )
         );
         $plan   = $editor->plan( $base, $ops );
+        if ( array() !== array_intersect( array( 'insert', 'move', 'duplicate' ), array_column( $ops, 'op' ) ) && self::is_component( $post_id ) ) {
+            throw self::refusal( array_merge( array( sprintf( 'Post %d is an Elementor component, which holds Elementor V4 elements only, so this tool inserts, moves and copies nothing in it. Put a classic widget on the page, beside the component.', $post_id ) ), $plan['errors'] ) );
+        }
         if ( array() !== $plan['errors'] ) {
             throw self::refusal( $plan['errors'] );
         }
@@ -1546,7 +1706,7 @@ final class Elementor_Adapter extends Layout_Adapter {
             }
         }
         foreach ( $results as $index => $result ) {
-            if ( 'add_item' !== $result['op'] && ! in_array( $result['op'], Elementor_Editor::SET_OPS, true ) ) {
+            if ( 'add_item' !== $result['op'] && ! in_array( $result['op'], array_merge( Elementor_Editor::SET_OPS, Elementor_Editor::TAG_OPS ), true ) ) {
                 continue;
             }
             $address = (string) $result['element'];
@@ -1556,6 +1716,15 @@ final class Elementor_Adapter extends Layout_Adapter {
                     continue;
                 }
                 $source = array();
+            }
+            if ( in_array( $result['op'], Elementor_Editor::TAG_OPS, true ) ) {
+                if ( $last[ self::tag_key( $result ) ] === $index ) {
+                    $tag = Elementor_Dynamic_Tags::bound( $source )[ $result['field'] ] ?? null;
+                    self::compare( $result['after'], $tag, sprintf( 'the dynamic tag of field "%s" of "%s"', $result['field'], $address ), $warnings );
+                    $results[ $index ]['after']   = $tag;
+                    $results[ $index ]['changed'] = ! Elementor_Dynamic_Tags::same( $result['before'], $tag );
+                }
+                continue;
             }
             if ( 'add_item' === $result['op'] ) {
                 if ( $last[ self::item_key( $result ) ] === $index ) {
@@ -1620,7 +1789,14 @@ final class Elementor_Adapter extends Layout_Adapter {
                 $keys[] = self::field_key( $result, (string) $field );
             }
         }
+        if ( in_array( $result['op'], Elementor_Editor::TAG_OPS, true ) ) {
+            $keys[] = self::tag_key( $result );
+        }
         return $keys;
+    }
+
+    private static function tag_key( array $result ): string {
+        return self::field_key( $result, Elementor_Editor::DYNAMIC_KEY . '.' . $result['field'] );
     }
 
     private static function item_key( array $result ): string {
@@ -1977,6 +2153,8 @@ final class Elementor_Adapter extends Layout_Adapter {
                 $fields = array( (string) $result['list'] );
             } elseif ( in_array( $result['op'], Elementor_Editor::SET_OPS, true ) ) {
                 $fields = 'set_fields' === $result['op'] && is_array( $result['after'] ) ? array_map( 'strval', array_keys( $result['after'] ) ) : array( (string) $result['field'] );
+            } elseif ( in_array( $result['op'], Elementor_Editor::TAG_OPS, true ) ) {
+                $fields = array( Elementor_Editor::DYNAMIC_KEY );
             } else {
                 continue;
             }
@@ -2035,16 +2213,33 @@ final class Elementor_Adapter extends Layout_Adapter {
         if ( array() === $widgets || isset( $widgets[ $type ] ) ) {
             return null;
         }
-        $manager = null;
-        if ( null !== $this->elements_manager ) {
-            $manager = call_user_func( $this->elements_manager );
-        } elseif ( class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->elements_manager ) ) {
-            $manager = \Elementor\Plugin::$instance->elements_manager;
+        return null === $this->registered_element( $type ) ? self::unloaded_v4_cause() : null;
+    }
+
+    public function v4_children( string $type ): ?array {
+        $element = $this->registered_element( $type );
+        $config  = null !== $element && method_exists( $element, 'get_config' ) ? $element->get_config() : null;
+        $types   = is_array( $config ) ? ( $config['allowed_child_types'] ?? null ) : null;
+        return is_array( $types ) ? array_values( array_filter( $types, 'is_string' ) ) : null;
+    }
+
+    public static function is_component( int $post_id ): bool {
+        return 'elementor_component' === get_post_type( $post_id );
+    }
+
+    public function classic_elements( int $post_id, array $ids ): array {
+        try {
+            $elements = self::inventory( self::tree( $post_id ) );
+        } catch ( \RuntimeException $e ) {
+            return array();
         }
-        if ( is_object( $manager ) && method_exists( $manager, 'get_element_types' ) && is_object( $manager->get_element_types( $type ) ) ) {
-            return null;
+        $classic = array();
+        foreach ( array_unique( $ids ) as $id ) {
+            if ( isset( $elements[ $id ] ) && ! $elements[ $id ]['v4'] && null !== $this->element_type( $elements[ $id ]['type'] ) ) {
+                $classic[] = $id;
+            }
         }
-        return self::unloaded_v4_cause();
+        return $classic;
     }
 
     private static function inventory( array $elements, string $parent = '' ): array {
@@ -2116,7 +2311,6 @@ final class Elementor_Adapter extends Layout_Adapter {
     }
 
     public function vendor_route( object $post, array $nodes ): ?array {
-        unset( $post );
         if ( ! self::any_atomic( $nodes ) ) {
             return null;
         }
@@ -2127,7 +2321,8 @@ final class Elementor_Adapter extends Layout_Adapter {
             'ability'   => self::V4_ABILITY,
             'available' => array() === $off,
             'switch_on' => $off,
-            'note'      => 'Elements flagged `atomic` are Elementor V4 elements; Elementor’s own abilities read and edit them.',
+            'note'      => 'Elements flagged `atomic` are Elementor V4 elements; Elementor’s own abilities read and edit them.'
+                . ( ! self::is_component( (int) $post->ID ) && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_update_page_layout' ) ? ' wp_update_page_layout places classic widgets, add-on ones included, in V4 containers.' : '' ),
         );
     }
 

@@ -136,6 +136,11 @@ final class Elementor_Abilities extends Vendor_Abilities {
             $refusal = self::restore_refusal( self::PREFIX . $tool, $params['input'] ?? null );
             return null === $refusal ? null : $refusal->getMessage() . ' ' . $refusal->get_details();
         }
+        if ( \Easy_MCP_AI\Tools\Ability_Input_Policy::ELEMENTOR_SITE_PARTS === self::PREFIX . $tool ) {
+            $input   = $params['input'] ?? null;
+            $refusal = Elementor_Bulk_Replies::create_refusal( is_array( $input ) ? $input['operations'] ?? null : null );
+            return null === $refusal ? null : $refusal->getMessage() . ' ' . $refusal->get_details();
+        }
         if ( self::UPLOAD_LINK_PROXY_SLUG !== $tool ) {
             return null;
         }

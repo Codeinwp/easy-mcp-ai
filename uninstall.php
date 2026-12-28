@@ -113,8 +113,10 @@ $options = array( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.N
     'easy_mcp_ai_external_data_balances',
     'easy_mcp_ai_cache_site_purge_at',
     'easy_mcp_ai_yoast_settings_lock',
+    'easy_mcp_ai_yoast_llms_txt_lock',
     'easy_mcp_ai_rank_math_settings_lock',
     'easy_mcp_ai_jobmanager_settings_lock',
+    'easy_mcp_ai_tablepress_tables_lock',
     'easy_mcp_ai_squirrly_settings_lock',
     'easy_mcp_ai_essential_addons_lock',
     'easy_mcp_ai_premium_addons_lock',
@@ -129,9 +131,11 @@ $options = array( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.N
     'easy_mcp_ai_aioseo_settings_lock',
     'easy_mcp_ai_translation_lock',
     'easy_mcp_ai_theme_mods_lock',
+    'easy_mcp_ai_wpvivid_lock',
     'easy_mcp_ai_widgets_lock',
     'easy_mcp_ai_cptui_lock_post_type',
     'easy_mcp_ai_cptui_lock_taxonomy',
+    'easy_mcp_ai_ase_lock',
     'easy_mcp_ai_yithwishlist_lock',
     'easy_mcp_ai_swatches_lock',
     'easy_mcp_ai_cloud_site_id',
@@ -172,6 +176,7 @@ $options = array( // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.N
     'easy_mcp_ai_connect_roles',
     'easy_mcp_ai_external_data_min_capability',
     'easy_mcp_ai_diagnostics_last_run',
+    'easy_mcp_ai_diagnostics_switches',
     'easy_mcp_ai_oauth_root_discovery',
     'easy_mcp_ai_oauth_root_fallback',
     'easy_mcp_ai_oauth_discovery_pointer',
@@ -226,6 +231,7 @@ if ( is_multisite() ) {
         $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}easy_mcp_ai_tasks" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Intentional schema drop on uninstall.
         $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}easy_mcp_ai_approvals" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Intentional schema drop on uninstall.
         delete_transient( 'easy_mcp_ai_change_log_object_types' );
+        delete_transient( 'easy_mcp_ai_updraftplus_started' );
         $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '_transient_easy_mcp_ai_audit_distinct_%', '_transient_timeout_easy_mcp_ai_audit_distinct_%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Intentional direct DB call for transient cleanup on uninstall.
 
         foreach ( $options as $easy_mcp_ai_option ) {

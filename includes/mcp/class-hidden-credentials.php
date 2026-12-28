@@ -22,6 +22,23 @@ final class Hidden_Credentials {
 
     private static $body = null;
 
+    private static $lookups = array();
+
+    public static function guard_user_lookup(): void {
+        \add_filter( 'determine_current_user', array( self::class, 'before_user_lookup' ), PHP_INT_MIN );
+        \add_filter( 'determine_current_user', array( self::class, 'after_user_lookup' ), PHP_INT_MAX );
+    }
+
+    public static function before_user_lookup( $user_id ) {
+        self::$lookups[] = self::hide();
+        return $user_id;
+    }
+
+    public static function after_user_lookup( $user_id ) {
+        self::put_back( array_pop( self::$lookups ) ?? array() );
+        return $user_id;
+    }
+
     public static function open(): void {
         if ( 0 === self::$depth++ ) {
             self::$hidden = array(
@@ -35,11 +52,7 @@ final class Hidden_Credentials {
 
     public static function close(): void {
         if ( self::$depth > 0 && 0 === --self::$depth ) {
-            foreach ( self::$hidden['_SERVER'] ?? array() as $key => $value ) {
-                if ( ! array_key_exists( $key, $_SERVER ) ) {
-                    $_SERVER[ $key ] = $value;
-                }
-            }
+            self::put_back( self::$hidden['_SERVER'] ?? array() );
             foreach ( self::$hidden['_GET'] ?? array() as $key => $value ) {
                 if ( ! array_key_exists( $key, $_GET ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- Put back as it was.
                     $_GET[ $key ] = $value;
@@ -81,6 +94,14 @@ final class Hidden_Credentials {
             unset( $_SERVER[ $key ] );
         }
         return $hidden;
+    }
+
+    private static function put_back( array $entries ): void {
+        foreach ( $entries as $key => $value ) {
+            if ( ! array_key_exists( $key, $_SERVER ) ) {
+                $_SERVER[ $key ] = $value;
+            }
+        }
     }
 
     private static function hide_param( array &$global ): array {

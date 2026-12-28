@@ -995,7 +995,7 @@ class Republish_Post extends Base_Tool {
             return 'WordPress would also have written into its links its record of the blocks other plugins hook next to them (metadata.ignoredHookedBlocks, which WordPress 6.5 and 6.6 add on every save of such a menu), and this call saves only the labels, so it was not saved. ' . ( 'wp_navigation' === $post_type && Post_Type_Tool_Hint::may_reach( 'wp_update_cpt_item' ) && Post_Type_Tool_Hint::may_reach( 'wp_get_cpt_item' ) ? 'wp_update_cpt_item with the content wp_get_cpt_item returns changes them.' : 'Change them in the Site Editor.' );
         }
         if ( 'kses' === $cause ) {
-            return 'WordPress would have removed HTML from it that your account may not save (it lacks the unfiltered_html capability), which changes more than its labels, so it was not saved.';
+            return sprintf( 'WordPress would have removed HTML from it that %s may not save (it lacks the unfiltered_html capability), which changes more than its labels, so it was not saved.', \Easy_MCP_AI\Auth\Role_Ceiling::refuses( (int) get_current_user_id(), 'unfiltered_html' ) ? 'a connection with this role limit' : 'your account' );
         }
         return 'A save filter on this site (a plugin\'s, or WordPress\'s own content fixes) would have stored something other than the planned labels in it, so it was not saved.';
     }

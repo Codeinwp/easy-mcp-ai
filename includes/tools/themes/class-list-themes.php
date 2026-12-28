@@ -248,7 +248,7 @@ class List_Themes extends Base_Tool {
         } elseif ( is_multisite() && ! is_super_admin() ) {
             $cause = 'on a multisite network WordPress shows update data only to super admins (the update_themes capability)';
         } else {
-            $cause = 'they need the update_themes capability, which your account lacks';
+            $cause = sprintf( 'they need the update_themes capability, which %s lacks', \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( 'update_themes', 'your account' ) );
         }
         return sprintf( 'The fields %s are empty (null): %s.%s', self::UPDATE_FIELDS, $cause, $skip_check ? '' : ' No update check was made.' );
     }

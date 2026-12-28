@@ -50,23 +50,10 @@ final class Wpforms_Replies {
             if ( ! is_array( $entry ) || ! isset( $entry['id'] ) || ! is_numeric( $entry['id'] ) || ! isset( $fields[ (int) $entry['id'] ] ) ) {
                 continue;
             }
-            $field = $fields[ (int) $entry['id'] ];
-            if ( isset( $field['choices'] ) && is_array( $field['choices'] ) ) {
-                $field['choices'] = self::choices( $field['choices'] );
-            }
-            $entries[ $index ] = $entry + $field;
+            $id                = (int) $entry['id'];
+            $entries[ $index ] = $entry + WPForms_Store::detail( $id, $fields[ $id ] );
         }
         return $entries;
-    }
-
-    private static function choices( array $choices ): array {
-        $list = array();
-        foreach ( array_values( $choices ) as $index => $choice ) {
-            $choice            = is_array( $choice ) ? $choice : array();
-            $choice['default'] = isset( $choice['default'] );
-            $list[]            = array( 'position' => $index + 1 ) + $choice;
-        }
-        return $list;
     }
 
     private static function notifications( array $settings, array $data, bool $enabled ): array {

@@ -56,6 +56,11 @@ abstract class Layout_Adapter {
         return true;
     }
 
+    public function content_edit_refusal( object $post, string $content ): ?string {
+        unset( $post, $content );
+        return null;
+    }
+
     public function released_by( array $meta ): bool {
         unset( $meta );
         return false;
@@ -92,20 +97,35 @@ abstract class Layout_Adapter {
     }
 
     public static function writes_on( string $version, array $measured, array $broken ): bool {
+        return self::line_writes( $version, $measured, $broken, false );
+    }
+
+    public static function writes_in_line( string $version, array $measured, array $broken ): bool {
+        return self::line_writes( $version, $measured, $broken, true );
+    }
+
+    private static function line_writes( string $version, array $measured, array $broken, bool $earlier ): bool {
         $line = self::version_line( $version );
         if ( null === $line ) {
             return in_array( $version, $measured, true ) && ! in_array( $version, $broken, true );
         }
-        $writes  = array_fill_keys( $broken, false ) + array_fill_keys( $measured, true );
-        $nearest = null;
-        foreach ( array_keys( $writes ) as $entry ) {
+        $writes        = array_fill_keys( $broken, false ) + array_fill_keys( $measured, true );
+        $nearest       = null;
+        $line_measured = false;
+        foreach ( $writes as $entry => $works ) {
             $entry = (string) $entry;
-            if ( self::version_line( $entry ) === $line && version_compare( $entry, $version, '<=' )
-                && ( null === $nearest || version_compare( $entry, $nearest, '>' ) ) ) {
+            if ( self::version_line( $entry ) !== $line ) {
+                continue;
+            }
+            $line_measured = $line_measured || $works;
+            if ( version_compare( $entry, $version, '<=' ) && ( null === $nearest || version_compare( $entry, $nearest, '>' ) ) ) {
                 $nearest = $entry;
             }
         }
-        return null !== $nearest && $writes[ $nearest ];
+        if ( null === $nearest ) {
+            return $earlier && $line_measured;
+        }
+        return $writes[ $nearest ];
     }
 
     protected function broken_versions(): array {
@@ -114,7 +134,7 @@ abstract class Layout_Adapter {
 
     protected function version_refusal( array $measured ): ?string {
         $version = $this->version();
-        if ( self::writes_on( $version, $measured, $this->broken_versions() ) ) {
+        if ( self::writes_in_line( $version, $measured, $this->broken_versions() ) ) {
             return null;
         }
         return sprintf(
@@ -201,6 +221,7 @@ abstract class Layout_Adapter {
                 'text'     => null,
                 'image'    => null,
                 'link'     => null,
+                'dynamic'  => array(),
                 'settings' => array(),
                 'flags'    => array(),
                 'lists'    => array(),

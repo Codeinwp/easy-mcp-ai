@@ -25,14 +25,8 @@ class Diagnostics_Site_Health {
         \add_filter( 'debug_information', array( __CLASS__, 'debug_information' ) );
     }
 
-    private static function ensure_report_exists_before_first_read() {
-        if ( null === Diagnostics::last_run_at() || Diagnostics::from_earlier_version() ) {
-            Diagnostics::maybe_run();
-        }
-    }
-
     public static function tests( $tests ) {
-        self::ensure_report_exists_before_first_read();
+        Diagnostics::maybe_run();
 
         if ( ! is_array( $tests ) ) {
             $tests = array();
@@ -142,7 +136,7 @@ class Diagnostics_Site_Health {
     }
 
     public static function debug_information( $info ) {
-        self::ensure_report_exists_before_first_read();
+        Diagnostics::maybe_run();
 
         if ( ! is_array( $info ) ) {
             $info = array();

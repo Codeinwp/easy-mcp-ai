@@ -77,7 +77,8 @@ class Network_Meta_Handler extends Meta_Command {
         if ( null !== $refusal ) {
             return array( sprintf( "Network %d meta '%s': refused → %s", $id, $key, $refusal ) );
         }
-        $label = sprintf( "Network %d meta '%s': %s", $id, $key, $this->shown( $key, $this->get_metadata( $id, $key, true ), true ) );
+        $stored = $this->get_metadata( $id, $key, true );
+        $label  = sprintf( "Network %d meta '%s': %s", $id, $key, self::stored( $stored, $this->shown( $key, $stored, true ) ) );
 
         if ( 'delete' === $sub ) {
             return array( $label . ' → delete' );
@@ -85,7 +86,7 @@ class Network_Meta_Handler extends Meta_Command {
         if ( $patch ) {
             $path   = array_slice( $args, 3 );
             $value  = 'delete' === $args[0] ? null : array_pop( $path );
-            $effect = null === $value ? 'delete ' . implode( '.', $path ) : $args[0] . ' ' . implode( '.', $path ) . ' = ' . ( Option_Handler::path_is_secret( array_map( 'strval', $path ) ) ? self::MASK : $this->shown( $key, $this->as_stored( $inv, $value ) ) );
+            $effect = null === $value ? 'delete ' . implode( '.', $path ) : $args[0] . ' ' . implode( '.', $path ) . ' = ' . ( Option_Handler::path_is_secret( array_map( 'strval', $path ), $value ) ? self::MASK : $this->shown( $key, $this->as_stored( $inv, $value ) ) );
             return array( $label . ' → ' . $effect );
         }
         return array( $label . ' → ' . ( 'add' === $sub ? 'add ' : '' ) . $this->shown( $key, $this->as_stored( $inv, isset( $args[2] ) ? $args[2] : '' ) ) );

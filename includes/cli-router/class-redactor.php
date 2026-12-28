@@ -254,7 +254,12 @@ final class Redactor {
             return self::opaque( $words, $found );
         }
 
-        $names   = array();
+        $names = array();
+        $text  = \Easy_MCP_AI\Text_Redactor::redact( implode( ' ', self::masked_words( $words, $found, $names ) ) );
+        return array( $text, array_values( array_unique( $names ) ) );
+    }
+
+    private static function masked_words( array $words, ?array $found, array &$names ): array {
         $replace = self::positional_replacements( $found, $names );
 
         $out            = array();
@@ -263,9 +268,33 @@ final class Redactor {
             $out[]          = self::mask_word( (string) $word, $replace, $names, $end_of_options );
             $end_of_options = $end_of_options || '--' === $word;
         }
+        return $out;
+    }
 
-        $text = \Easy_MCP_AI\Text_Redactor::redact( implode( ' ', $out ) );
-        return array( $text, array_values( array_unique( $names ) ) );
+    public static function long_values_by_size( string $command, string $masked ): string {
+        try {
+            $words = Shell_Lexer::split( $command );
+            $found = self::find_leaf( $words );
+        } catch ( Cli_Parse_Error $e ) {
+            return $masked;
+        }
+        $names   = array();
+        $written = self::masked_words( $words, $found, $names );
+        foreach ( $words as $i => $word ) {
+            $assoc = self::assoc_pair( $word );
+            $value = null !== $assoc && is_string( $assoc[1] ) ? $assoc[1] : $word;
+            if ( ! \Easy_MCP_AI\Approvals\Preview_Values::is_long( $value ) || self::MASK === substr( $written[ $i ], -strlen( self::MASK ) ) ) {
+                continue;
+            }
+            $by_size = substr( $word, 0, strlen( $word ) - strlen( $value ) ) . \Easy_MCP_AI\Approvals\Preview_Values::size( $value );
+            foreach ( array( $written[ $i ], \Easy_MCP_AI\Text_Redactor::redact( $written[ $i ] ) ) as $form ) {
+                if ( false !== strpos( $masked, $form ) ) {
+                    $masked = str_replace( $form, $by_size, $masked );
+                    break;
+                }
+            }
+        }
+        return $masked;
     }
 
     private static function mask_word( string $word, array $replace, array &$names, bool $end_of_options ): string {
@@ -281,7 +310,25 @@ final class Redactor {
             $names[] = 'JSON with a secret-named key';
             return self::MASK;
         }
-        return self::quote( $word );
+        return self::quoted_value( $word, $names );
+    }
+
+    private static function quoted_value( string $value, array &$names ): string {
+        $inner = '"' === substr( $value, 0, 1 ) ? json_decode( $value ) : null;
+        if ( is_string( $inner ) ) {
+            return self::quoted_value( $inner, $names ) === self::quote( $inner ) ? self::quote( $value ) : self::MASK;
+        }
+        if ( ! \Easy_MCP_AI\Scrub_Bounds::is_json_text( $value ) && ! \Easy_MCP_AI\Scrub_Bounds::is_serialized_array( $value ) && ! \Easy_MCP_AI\Scrub_Bounds::is_serialized_object( $value ) ) {
+            return self::quote( $value );
+        }
+        $own  = static function ( $name ): ?string {
+            return is_string( $name ) && self::key_is_secret( $name ) ? self::MASK : null;
+        };
+        $kept = \Easy_MCP_AI\Nested_Secrets::for_record( $value, $own, true );
+        if ( $kept !== $value ) {
+            $names[] = 'a secret inside a value';
+        }
+        return self::MASK === $kept ? self::MASK : self::quote( $kept );
     }
 
     private static function mask_flag_value( string $word, string $name, string $value, array &$names ): string {
@@ -294,7 +341,8 @@ final class Redactor {
             $names[] = $flag . ' (JSON with a secret-named key)';
             return self::quote( $flag . '=' ) . self::MASK;
         }
-        return self::quote( $word );
+        $quoted = self::quoted_value( $value, $names );
+        return self::quote( $value ) === $quoted ? self::quote( $word ) : self::quote( $flag . '=' ) . $quoted;
     }
 
     private static function opaque( array $words, array $found ): array {
@@ -396,13 +444,15 @@ final class Redactor {
         if ( '' === $value ) {
             return array();
         }
-        foreach ( $tail as $index => $element ) {
-            if ( self::key_is_secret( $element ) || ( 0 === $index && '' !== $member && $element === $member ) ) {
-                $names[] = "value of '" . implode( ' ', array_merge( array( $rest[ $key_index ] ), $tail ) ) . "'";
-                return array( $value => self::MASK );
-            }
+        $secret = Handlers\Option_Handler::path_is_secret( $tail, $value ) || ( '' !== $member && $tail[0] === $member );
+        foreach ( $tail as $element ) {
+            $secret = $secret || self::key_is_secret( $element );
         }
-        return array();
+        if ( ! $secret ) {
+            return array();
+        }
+        $names[] = "value of '" . implode( ' ', array_merge( array( $rest[ $key_index ] ), $tail ) ) . "'";
+        return array( $value => self::MASK );
     }
 
     private static function url_secrets( string $command, array $rest, array &$names ): array {

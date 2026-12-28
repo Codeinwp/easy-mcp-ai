@@ -53,20 +53,20 @@ class Check_Edge_Block {
         return 'EasyMCPAI/' . $version;
     }
 
-    public static function expected_challenge_markers(): array {
+    public static function expected_challenge_markers( ?array $urls = null ): array {
         $markers = array();
-        foreach ( \Easy_MCP_AI\MCP\Transport::resource_metadata_urls() as $url ) {
+        foreach ( $urls ?? \Easy_MCP_AI\MCP\Transport::resource_metadata_urls() as $url ) {
             $markers[] = 'resource_metadata="' . $url . '"';
         }
         return $markers;
     }
 
-    public static function is_our_challenge( $result ) {
+    public static function is_our_challenge( $result, ?array $urls = null ) {
         if ( ! is_array( $result ) || 401 !== (int) $result['status'] ) {
             return false;
         }
 
-        foreach ( self::expected_challenge_markers() as $marker ) {
+        foreach ( self::expected_challenge_markers( $urls ) as $marker ) {
             if ( false !== strpos( (string) $result['challenge'], $marker ) ) {
                 return true;
             }
@@ -276,13 +276,13 @@ class Check_Edge_Block {
         );
     }
 
-    private static function probe( $agent ) {
+    public static function probe( $agent, string $url = '' ) {
         if ( ! function_exists( 'wp_remote_get' ) || ! function_exists( 'rest_url' ) ) {
             return null;
         }
 
         $response = \wp_remote_get(
-            \rest_url( 'easy-mcp-ai/v1/mcp' ),
+            '' !== $url ? $url : \rest_url( 'easy-mcp-ai/v1/mcp' ),
             array(
                 'timeout'     => self::TIMEOUT,
                 'redirection' => 0,

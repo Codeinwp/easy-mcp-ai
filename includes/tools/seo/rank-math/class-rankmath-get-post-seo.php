@@ -37,7 +37,7 @@ class Rankmath_Get_Post_Seo extends Base_Tool {
 	}
 
 	public function get_description() {
-		return 'Gets all Rank Math SEO meta fields for a post: title, description, focus keyword, robots settings, canonical URL, Open Graph fields, and Twitter card fields, including the social image attachment IDs (Rank Math shows the image by its ID), the image overlay settings and rank_math_twitter_use_facebook (empty or "on": the X card copies the Facebook fields). Reads directly from postmeta, so a field never saved is "". Rank Math\'s own rank-math/get-post-seo-meta ability returns the description Rank Math prints instead, which falls back to the excerpt and then a template when none is saved: use this tool to find posts without a description.';
+		return 'Gets all Rank Math SEO meta fields for a post: title, description, focus keyword, robots settings, canonical URL, Open Graph fields, and Twitter card fields, including the social image attachment IDs (Rank Math shows the image by its ID), the image overlay settings and rank_math_twitter_use_facebook (empty or "on": the X card copies the Facebook fields). Reads directly from postmeta, so a field never saved is "". Rank Math\'s own rank-math/get-post-seo-meta ability returns the description Rank Math prints instead, which falls back to the excerpt and then a template when none is saved: use this tool to find posts without a description. schema is what Rank Math\'s Schema module prints for the post, { source, types, schemas }: source is "post" for its own schemas or None, "default" for the post type\'s default; empty types means no schema is printed; schemas holds each stored one\'s id, type and properties, with Rank Math variables such as %seo_title% as saved. schema is null, with the reason in schema_unavailable, while the module is off or the account may not edit schemas.';
 	}
 
 	public function get_category() {
@@ -77,7 +77,8 @@ class Rankmath_Get_Post_Seo extends Base_Tool {
 
 		$post_id = $this->parse_required_id( $arguments['post_id'] ?? null, 'post_id' );
 
-		if ( ! get_post( $post_id ) ) {
+		$post = get_post( $post_id );
+		if ( ! $post ) {
 			throw new \RuntimeException( 'Post not found.' );
 		}
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
@@ -88,6 +89,12 @@ class Rankmath_Get_Post_Seo extends Base_Tool {
 
 		foreach ( self::META_KEYS as $key ) {
 			$data[ $key ] = get_post_meta( $post_id, $key, true );
+		}
+
+		$unavailable    = Rankmath_Post_Schema::why_unavailable( (string) $post->post_type );
+		$data['schema'] = '' === $unavailable ? Rankmath_Post_Schema::state( $post_id ) : null;
+		if ( '' !== $unavailable ) {
+			$data['schema_unavailable'] = $unavailable;
 		}
 
 		return $data;

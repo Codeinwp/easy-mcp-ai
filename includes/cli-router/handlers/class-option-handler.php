@@ -3,7 +3,6 @@ namespace Easy_MCP_AI\Cli_Router\Handlers;
 
 use Easy_MCP_AI\Cli_Router\Command_Handler;
 use Easy_MCP_AI\Cli_Router\Context;
-use Easy_MCP_AI\Cli_Router\Envelope;
 use Easy_MCP_AI\Cli_Router\Invocation;
 use Easy_MCP_AI\Cli_Router\Meta_Command;
 use Easy_MCP_AI\Cli_Router\Read_Value;
@@ -25,21 +24,22 @@ class Option_Handler extends Command_Handler {
     const CREDENTIAL_COMPOUNDS = array( 'purchasecode', 'licensecode', 'licencecode', 'connectionstring' );
 
     const SITE_SETTINGS = array(
-        'blogname'            => 'title',
-        'blogdescription'     => 'description',
-        'timezone_string'     => 'timezone',
-        'date_format'         => 'date_format',
-        'time_format'         => 'time_format',
-        'posts_per_page'      => 'posts_per_page',
-        'WPLANG'              => 'language',
-        'show_on_front'       => 'show_on_front',
-        'page_on_front'       => 'page_on_front',
-        'page_for_posts'      => 'page_for_posts',
-        'site_icon'           => 'site_icon',
-        'site_logo'           => 'site_logo',
-        'permalink_structure' => 'permalink_structure',
-        'category_base'       => 'category_base',
-        'tag_base'            => 'tag_base',
+        'blogname'                   => 'title',
+        'blogdescription'            => 'description',
+        'timezone_string'            => 'timezone',
+        'date_format'                => 'date_format',
+        'time_format'                => 'time_format',
+        'posts_per_page'             => 'posts_per_page',
+        'WPLANG'                     => 'language',
+        'show_on_front'              => 'show_on_front',
+        'page_on_front'              => 'page_on_front',
+        'page_for_posts'             => 'page_for_posts',
+        'site_icon'                  => 'site_icon',
+        'site_logo'                  => 'site_logo',
+        'wp_page_for_privacy_policy' => 'page_for_privacy_policy',
+        'permalink_structure'        => 'permalink_structure',
+        'category_base'              => 'category_base',
+        'tag_base'                   => 'tag_base',
     );
 
     const UNTRAILING = array( 'siteurl', 'home', 'category_base', 'tag_base' );
@@ -650,7 +650,7 @@ class Option_Handler extends Command_Handler {
         $autoload = in_array( Read_Value::flag( $inv->assoc, 'autoload' ), array( 'no', 'off' ), true ) ? 'no' : 'yes';
         $current  = $this->get_option( $key );
         if ( false !== $current ) {
-            return array( sprintf( "Option '%s': %s → add refused: it already exists", $key, $this->shown( $key, $current ) ) );
+            return array( sprintf( "Option '%s': %s → add refused: it already exists", $key, self::stored( $current, $this->shown( $key, $current ) ) ) );
         }
         return array( sprintf( "Option '%s': (not set) → add %s (autoload %s)", $key, $this->shown( $key, $new ), $autoload ) );
     }
@@ -660,7 +660,7 @@ class Option_Handler extends Command_Handler {
         $new      = self::described_value( $inv, $this->arg( $inv, 1 ) );
         $autoload = Read_Value::flag( $inv->assoc, 'autoload' );
         $current  = $this->get_option( $key );
-        $line     = sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : $this->shown( $key, $current ), $this->shown( $key, $new ) );
+        $line     = sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : self::stored( $current, $this->shown( $key, $current ) ), $this->shown( $key, $new ) );
         if ( in_array( $autoload, array( 'on', 'off', 'yes', 'no' ), true ) ) {
             $line .= ', autoload ' . $autoload;
         }
@@ -678,9 +678,9 @@ class Option_Handler extends Command_Handler {
             $value   = null === $decoded ? $value : $decoded;
         }
         $current = $this->get_option( $key );
-        $shown   = self::path_is_secret( $path ) ? self::MASK : $this->shown( $key, $value );
+        $shown   = self::path_is_secret( $path, $value ) ? self::MASK : $this->shown( $key, $value );
         $effect  = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . $shown;
-        return array( sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : $this->shown( $key, $current ), $effect ) );
+        return array( sprintf( "Option '%s': %s → %s", $key, false === $current ? '(not set)' : self::stored( $current, $this->shown( $key, $current ) ), $effect ) );
     }
 
     public function describe_delete( Invocation $inv ): array {
@@ -690,7 +690,7 @@ class Option_Handler extends Command_Handler {
             $current = $this->get_option( $key );
             $lines[] = false === $current
                 ? sprintf( "Option '%s': (not set) → nothing to delete", $key )
-                : sprintf( "Option '%s': %s → delete", $key, $this->shown( $key, $current ) );
+                : sprintf( "Option '%s': %s → delete", $key, self::stored( $current, $this->shown( $key, $current ) ) );
         }
         return $lines;
     }
@@ -857,10 +857,10 @@ class Option_Handler extends Command_Handler {
         }
         $value = \Easy_MCP_AI\Nested_Secrets::for_record( \Easy_MCP_AI\Credential_Options::scrub_stored( $key, $value )[0] );
         $text  = is_string( $value ) ? "'" . $value . "'" : (string) json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
-        return strlen( $text ) > 120 ? Envelope::cut( $text, 117 ) . '...' : $text;
+        return self::cut_preview( $text, 120 );
     }
 
-    public static function path_is_secret( array $path ): bool {
+    public static function path_is_secret( array $path, $value ): bool {
         $parent = '';
         foreach ( $path as $element ) {
             if ( \Easy_MCP_AI\Nested_Secrets::is_secret_member( (string) $element, $parent ) ) {
@@ -868,7 +868,8 @@ class Option_Handler extends Command_Handler {
             }
             $parent = (string) $element;
         }
-        return false;
+        $under = array( $parent => $value );
+        return \Easy_MCP_AI\Nested_Secrets::for_record( $under ) !== array( $parent => \Easy_MCP_AI\Nested_Secrets::for_record( $value ) );
     }
 
     public static function esc_like( object $db, string $text ): string {

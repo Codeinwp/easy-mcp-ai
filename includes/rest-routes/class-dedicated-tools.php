@@ -2,6 +2,9 @@
 
 namespace Easy_MCP_AI\Rest_Routes;
 
+use Easy_MCP_AI\Meta\Meta_Exposure;
+use Easy_MCP_AI\Meta\Meta_Key_Fold;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -170,6 +173,7 @@ final class Dedicated_Tools {
         'GET /wc/v3/products/attributes'             => 'wp_wc_list_product_attributes',
         'POST /wc/v3/products/attributes'            => 'wp_wc_create_product_attribute',
         'GET /wc/v3/products/attributes/{id}'        => 'wp_wc_list_product_attributes',
+        'DELETE /wc/v3/products/attributes/{id}'     => 'wp_wc_delete_product_attribute',
         'GET /wc/v3/products/attributes/{attribute_id}/terms' => 'wp_swatches_get_attribute',
         'POST /wc/v3/products/attributes/{attribute_id}/terms' => 'wp_swatches_update_terms',
         'WRITE /wc/v3/products/attributes/{attribute_id}/terms/{id}' => 'wp_swatches_update_terms',
@@ -800,6 +804,8 @@ final class Dedicated_Tools {
         'GET /buddypress/v1/xprofile/fields/{id}'      => array( 'wp_bp_get_member' ),
         'GET /buddypress/v1/xprofile/groups'           => array( 'wp_bp_get_member' ),
         'GET /buddypress/v1/xprofile/groups/{id}'      => array( 'wp_bp_get_member' ),
+        'POST /rankmath/v1/updateschemas'              => array( 'wp_rm_update_post_schema' ),
+        'POST /rankmath/v1/updatemeta'                 => array( 'wp_rm_update_post_seo', 'wp_rm_update_post_schema' ),
         'GET /yoast/v1/bulk_editor/posts_content'      => array( 'wp_get_post', 'wp_get_page', 'wp_get_media', 'wp_get_block', 'wp_get_template', 'wp_get_global_styles', 'wp_get_cpt_item', 'wp_wc_get_product', 'wp_gp_get_element', 'wp_jobmanager_get_listing' ),
         'GET /yoast/v1/meta/search'                    => array( 'wp_yoast_get_post_seo' ),
         'GET /yoast/v1/time_based_seo_metrics'         => array( 'wp_sitekit_gsc_query_performance', 'wp_sitekit_ga_run_report' ),
@@ -996,7 +1002,6 @@ final class Dedicated_Tools {
         'wp_update_media'     => 'post',
         'wp_update_block'     => 'post',
         'wp_create_menu_item' => 'post',
-        'wp_update_menu_item' => 'post',
         'wp_create_category'  => 'term',
         'wp_update_category'  => 'term',
         'wp_create_tag'       => 'term',
@@ -1025,6 +1030,7 @@ final class Dedicated_Tools {
         'wp_create_block'    => 'post',
         'wp_create_cpt_item' => 'post',
         'wp_update_cpt_item' => 'post',
+        'wp_update_menu_item' => 'post',
     );
 
     const META_DATA_WRITES = array( 'POST /wc/v3/orders/{order_id}/refunds', 'POST /wc/v3/products/{id}/duplicate', 'POST /wc/v3/products/{product_id}/variations/generate' );
@@ -1341,6 +1347,10 @@ final class Dedicated_Tools {
             case 'GET /buddypress/v1/xprofile/groups':
             case 'GET /buddypress/v1/xprofile/groups/{id}':
                 return self::bp_xprofile_reads_member_values( $key, $params ) ? array( 'wp_bp_get_member' ) : array();
+            case 'POST /rankmath/v1/updateschemas':
+                return 'post' === ( $params['objectType'] ?? null ) ? array( 'wp_rm_update_post_schema' ) : array();
+            case 'POST /rankmath/v1/updatemeta':
+                return 'post' === ( $params['objectType'] ?? null ) ? self::rank_math_meta_tools( $params['meta'] ?? null ) : array();
             case 'GET /yoast/v1/bulk_editor/posts_content':
                 return self::yoast_bulk_tools( $params['ids'] ?? null );
             case 'GET /yoast/v1/meta/search':
@@ -1369,6 +1379,16 @@ final class Dedicated_Tools {
                 return self::value_does( 'flag_on', $params['data']['settings']['subscribed'] ?? null ) ? array( 'wp_send_email' ) : array();
         }
         return array();
+    }
+
+    private static function rank_math_meta_tools( $meta ): array {
+        $provider = new \Easy_MCP_AI\Meta\Providers\Rank_Math_Meta_Provider();
+        $tools    = array();
+        foreach ( is_array( $meta ) ? array_keys( $meta ) : array() as $key ) {
+            $key   = wp_unslash( (string) $key );
+            $tools = array_merge( $tools, Meta_Key_Fold::is_ascii( $key ) ? array( $provider->write_tool_for( Meta_Key_Fold::fold( $key ) ) ) : $provider->write_tools() );
+        }
+        return array_values( array_unique( array_filter( $tools ) ) );
     }
 
     private static function system_status_tools( $fields ): array {
@@ -1530,13 +1550,27 @@ final class Dedicated_Tools {
             }
         }
         foreach ( self::sent_meta_keys( $kind, $route, $params ) as $key ) {
-            $provider = class_exists( '\\Easy_MCP_AI\\Meta\\Meta_Exposure' ) ? \Easy_MCP_AI\Meta\Meta_Exposure::provider_for_key( $key ) : null;
-            $tool     = self::INTEGRATION_META_KEYS[ $key ] ?? ( null === $provider ? '' : $provider->write_tool_for( $key ) );
-            if ( '' !== $tool ) {
-                $tools[] = $tool;
-            }
+            $tools = array_merge( $tools, self::meta_key_tools( $key ) );
         }
         return $tools;
+    }
+
+    private static function meta_key_tools( string $key ): array {
+        if ( Meta_Key_Fold::is_ascii( $key ) ) {
+            $key      = Meta_Key_Fold::fold( $key );
+            $provider = Meta_Exposure::provider_for_key( $key );
+            $tool     = self::INTEGRATION_META_KEYS[ $key ] ?? ( null === $provider ? '' : $provider->write_tool_for( $key ) );
+            return '' === $tool ? array() : array( $tool );
+        }
+        $table = Meta_Key_Fold::table( 'post' );
+        foreach ( Meta_Exposure::all_providers() as $provider ) {
+            foreach ( $provider->get_key_prefixes() as $prefix ) {
+                if ( Meta_Key_Fold::begins_with( $key, $prefix, $table ) ) {
+                    return $provider->write_tools();
+                }
+            }
+        }
+        return array();
     }
 
     private static function sent_meta_keys( string $kind, string $route, array $params ): array {
@@ -1912,7 +1946,7 @@ final class Dedicated_Tools {
         if ( 1 !== preg_match( '/^[A-Za-z0-9_-]+\z/', $base ) ) {
             return false;
         }
-        if ( 'wp/v2' !== $namespace && ! in_array( self::CONTENT_ROUTES['post_type'][ $template ], self::REVISION_TOOLS, true ) ) {
+        if ( ! in_array( $namespace, array( 'wp/v2', \Easy_MCP_AI\Tools\Hidden_Post_Types::POST_TYPE_NAMESPACE ), true ) && ! in_array( self::CONTENT_ROUTES['post_type'][ $template ], self::REVISION_TOOLS, true ) ) {
             return false;
         }
         if ( ! \Easy_MCP_AI\Tools\Post_Type_Rest_Base::is_builtin( $name ) ) {

@@ -111,7 +111,6 @@ class Server {
         }
         while ( \Easy_MCP_AI\Compat\Wpcode_Cache::is_armed() ) {
             \Easy_MCP_AI\Compat\Wpcode_Cache::release();
-            Snippet_Code_Guard::release();
         }
     }
 
@@ -445,14 +444,6 @@ class Server {
             return null;
         }
         return isset( self::$active_call['approval_kind'] ) ? (string) self::$active_call['approval_kind'] : null;
-    }
-
-    public static function current_call_unattended(): bool {
-        if ( null === self::$active_call || ! isset( self::$active_call['server'] ) ) {
-            return false;
-        }
-        $server = self::$active_call['server'];
-        return $server->get_approval_gate()->is_unattended( $server->request_identity( self::$active_call['token_id'] ) );
     }
 
     public function audit_task_event( $token_id, $event, array $details ) {
@@ -1294,7 +1285,7 @@ class Server {
             }
             $inactive = self::hidden_tool_status( $tool_name, true ) ?? self::missing_prerequisite_status( $tool_name );
             if ( null !== $inactive && in_array( $inactive['status'], array( 'capability', 'privileged' ), true ) ) {
-                return $this->policy_refusal( $id, self::INSUFFICIENT_PERMISSIONS );
+                return $this->policy_refusal( $id, $inactive['message'] ?? self::insufficient_permissions( $inactive['capability'] ) );
             }
             if ( null !== $inactive ) {
                 $message = 'This tool ' . $this->with_call_caller(
@@ -1316,7 +1307,7 @@ class Server {
         if ( $required_cap && ! self::user_can_past_ceiling( $required_cap ) ) {
             $this->log_refusal( $token_id, $tool_name, $arguments );
             $refusal = self::capability_refusal( Tool_Registry::record_of( $tool_name, $tool ), $tool_name, (string) $required_cap );
-            return $this->policy_refusal( $id, in_array( $refusal['status'], array( 'capability', 'privileged' ), true ) ? self::INSUFFICIENT_PERMISSIONS : 'This tool ' . Tool_Status::predicate( $refusal ) );
+            return $this->policy_refusal( $id, in_array( $refusal['status'], array( 'capability', 'privileged' ), true ) ? ( $refusal['message'] ?? self::insufficient_permissions( (string) $required_cap ) ) : 'This tool ' . Tool_Status::predicate( $refusal ) );
         }
 
         if ( ! Tool_State::is_enabled( $tool ) ) {
@@ -1416,6 +1407,7 @@ class Server {
 
         $approval_row        = null;
         $approval_outcome    = null;
+        $approval_note       = null;
         $this->last_approval = array( 'kind' => 'run', 'approval_id' => null );
         $client_call = null === self::$active_call && null === $this->approval_mode;
         if ( 'skip' === $this->approval_mode ) {
@@ -1459,6 +1451,7 @@ class Server {
         if ( 'redeem' === $approval['kind'] ) {
             if ( $this->get_approval_gate()->claim( $approval['row'] ) ) {
                 $approval_row        = $approval['row'];
+                $approval_note       = isset( $approval['note'] ) && is_string( $approval['note'] ) ? $approval['note'] : null;
                 $this->last_approval = array( 'kind' => 'redeem', 'approval_id' => $approval_row['approval_id'] );
             } else {
                 $approval = array( 'kind' => 'refused', 'reason' => 'consumed', 'message' => 'this approval was already used or has lapsed; call the tool again to request a fresh one.' );
@@ -1506,9 +1499,8 @@ class Server {
         $outer_call   = self::$active_call;
         $compat_mark  = class_exists( '\\Easy_MCP_AI\\Compat\\Compat_Registry' ) ? \Easy_MCP_AI\Compat\Compat_Registry::mark() : null;
         $option_guard_armed = false;
-        $snippet_guard_armed = false;
         $wpcode_cache_armed  = false;
-        $divi5_flags_armed   = false;
+        $divi_flags_armed    = false;
         $strict_armed       = false;
         $strict_reads       = false;
         $strict_mark        = 0;
@@ -1518,6 +1510,7 @@ class Server {
         $theme_armed        = false;
         $html_loss_armed    = false;
         $block_styles_armed = false;
+        $new_items_armed    = false;
         $baseline_armed     = false;
         $fault_entered      = false;
         $fault_cause        = '';
@@ -1563,15 +1556,13 @@ class Server {
             }
             Option_Guard::arm();
             $option_guard_armed = true;
-            Snippet_Code_Guard::arm( 'redeem' === $this->last_approval['kind'], 'skip' === $this->approval_mode, $tool, $arguments );
-            $snippet_guard_armed = true;
             if ( function_exists( 'wpcode_get_snippet' ) ) {
                 \Easy_MCP_AI\Compat\Wpcode_Cache::arm();
                 $wpcode_cache_armed = true;
             }
-            if ( \Easy_MCP_AI\Builders\Builder_Presence::of( 'divi5' ) ) {
-                \Easy_MCP_AI\Compat\Divi5_Layout_Flags::arm();
-                $divi5_flags_armed = true;
+            if ( \Easy_MCP_AI\Builders\Builder_Presence::of( 'divi4' ) || \Easy_MCP_AI\Builders\Builder_Presence::of( 'divi5' ) ) {
+                \Easy_MCP_AI\Compat\Divi_Layout_Flags::arm();
+                $divi_flags_armed = true;
             }
             $strict           = self::strict_ceiling_in_use() || \Easy_MCP_AI\Drafts\Draft_Mode::strict();
             $strict_mark      = $strict ? \Easy_MCP_AI\Drafts\Strict_Ceiling::mark() : 0;
@@ -1591,6 +1582,8 @@ class Server {
                 $html_loss_armed = true;
                 \Easy_MCP_AI\Tools\Styles\Theme_Block_Styles::arm();
                 $block_styles_armed = true;
+                New_Item_Guard::open();
+                $new_items_armed = true;
                 \Easy_MCP_AI\History\Revision_Baseline::arm();
                 $baseline_armed = true;
                 $fault_masked = $this->masked_values_of( $tool_name, $arguments );
@@ -1720,6 +1713,9 @@ class Server {
             if ( '' !== $revision_warning ) {
                 $response['content'][] = array( 'type' => 'text', 'text' => $revision_warning );
             }
+            if ( null !== $approval_note ) {
+                $response['content'][] = array( 'type' => 'text', 'text' => $approval_note );
+            }
             $structured_content = $has_structured ? self::structured_content( $structured_value ) : null;
             if ( null !== $structured_content ) {
                 $response['structuredContent'] = $structured_content;
@@ -1729,7 +1725,7 @@ class Server {
         } catch ( \Exception $e ) {
             $final_status = 'error';
             if ( $strict_armed && ! $composite && ! $e instanceof \Easy_MCP_AI\Drafts\Strict_Refusal && ! $e instanceof \Easy_MCP_AI\Tools\Ability_Request_Error && \Easy_MCP_AI\Drafts\Strict_Ceiling::refused_since( $strict_mark ) && \Easy_MCP_AI\Drafts\Strict_Refusal::is_permission_refusal( $e ) ) {
-                $e = \Easy_MCP_AI\Drafts\Strict_Refusal::for_answer( $e->getMessage(), \Easy_MCP_AI\Drafts\Strict_Ceiling::last_post() );
+                $e = \Easy_MCP_AI\Drafts\Strict_Refusal::for_answer( Detailed_Runtime_Error::whole_text( $e ), \Easy_MCP_AI\Drafts\Strict_Ceiling::last_post() );
             }
             if ( defined( 'WP_DEBUG' ) && WP_DEBUG && ! self::is_argument_refusal( $e ) ) {
                 error_log( sprintf( 'WP MCP Server tool exception [%s]: %s in %s:%d', $tool_name, $e->getMessage(), $e->getFile(), $e->getLine() ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional debug logging
@@ -1740,6 +1736,9 @@ class Server {
             if ( null !== $fault_origin ) {
                 $fault_cause      = Fault_Report::cause_of( $fault_origin, self::written_over( $fault_origin->getMessage(), $this->masked_values_of( $tool_name, $arguments ) ) );
                 $approval_outcome = self::with_fault( $approval_outcome, $fault_cause, null !== $exec_started && ! $strict_reads );
+            }
+            if ( $new_items_armed && ( ! $e instanceof Wp_Die_Refusal || array() === $e->created() ) ) {
+                $approval_outcome = New_Item_Guard::name_saved( $approval_outcome );
             }
             return JSON_RPC::success_response( $id, $approval_outcome );
         } catch ( \Error $e ) {
@@ -1756,6 +1755,9 @@ class Server {
                 $fault_cause,
                 null !== $exec_started && ! $strict_reads
             );
+            if ( $new_items_armed ) {
+                $approval_outcome = New_Item_Guard::name_saved( $approval_outcome );
+            }
             return JSON_RPC::success_response( $id, $approval_outcome );
         } finally {
             $inner_tools = array_map( 'strval', array_keys( (array) array_pop( self::$ran_tools ) ) );
@@ -1763,14 +1765,11 @@ class Server {
             if ( $wpcode_cache_armed ) {
                 \Easy_MCP_AI\Compat\Wpcode_Cache::release();
             }
-            if ( $divi5_flags_armed ) {
-                \Easy_MCP_AI\Compat\Divi5_Layout_Flags::release();
+            if ( $divi_flags_armed ) {
+                \Easy_MCP_AI\Compat\Divi_Layout_Flags::release();
             }
             if ( $option_guard_armed ) {
                 Option_Guard::release();
-            }
-            if ( $snippet_guard_armed ) {
-                Snippet_Code_Guard::release();
             }
             if ( $strict_armed ) {
                 \Easy_MCP_AI\Drafts\Strict_Ceiling::release();
@@ -1786,6 +1785,9 @@ class Server {
             }
             if ( $block_styles_armed ) {
                 \Easy_MCP_AI\Tools\Styles\Theme_Block_Styles::release();
+            }
+            if ( $new_items_armed ) {
+                New_Item_Guard::close();
             }
             if ( $html_loss_armed ) {
                 Html_Loss_Guard::release();
@@ -1949,6 +1951,12 @@ class Server {
             : null;
     }
 
+    private static function insufficient_permissions( string $capability ): string {
+        return self::INSUFFICIENT_PERMISSIONS . ( \Easy_MCP_AI\Auth\Role_Ceiling::refuses( (int) \get_current_user_id(), $capability )
+            ? ': this connection is limited to a role that does not have them. Connecting again with another role or access level can change that'
+            : '' );
+    }
+
     private static function capability_refusal( array $record, string $tool_name, string $capability ): array {
         $switched_off = self::privileged_switch_off( $record, $tool_name );
         if ( null !== $switched_off ) {
@@ -1957,7 +1965,7 @@ class Server {
         if ( null !== self::privileged_group( $tool_name ) ) {
             return array(
                 'status'  => 'privileged',
-                'message' => self::INSUFFICIENT_PERMISSIONS,
+                'message' => self::insufficient_permissions( $capability ),
             );
         }
         $cause = Blocked_Capability::cause( $capability );
@@ -2600,22 +2608,26 @@ class Server {
         return array( $result, $paths );
     }
 
-    private static function scrubbed_member( array $node, array $keys, string $at, array $masks, array &$paths ): array {
-        $key  = array_shift( $keys );
-        $hits = '*' === $key ? array_keys( $node ) : ( array_key_exists( $key, $node ) ? array( $key ) : array() );
+    private static function scrubbed_member( $node, array $keys, string $at, array $masks, array &$paths ) {
+        $key     = array_shift( $keys );
+        $members = is_array( $node ) ? $node : get_object_vars( $node );
+        $hits    = '*' === $key ? array_keys( $members ) : ( array_key_exists( $key, $members ) ? array( $key ) : array() );
         $changes = array();
         foreach ( $hits as $hit ) {
             $where = '' === $at ? (string) $hit : $at . '.' . $hit;
             $found = array();
             if ( array() === $keys ) {
-                list( $value, $found ) = \Easy_MCP_AI\Nested_Secrets::for_reply( $node[ $hit ], $masks, $where );
-            } elseif ( is_array( $node[ $hit ] ) ) {
-                $value = self::scrubbed_member( $node[ $hit ], $keys, $where, $masks, $found );
-            } elseif ( is_object( $node[ $hit ] ) ) {
-                $encoded = \wp_json_encode( $node[ $hit ] );
-                $decoded = is_string( $encoded ) ? json_decode( $encoded, true ) : null;
-                if ( is_array( $decoded ) ) {
-                    $value = self::scrubbed_member( $decoded, $keys, $where, $masks, $found );
+                list( $value, $found ) = \Easy_MCP_AI\Nested_Secrets::for_reply( $members[ $hit ], $masks, $where );
+            } else {
+                try {
+                    $form = is_object( $members[ $hit ] ) ? \Easy_MCP_AI\Scrub_Bounds::json_form( $members[ $hit ] ) : $members[ $hit ];
+                    if ( is_array( $form ) || is_object( $form ) ) {
+                        $value = self::scrubbed_member( $form, $keys, $where, $masks, $found );
+                    }
+                } catch ( \Easy_MCP_AI\Scrub_Exhausted $e ) {
+                    unset( $e );
+                    $value = \Easy_MCP_AI\Nested_Secrets::MASK;
+                    $found = array( $where );
                 }
             }
             if ( array() !== $found ) {
@@ -2623,14 +2635,7 @@ class Server {
                 $paths           = array_merge( $paths, $found );
             }
         }
-        if ( array() === $changes ) {
-            return $node;
-        }
-        $copy = array();
-        foreach ( $node as $k => $v ) {
-            $copy[ $k ] = array_key_exists( $k, $changes ) ? $changes[ $k ] : $v;
-        }
-        return $copy;
+        return \Easy_MCP_AI\Scrub_Bounds::rebuilt( $node, $changes );
     }
 
     public static function sanitize_error_message( $message, int $max_length = Detailed_Tool_Error::MAX_MESSAGE ) {
@@ -3051,7 +3056,7 @@ class Server {
             $wpdb->prefix . 'easy_mcp_ai_audit_log',
             array(
                 'token_id'        => $token_id ? (int) $token_id : 0,
-                'tool_name'       => $tool_name,
+                'tool_name'       => mb_substr( (string) $tool_name, 0, 255, 'UTF-8' ),
                 'arguments'       => wp_json_encode( $safe_args ),
                 'result_status'   => $status,
                 'ip_address'      => self::get_client_ip(),
@@ -3091,6 +3096,10 @@ class Server {
             return $safe;
         }
         $tool = $this->tool_registry->get_tool( $tool_name );
+        if ( ! $tool ) {
+            $class = \Easy_MCP_AI\Tools\Tool_Index::class_named( $tool_name );
+            $tool  = null === $class ? null : new $class();
+        }
         if ( ! $tool || ! method_exists( $tool, 'get_redacted_arguments' ) ) {
             return $safe;
         }
@@ -3797,25 +3806,12 @@ class Server {
     }
 
     private static function redact_sensitive_args( $args ) {
-        return \Easy_MCP_AI\Nested_Secrets::for_record( self::redact_args_by_name( $args ) );
-    }
-
-    private static function redact_args_by_name( $args ) {
-        if ( is_string( $args ) ) {
-            return \Easy_MCP_AI\Nested_Secrets::for_record( $args );
-        }
-        if ( ! is_array( $args ) ) {
-            return $args;
-        }
-        $result = array();
-        foreach ( $args as $key => $value ) {
-            if ( self::is_sensitive_argument( (string) $key ) ) {
-                $result[ $key ] = \Easy_MCP_AI\Nested_Secrets::holds_nothing( $value ) ? $value : '[REDACTED]';
-            } else {
-                $result[ $key ] = self::redact_args_by_name( $value );
+        return \Easy_MCP_AI\Nested_Secrets::for_record(
+            $args,
+            static function ( $key, $value ): ?string {
+                return self::is_sensitive_argument( (string) $key ) && ! \Easy_MCP_AI\Nested_Secrets::holds_nothing( $value ) ? '[REDACTED]' : null;
             }
-        }
-        return $result;
+        );
     }
 
     private static function get_client_ip() {

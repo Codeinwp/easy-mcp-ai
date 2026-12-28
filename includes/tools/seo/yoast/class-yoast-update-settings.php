@@ -25,7 +25,7 @@ class Yoast_Update_Settings extends Base_Tool {
 	}
 
 	public function get_description() {
-		return 'Updates Yoast SEO\'s site-wide title and social settings, as Yoast\'s Settings screen does. Send only what changes: `separator` (a key such as sc-pipe; wp_yoast_get_settings lists them), `templates` (a list of { content_type, field, value } with field title, description, social_title or social_description; "" clears it; Yoast variables such as %%title%% and %%sep%% are kept), `social_images` (a list of { content_type, image_id }, the attachment ID of an image in the media library; 0 clears it) `default_social_image_id` (the image used when a page has none; 0 clears it), and `noindex_author_archive` / `noindex_date_archive` (true keeps author or date archives out of search results; they do nothing while Yoast\'s author or date archives are switched off, which redirects them). Content types are the ones wp_yoast_get_settings lists, e.g. post_type:post, archive:product, taxonomy:category, home (used only while the homepage shows the latest posts), author_archive, date_archive, search, 404. A content type, field or separator Yoast does not have here, an image ID that is not an image, or a setting a network administrator locked is refused, and nothing is changed. Returns { updated, changed_fields, unchanged_fields, stored_differently, not_saved, previews, settings }: updated is false when every value sent was already stored; stored_differently lists settings Yoast\'s sanitiser changed (HTML is stripped from templates); not_saved lists settings WordPress stored nothing for (the database refused the write, or another process deleted Yoast\'s option during the call); previews shows each post type title or description template applied to that type\'s newest published post. Calls made at the same moment are saved one after another, each over what the one before saved. Pages already in a page cache keep the old titles until it is cleared: use wp_clear_cache with scope "site", and wp_yoast_get_head to check a page. Requires Yoast\'s wpseo_manage_options capability (administrators and SEO managers).';
+		return 'Updates Yoast SEO\'s site-wide title and social settings, as Yoast\'s Settings screen does. Send only what changes: `separator` (a key such as sc-pipe), `templates` (a list of { content_type, field, value } with field title, description, social_title or social_description; "" clears it; Yoast variables such as %%title%% and %%sep%% are kept), `social_images` (a list of { content_type, image_id }, the attachment ID of an image in the media library; 0 clears it), `default_social_image_id` (the image used when a page has none; 0 clears it), `search_visibility` (a list of { content_type, noindex }: true keeps that post type, post type archive, taxonomy, author_archive or date_archive out of search results and its sitemap, as Yoast\'s "Show in search results" off does) and its shorthands `noindex_author_archive` / `noindex_date_archive`. Content types are the ones wp_yoast_get_settings lists, e.g. post_type:post, archive:product, taxonomy:category, home (used only while the homepage shows the latest posts), author_archive, date_archive, search, 404. A content type, field or separator Yoast does not have here, an image ID that is not an image, or a setting a network administrator locked is refused, and nothing is changed. Returns { updated, changed_fields, unchanged_fields, stored_differently, not_saved, previews, settings }: updated is false when every value sent was already stored; stored_differently lists settings Yoast\'s sanitiser changed (HTML is stripped from templates); not_saved lists settings WordPress stored nothing for (the database refused the write, or another process deleted Yoast\'s option during the call); previews shows each post type title or description template applied to that type\'s newest published post. Concurrent calls are saved one after another. Pages already in a page cache keep the old titles until it is cleared: use wp_clear_cache with scope "site", and wp_yoast_get_head to check a page. Requires Yoast\'s wpseo_manage_options capability (administrators and SEO managers).';
 	}
 
 	public function get_category() {
@@ -86,8 +86,21 @@ class Yoast_Update_Settings extends Base_Tool {
 					),
 				),
 				'default_social_image_id' => array( 'type' => 'integer', 'minimum' => 0, 'description' => 'Attachment ID of the image used when a page has no social image of its own; 0 clears it.' ),
-				'noindex_author_archive'  => array( 'type' => 'boolean', 'description' => 'true keeps author archives out of search results (Yoast\'s Settings › Advanced › Author archives › "Show author archives in search results" off); false lets them be shown.' ),
-				'noindex_date_archive'    => array( 'type' => 'boolean', 'description' => 'true keeps date archives out of search results (Yoast\'s Settings › Advanced › Date archives › "Show date archives in search results" off); false lets them be shown.' ),
+				'search_visibility'       => array(
+					'type'        => 'array',
+					'maxItems'    => self::MAX_ITEMS,
+					'description' => 'Search visibility changes, one per content type. Yoast has the switch for each public post type (post_type:<name>), each post type archive (archive:<post type>), each public taxonomy (taxonomy:<name>) and author_archive and date_archive; the reply\'s settings show it as noindex on each of those content types. A post or term with its own robots setting keeps it.',
+					'items'       => array(
+						'type'       => 'object',
+						'properties' => array(
+							'content_type' => array( 'type' => 'string', 'description' => 'E.g. post_type:post, archive:product, taxonomy:post_tag, author_archive.' ),
+							'noindex'      => array( 'type' => 'boolean', 'description' => 'true keeps it out of search results and Yoast\'s XML sitemap (Yoast\'s "Show in search results" off); false lets it be shown.' ),
+						),
+						'required'   => array( 'content_type', 'noindex' ),
+					),
+				),
+				'noindex_author_archive'  => array( 'type' => 'boolean', 'description' => 'true keeps author archives out of search results (Yoast\'s Settings › Advanced › Author archives › "Show author archives in search results" off); false lets them be shown. Does nothing while Yoast\'s author archives are switched off, which redirects them.' ),
+				'noindex_date_archive'    => array( 'type' => 'boolean', 'description' => 'true keeps date archives out of search results (Yoast\'s Settings › Advanced › Date archives › "Show date archives in search results" off); false lets them be shown. Does nothing while Yoast\'s date archives are switched off, which redirects them.' ),
 			),
 		);
 	}
@@ -97,7 +110,8 @@ class Yoast_Update_Settings extends Base_Tool {
 		$defaults                = (array) $titles->get_defaults();
 		$planned                 = $this->planned_changes( $arguments, $titles, $social, $defaults );
 
-		$lock = Option_Lock::acquire_waiting( self::LOCK, static::LOCK_TTL, static::LOCK_WAIT, 'wp_yoast_update_settings' );
+		$lock   = Option_Lock::acquire_waiting( self::LOCK, static::LOCK_TTL, static::LOCK_WAIT, 'wp_yoast_update_settings' );
+		$stored = array();
 		try {
 			$before = array(
 				Yoast_Site_Settings::TITLES => self::fresh( Yoast_Site_Settings::TITLES ),
@@ -106,11 +120,15 @@ class Yoast_Update_Settings extends Base_Tool {
 			$unsaved = array();
 			$written = array();
 			foreach ( $before as $option => $current ) {
-				$lock = self::renewed( $lock, $planned, $written );
-				if ( false === $this->write( $option, $current, $planned ) ) {
+				$lock   = self::renewed( $lock, $planned, $written );
+				$result = $this->write( $option, $current, $planned );
+				if ( false === $result ) {
 					$unsaved[] = $option;
 				} else {
 					$written[] = $option;
+				}
+				if ( true === $result ) {
+					$stored[] = $option;
 				}
 			}
 			$after = array(
@@ -119,6 +137,9 @@ class Yoast_Update_Settings extends Base_Tool {
 			);
 		} finally {
 			Option_Lock::release( self::LOCK, $lock );
+			if ( in_array( Yoast_Site_Settings::TITLES, $stored, true ) ) {
+				self::clear_sitemap_cache();
+			}
 		}
 
 		$changed     = array();
@@ -156,7 +177,7 @@ class Yoast_Update_Settings extends Base_Tool {
 	}
 
 	private function planned_changes( array $arguments, object $titles, object $social, array $defaults ): array {
-		$allowed = array_merge( array( 'separator', 'templates', 'social_images', 'default_social_image_id' ), array_keys( Yoast_Site_Settings::NOINDEX ) );
+		$allowed = array_merge( array( 'separator', 'templates', 'social_images', 'default_social_image_id', 'search_visibility' ), array_keys( Yoast_Site_Settings::NOINDEX ) );
 		$unknown = array_diff( array_keys( $arguments ), $allowed );
 		if ( $unknown ) {
 			throw new \InvalidArgumentException( sprintf( 'Unknown argument(s): %s. Accepted: %s.', implode( ', ', array_map( 'sanitize_key', $unknown ) ), implode( ', ', $allowed ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -182,9 +203,12 @@ class Yoast_Update_Settings extends Base_Tool {
 			);
 		}
 
+		foreach ( $this->items( $arguments, 'search_visibility', array( 'content_type', 'noindex' ) ) as $i => $item ) {
+			$planned[] = $this->visibility_change( $item, $i, $defaults );
+		}
 		foreach ( Yoast_Site_Settings::NOINDEX as $name => $key ) {
 			if ( array_key_exists( $name, $arguments ) ) {
-				$planned[] = self::noindex_change( $name, $key, $arguments[ $name ] );
+				$planned[] = self::noindex_change( $name, $name, $key, $arguments[ $name ] );
 			}
 		}
 
@@ -209,12 +233,21 @@ class Yoast_Update_Settings extends Base_Tool {
 		);
 	}
 
-	private static function noindex_change( string $name, string $key, $value ): array {
+	private function visibility_change( array $item, int $i, array $defaults ): array {
+		$type = $this->content_type( $item['content_type'], "search_visibility[$i]", $defaults );
+		$key  = Yoast_Site_Settings::noindex_key( $type, $defaults );
+		if ( null === $key ) {
+			throw new \InvalidArgumentException( sprintf( 'search_visibility[%d]: Yoast SEO has no search visibility setting for %s; it has one for post types, post type archives, taxonomies, author_archive and date_archive. Nothing was changed.', $i, $type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+		return self::noindex_change( Yoast_Site_Settings::noindex_label( $type, $key ), "search_visibility[$i].noindex", $key, $item['noindex'] );
+	}
+
+	private static function noindex_change( string $label, string $where, string $key, $value ): array {
 		if ( ! is_bool( $value ) ) {
-			throw new \InvalidArgumentException( sprintf( '%s must be true or false. Nothing was changed.', $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new \InvalidArgumentException( sprintf( '%s must be true or false. Nothing was changed.', $where ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 		return array(
-			'label'  => $name,
+			'label'  => $label,
 			'option' => Yoast_Site_Settings::TITLES,
 			'values' => array( $key => $value ),
 			'check'  => $key,
@@ -401,10 +434,16 @@ class Yoast_Update_Settings extends Base_Tool {
 			return false;
 		}
 		if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) ) {
-			return true;
+			return null;
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- whether the row exists now, not as cached.
-		return null !== $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) );
+		return null === $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $option ) ) ? false : null;
+	}
+
+	private static function clear_sitemap_cache(): void {
+		if ( is_callable( array( 'WPSEO_Sitemaps_Cache', 'clear' ) ) ) {
+			\WPSEO_Sitemaps_Cache::clear();
+		}
 	}
 
 	private function previews( array $planned, array $titles ): array {

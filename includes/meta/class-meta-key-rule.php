@@ -134,7 +134,7 @@ final class Meta_Key_Rule {
                 }
             }
         }
-        $claimed = array_merge( $claimed, self::filtered_keys( $type, $subtype ) );
+        $claimed = array_merge( $claimed, self::filtered_keys( $type, $subtype, 'auth' ) );
         $table   = Meta_Key_Fold::table( $type );
         $asked   = false;
         $rows    = self::rows_matching( $type, $id, $key, $asked );
@@ -176,9 +176,26 @@ final class Meta_Key_Rule {
         return $found;
     }
 
-    private static function filtered_keys( string $type, string $subtype ): array {
+    public static function delete_refusal( int $post_id, string $type, string $key, callable $refusal ): ?string {
+        $lookalikes = self::lookalikes( 'post', $type, $post_id, $key, 'delete_post_meta' );
+        if ( null === $lookalikes ) {
+            return sprintf( '"%s" was not deleted: the database did not answer which of the post\'s keys it matches.', $key );
+        }
+        foreach ( array_merge( array( $key ), $lookalikes ) as $name ) {
+            $refused = $refusal( $type, $name, true );
+            if ( null !== $refused ) {
+                return $refused;
+            }
+        }
+        return null;
+    }
+
+    public static function filtered_keys( string $type, string $subtype, string $family ): array {
         $keys     = array();
-        $prefixes = array( "auth_{$type}_meta_", "auth_{$type}_{$subtype}_meta_" );
+        $prefixes = array( "{$family}_{$type}_meta_" );
+        if ( 'auth' === $family ) {
+            $prefixes[] = "auth_{$type}_{$subtype}_meta_";
+        }
         $suffix   = "_for_{$subtype}";
         foreach ( array_keys( (array) ( $GLOBALS['wp_filter'] ?? array() ) ) as $hook ) {
             $hook = (string) $hook;

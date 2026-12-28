@@ -2,6 +2,7 @@
 
 namespace Easy_MCP_AI\Compat\Shims;
 
+use Easy_MCP_AI\Compat\Added_Hooks;
 use Easy_MCP_AI\Compat\Compat_Shim;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -63,9 +64,7 @@ final class Blocksy_Customizer_Loader extends Compat_Shim {
             return;
         }
         remove_action( 'customize_register', $this->callback, self::PRIORITY );
-        foreach ( $this->added as $hooked ) {
-            remove_filter( $hooked['hook'], $hooked['function'], $hooked['priority'] );
-        }
+        Added_Hooks::remove( $this->added );
         $this->added    = array();
         $this->callback = null;
     }
@@ -74,13 +73,12 @@ final class Blocksy_Customizer_Loader extends Compat_Shim {
         if ( ! $this->is_needed() ) {
             return;
         }
-        $before = self::hooked();
-        require $this->file();
-        foreach ( self::hooked() as $key => $hooked ) {
-            if ( ! isset( $before[ $key ] ) ) {
-                $this->added[] = $hooked;
-            }
-        }
+        Added_Hooks::record(
+            function (): void {
+                require $this->file();
+            },
+            $this->added
+        );
     }
 
     private function file(): string {
@@ -90,26 +88,5 @@ final class Blocksy_Customizer_Loader extends Compat_Shim {
         $dir  = null !== $this->theme_dir ? $this->theme_dir : (string) get_template_directory();
         $path = '' === $dir ? '' : trailingslashit( $dir ) . self::FILE;
         return '' !== $path && is_readable( $path ) ? $path : '';
-    }
-
-    private static function hooked(): array {
-        $all = array();
-        foreach ( (array) ( $GLOBALS['wp_filter'] ?? array() ) as $hook => $wp_hook ) {
-            if ( ! is_object( $wp_hook ) || ! isset( $wp_hook->callbacks ) || ! is_array( $wp_hook->callbacks ) ) {
-                continue;
-            }
-            foreach ( $wp_hook->callbacks as $priority => $callbacks ) {
-                foreach ( (array) $callbacks as $id => $entry ) {
-                    if ( is_array( $entry ) && isset( $entry['function'] ) ) {
-                        $all[ $hook . "\0" . $priority . "\0" . $id ] = array(
-                            'hook'     => (string) $hook,
-                            'priority' => (int) $priority,
-                            'function' => $entry['function'],
-                        );
-                    }
-                }
-            }
-        }
-        return $all;
     }
 }

@@ -50,48 +50,22 @@ class Update_Term_Fields extends Base_Tool {
         } catch ( \InvalidArgumentException $e ) {
             return;
         }
-        $this->term_route( $arguments['taxonomy'] ?? null, $term_id );
+        $this->with_acf_term( $arguments['taxonomy'] ?? null, $term_id, 'update', static function (): void {} );
     }
 
     public function execute( array $arguments ) {
         $this->require_acf();
         $this->validate_required( $arguments, array( 'term_id', 'taxonomy', 'fields' ) );
         $term_id = $this->parse_required_id( $arguments['term_id'], 'term_id' );
-        $target  = $this->term_route( $arguments['taxonomy'], $term_id );
-        $fields  = $this->parse_json_param( $arguments['fields'], 'fields' );
-        return array( 'term_id' => $term_id, 'taxonomy' => $target['taxonomy'] )
-            + $this->acf_write( 'term', $term_id, $target['route'], $fields );
-    }
-
-    private function term_route( $taxonomy, int $term_id ): array {
-        $value  = $this->validate_rest_route_segment( $taxonomy, 'taxonomy' );
-        $object = self::named_taxonomy( $value );
-        if ( null === $object ) {
-            throw new \InvalidArgumentException( sprintf( 'Unknown taxonomy: %s. Send the taxonomy\'s name (e.g. category) or its REST base (e.g. categories).', $value ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
-        $this->refuse_non_rest_taxonomy( $object->name, $object );
-        $term = get_term( $term_id, $object->name );
-        if ( ! is_object( $term ) || is_wp_error( $term ) || ( $term->taxonomy ?? '' ) !== $object->name ) {
-            throw new \InvalidArgumentException( sprintf( 'No term with ID %1$d in taxonomy %2$s.', $term_id, $object->name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
-        return array(
-            'route'    => (string) rest_get_route_for_term( $term ),
-            'taxonomy' => (string) $object->name,
-        );
-    }
-
-    private static function named_taxonomy( string $value ): ?object {
-        $object = get_taxonomy( $value );
-        if ( is_object( $object ) ) {
-            return $object;
-        }
-        $all = function_exists( 'get_taxonomies' ) ? get_taxonomies( array(), 'objects' ) : array();
-        foreach ( (array) $all as $candidate ) {
-            $base = ! empty( $candidate->rest_base ) ? (string) $candidate->rest_base : (string) $candidate->name;
-            if ( 0 === strcasecmp( $base, $value ) ) {
-                return $candidate;
+        return $this->with_acf_term(
+            $arguments['taxonomy'],
+            $term_id,
+            'update',
+            function ( string $taxonomy, string $route ) use ( $arguments, $term_id ): array {
+                $fields = $this->parse_json_param( $arguments['fields'], 'fields' );
+                return array( 'term_id' => $term_id, 'taxonomy' => $taxonomy )
+                    + $this->acf_write( 'term', $term_id, $route, $fields );
             }
-        }
-        return null;
+        );
     }
 }

@@ -319,9 +319,8 @@ class Client_Registry {
             return true;
         }
         if ( 'http' === $scheme ) {
-            $local_hosts = array( 'localhost', '127.0.0.1', '[::1]' );
-            if ( ! in_array( $host, $local_hosts, true ) ) {
-                return self::dcr_error( 'invalid_redirect_uri', __( 'Plain-HTTP redirect URIs are allowed only for loopback (localhost, 127.0.0.1, [::1]); use HTTPS otherwise.', 'easy-mcp-ai' ), 400 );
+            if ( ! self::is_loopback_host( $host ) ) {
+                return self::dcr_error( 'invalid_redirect_uri', __( 'Plain-HTTP redirect URIs are allowed only for loopback (localhost, 127.x.x.x, [::1]); use HTTPS otherwise.', 'easy-mcp-ai' ), 400 );
             }
             return true;
         }
@@ -355,8 +354,13 @@ class Client_Registry {
         return false;
     }
 
+    private static function is_loopback_host( string $host ): bool {
+        return in_array( $host, array( 'localhost', '[::1]' ), true )
+            || ( 0 === strpos( $host, '127.' ) && false !== filter_var( $host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) );
+    }
+
     private static function without_loopback_port( string $uri ): ?string {
-        if ( ! preg_match( '#^http://(localhost|127\.0\.0\.1|\[::1\])(?::(\d*))?(?=[/?\#]|$)#', $uri, $match ) || ( isset( $match[2] ) && (int) $match[2] > 65535 ) ) {
+        if ( ! preg_match( '#^http://(localhost|127[\d.]+|\[::1\])(?::(\d*))?(?=[/?\#]|$)#', $uri, $match ) || ! self::is_loopback_host( $match[1] ) || ( isset( $match[2] ) && (int) $match[2] > 65535 ) ) {
             return null;
         }
         return 'http://' . $match[1] . substr( $uri, strlen( $match[0] ) );

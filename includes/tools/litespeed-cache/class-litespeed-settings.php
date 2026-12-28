@@ -2,8 +2,10 @@
 
 namespace Easy_MCP_AI\Tools\LiteSpeed_Cache;
 
+use Easy_MCP_AI\Builders\Addons\Stored_Option;
 use Easy_MCP_AI\Cache\Cache_Purger;
 use Easy_MCP_AI\Cache\Purge_Request;
+use Easy_MCP_AI\MCP\Detailed_Runtime_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -12,6 +14,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class LiteSpeed_Settings {
 
     const TESTED_VERSION = '7.9.5';
+
+    const CACHE_EXCLUDES = 'cache_excludes';
+
+    const OPTION_PREFIX = 'litespeed.conf.';
 
     const TABS = array(
         'css'            => array( 'optm-css_min', 'optm-css_comb', 'optm-ucss', 'optm-ucss_inline', 'optm-css_comb_ext_inl', 'optm-css_async', 'optm-ccss_per_url', 'optm-css_font_display' ),
@@ -23,6 +29,7 @@ final class LiteSpeed_Settings {
         'localization'   => array( 'discuss-avatar_cache', 'discuss-avatar_cron', 'discuss-avatar_cache_ttl', 'optm-localize', 'optm-localize_domains' ),
         'tuning'         => array( 'optm-js_exc', 'optm-js_defer_exc', 'optm-gm_js_exc', 'optm-exc', 'optm-guest_only', 'optm-exc_roles' ),
         'tuning_css'     => array( 'optm-css_exc', 'optm-ucss_file_exc_inline', 'optm-ucss_whitelist', 'optm-ucss_exc', 'optm-ccss_sep_posttype', 'optm-ccss_sep_uri', 'optm-ccss_whitelist', 'optm-ccss_con' ),
+        self::CACHE_EXCLUDES => array( 'cache-exc', 'cache-exc_qs' ),
     );
 
     const CHOICES = array(
@@ -95,6 +102,14 @@ final class LiteSpeed_Settings {
         if ( null !== $reason ) {
             throw new \RuntimeException( $reason ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+    }
+
+    public static function forget( array $ids ): void {
+        $names = array();
+        foreach ( $ids as $id ) {
+            $names[] = self::OPTION_PREFIX . $id;
+        }
+        Stored_Option::forget( $names );
     }
 
     public static function tab_of( string $id ): ?string {
@@ -182,14 +197,21 @@ final class LiteSpeed_Settings {
         foreach ( $settings as $id => $value ) {
             $id = (string) $id;
             if ( null === self::tab_of( $id ) ) {
-                $problems[] = sprintf( '"%s" is not a Page Optimization setting%s', $id, $listed );
+                $problems[] = sprintf( '"%s" is not a setting this tool covers%s', $id, $listed );
                 continue;
             }
             if ( ! array_key_exists( $id, $stored ) ) {
                 $problems[] = sprintf( '"%s" is not a setting of this LiteSpeed Cache', $id );
                 continue;
             }
-            $sent = self::screen_value( $id, self::kind( $id, $stored[ $id ] ), $value );
+            $kind = self::kind( $id, $stored[ $id ] );
+            $now  = self::shown( $stored[ $id ] );
+            $sent = in_array( $kind, array( 'lines', 'roles' ), true ) && self::is_list_edit( $value )
+                ? self::edited( $id, $kind, $now, $value )
+                : self::screen_value( $id, $kind, $value );
+            if ( ! isset( $sent['error'] ) && self::CACHE_EXCLUDES === self::tab_of( $id ) ) {
+                $sent += self::unusable( $id, $sent['expected'], $now );
+            }
             if ( isset( $sent['error'] ) ) {
                 $problems[] = sprintf( '"%s" %s', $id, $sent['error'] );
                 continue;
@@ -200,22 +222,23 @@ final class LiteSpeed_Settings {
                 $problems[] = sprintf( '"%s" %s, so saving it here would not change what LiteSpeed uses', $id, self::override_words( $override ) );
                 continue;
             }
-            if ( $will !== $sent['expected'] ) {
+            $stored_as = $sent['added'] ?? $will;
+            if ( $stored_as !== $sent['expected'] ) {
                 $plan['stored_as'][] = array(
                     'id'     => $id,
                     'sent'   => $sent['expected'],
-                    'stored' => $will,
+                    'stored' => $stored_as,
                 );
             }
-            if ( $will === self::shown( $stored[ $id ] ) ) {
+            $plan['before'][ $id ] = $now;
+            if ( $will === $now ) {
                 $plan['unchanged'][] = $id;
                 continue;
             }
             $plan['changes'][ $id ] = $will;
-            $plan['before'][ $id ]  = self::shown( $stored[ $id ] );
         }
         if ( array() !== $problems ) {
-            throw new \InvalidArgumentException( 'Nothing was changed: ' . implode( '; ', $problems ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            throw Detailed_Runtime_Error::for_validation( 'Nothing was changed: ' . implode( '; ', $problems ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         return $plan;
     }
@@ -235,7 +258,7 @@ final class LiteSpeed_Settings {
         }
         $lines = self::lines( $value );
         if ( null === $lines ) {
-            return array( 'error' => 'must be a list of text lines, or text with one entry per line' );
+            return array( 'error' => 'must be a list of text lines, text with one entry per line, or an object with add, remove or both, each a list' );
         }
         if ( 'roles' === $kind ) {
             $unknown = array_diff( $lines, array_keys( \wp_roles()->roles ) );
@@ -253,18 +276,75 @@ final class LiteSpeed_Settings {
         );
     }
 
-    private static function lines( $value ): ?array {
-        if ( is_string( $value ) ) {
-            $value = preg_split( '/\r\n|\r|\n/', $value );
+    private static function is_list_edit( $value ): bool {
+        return is_array( $value ) && array() !== $value && array() === array_diff( array_keys( $value ), array( 'add', 'remove' ) );
+    }
+
+    private static function edited( string $id, string $kind, array $now, array $edit ): array {
+        $add    = self::screen_value( $id, $kind, $edit['add'] ?? array() );
+        $remove = self::lines( $edit['remove'] ?? array() );
+        if ( isset( $add['error'] ) || null === $remove ) {
+            return array( 'error' => $add['error'] ?? 'must have a list of text lines under remove' );
         }
-        if ( ! is_array( $value ) || array_values( $value ) !== $value ) {
+        $list   = $now;
+        $absent = array();
+        foreach ( $remove as $line ) {
+            $entry = in_array( $line, $now, true ) ? $line : self::stored_line( $id, $line );
+            if ( ! in_array( $entry, $now, true ) ) {
+                $absent[] = $line;
+            }
+            $list = array_filter(
+                $list,
+                static function ( $kept ) use ( $entry ): bool {
+                    return $kept !== $entry;
+                }
+            );
+        }
+        if ( array() !== $absent ) {
+            return array( 'error' => sprintf( 'does not hold %s, so there is nothing to remove', self::quoted( $absent ) ) );
+        }
+        $added = self::shown( self::cast( $add['value'], $id ) );
+        foreach ( $added as $line ) {
+            if ( ! in_array( $line, $list, true ) ) {
+                $list[] = $line;
+            }
+        }
+        return array(
+            'value'    => array_values( $list ),
+            'expected' => $add['expected'],
+            'added'    => $added,
+        );
+    }
+
+    private static function unusable( string $id, array $sent, array $now ): array {
+        $problems = array();
+        foreach ( $sent as $entry ) {
+            $stored  = self::stored_line( $id, $entry );
+            $problem = in_array( $stored, $now, true ) ? null : Cache_Exclude_Rules::problem( $id, $entry, $stored );
+            if ( null !== $problem ) {
+                $problems[] = self::quoted( array( $entry ) ) . ': it ' . $problem;
+            }
+        }
+        return array() === $problems ? array() : array( 'error' => 'cannot take ' . implode( '; ', $problems ) );
+    }
+
+    private static function stored_line( string $id, string $line ): string {
+        return self::shown( self::cast( $line, $id ) )[0] ?? '';
+    }
+
+    private static function quoted( array $entries ): string {
+        return '"' . implode( '", "', $entries ) . '"';
+    }
+
+    private static function lines( $value ): ?array {
+        if ( is_array( $value ) && array_values( $value ) === $value && array_filter( $value, 'is_string' ) === $value ) {
+            $value = implode( "\n", $value );
+        }
+        if ( ! is_string( $value ) ) {
             return null;
         }
         $lines = array();
-        foreach ( $value as $line ) {
-            if ( ! is_string( $line ) ) {
-                return null;
-            }
+        foreach ( preg_split( '/\r\n|\r|\n/', $value ) as $line ) {
             $line = trim( $line );
             if ( '' !== $line && ! in_array( $line, $lines, true ) ) {
                 $lines[] = $line;
@@ -486,6 +566,18 @@ final class LiteSpeed_Settings {
             return null;
         }
         return (bool) \LiteSpeed\Cloud::cls()->activated();
+    }
+
+    public static function advice( array $ids ): string {
+        $excludes = array_intersect( $ids, self::TABS[ self::CACHE_EXCLUDES ] );
+        $advice   = array();
+        if ( count( $excludes ) < count( $ids ) ) {
+            $advice[] = 'Check a few pages of the site now: these settings change how its CSS, JavaScript and images load. ' . self::ADVICE;
+        }
+        if ( array() !== $excludes ) {
+            $advice[] = 'Open a page the exclusions name twice, logged out: its X-LiteSpeed-Cache header must not say hit. LiteSpeed reads its Force Cache URIs and Force Public Cache URIs first, so a page those name stays cached.';
+        }
+        return implode( ' ', $advice );
     }
 
     private static function notices(): array {

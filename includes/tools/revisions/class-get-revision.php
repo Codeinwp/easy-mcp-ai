@@ -63,6 +63,7 @@ class Get_Revision extends Base_Tool {
             $post_id,
             function () use ( $post_id, $revision_id ) {
                 Hidden_Post_Types::refuse_unreadable_post( $post_id );
+                Unrevisioned_Post::refuse( $post_id );
                 return $this->rest_request( 'GET', $this->post_rest_route( $post_id ) . '/revisions/' . $revision_id, array( 'context' => 'edit' ) );
             }
         );

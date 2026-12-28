@@ -61,18 +61,26 @@ final class Revision_Baseline {
         if ( array() === $changed || isset( self::$layout_written[ (int) $post->ID ] ) ) {
             return;
         }
-        $keeps       = self::keeps_revisions( $post );
-        $latest_only = $keeps && 1 === (int) wp_revisions_to_keep( $post );
-        if ( $keeps && ! $latest_only ) {
+        if ( self::keeps_previous( $post ) ) {
             self::save_revision( $post );
             return;
         }
-        $frame = count( self::$frames ) - 1;
-        $known = self::$frames[ $frame ][ (int) $post->ID ]['fields'] ?? array();
-        self::$frames[ $frame ][ (int) $post->ID ] = array(
-            'fields'      => array_values( array_unique( array_merge( $known, $changed ) ) ),
-            'latest_only' => $latest_only,
+        self::$frames[ count( self::$frames ) - 1 ][ (int) $post->ID ][] = array(
+            'fields'      => $changed,
+            'latest_only' => self::keeps_revisions( $post ),
         );
+    }
+
+    public static function kept_by_history( int $post_id, array $fields ): void {
+        $frame = count( self::$frames ) - 1;
+        if ( isset( self::$layout_written[ $post_id ] ) || empty( self::$frames[ $frame ][ $post_id ] ) ) {
+            return;
+        }
+        $update           = array_pop( self::$frames[ $frame ][ $post_id ] );
+        $update['fields'] = array_values( array_diff( $update['fields'], $fields ) );
+        if ( array() !== $update['fields'] ) {
+            self::$frames[ $frame ][ $post_id ][] = $update;
+        }
     }
 
     private static function save_revision( object $post ): void {
@@ -117,13 +125,20 @@ final class Revision_Baseline {
         return true;
     }
 
+    public static function keeps_previous( $post ): bool {
+        return self::keeps_revisions( $post ) && ( ! function_exists( 'wp_revisions_to_keep' ) || 1 !== (int) wp_revisions_to_keep( $post ) );
+    }
+
     public static function warnings(): array {
         $frame    = array() === self::$frames ? array() : self::$frames[ count( self::$frames ) - 1 ];
         $warnings = array();
-        foreach ( $frame as $post_id => $entry ) {
-            $fields     = $entry['fields'];
+        foreach ( $frame as $post_id => $updates ) {
+            if ( array() === $updates ) {
+                continue;
+            }
+            $fields     = array_values( array_unique( array_merge( ...array_column( $updates, 'fields' ) ) ) );
             $warnings[] = sprintf(
-                $entry['latest_only']
+                end( $updates )['latest_only']
                     ? 'WordPress keeps only the latest revision of post %1$d, so its previous %2$s %3$s not kept as a revision: this change cannot be undone from revisions.'
                     : 'WordPress keeps no revisions of post %1$d (its type does not support them, or revisions are switched off), so its previous %2$s %3$s not saved as a revision: this change cannot be undone from revisions.',
                 $post_id,

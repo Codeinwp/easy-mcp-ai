@@ -30,7 +30,7 @@ class Clear_Cache extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Clears this site\'s page, asset and CDN caches through each cache plugin\'s own purge code. Caching plugins already clear a post\'s page when it is saved, and this site\'s SEO, custom-field and post-term tools clear it after they write, so use this when a change is still not visible, or after changes neither covers: `scope: "posts"` with `post_ids` after unpublishing or trashing an item; `scope: "site"` (administrators only) after changing menus, widgets, theme or Customizer settings, CSS, global styles, templates, patterns or site settings, or switching a theme or plugin (at most once every 5 minutes); `scope: "urls"` with this site\'s URLs (no query string), for example a redirect\'s source. `dry_run: true` shows what would be cleared. `include_cdn` and `include_object_cache` (`site` only) also clear the whole CDN zone and the object cache. `include_minified` (`site` only) also makes WP Fastest Cache and WP-Optimize serve newly minified CSS and JS and clears WP Rocket\'s Used CSS: use it when scripts or styles are still old after a plugin or theme update; a layer that did so shows `minified`. Each `layers[]` entry has a `status`: `cleared` (the cache plugin\'s own purge ran), `queued`, `skipped` (with a reason) or `failed`; `changed: false` means no cache was cleared, and `not_covered` lists caches only the site owner can clear. To check a page, fetch `verify.urls` after `verify.after_seconds`.';
+        return 'Clears this site\'s page, asset and CDN caches through each cache plugin\'s own purge code. Caching plugins already clear a post\'s page when it is saved, and this site\'s SEO, custom-field and post-term tools clear it after they write, so use this when a change is still not visible, or after changes neither covers: `scope: "posts"` with `post_ids` after unpublishing or trashing an item; `scope: "site"` (administrators only) after changing menus, widgets, theme or Customizer settings, CSS, global styles, templates, patterns or site settings, or switching a theme or plugin (at most once every 5 minutes); `scope: "urls"` with this site\'s URLs (no query string), for example a redirect\'s source. `dry_run: true` shows what would be cleared. `include_cdn` and `include_object_cache` (`site` only) also clear the whole CDN zone and the object cache. `include_minified` (`site` only) also makes WP Fastest Cache and WP-Optimize serve newly minified CSS and JS and clears WP Rocket\'s Used CSS (LWS Optimize\'s site clear always deletes its own combined CSS and JS): use it when scripts or styles are still old after a plugin or theme update; a layer that did so shows `minified`. Each `layers[]` entry has a `status`: `cleared` (the cache plugin\'s own purge ran), `queued`, `skipped` (with a reason) or `failed`; `changed: false` means no cache was cleared, and `not_covered` lists caches only the site owner can clear. To check a page, fetch `verify.urls` after `verify.after_seconds`.';
     }
 
     public function get_category() {
@@ -98,7 +98,7 @@ class Clear_Cache extends Base_Tool {
                 'include_minified'     => array(
                     'type'        => 'boolean',
                     'default'     => false,
-                    'description' => 'Scope `site` only: also make WP Fastest Cache and WP-Optimize serve newly minified and combined CSS and JS files, and clear WP Rocket\'s Used CSS (Remove Unused CSS), which their plain clears keep. Pages rebuild them on their next view.',
+                    'description' => 'Scope `site` only: also make WP Fastest Cache and WP-Optimize serve newly minified and combined CSS and JS files, and clear WP Rocket\'s Used CSS (Remove Unused CSS), which their plain clears keep. LWS Optimize\'s site clear always deletes its combined files, and with this its row says so. Pages rebuild them on their next view.',
                 ),
             ),
             'required'   => array( 'scope' ),
@@ -150,7 +150,7 @@ class Clear_Cache extends Base_Tool {
             $reply['notes'][] = 'No persistent object cache (Redis, Memcached) is in use on this site, so there was no object cache to flush.';
         }
         if ( $request->include_minified && array() === array_column( $reply['layers'], 'minified' ) ) {
-            $reply['notes'][] = 'No cache reported new minified CSS and JS or new Used CSS in this call: only WP Fastest Cache, WP-Optimize (its minify on and its purge check passed) and WP Rocket (its Used CSS, with Remove Unused CSS on and rocket_remove_unused_css held) can. A row that failed may have done part of it before failing.';
+            $reply['notes'][] = 'No cache reported new minified CSS and JS or new Used CSS in this call: only WP Fastest Cache, WP-Optimize (its minify on and its purge check passed), LWS Optimize and WP Rocket (its Used CSS, with Remove Unused CSS on and rocket_remove_unused_css held) can. A row that failed may have done part of it before failing.';
         }
         if ( null !== $claim && ! self::attempted( $reply ) ) {
             $this->release_site_slot( $claim );

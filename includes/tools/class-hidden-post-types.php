@@ -13,6 +13,29 @@ final class Hidden_Post_Types {
 
     const FILTER = 'easy_mcp_ai_open_hidden_post_type';
 
+    const CLOSED_TYPES = array(
+        'wpforms',
+        'wpforms-template',
+        'mb-post-type',
+        'mb-taxonomy',
+        'acf-field-group',
+        'acf-field',
+        'acf-post-type',
+        'acf-taxonomy',
+        'acf-ui-options-page',
+        'asenha_cpt',
+        'asenha_ctax',
+        'options_page_config',
+        'asenha_cfgroup',
+        'shop_coupon',
+        'lp_order',
+        'cartflows_flow',
+        'us_header',
+        'us_grid_layout',
+        'custom-css-js',
+        'asenha_code_snippet',
+    );
+
     const NAMESPACES = array(
         'post_type' => self::POST_TYPE_NAMESPACE,
         'taxonomy'  => self::TAXONOMY_NAMESPACE,
@@ -32,11 +55,14 @@ final class Hidden_Post_Types {
         return ! Events_Manager_Posts::owns( $post_type ) && self::opens_for_posts( $post_type, $object );
     }
 
-    private static function opens_for_posts( string $post_type, object $object ): bool {
+    private static function opens_for_posts( string $post_type, object $object, bool $repeating = false ): bool {
         if ( ! self::may_open( $post_type, $object ) ) {
             return false;
         }
-        return true === \apply_filters( self::FILTER, self::opens_by_default( $post_type, $object ), $post_type, $object );
+        $default = Events_Manager_Posts::owns( $post_type ) && ! \is_post_type_viewable( $post_type )
+            ? $repeating && Events_Manager_Posts::is_repeating_type( $post_type )
+            : self::opens_by_default( $post_type, $object );
+        return true === \apply_filters( self::FILTER, $default, $post_type, $object );
     }
 
     public static function closed_reason( string $post_type, object $object ): string {
@@ -58,37 +84,53 @@ final class Hidden_Post_Types {
         if ( self::opens_by_default( $post_type, $object ) ) {
             return sprintf( 'the %s filter keeps it closed', self::FILTER );
         }
-        return sprintf( '%1$s (the %2$s filter can open it)', empty( $object->show_ui ) ? 'it has no admin screen' : 'it is not public', self::FILTER );
+        return sprintf( '%1$s (the %2$s filter can open it)', empty( $object->show_ui ) ? 'it has no admin screen' : 'its plugin must save it', self::FILTER );
     }
 
     public static function reachable_types(): array {
         $types = array();
         foreach ( (array) \get_post_types( array(), 'objects' ) as $slug => $object ) {
-            if ( is_object( $object ) && self::reaches( (string) $slug, $object ) ) {
+            if ( is_object( $object ) && self::reaches( (string) $slug, $object ) && self::may_read( (string) $slug, $object ) ) {
                 $types[ (string) $slug ] = $object;
             }
         }
         return $types;
     }
 
+    private static function may_read( string $post_type, object $object ): bool {
+        return \is_post_type_viewable( $post_type ) || \current_user_can( (string) $object->cap->edit_posts );
+    }
+
     public static function reaches_taxonomy( string $taxonomy, object $object ): bool {
         if ( ! empty( $object->show_in_rest ) || ! empty( $object->_builtin ) || empty( $object->show_ui )
-            || ! self::uses_own_controller( $object, 'WP_REST_Terms_Controller' ) || ! \is_taxonomy_viewable( $taxonomy ) ) {
+            || ! self::uses_own_controller( $object, 'WP_REST_Terms_Controller' ) ) {
             return false;
         }
-        foreach ( (array) $object->object_type as $post_type ) {
-            $type = \get_post_type_object( (string) $post_type );
-            if ( is_object( $type ) && self::reaches( (string) $post_type, $type ) ) {
+        $post_types = array_map( 'strval', (array) $object->object_type );
+        if ( 0 === strpos( $taxonomy, 'pa_' ) && in_array( 'product', $post_types, true ) ) {
+            return false;
+        }
+        foreach ( $post_types as $post_type ) {
+            $type = Events_Manager_Posts::owns( $post_type ) ? null : \get_post_type_object( $post_type );
+            if ( is_object( $type ) && ( ! empty( $type->show_in_rest ) || self::reaches( $post_type, $type ) ) ) {
                 return true;
             }
         }
         return false;
     }
 
+    public static function may_read_taxonomy( string $taxonomy, object $object ): bool {
+        return \is_taxonomy_viewable( $taxonomy ) || \current_user_can( (string) $object->cap->assign_terms );
+    }
+
     public static function reachable_taxonomies(): array {
         $taxonomies = array();
-        foreach ( array_keys( self::reachable_types() ) as $post_type ) {
-            $taxonomies += self::hidden_taxonomies_of( $post_type );
+        foreach ( array_keys( (array) \get_post_types( array(), 'objects' ) ) as $post_type ) {
+            foreach ( self::hidden_taxonomies_of( (string) $post_type ) as $name => $object ) {
+                if ( self::may_read_taxonomy( (string) $name, $object ) ) {
+                    $taxonomies[ $name ] = $object;
+                }
+            }
         }
         return $taxonomies;
     }
@@ -142,11 +184,11 @@ final class Hidden_Post_Types {
         );
     }
 
-    public static function run_for_post( int $post_id, callable $call ) {
-        return self::run_for_posts( array( $post_id ), $call );
+    public static function run_for_post( int $post_id, callable $call, bool $repeating = false ) {
+        return self::run_for_posts( array( $post_id ), $call, $repeating );
     }
 
-    public static function run_for_posts( array $post_ids, callable $call ) {
+    public static function run_for_posts( array $post_ids, callable $call, bool $repeating = false ) {
         $types = array();
         foreach ( $post_ids as $post_id ) {
             $post = $post_id > 0 ? \get_post( $post_id ) : null;
@@ -157,7 +199,7 @@ final class Hidden_Post_Types {
         foreach ( array_keys( $types ) as $post_type ) {
             $post_type = (string) $post_type;
             $object = \get_post_type_object( $post_type );
-            if ( ! is_object( $object ) || ! self::opens_for_posts( $post_type, $object ) ) {
+            if ( ! is_object( $object ) || ! self::opens_for_posts( $post_type, $object, $repeating ) ) {
                 continue;
             }
             $call = static function () use ( $post_type, $object, $call ) {
@@ -198,13 +240,10 @@ final class Hidden_Post_Types {
 
     public static function refuse_unreadable( string $base ): void {
         $open = self::open_type( $base );
-        if ( null === $open || \is_post_type_viewable( $base ) ) {
+        if ( null === $open || self::may_read( $base, $open[1] ) ) {
             return;
         }
-        $cap = (string) $open[1]->cap->edit_posts;
-        if ( ! \current_user_can( $cap ) ) {
-            throw new \RuntimeException( sprintf( 'Reading post type "%1$s" needs the %2$s capability: the type is not public, so its items are shown only to users who can edit them.', $base, $cap ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        }
+        throw new \RuntimeException( sprintf( 'Reading post type "%1$s" needs the %2$s capability: the type is not public, so its items are shown only to users who can edit them.', $base, (string) $open[1]->cap->edit_posts ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }
 
     public static function drop_closed_routes( $endpoints ) {
@@ -258,7 +297,12 @@ final class Hidden_Post_Types {
     }
 
     private static function opens_by_default( string $post_type, object $object ): bool {
-        return ! empty( $object->show_ui ) && \is_post_type_viewable( $post_type );
+        return ! empty( $object->show_ui ) && ! self::kept_closed( $post_type );
+    }
+
+    private static function kept_closed( string $post_type ): bool {
+        return in_array( $post_type, self::CLOSED_TYPES, true )
+            || ( function_exists( 'wc_get_order_types' ) && in_array( $post_type, (array) \wc_get_order_types(), true ) );
     }
 
     private static function uses_own_controller( object $object, string $class, string $property = 'rest_controller_class' ): bool {
@@ -300,6 +344,10 @@ final class Hidden_Post_Types {
             $object->rest_base = $name;
         }
         return $key;
+    }
+
+    public static function has_open( string $post_type ): bool {
+        return isset( self::$open[ 'post_type:' . $post_type ] );
     }
 
     private static function close( string $key ): void {

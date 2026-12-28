@@ -6,10 +6,13 @@ use Easy_MCP_AI\Approvals\Preview_Values;
 use Easy_MCP_AI\MCP\Detailed_Runtime_Error;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\MCP\Wp_Die_Trap;
+use Easy_MCP_AI\Rest_Routes\Application_Password_Hold;
 use Easy_MCP_AI\Rest_Routes\Dedicated_Tools;
+use Easy_MCP_AI\Rest_Routes\Divi_Template_Routes;
 use Easy_MCP_AI\Rest_Routes\Namespace_State;
 use Easy_MCP_AI\Rest_Routes\Route_Catalogue;
 use Easy_MCP_AI\Rest_Routes\Route_Gate;
+use Easy_MCP_AI\Rest_Routes\Route_Nonces;
 use Easy_MCP_AI\Rest_Routes\Wordfence_Routes;
 use Easy_MCP_AI\Tools\Menus\Menu_Item_Meta_Writes;
 use Easy_MCP_AI\Tools\Widgets\Widget_Key_Keeper;
@@ -164,7 +167,6 @@ abstract class Rest_Route_Tool extends Base_Tool {
 
     protected function call_route( array $arguments ): array {
         list( $method, $path, $query, $body, $resolved, $json ) = $this->checked_call( $arguments );
-        $this->refuse_unapproved_code( $method, $path, $resolved, $arguments );
         $server = \rest_get_server();
 
         $request = new \WP_REST_Request( $method, $path );
@@ -179,6 +181,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
         if ( null !== $fields ) {
             $request->set_param( '_fields', $fields );
         }
+        Route_Nonces::add_to( $request, $resolved['route'] );
 
         $notes    = array();
         $before   = self::changes_so_far();
@@ -230,14 +233,6 @@ abstract class Rest_Route_Tool extends Base_Tool {
             && is_array( $permission ) && isset( $permission[0], $permission[1] ) && $permission[0] === $callback[0]
             && in_array( strtolower( (string) $permission[1] ), array( 'create_item_permissions_check', 'update_item_permissions_check', 'delete_item_permissions_check' ), true )
             && ! \current_user_can( 'edit_theme_options' );
-    }
-
-    private function refuse_unapproved_code( string $method, string $path, array $resolved, array $arguments ): void {
-        $plugin = Route_Gate::runs_code( $method, $resolved['namespace'], $resolved['route'] );
-        if ( null === $plugin || 'redeem' === \Easy_MCP_AI\MCP\Server::current_call_approval_kind() ) {
-            return;
-        }
-        throw Detailed_Runtime_Error::for_validation( sprintf( '%1$s %2$s is refused and nothing was changed: %3$s runs the code it saves, and this call was not approved by a person. %4$s', $method, $path, $plugin, \Easy_MCP_AI\Approvals\Unapproved_Call::remedy( $this, $arguments ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
     }
 
     private function refuse_unstored_menu_item( string $method, string $path, array $resolved, array $sent, \WP_REST_Response $response, Menu_Item_Meta_Writes $writes ): void {
@@ -329,6 +324,7 @@ abstract class Rest_Route_Tool extends Base_Tool {
             list( $body, $json ) = self::body_as_sent( $body );
         }
         $resolved = Route_Gate::resolve_loading( \rest_get_server(), $method, $path );
+        $path     = Route_Gate::as_registered( $resolved['route'], $path );
         $refusal  = Route_Gate::refusal( $method, $resolved, $body + $query );
         if ( null === $refusal ) {
             $refusal = Route_Gate::parameter_conflict( $resolved['url_params'], $query ) ?? Route_Gate::parameter_conflict( $resolved['url_params'], $body );
@@ -349,6 +345,10 @@ abstract class Rest_Route_Tool extends Base_Tool {
         $this->refuse_builder_owned_route_write( $path, $query, $body );
         $this->refuse_broken_vendor_blocks_on_route( $method, $path, $params );
         self::refuse_vendor_save( $method, $resolved );
+        $filled = Divi_Template_Routes::refusal( $resolved['route'], $params );
+        if ( null !== $filled ) {
+            throw Detailed_Runtime_Error::for_validation( $filled ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
         self::refuse_duplicate_acf_fields( $method, $params );
         self::refuse_meta_written_twice( $method, $resolved, $params );
         $secret = \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::write_refusal( $method, $path, $params );
@@ -787,10 +787,6 @@ abstract class Rest_Route_Tool extends Base_Tool {
                 }
                 return new \WP_Error( 'easy_mcp_ai_route_changed', 'WordPress matched a different route than the one this call was checked against, so it was not run.', array( 'status' => 409 ) );
             }
-            $plugin = Route_Gate::runs_code( $dispatched->get_method(), $namespace, (string) $route );
-            if ( null !== $plugin ) {
-                return new \WP_Error( 'easy_mcp_ai_nested_code_route', sprintf( 'The route called a %s route that saves code the site runs; these tools never send one from inside another route.', $plugin ), array( 'status' => 403 ) );
-            }
             if ( null !== self::vendor_save_route( $dispatched->get_method(), (string) $route ) ) {
                 return new \WP_Error( 'easy_mcp_ai_nested_vendor_save', 'The route called a plugin route that answers success for what it does not store; these tools never send one from inside another route.', array( 'status' => 403 ) );
             }
@@ -809,19 +805,24 @@ abstract class Rest_Route_Tool extends Base_Tool {
             $answered = true;
             return new \WP_Error( 'easy_mcp_ai_nested_tool_switched_off', $off, array( 'status' => 403 ) );
         };
-        $storage  = new Upgrader_Download_Storage();
-        $then     = '';
-        $response = null;
+        $storage   = new Upgrader_Download_Storage();
+        $passwords = new Application_Password_Hold();
+        $then      = '';
+        $response  = null;
         self::prepare_global_styles_request( $request->get_route() );
         \add_filter( 'rest_dispatch_request', $confirm, PHP_INT_MIN, 3 );
         try {
             $response = Wp_Die_Trap::run(
-                static function () use ( $request, $storage ) {
+                static function () use ( $request, $storage, $passwords ) {
                     return $storage->watch(
-                        static function () use ( $request ) {
-                            return Edit_Context_Posts::during(
+                        static function () use ( $request, $passwords ) {
+                            return $passwords->during(
                                 static function () use ( $request ) {
-                                    return \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::filter_response( $request->get_route(), \rest_do_request( $request ) );
+                                    return Edit_Context_Posts::during(
+                                        static function () use ( $request ) {
+                                            return \Easy_MCP_AI\Tools\Users\Customer_Meta_Filter::filter_response( $request->get_route(), \rest_do_request( $request ) );
+                                        }
+                                    );
                                 }
                             );
                         }
@@ -830,12 +831,15 @@ abstract class Rest_Route_Tool extends Base_Tool {
                 $request->get_method() . ' ' . $request->get_route()
             );
         } catch ( \Throwable $failure ) {
-            if ( ! $answered ) {
+            if ( ! $answered && ! $passwords->held() ) {
                 throw $failure;
             }
             $then = sprintf( ' The route then failed: %s', method_exists( $failure, 'get_details' ) ? $failure->get_details() : get_class( $failure ) . ': ' . $failure->getMessage() );
         } finally {
             \remove_filter( 'rest_dispatch_request', $confirm, PHP_INT_MIN );
+        }
+        if ( $passwords->held() ) {
+            throw Detailed_Runtime_Error::for_validation( sprintf( '%1$s %2$s is refused: it creates an Application Password, which would outlive this key and bypass its tool list. The password was not created; read back anything else the route changes. A person can create one in the plugin\'s own screen or on their WordPress profile.', $request->get_method(), $request->get_route() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         if ( null !== $switched_off ) {
             $outcome = self::reads( $request ) ? 'is refused' : 'ran but is refused; read back what it changed';
@@ -971,12 +975,14 @@ abstract class Rest_Route_Tool extends Base_Tool {
         if ( '' === $message ) {
             return new \RuntimeException( self::rest_status_message( $method, $path, $response ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        $hint  = Route_Nonces::hint( $code, $message );
         $short = sprintf( '%s %s answered HTTP %d%s.', $method, $path, $status, '' === $code ? '' : ' (' . $code . ')' );
         $full  = $short . ' ' . $message;
-        if ( strlen( $full ) <= Detailed_Tool_Error::MAX_MESSAGE ) {
+        $fits  = strlen( $full ) <= Detailed_Tool_Error::MAX_MESSAGE;
+        if ( $fits && '' === $hint ) {
             return new \RuntimeException( $full ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        return new Detailed_Tool_Error( $short, $message );
+        return $fits ? new Detailed_Tool_Error( $full, ltrim( $hint ) ) : new Detailed_Tool_Error( $short, $message . $hint );
     }
 
     private static function pagination( array $headers, array $query ): ?array {

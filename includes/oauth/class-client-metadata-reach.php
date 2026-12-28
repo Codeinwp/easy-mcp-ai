@@ -3,6 +3,7 @@ namespace Easy_MCP_AI\OAuth;
 
 use Easy_MCP_AI\Admin\Site_Kind;
 use Easy_MCP_AI\Config;
+use Easy_MCP_AI\MCP\Public_Path;
 use Easy_MCP_AI\Multilingual\Translation_Registry;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -50,6 +51,10 @@ final class Client_Metadata_Reach {
         return $result;
     }
 
+    public static function reaches_short_address( string $client_id ): bool {
+        return 'reached' === self::send( $client_id, Discovery::ISSUER_SHORT )['outcome'];
+    }
+
     public static function url( string $client_id, string $state, string $variant = Discovery::ISSUER_SITE, bool $as_stored = false ): string {
         $params = array(
             'response_type'         => 'code',
@@ -59,7 +64,7 @@ final class Client_Metadata_Reach {
             'code_challenge_method' => 'S256',
             'scope'                 => 'mcp',
             'state'                 => $state,
-            'resource'              => self::as_clients_see( rest_url( Discovery::NAMESPACE_V1 . '/mcp' ), $as_stored ),
+            'resource'              => self::as_clients_see( Discovery::ISSUER_SHORT === $variant ? Public_Path::short_url() : rest_url( Discovery::NAMESPACE_V1 . '/mcp' ), $as_stored ),
         );
         return self::as_clients_see( Discovery::authorization_endpoint( $variant ), $as_stored ) . '?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
     }

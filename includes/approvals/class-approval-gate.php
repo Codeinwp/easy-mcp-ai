@@ -20,6 +20,14 @@ class Approval_Gate {
     const VIA_CARD = 'card';
     const VIA_CARD_REPLAYED = 'card_replayed';
     const VIA_CARD_SUPERSEDED = 'card_superseded';
+    const VIA_PAGE_GROUP = 'link_all';
+    const WAITING_MAX = 25;
+
+    const VIA_GRANT     = 'grant';
+    const GRANT_SECONDS = 600;
+    const GRANT_CALLS   = 25;
+    const REPEAT_CHOICE = 'approve all like this';
+    const GRANTS_READ   = 10;
     const META_KEY = Approval_Switch::META_KEY;
     const INNER_TOOLS_META = Approval_Switch::INNER_TOOLS_META;
     const PREVIEW_MAX = 2000;
@@ -175,17 +183,6 @@ class Approval_Gate {
         return null !== $decision && self::filtered( $tool, $arguments, $decision );
     }
 
-    public static function skip_reason( $tool, array $arguments ): ?string {
-        $decision = self::decision( $tool, $arguments );
-        if ( null === $decision ) {
-            return 'disabled';
-        }
-        if ( self::filtered( $tool, $arguments, $decision ) ) {
-            return null;
-        }
-        return $decision[0] ? 'filter' : $decision[1];
-    }
-
     private static function decision( $tool, array $arguments ): ?array {
         $tool_name = $tool->get_name();
         if ( Approval_Switch::never_asks( $tool_name ) ) {
@@ -248,21 +245,30 @@ class Approval_Gate {
         }
 
         $approved = $this->store->find_latest( $identity, $tool_name, $hash, self::STATUS_APPROVED );
-        if ( $approved && $this->row_is_valid( $approved, $identity ) ) {
+        if ( $approved && self::VIA_GRANT !== $approved['decision_via'] && $this->row_is_valid( $approved, $identity ) ) {
             return $this->redeem_or_refuse( $approved, $shown );
         }
         $replay = $this->consumed_replay( $identity, $tool_name, $hash );
         if ( $replay ) {
             return $replay;
         }
-        $pending = $this->store->find_latest( $identity, $tool_name, $hash, self::STATUS_PENDING );
-        if ( ! $pending || ! $this->row_is_valid( $pending, $identity ) ) {
-            $pending = $this->create_row( $tool, $arguments, $identity, $hash, $shown, $client_caps, $client_protocol );
-            if ( null === $pending ) {
-                return array( 'kind' => 'refused', 'reason' => 'store_failed', 'message' => 'The approval could not be recorded; the operation was not run.' );
-            }
+        $granted = $client_call ? $this->redeem_under_grant( $tool, $arguments, $identity, $hash, $shown, $client_caps, $client_protocol ) : null;
+        if ( null !== $granted ) {
+            return $granted;
+        }
+        $pending = $this->waiting_row( $tool, $arguments, $identity, $hash, $shown, $client_caps, $client_protocol, $client_call );
+        if ( null === $pending ) {
+            return array( 'kind' => 'refused', 'reason' => 'store_failed', 'message' => 'The approval could not be recorded; the operation was not run.' );
         }
         return array( 'kind' => $this->ask_kind( $pending, $client_caps, $client_protocol, $client_call ), 'row' => $pending );
+    }
+
+    private function waiting_row( object $tool, array $arguments, array $identity, string $hash, array $shown, ?array $client_caps, ?string $client_protocol, bool $client_call ): ?array {
+        $pending = $this->store->find_latest( $identity, $tool->get_name(), $hash, self::STATUS_PENDING );
+        if ( $pending && $this->row_is_valid( $pending, $identity ) ) {
+            return $pending;
+        }
+        return $this->create_row( $tool, $arguments, $identity, $hash, $shown, $client_caps, $client_protocol, $client_call );
     }
 
     private function ask_kind( array $row, ?array $client_caps, ?string $client_protocol, bool $client_call ): string {
@@ -423,6 +429,8 @@ class Approval_Gate {
             } elseif ( self::STATUS_PENDING === $row['status'] ) {
                 if ( 'accept' === $action && 'approve' === $decision ) {
                     $this->store->decide( $row['approval_id'], self::STATUS_APPROVED, (int) $identity['wp_user_id'], 'form', $this->now_mysql() );
+                } elseif ( 'accept' === $action && self::REPEAT_CHOICE === $decision && $this->offers_repeat( $row ) ) {
+                    $this->approve_all_like( $row, (int) $identity['wp_user_id'], 'form' );
                 } elseif ( 'decline' === $action || ( 'accept' === $action && 'deny' === $decision ) ) {
                     $this->store->decide( $row['approval_id'], self::STATUS_DENIED, (int) $identity['wp_user_id'], 'form', $this->now_mysql() );
                 } else {
@@ -430,6 +438,9 @@ class Approval_Gate {
                 }
                 $row = $this->store->find( $row['approval_id'] ) ?: $row;
             }
+        }
+        if ( self::STATUS_APPROVED === $row['status'] && self::VIA_GRANT === $row['decision_via'] ) {
+            return array( 'kind' => 'refused', 'reason' => 'unknown', 'message' => 'This approval request is no longer open; call the tool again to request a fresh one.' );
         }
         if ( self::STATUS_APPROVED === $row['status'] ) {
             return $this->redeem_or_refuse( $row, $shown );
@@ -552,7 +563,8 @@ class Approval_Gate {
             $this->store->update( $row['approval_id'], self::cleared( $row, array( 'status' => self::STATUS_EXPIRED, 'arguments' => null ) ) );
             return array( 'kind' => 'refused', 'reason' => 'drift', 'message' => 'The target changed after the user approved it (the approved description no longer matches); nothing was run. Call the tool again to request a fresh approval.' );
         }
-        return array( 'kind' => 'redeem', 'row' => $row );
+        $state = $this->grant_state( $row );
+        return array( 'kind' => 'redeem', 'row' => $row ) + ( null !== $state && $state['active'] ? array( 'note' => $this->grant_note( $row, true ) ) : array() );
     }
 
     public function claim( array $row ): bool {
@@ -599,7 +611,8 @@ class Approval_Gate {
     }
 
     public function build_input_required( $id, array $row ) {
-        $row = $this->shown_row( $row );
+        $row    = $this->shown_row( $row );
+        $repeat = $this->offers_repeat( $row );
         return \Easy_MCP_AI\MCP\JSON_RPC::success_response( $id, array(
             'resultType'    => 'input_required',
             'inputRequests' => array(
@@ -618,9 +631,17 @@ class Approval_Gate {
                                 'decision' => array(
                                     'type'        => 'string',
                                     'title'       => __( 'Decision', 'easy-mcp-ai' ),
-                                    /* translators: "approve" and "deny" are the two choices the AI client shows, exactly as written: keep both words in English. */
-                                    'description' => __( 'approve to run this operation, deny to refuse it', 'easy-mcp-ai' ),
-                                    'enum'        => array( 'approve', 'deny' ),
+                                    'description' => $repeat
+                                        ? sprintf(
+                                            /* translators: "approve", "deny" and "approve all like this" are the three choices the AI client shows, exactly as written: keep them in English. 1: the calls covered, in English, e.g. "wp_update_post calls that change only title", 2: minutes, 3: number of calls. */
+                                            __( 'approve to run this operation, deny to refuse it, approve all like this to run it and, without asking again, the next %1$s from this connection for %2$d minutes or %3$d calls, whichever comes first', 'easy-mcp-ai' ),
+                                            Repeatable_Calls::describe( (string) $row['tool_name'], (array) self::repeat_terms( $row ) ),
+                                            (int) ( self::GRANT_SECONDS / 60 ),
+                                            self::GRANT_CALLS
+                                        )
+                                        /* translators: "approve" and "deny" are the two choices the AI client shows, exactly as written: keep both words in English. */
+                                        : __( 'approve to run this operation, deny to refuse it', 'easy-mcp-ai' ),
+                                    'enum'        => $repeat ? array( 'approve', 'deny', self::REPEAT_CHOICE ) : array( 'approve', 'deny' ),
                                 ),
                             ),
                             'required'   => array( 'decision' ),
@@ -677,10 +698,12 @@ class Approval_Gate {
             $this->store->update( $row['approval_id'], array( 'card_secret_hash' => hash( 'sha256', $card_secret ) ) );
         }
         $text = sprintf(
-            'APPROVAL REQUIRED (id %s). %s Ask the user to open %s and approve, then call this tool again with exactly the same arguments to run it.%s Do not report the operation as done. The request expires at %s UTC.',
+            'APPROVAL REQUIRED (id %s). %s Ask the user to open %s and approve, then call this tool again with exactly the same arguments to run it.%s%s%s Do not report the operation as done. The request expires at %s UTC.',
             $row['approval_id'],
             $page_only ? $row['preview'] . ' Only the approval page shows this call in full.' : $row['preview'],
             $url,
+            $this->others_waiting_sentence( $row ),
+            $this->repeat_sentence( $row ),
             null === $card_secret ? '' : sprintf( ' If the user approves on the approval card shown with this result instead, the card runs the call itself: then call this tool again with exactly the same arguments within %d minutes, before any other tool call that may write. If the call succeeded and no tool call that may write ran since, that returns its result without running it again; otherwise it asks for approval again.', (int) ( self::REPLAY_SECONDS / 60 ) ),
             $row['expires_at']
         );
@@ -702,6 +725,55 @@ class Approval_Gate {
         );
     }
 
+    private function others_waiting_sentence( array $row ): string {
+        $waiting = $this->waiting_with( $row );
+        $others  = count( array_diff( array_column( $waiting['rows'], 'approval_id' ), array( $row['approval_id'] ) ) );
+        if ( $others < 1 ) {
+            return '';
+        }
+        if ( $waiting['more'] ) {
+            return sprintf( ' More than %1$d other requests from this connection are waiting too. That page shows %2$d at a time, oldest first, so a few visits decide them all.', $others, self::WAITING_MAX );
+        }
+        return 1 === $others
+            ? ' 1 other request from this connection is waiting too, and that page shows both, so one visit decides them together.'
+            : sprintf( ' %d other requests from this connection are waiting too, and that page shows them together, so one visit decides them.', $others );
+    }
+
+    private function repeat_sentence( array $row ): string {
+        if ( ! $this->offers_repeat( $row ) ) {
+            return '';
+        }
+        return sprintf(
+            ' There the user can also approve all like this: the next %1$s from this connection then run without asking, for %2$d minutes or %3$d calls.',
+            Repeatable_Calls::describe( (string) $row['tool_name'], (array) self::repeat_terms( $row ) ),
+            (int) ( self::GRANT_SECONDS / 60 ),
+            self::GRANT_CALLS
+        );
+    }
+
+    public function waiting_with( array $row ): array {
+        try {
+            $found = $this->store->find_pending( $row, $this->now_mysql(), self::WAITING_MAX + 1 );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+            $found = array();
+        }
+        $rows = array();
+        foreach ( $found as $candidate ) {
+            if ( self::row_signature_valid( $candidate ) ) {
+                $rows[] = $candidate;
+            }
+        }
+        $more = count( $rows ) > self::WAITING_MAX;
+        $rows = array_slice( $rows, 0, self::WAITING_MAX );
+        $own  = self::STATUS_PENDING === $row['status'] && ! $this->row_expired( $row );
+        if ( $own && ! in_array( $row['approval_id'], array_column( $rows, 'approval_id' ), true ) ) {
+            $rows   = array_slice( $rows, 0, self::WAITING_MAX - 1 );
+            $rows[] = $row;
+        }
+        return array( 'rows' => $rows, 'more' => $more );
+    }
+
     public function decide_from_card( $approval_id, $secret, array $identity, $approve ) {
         $row = preg_match( '/^[0-9a-f-]{36}$/', (string) $approval_id ) ? $this->store->find( (string) $approval_id ) : null;
         if ( ! $row || ! $this->row_is_valid( $row, $identity ) ) {
@@ -719,6 +791,178 @@ class Approval_Gate {
         return array( 'ok' => true, 'message' => $approve ? 'Approved; call the original tool again to run it.' : 'Denied.' );
     }
 
+    public static function may_repeat( string $tool_name, array $arguments ): ?array {
+        if ( ! isset( Repeatable_Calls::TOOLS[ $tool_name ] ) || ! Approval_Schema::grants_ready() ) {
+            return null;
+        }
+        if ( self::matches_any( $tool_name, (array) \Easy_MCP_AI\Config::get( 'approval_always' ) ) ) {
+            return null;
+        }
+        return Repeatable_Calls::shape( $tool_name, $arguments );
+    }
+
+    public static function repeat_terms( array $row ): ?array {
+        $stored = isset( $row['grant_shape'] ) && is_string( $row['grant_shape'] ) ? json_decode( $row['grant_shape'], true ) : null;
+        if ( ! is_array( $stored ) || ! isset( $stored['varies'], $stored['same'] ) || ! is_array( $stored['varies'] ) || ! is_array( $stored['same'] ) ) {
+            return null;
+        }
+        return array(
+            'varies' => array_values( array_filter( $stored['varies'], 'is_string' ) ),
+            'same'   => array_values( array_filter( $stored['same'], 'is_string' ) ),
+        );
+    }
+
+    public function offers_repeat( array $row ): bool {
+        return null !== $this->repeat_shape( $row );
+    }
+
+    private function repeat_shape( array $row ): ?array {
+        if ( self::STATUS_PENDING !== $row['status'] || null === self::repeat_terms( $row ) ) {
+            return null;
+        }
+        $arguments = isset( $row['arguments'] ) && is_string( $row['arguments'] ) ? json_decode( $row['arguments'], true ) : null;
+        if ( ! is_array( $arguments ) || ! self::row_signature_valid( $row )
+            || ! hash_equals( (string) $row['args_hash'], self::args_hash( (string) $row['tool_name'], $arguments ) ) ) {
+            return null;
+        }
+        $shape = self::may_repeat( (string) $row['tool_name'], $arguments );
+        return null !== $shape && self::repeat_terms( $row ) === self::shape_terms( $shape ) ? $shape : null;
+    }
+
+    private static function shape_terms( array $shape ): array {
+        return array( 'varies' => $shape['varies'], 'same' => $shape['same'] );
+    }
+
+    public function approve_all_like( array $row, $decided_by, $via ): array {
+        $decided = (bool) $this->decide( $row, true, $decided_by, $via );
+        return array( 'decided' => $decided, 'repeats' => $decided && $this->start_grant( $row ) );
+    }
+
+    private function start_grant( array $row ): bool {
+        $shape = $this->repeat_shape( $row );
+        if ( null === $shape ) {
+            return false;
+        }
+        $until = gmdate( 'Y-m-d H:i:s', $this->time() + self::GRANT_SECONDS );
+        $json  = \wp_json_encode( array(
+            'sig'    => self::sign_grant( (string) $row['approval_id'], $shape['hash'], $until ),
+            'varies' => $shape['varies'],
+            'same'   => $shape['same'],
+        ) );
+        try {
+            return is_string( $json ) && $this->store->start_grant( $row['approval_id'], $json, $until );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+            return false;
+        }
+    }
+
+    private static function sign_grant( string $approval_id, string $shape_hash, string $until ): string {
+        return hash_hmac( 'sha256', implode( "\n", array( 'grant', $approval_id, $shape_hash, $until ) ), Token_Keys::signing_key() );
+    }
+
+    private function matching_grant( array $identity, string $tool_name, array $shape ): ?array {
+        $terms = self::shape_terms( $shape );
+        foreach ( $this->store->find_grants( $identity, $tool_name, $this->now_mysql(), self::GRANTS_READ ) as $row ) {
+            $stored = json_decode( (string) $row['grant_shape'], true );
+            $sig    = is_array( $stored ) && isset( $stored['sig'] ) && is_string( $stored['sig'] ) ? $stored['sig'] : '';
+            if ( self::row_signature_valid( $row ) && self::principal( $row ) === self::principal( $identity )
+                && self::repeat_terms( $row ) === $terms
+                && hash_equals( self::sign_grant( (string) $row['approval_id'], $shape['hash'], (string) $row['grant_until'] ), $sig ) ) {
+                return $row;
+            }
+        }
+        return null;
+    }
+
+    private function redeem_under_grant( object $tool, array $arguments, array $identity, string $hash, array $shown, ?array $client_caps, ?string $client_protocol ): ?array {
+        $tool_name = $tool->get_name();
+        $shape     = empty( $shown['details'] ) ? self::may_repeat( $tool_name, $arguments ) : null;
+        $grant     = null === $shape ? null : $this->matching_grant( $identity, $tool_name, $shape );
+        if ( null === $grant ) {
+            return null;
+        }
+        $row = $this->waiting_row( $tool, $arguments, $identity, $hash, $shown, $client_caps, $client_protocol, true );
+        if ( null === $row ) {
+            return null;
+        }
+        $denied = $this->store->find_latest( $identity, $tool_name, $hash, self::STATUS_DENIED );
+        if ( $denied && $this->timestamp( (string) $denied['decided_at'] ) >= $this->timestamp( (string) $grant['decided_at'] ) ) {
+            return null;
+        }
+        $now = $this->now_mysql();
+        if ( ! $this->store->use_grant( $grant['approval_id'], (string) $grant['grant_until'], $now, self::GRANT_CALLS )
+            || ! $this->store->update( $row['approval_id'], array( 'grant_id' => $grant['approval_id'] ) )
+            || ! $this->store->decide( $row['approval_id'], self::STATUS_APPROVED, (int) $grant['decided_by'], self::VIA_GRANT, $now ) ) {
+            return null;
+        }
+        $outcome = $this->redeem_or_refuse( $this->store->find( $row['approval_id'] ) ?: $row, $shown );
+        if ( 'redeem' === $outcome['kind'] ) {
+            $outcome['note'] = $this->grant_note( $this->store->find( $grant['approval_id'] ) ?: $grant, false );
+        }
+        return $outcome;
+    }
+
+    public function grant_state( array $row ): ?array {
+        $terms = empty( $row['grant_until'] ) ? null : self::repeat_terms( $row );
+        if ( null === $terms ) {
+            return null;
+        }
+        $used = (int) ( $row['grant_uses'] ?? 0 );
+        return $terms + array(
+            'until'  => (string) $row['grant_until'],
+            'used'   => $used,
+            'max'    => self::GRANT_CALLS,
+            'active' => self::STATUS_DENIED !== $row['status'] && $used < self::GRANT_CALLS && $this->timestamp( $row['grant_until'] ) > $this->time(),
+        );
+    }
+
+    private function grant_note( array $grant, bool $first ): string {
+        $calls = Repeatable_Calls::describe( (string) $grant['tool_name'], (array) self::repeat_terms( $grant ) );
+        $until = substr( (string) $grant['grant_until'], 11, 5 );
+        $used  = (int) ( $grant['grant_uses'] ?? 0 );
+        if ( $first ) {
+            return sprintf(
+                'The user approved this call and all like it: until %1$s UTC or for %2$d more calls, whichever comes first, %3$s from this connection run without asking. A call that changes anything else asks again. The user can stop this at %4$s',
+                $until,
+                max( 0, self::GRANT_CALLS - $used ),
+                $calls,
+                self::approve_url( $grant['approval_id'] )
+            );
+        }
+        return sprintf(
+            'Ran without asking the user again, under the approval they gave at %1$s UTC for %2$s from this connection (call %3$d of %4$d, ends %5$s UTC). The user can stop it at %6$s',
+            substr( (string) $grant['decided_at'], 11, 5 ),
+            $calls,
+            $used,
+            self::GRANT_CALLS,
+            $until,
+            self::approve_url( $grant['approval_id'] )
+        );
+    }
+
+    public function stop_grant( array $row ): bool {
+        $now     = $this->now_mysql();
+        $stopped = (bool) $this->store->stop_grant( $row['approval_id'], $now );
+        $terms   = self::repeat_terms( $row );
+        foreach ( $this->store->find_grants( $row, (string) $row['tool_name'], $now, PHP_INT_MAX ) as $other ) {
+            if ( self::repeat_terms( $other ) === $terms ) {
+                $this->store->stop_grant( $other['approval_id'], $now );
+            }
+        }
+        return $stopped;
+    }
+
+    public function granted_calls( array $row ): array {
+        try {
+            $found = $this->store->find_granted( $row, self::GRANT_CALLS );
+        } catch ( \Throwable $e ) {
+            unset( $e );
+            return array();
+        }
+        return array_values( array_filter( $found, array( self::class, 'row_signature_valid' ) ) );
+    }
+
     public static function refusal_result( $reason, $message ) {
         return array(
             'content' => array( array( 'type' => 'text', 'text' => 'Not run: ' . $message ) ),
@@ -732,7 +976,7 @@ class Approval_Gate {
         return $base . ( false === strpos( $base, '?' ) ? '?' : '&' ) . 'easy_mcp_ai_approve=' . rawurlencode( (string) $approval_id );
     }
 
-    private function create_row( object $tool, array $arguments, array $identity, string $hash, array $shown, ?array $client_caps = null, ?string $client_protocol = null ): ?array {
+    private function create_row( object $tool, array $arguments, array $identity, string $hash, array $shown, ?array $client_caps, ?string $client_protocol, bool $repeatable ): ?array {
         $preview = self::cut( $shown['summary'] );
         $now     = $this->time();
         $caps    = is_array( $client_caps ) ? \wp_json_encode( $client_caps, JSON_UNESCAPED_SLASHES ) : null;
@@ -754,6 +998,10 @@ class Approval_Gate {
             'created_at'      => gmdate( 'Y-m-d H:i:s', $now ),
             'expires_at'      => gmdate( 'Y-m-d H:i:s', $now + self::TTL_SECONDS ),
         );
+        $shape = $repeatable && empty( $shown['details'] ) ? self::may_repeat( $tool->get_name(), $arguments ) : null;
+        if ( null !== $shape ) {
+            $row['grant_shape'] = \wp_json_encode( array( 'varies' => $shape['varies'], 'same' => $shape['same'] ) );
+        }
         $row['signature'] = self::sign_row( $row );
         return $this->store->create( $row ) ? $row : null;
     }
@@ -1029,7 +1277,7 @@ class Approval_Gate {
         return $payload;
     }
 
-    public function is_unattended( array $identity ): bool {
+    private function is_unattended( array $identity ): bool {
         if ( 'legacy' !== $identity['auth_source'] || null === $this->token_unattended ) {
             return false;
         }
@@ -1049,7 +1297,12 @@ class Approval_Gate {
     }
 
     private function offers_url_for( array $row, ?array $client_caps, ?string $client_protocol ): bool {
-        return ! empty( $row['details'] ) && self::FORM_PROTOCOL === $client_protocol && self::client_supports( $client_caps, 'url' ) && self::url_mode_enabled();
+        return ! empty( $row['details'] ) && self::FORM_PROTOCOL === $client_protocol && self::client_supports( $client_caps, 'url' ) && self::url_mode_enabled()
+            && ! self::has_international_host( self::approve_url( $row['approval_id'] ) );
+    }
+
+    private static function has_international_host( string $url ): bool {
+        return 1 === preg_match( '/(?:^|\.)xn--|[^\x00-\x7F]/i', (string) \wp_parse_url( $url, PHP_URL_HOST ) );
     }
 
     private static function client_supports( $client_caps, string $mode ): bool {

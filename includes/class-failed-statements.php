@@ -31,6 +31,10 @@ final class Failed_Statements {
         return false;
     }
 
+    public function any(): bool {
+        return array() !== $this->statements();
+    }
+
     private const QUOTED_OR_COMMENT = '/`(?:[^`]++|``)*+(?:`|\z)'
         . '|([\'"])(?:[^\'"\\\\]++|\\\\.|(?!\1).)*+(?:\1|\z)'
         . '|\/\*(?:[^*]++|\*(?!\/))*+(?:\*\/|\z)'

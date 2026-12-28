@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Revisions;
 
 use Easy_MCP_AI\Builders\Builder_Registry;
+use Easy_MCP_AI\Builders\Elementor_Template_Meta;
 use Easy_MCP_AI\Builders\Layout_Adapter;
 use Easy_MCP_AI\Builders\Layout_Lock;
 use Easy_MCP_AI\Cache\Cache_Purger;
@@ -10,6 +11,7 @@ use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\MCP\Html_Loss_Guard;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Content_Hash;
+use Easy_MCP_AI\Tools\Mailster_Campaigns;
 use Easy_MCP_AI\Tools\Posts\Replace_In_Post;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -25,7 +27,7 @@ class Restore_Revision extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }, plus `content_filtered: true` when WordPress filtered HTML out of the restored content because you cannot post unfiltered HTML. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring, and refuses, with nothing written, while another user has the post open in an editor (as WordPress\'s own restore does) or when the page builder that made the post does not let this account edit it. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance or Oxygen 6 page it also puts back the layout kept in the revision, through the builder\'s own save, and on a Brizy page has Brizy compile the layout Brizy put back on Brizy\'s compile server, so the page shows it; both are reported as `layout` (an Oxygen Classic page keeps its layout, which WordPress revisions do not hold); `restored` is false when that layout could not be put back (`layout.note` says why). A post a plugin stores its own settings in (a WPForms form or template, a Meta Box or ACF definition) is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in it on save, which can leave those settings unreadable.';
+        return 'Restores a post to a specific revision. The current post state becomes a new revision (so the restore is itself undoable). Required: `revision_id`. Returns { restored, post_id, revision_id, ' . Content_Hash::WRITE_FIELDS . ' }, plus `content_filtered: true` when WordPress filtered HTML out of the restored content because you cannot post unfiltered HTML. Note: WordPress core\'s `wp_restore_post_revision()` returns the parent post ID, not a revision ID. If you need the latest revision ID created as a side effect, call `wp_list_revisions` after this tool. Verifies edit_post capability on the parent post before restoring, and refuses, with nothing written, while another user has the post open in an editor (as WordPress\'s own restore does) or when the page builder that made the post does not let this account edit it. On an Elementor page it also clears Elementor\'s CSS and element cache for that page, which would otherwise keep showing the old version for up to a day, and reports it as `elementor_cache`. On a Breakdance or Oxygen 6 page it also puts back the layout kept in the revision, through the builder\'s own save, and on a Brizy page has Brizy compile the layout Brizy put back on Brizy\'s compile server, so the page shows it, and on a Themify Builder page saves the layout kept in the revision through Themify, and on a Cornerstone page Cornerstone puts back the copy it kept in the revision; each is reported as `layout` (an Oxygen Classic page keeps its layout, which WordPress revisions do not hold); `restored` is false when that layout could not be put back (`layout.note` says why). A post a plugin stores its own settings in (a WPForms form or template, a Meta Box or ACF definition) is refused, with nothing written, for an account without the unfiltered_html capability: WordPress would rewrite any HTML in it on save, which can leave those settings unreadable.';
     }
 
     public function get_category() {
@@ -90,8 +92,10 @@ class Restore_Revision extends Base_Tool {
         if ( null !== $refusal ) {
             throw $refusal;
         }
-        $adapter = is_object( $post ) ? Builder_Registry::for_post( $post ) : null;
-        $lock    = null === $adapter ? '' : Layout_Lock::acquire( $parent_id );
+        $returning = Builder_Registry::for_post( $revision );
+        $returning = null !== $returning && $returning->restores_with_revision() ? $returning : null;
+        $adapter   = ( is_object( $post ) ? Builder_Registry::for_post( $post ) : null ) ?? $returning;
+        $lock      = null === $adapter ? '' : Layout_Lock::acquire( $parent_id );
         if ( null !== $adapter && '' === $lock ) {
             throw new \RuntimeException( sprintf( 'Another edit of post %d is being saved, so revision %d was not restored and nothing was written. Try again once it is saved.', $parent_id, $revision_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -107,8 +111,13 @@ class Restore_Revision extends Base_Tool {
                 throw new Detailed_Tool_Error( sprintf( 'Revision %1$d was not restored, and nothing was written: another user has post %2$d open in an editor, and their next save there would replace it. Try again once they close it.', $revision_id, $parent_id ), sprintf( '%1$s has post %2$d open in an editor.', $editing, $parent_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
             $refusal = is_object( $post ) ? self::builder_access_refusal( $post, $revision ) : null;
-            if ( null === $refusal && null !== $adapter ) {
-                $refusal = $adapter->restore_refusal( $post, $revision_id );
+            if ( null === $refusal && is_object( $post ) ) {
+                $refusal = Builder_Registry::restore_refusal( $post, $revision_id );
+            }
+            foreach ( array( Elementor_Template_Meta::CONDITIONS, Elementor_Template_Meta::POPUP_SETTINGS ) as $key ) {
+                if ( null === $refusal && Elementor_Template_Meta::holds_unreadable( $key, (array) get_post_meta( $revision_id, $key ) ) ) {
+                    $refusal = sprintf( 'the revision holds a value Elementor cannot read in `%s`, which can break pages of the site.', $key );
+                }
             }
             if ( null !== $refusal ) {
                 throw new Detailed_Tool_Error( sprintf( 'Revision %d was not restored, and nothing was written; the reason follows.', $revision_id ), ucfirst( $refusal ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -120,7 +129,12 @@ class Restore_Revision extends Base_Tool {
             if ( is_object( $revision ) ) {
                 Html_Loss_Guard::copied( (string) $revision->post_content, (string) $revision->post_excerpt );
             }
-            $result = wp_restore_post_revision( $revision_id );
+            $result = Mailster_Campaigns::while_held(
+                $parent_id,
+                static function () use ( $revision_id ) {
+                    return wp_restore_post_revision( $revision_id );
+                }
+            );
             if ( false === $result ) {
                 throw new \RuntimeException( 'Restore failed.' );
             }
@@ -181,10 +195,8 @@ class Restore_Revision extends Base_Tool {
     }
 
     private function restore_builder_layout( int $post_id, int $revision_id, ?callable $still_held ): ?array {
-        $post    = get_post( $post_id );
-        $adapter = is_object( $post ) ? Builder_Registry::for_post( $post ) : null;
-        $layout  = null === $adapter ? null : $adapter->restore_layout( $post, $revision_id, $still_held );
-        return null === $layout ? null : array( 'builder' => $adapter->id() ) + $layout;
+        $post = get_post( $post_id );
+        return is_object( $post ) ? Builder_Registry::restore_layout( $post, $revision_id, $still_held ) : null;
     }
 
     public function with_purger( Cache_Purger $purger ): self {

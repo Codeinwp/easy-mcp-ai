@@ -381,7 +381,7 @@ class Check_Header_Probe {
         if ( 'basic' === $scheme ) {
             return 'Basic ' . base64_encode( 'easy-mcp:wpmcp_' . (string) $secret );
         }
-        return 'Bearer ' . (string) $secret;
+        return 'Bearer wpmcp_' . (string) $secret;
     }
 
     private static function label() {

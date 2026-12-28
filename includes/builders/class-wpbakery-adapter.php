@@ -8,7 +8,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class WPBakery_Adapter extends Shortcode_Adapter {
 
-    const TESTED_VERSIONS = array( '6.0.5', '9.0.1' );
+    const TESTED_VERSIONS = array( '6.0.5', '9.0.1', '9.2' );
+
+    const STRUCTURE_VERSIONS = array( '9.0.1', '9.2' );
+
+    const COLUMN_WIDTHS = array( '1/12', '1/6', '1/4', '1/3', '5/12', '1/2', '7/12', '2/3', '3/4', '5/6', '11/12', '1/1', '1/5', '2/5', '3/5', '4/5' );
 
     const LINK_TYPES = array( 'vc_link', 'link' );
 
@@ -20,7 +24,7 @@ final class WPBakery_Adapter extends Shortcode_Adapter {
 
     const CORE_TAGS = array(
         'vc_section', 'vc_row', 'vc_column', 'vc_row_inner', 'vc_column_inner',
-        'vc_column_text', 'vc_custom_heading', 'vc_btn', 'vc_single_image', 'vc_cta',
+        'vc_column_text', 'vc_custom_heading', 'vc_btn', 'wpb_btn', 'vc_single_image', 'vc_cta',
         'vc_message', 'vc_separator', 'vc_text_separator', 'vc_empty_space', 'vc_icon',
         'vc_toggle', 'vc_tta_tabs', 'vc_tta_accordion', 'vc_tta_tour', 'vc_tta_section',
         'vc_gallery', 'vc_images_carousel', 'vc_video', 'vc_gmaps', 'vc_raw_html', 'vc_raw_js',
@@ -37,6 +41,7 @@ final class WPBakery_Adapter extends Shortcode_Adapter {
         'vc_column_text'    => array( 'text' => 'content' ),
         'vc_custom_heading' => array( 'text' => 'text', 'link' => 'link' ),
         'vc_btn'            => array( 'text' => 'title', 'link' => 'link' ),
+        'wpb_btn'           => array( 'text' => 'title', 'link' => 'link' ),
         'vc_single_image'   => array( 'image' => 'image', 'link' => 'link' ),
         'vc_cta'            => array( 'text' => 'h2', 'link' => 'btn_link' ),
         'vc_message'        => array( 'text' => 'content' ),
@@ -114,6 +119,77 @@ final class WPBakery_Adapter extends Shortcode_Adapter {
 
     public function field_kinds(): array {
         return self::FIELD_KINDS;
+    }
+
+    public function ops(): array {
+        return array_merge( Shortcode_Editor::OPS, array( 'replace_text' ) );
+    }
+
+    public function registers( string $tag ): bool {
+        return isset( $this->map()[ $tag ] );
+    }
+
+    public function structure_rules(): ?Structure_Rules {
+        $map = $this->map();
+        return array() === $map ? null : new WPBakery_Rules( $map );
+    }
+
+    public function op_refusal( string $op, string $type ): ?string {
+        unset( $type );
+        $version = $this->version();
+        if ( '' === $version || ! in_array( $op, Shortcode_Structure::OPS, true ) || self::writes_in_line( $version, self::STRUCTURE_VERSIONS, $this->broken_versions() ) ) {
+            return null;
+        }
+        return sprintf( '%s does not run on WPBakery %s; its layouts take %s.', $op, $version, implode( ', ', array_diff( $this->ops(), Shortcode_Structure::OPS ) ) );
+    }
+
+    public function structure_access_refusal( string $op, string $tag ): ?string {
+        if ( ! function_exists( 'vc_user_access' ) ) {
+            return null;
+        }
+        try {
+            $allowed = 'move' === $op
+                ? vc_user_access()->part( 'dragndrop' )->checkStateAny( true, null )->get()
+                : function_exists( 'vc_user_access_check_shortcode_all' ) && vc_user_access_check_shortcode_all( $tag );
+        } catch ( \Throwable $e ) {
+            $allowed = false;
+        }
+        if ( $allowed ) {
+            return null;
+        }
+        return 'move' === $op
+            ? 'WPBakery\'s Role Manager does not let this account move elements.'
+            : sprintf( 'WPBakery\'s Role Manager does not let this account add, copy or remove %s elements.', $tag );
+    }
+
+    public function writes_code( string $tag ): bool {
+        $type = $this->param_types( $tag )['content'] ?? '';
+        return '' === $type ? in_array( $tag, self::ENCODED_CONTENT_TAGS, true ) : in_array( $type, self::ENCODED_TYPES, true );
+    }
+
+    public function encode_content( string $tag, string $value ): string {
+        if ( ! $this->writes_code( $tag ) ) {
+            return parent::encode_content( $tag, $value );
+        }
+        return base64_encode( rawurlencode( $value ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- WPBakery's own storage format.
+    }
+
+    public function save_conversion( string $content ): ?array {
+        if ( ! function_exists( 'wpb_responsive' ) ) {
+            return null;
+        }
+        try {
+            $converted = wpb_responsive()->hide_migration()->migrate_content( $content );
+        } catch ( \Throwable $e ) {
+            return null;
+        }
+        if ( ! is_string( $converted ) || $converted === $content ) {
+            return null;
+        }
+        return array(
+            'content' => $converted,
+            'note'    => 'On save, WPBakery itself converts old hide settings anywhere in this page\'s content (disable_element, vc_hidden-* in offset, device lists in hide_element) to its new hide_element attributes. This edit did not ask for that; check on the page that what was hidden still is.',
+        );
     }
 
     public function element_refusal( string $tag ): ?string {
@@ -225,9 +301,7 @@ final class WPBakery_Adapter extends Shortcode_Adapter {
     }
 
     protected function decode_content( string $tag, string $content ): string {
-        $type = $this->param_types( $tag )['content'] ?? '';
-        $raw  = '' === $type ? in_array( $tag, self::ENCODED_CONTENT_TAGS, true ) : in_array( $type, self::ENCODED_TYPES, true );
-        return $raw ? self::decode_code( $content ) : $content;
+        return $this->writes_code( $tag ) ? self::decode_code( $content ) : $content;
     }
 
     public static function decode_code( string $value ): string {
@@ -309,6 +383,11 @@ final class WPBakery_Adapter extends Shortcode_Adapter {
                 'label' => isset( $param['heading'] ) && is_string( $param['heading'] ) ? $param['heading'] : '',
                 'param' => (string) $param['type'],
             );
+            if ( 'width' === $param['param_name'] && 'hidden' === $param['type'] && in_array( $type, array( WPBakery_Rules::COLUMN, WPBakery_Rules::COLUMN_INNER ), true ) ) {
+                $field['kind']    = 'select';
+                $field['label']   = 'Width';
+                $field['options'] = self::COLUMN_WIDTHS;
+            }
             if ( 'dropdown' === $param['type'] && isset( $param['value'] ) && is_array( $param['value'] ) ) {
                 $field['options'] = self::dropdown_values( $param['value'] );
             }

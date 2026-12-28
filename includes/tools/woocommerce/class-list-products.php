@@ -17,7 +17,7 @@ class List_Products extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists WooCommerce products with optional filtering by status, category, price range, stock status, and search. Returns { products: [ { id, name, sku, status, price, regular_price, sale_price, stock_status, stock_quantity, type, permalink } ], total, total_pages, page, per_page }, where total and total_pages count every product that matches the filters.';
+        return 'Lists WooCommerce products with optional filtering by status, category, price range, stock status, and search. Returns { products: [ { id, name, sku, status, price, regular_price, sale_price, stock_status, stock_quantity, type, permalink, global_unique_id (GTIN, UPC, EAN or ISBN, "" when none; WooCommerce 9.2+) } ], total, total_pages, page, per_page }, where total and total_pages count every product that matches the filters.';
     }
 
     public function get_category() {
@@ -84,7 +84,7 @@ class List_Products extends Base_Tool {
         $data     = $response->get_data();
         $result   = array();
         foreach ( $data as $p ) {
-            $result[] = array(
+            $row = array(
                 'id'             => $p['id'],
                 'name'           => $p['name'],
                 'sku'            => $p['sku'],
@@ -97,6 +97,10 @@ class List_Products extends Base_Tool {
                 'type'           => $p['type'],
                 'permalink'      => $p['permalink'],
             );
+            if ( array_key_exists( 'global_unique_id', $p ) ) {
+                $row['global_unique_id'] = (string) $p['global_unique_id'];
+            }
+            $result[] = $row;
         }
         return array_merge(
             array( 'products' => $result ),

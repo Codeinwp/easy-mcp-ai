@@ -16,10 +16,14 @@ final class Tool_Index {
     private static $definitions = array();
 
     public static function name( string $class ): ?string {
+        return self::names()[ $class ] ?? null;
+    }
+
+    private static function names(): array {
         if ( null === self::$names ) {
             self::$names = self::read( 'names' );
         }
-        return self::$names[ $class ] ?? null;
+        return self::$names;
     }
 
     public static function record( string $class ): ?array {
@@ -31,6 +35,16 @@ final class Tool_Index {
             self::$records[ $dir ] = self::read( self::records_file( $dir ) );
         }
         return self::$records[ $dir ][ $class ] ?? null;
+    }
+
+    public static function record_named( string $name ): ?array {
+        $class = self::class_named( $name );
+        return null === $class ? null : self::record( $class );
+    }
+
+    public static function class_named( string $name ): ?string {
+        $class = array_search( $name, self::names(), true );
+        return false === $class ? null : $class;
     }
 
     public static function definition( string $class ): ?array {

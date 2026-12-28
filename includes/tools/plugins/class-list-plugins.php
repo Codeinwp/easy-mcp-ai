@@ -13,7 +13,9 @@ class List_Plugins extends Base_Tool {
 
     use Lifecycle_Guard;
 
-    const UPDATE_FIELDS = 'update, update_version, update_unavailable_reason, auto_update';
+    const UPDATE_FIELDS = array( 'update', 'update_version', 'update_unavailable_reason', 'auto_update' );
+
+    const ROW_KEYS = array( 'plugin', 'name', 'description', 'status', 'version', 'author', 'update', 'update_version', 'update_unavailable_reason', 'auto_update', 'requires', 'requires_php', 'recently_active', 'modified' );
 
     const VERSION_HIGHER = 'version higher than expected';
 
@@ -22,7 +24,7 @@ class List_Plugins extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Lists installed WordPress plugins. Optional: `status` ("active" | "inactive" | "network-active" (multisite only) | "must-use" | "dropin" — omit for all), `include_mu_dropins` (boolean, default false: also list must-use and drop-in plugins, which WordPress shows only on a single site or to a network administrator with manage_network_plugins), `skip_update_check` (boolean, default true: read WordPress\'s stored update data and contact nobody; false deletes it and asks wordpress.org again first, as `wp plugin list` does — only for a user with update_plugins). Returns { plugins: [{ plugin (folder/file.php identifier), name, description, status, version, author, update ("none" | "available" | "unavailable" | "version higher than expected"), update_version, update_unavailable_reason, auto_update (boolean: in WordPress\'s auto-update list), requires (WordPress version), requires_php, recently_active, modified (when the plugin\'s main file last changed, ISO 8601 UTC, or null when the file is missing or PHP cannot stat it; other files can change without it) }], total, warnings }. The update fields and auto_update are null for a user without the update_plugins capability (a warning names the cause) and for must-use and drop-in rows. requires and requires_php are those of the offered update when there is one, otherwise the plugin\'s own header. Requires administrator access. The `plugin` field is the identifier used by WordPress plugin functions; pass it to wp_update_plugin. ' . self::lifecycle_hint();
+        return 'Lists installed WordPress plugins. Optional: `status` ("active" | "inactive" | "network-active" (multisite only) | "must-use" | "dropin" — omit for all), `include_mu_dropins` (boolean, default false: also list must-use and drop-in plugins, which WordPress shows only on a single site or to a network administrator with manage_network_plugins), `skip_update_check` (boolean, default true: read WordPress\'s stored update data and contact nobody; false deletes it and asks wordpress.org again first, as `wp plugin list` does — only for a user with update_plugins), `fields` (list of row keys to return, such as ["name", "status", "update"]; `plugin` is always returned; omit for every key). Returns { plugins: [{ plugin (folder/file.php identifier), name, description, status, version, author, update ("none" | "available" | "unavailable" | "version higher than expected"), update_version, update_unavailable_reason, auto_update (boolean: in WordPress\'s auto-update list), requires (WordPress version), requires_php, recently_active, modified (when the plugin\'s main file last changed, ISO 8601 UTC, or null when the file is missing or PHP cannot stat it; other files can change without it) }], total, warnings }. The update fields and auto_update are null for a user without the update_plugins capability (a warning names the cause) and for must-use and drop-in rows. requires and requires_php are those of the offered update when there is one, otherwise the plugin\'s own header. Requires administrator access. The `plugin` field is the identifier used by WordPress plugin functions; pass it to wp_update_plugin. ' . self::lifecycle_hint();
     }
 
     public static function lifecycle_hint(): string {
@@ -65,6 +67,14 @@ class List_Plugins extends Base_Tool {
                     'description' => 'Default true: read the update data WordPress already stored, with no outbound request. false: delete it and ask wordpress.org again before listing, as `wp plugin list` does without --skip-update-check (needs update_plugins).',
                     'default'     => true,
                 ),
+                'fields'             => array(
+                    'type'        => 'array',
+                    'items'       => array(
+                        'type' => 'string',
+                        'enum' => self::ROW_KEYS,
+                    ),
+                    'description' => 'Row keys to return, to keep the reply small. `plugin` is always returned, first. Omit, or send an empty list, for every key.',
+                ),
             ),
         );
     }
@@ -74,9 +84,10 @@ class List_Plugins extends Base_Tool {
         $include_more = isset( $arguments['include_mu_dropins'] ) && rest_sanitize_boolean( $arguments['include_mu_dropins'] );
         $skip_check    = isset( $arguments['skip_update_check'] ) ? rest_sanitize_boolean( $arguments['skip_update_check'] ) : true;
         $advanced_only = is_string( $status ) && in_array( $status, array( 'must-use', 'dropin' ), true );
+        $keys          = self::fields_argument( $arguments );
 
         $warnings    = array();
-        $see_updates = $this->prepare_update_data( $skip_check, $warnings );
+        $see_updates = $this->prepare_update_data( $skip_check, $warnings, array() !== array_intersect( self::UPDATE_FIELDS, $keys ) );
 
         $result = $advanced_only ? array() : $this->rest_rows( $status, $see_updates, $warnings );
 
@@ -84,11 +95,49 @@ class List_Plugins extends Base_Tool {
             $result = array_merge( $result, $this->advanced_rows( $status, $warnings ) );
         }
 
+        if ( self::ROW_KEYS !== $keys ) {
+            $only   = array_flip( $keys );
+            $result = array_map(
+                static function ( array $row ) use ( $only ): array {
+                    return array_intersect_key( $row, $only );
+                },
+                $result
+            );
+        }
+
         return array(
             'plugins'  => $result,
             'total'    => count( $result ),
             'warnings' => $warnings,
         );
+    }
+
+    private static function fields_argument( array $arguments ): array {
+        $fields = $arguments['fields'] ?? null;
+        if ( is_string( $fields ) ) {
+            $decoded = json_decode( $fields, true );
+            $fields  = is_array( $decoded ) ? $decoded : wp_parse_list( $fields );
+        }
+        if ( null === $fields || array() === $fields ) {
+            return self::ROW_KEYS;
+        }
+        $valid = 'Row keys: ' . implode( ', ', self::ROW_KEYS ) . '.';
+        if ( ! is_array( $fields ) ) {
+            throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error( sprintf( 'fields must be a list of row keys, such as ["name", "status"], not %s.', gettype( $fields ) ), $valid ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        $unknown = array();
+        foreach ( $fields as $field ) {
+            if ( ! is_string( $field ) || ! in_array( $field, self::ROW_KEYS, true ) ) {
+                $unknown[] = is_string( $field ) ? '"' . $field . '"' : gettype( $field );
+            }
+        }
+        if ( array() !== $unknown ) {
+            $named   = implode( ', ', $unknown );
+            $message = \Easy_MCP_AI\MCP\Refusal_Text::fit( 'fields names no row key: %s. The row keys are in the details.', array( $named ) );
+            $details = false === strpos( $message, $named ) ? $valid . ' Not row keys: ' . $named . '.' : $valid;
+            throw new \Easy_MCP_AI\MCP\Detailed_Tool_Error( $message, $details ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        return array_values( array_intersect( self::ROW_KEYS, array_merge( array( 'plugin' ), $fields ) ) );
     }
 
     private static function status_argument( array $arguments ) {
@@ -99,10 +148,12 @@ class List_Plugins extends Base_Tool {
         return $status;
     }
 
-    private function prepare_update_data( bool $skip_check, array &$warnings ): bool {
+    private function prepare_update_data( bool $skip_check, array &$warnings, bool $asked ): bool {
         $see_updates = current_user_can( 'update_plugins' );
         if ( ! $see_updates ) {
-            $warnings[] = $this->hidden_updates_warning( $skip_check );
+            if ( $asked ) {
+                $warnings[] = $this->hidden_updates_warning( $skip_check );
+            }
         } elseif ( ! $skip_check ) {
             $this->load_plugin_admin_functions();
             delete_site_transient( 'update_plugins' );
@@ -338,9 +389,8 @@ class List_Plugins extends Base_Tool {
     }
 
     private function ordered( array $row ): array {
-        $order = array( 'plugin', 'name', 'description', 'status', 'version', 'author', 'update', 'update_version', 'update_unavailable_reason', 'auto_update', 'requires', 'requires_php', 'recently_active', 'modified' );
-        $out   = array();
-        foreach ( $order as $key ) {
+        $out = array();
+        foreach ( self::ROW_KEYS as $key ) {
             $out[ $key ] = array_key_exists( $key, $row ) ? $row[ $key ] : null;
         }
         return $out;
@@ -352,8 +402,8 @@ class List_Plugins extends Base_Tool {
         } elseif ( is_multisite() && ! is_super_admin() ) {
             $cause = 'on a multisite network WordPress shows update data only to super admins (the update_plugins capability)';
         } else {
-            $cause = 'they need the update_plugins capability, which your account lacks';
+            $cause = sprintf( 'they need the update_plugins capability, which %s lacks', \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( 'update_plugins', 'your account' ) );
         }
-        return sprintf( 'The fields %s are empty (null): %s.%s', self::UPDATE_FIELDS, $cause, $skip_check ? '' : ' No update check was made.' );
+        return sprintf( 'The fields %s are empty (null): %s.%s', implode( ', ', self::UPDATE_FIELDS ), $cause, $skip_check ? '' : ' No update check was made.' );
     }
 }

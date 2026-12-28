@@ -59,6 +59,10 @@ final class Nested_Secrets {
         'wp_wc_get_product',
         'wp_wc_get_product_variation',
         'wp_wc_list_product_variations',
+        'wp_wc_create_product',
+        'wp_wc_update_product',
+        'wp_wc_create_product_variation',
+        'wp_wc_update_product_variation',
         'wp_wc_get_order',
         'wp_wc_list_order_refunds',
         'wp_wc_get_customer',
@@ -74,6 +78,8 @@ final class Nested_Secrets {
         'wp_slimseo_update_post_seo',
         'wp_aioseo_get_post_seo',
         'wp_aioseo_update_post_seo',
+        'wp_rm_get_post_seo',
+        'wp_rm_update_post_schema',
         'wp_acf_get_fields',
         'wp_acf_get_term_fields',
         'wp_acf_get_user_fields',
@@ -89,6 +95,8 @@ final class Nested_Secrets {
         'wp_pods_update_item',
         'wp_pods_get_field_values',
         'wp_pods_update_field_values',
+        'wp_ase_get_field_values',
+        'wp_ase_update_field_values',
         'wp_estatik_get_property',
         'wp_estatik_update_property',
         'wp_gp_get_element',
@@ -100,6 +108,7 @@ final class Nested_Secrets {
         'wp_jobmanager_duplicate_listing',
         'wp_jobmanager_get_settings',
         'wp_jobmanager_update_settings',
+        'wp_tablepress_get_table',
         'wp_givewp_list_forms',
         'wp_jetengine_list_cct_items',
         'wp_jetengine_get_cct_item',
@@ -117,6 +126,10 @@ final class Nested_Secrets {
         'wp_wc_get_product'             => array( 'meta_data' ),
         'wp_wc_get_product_variation'   => array( 'meta_data' ),
         'wp_wc_list_product_variations' => array( 'variations.*.meta_data' ),
+        'wp_wc_create_product'          => array( 'meta_data' ),
+        'wp_wc_update_product'          => array( 'meta_data' ),
+        'wp_wc_create_product_variation' => array( 'meta_data' ),
+        'wp_wc_update_product_variation' => array( 'meta_data' ),
         'wp_wc_get_order'               => array( 'meta_data', 'line_items.*.meta_data', 'shipping_lines.*.meta_data', 'fee_lines.*.meta_data', 'tax_lines.*.meta_data', 'coupon_lines.*.meta_data' ),
         'wp_wc_list_order_refunds'      => array( 'refunds.*.meta_data', 'refunds.*.line_items.*.meta_data' ),
         'wp_wc_get_customer'            => array( 'meta_data' ),
@@ -145,6 +158,8 @@ final class Nested_Secrets {
         'wp_slimseo_update_post_seo'    => array( 'slim_seo' ),
         'wp_aioseo_get_post_seo'        => array( 'aioseo_meta_data' ),
         'wp_aioseo_update_post_seo'     => array( 'aioseo_meta_data' ),
+        'wp_rm_get_post_seo'            => array( 'schema.schemas' ),
+        'wp_rm_update_post_schema'      => array( 'schema.schemas', 'removed' ),
         'wp_acf_get_fields'             => array( 'acf_fields' ),
         'wp_acf_get_term_fields'        => array( 'acf_fields' ),
         'wp_acf_get_user_fields'        => array( 'acf_fields' ),
@@ -158,6 +173,8 @@ final class Nested_Secrets {
         'wp_pods_update_item'           => array( 'item.fields', 'stored_differently' ),
         'wp_pods_get_field_values'      => array( 'fields' ),
         'wp_pods_update_field_values'   => array( 'fields', 'stored_differently' ),
+        'wp_ase_get_field_values'       => array( 'values' ),
+        'wp_ase_update_field_values'    => array( 'values', 'previous', 'dropped_meta' ),
         'wp_estatik_get_property'       => array( 'fields' ),
         'wp_estatik_update_property'    => array( 'fields' ),
         'wp_gp_get_element'             => array( 'other_fields' ),
@@ -169,6 +186,7 @@ final class Nested_Secrets {
         'wp_jobmanager_duplicate_listing' => array( 'listing.fields' ),
         'wp_jobmanager_get_settings'      => array( 'sections' ),
         'wp_jobmanager_update_settings'   => array( 'changed' ),
+        'wp_tablepress_get_table'       => array( 'options' ),
         'wp_givewp_list_forms'          => array( 'forms.*.settings' ),
         'wp_jetengine_list_cct_items'   => array( 'items.*.fields' ),
         'wp_jetengine_get_cct_item'     => array( 'item.fields' ),
@@ -207,7 +225,7 @@ final class Nested_Secrets {
         return Credential_Names::is_parent_key( $key, $parent );
     }
 
-    public static function for_record( $value ) {
+    public static function for_record( $value, ?callable $own = null, bool $in_text = false ) {
         $paths = array();
         return self::scrubbing(
             static function () use ( $value, &$paths ) {
@@ -216,7 +234,9 @@ final class Nested_Secrets {
             },
             static function () {
                 return self::MASK;
-            }
+            },
+            $own,
+            $in_text
         );
     }
 
@@ -235,13 +255,16 @@ final class Nested_Secrets {
         return array( $value, $paths );
     }
 
-    private static function scrubbing( callable $scrub, callable $exhausted ) {
+    private static function scrubbing( callable $scrub, callable $exhausted, ?callable $own = null, bool $own_in_text = false ) {
         if ( null !== self::$scrub ) {
             return $scrub();
         }
         self::$scrub = array(
-            'filtered' => self::filtered(),
-            'known'    => array(),
+            'filtered'    => self::filtered(),
+            'known'       => array(),
+            'own'         => $own,
+            'own_in_text' => $own_in_text,
+            'texts'       => 0,
         );
         try {
             return Scrub_Bounds::run( $scrub, $exhausted );
@@ -299,21 +322,24 @@ final class Nested_Secrets {
             $paths[] = '' === $path ? '(value)' : $path;
             return self::MASK;
         }
-        if ( is_object( $value ) && ! $value instanceof \stdClass ) {
-            $encoded = function_exists( 'wp_json_encode' ) ? \wp_json_encode( $value ) : json_encode( $value );
-            $decoded = is_string( $encoded ) ? json_decode( $encoded ) : null;
-            $before  = count( $paths );
-            $masked  = self::walk( $decoded, $record, $values, $path, $depth, $paths, $named );
+        if ( is_object( $value ) && ! Scrub_Bounds::is_plain_object( $value ) ) {
+            $before = count( $paths );
+            $masked = self::walk( Scrub_Bounds::json_form( $value ), $record, $values, $path, $depth, $paths, $named );
             return count( $paths ) > $before ? $masked : $value;
         }
-        $pair    = self::secret_pair( $value );
+        $names   = self::pair_names( $value );
+        $pair    = array() !== array_filter( $names, array( self::class, 'is_secret_key' ) );
         $parent  = '' !== $named ? $named : (string) substr( $path, (int) strrpos( '.' . $path, '.' ) );
-        $pair_name = null === $pair ? self::pair_name( $value ) : null;
+        $pair_name = $names[0] ?? null;
         $changes = array();
         foreach ( $value as $key => $item ) {
             $at     = '' === $path ? (string) $key : $path . '.' . $key;
             $before = count( $paths );
-            if ( ( is_string( $key ) && self::is_secret_member( $key, $parent ) ) || ( null !== $pair && in_array( $key, self::PAIR_VALUES, true ) ) ) {
+            $own    = self::own_mask( $key, $item, $depth );
+            if ( null !== $own ) {
+                $paths[] = $at;
+                $masked  = $own;
+            } elseif ( ( is_string( $key ) && self::is_secret_member( $key, $parent ) ) || ( $pair && in_array( $key, self::PAIR_VALUES, true ) ) ) {
                 $masked = $record ? self::mask_whole( $item, $at, $paths ) : self::mask_leaves( $item, $at, $depth + 1, $paths, $values );
             } else {
                 $named_by = null !== $pair_name && in_array( $key, self::PAIR_VALUES, true ) ? $pair_name : '';
@@ -324,6 +350,24 @@ final class Nested_Secrets {
             }
         }
         return Scrub_Bounds::rebuilt( $value, $changes );
+    }
+
+    private static function own_mask( $key, $item, int $depth ): ?string {
+        if ( null === self::$scrub || null === self::$scrub['own'] || ( self::$scrub['texts'] > 0 && ! self::$scrub['own_in_text'] ) ) {
+            return null;
+        }
+        return ( self::$scrub['own'] )( $key, $item, $depth );
+    }
+
+    private static function own_names( string $name, string $text, int $depth ): bool {
+        return null !== self::$scrub && self::$scrub['own_in_text'] && null !== self::own_mask( $name, $text, $depth );
+    }
+
+    private static function walk_text( $decoded, bool $record, array $values, string $path, int $depth, array &$paths, string $named ) {
+        ++self::$scrub['texts'];
+        $masked = self::walk( $decoded, $record, $values, $path, $depth, $paths, $named );
+        --self::$scrub['texts'];
+        return $masked;
     }
 
     private static function text( string $value, bool $record, array $values, string $path, int $depth, array &$paths, string $named = '' ): string {
@@ -373,9 +417,9 @@ final class Nested_Secrets {
             return true;
         }
         $keys    = false;
-        $parents = '' === $named ? array() : array( $named );
+        $parents = array( '' !== $named ? $named : (string) substr( $path, (int) strrpos( '.' . $path, '.' ) ) );
         foreach ( $strings as $string ) {
-            if ( self::is_secret_key( $string ) ) {
+            if ( self::is_secret_key( $string ) || self::own_names( $string, $text, $depth ) ) {
                 return true;
             }
             $lc = Ascii::lower( $string );
@@ -407,7 +451,7 @@ final class Nested_Secrets {
 
     private static function json_text( string $text, $decoded, bool $record, array $values, string $path, int $depth, array &$paths, string $named = '' ): string {
         $found = array();
-        self::walk( $decoded, $record, $values, $path, $depth + 1, $found, $named );
+        self::walk_text( $decoded, $record, $values, $path, $depth + 1, $found, $named );
         if ( array() === $found ) {
             return $text;
         }
@@ -417,7 +461,7 @@ final class Nested_Secrets {
         list( $status, $again ) = Scrub_Bounds::read( $scanned, $depth );
         $left                   = array();
         if ( Scrub_Bounds::READ === $status ) {
-            self::walk( $again, $record, $values, $path, $depth + 1, $left, $named );
+            self::walk_text( $again, $record, $values, $path, $depth + 1, $left, $named );
         }
         if ( Scrub_Bounds::READ === $status && array() === $left ) {
             return $scanned;
@@ -429,13 +473,13 @@ final class Nested_Secrets {
 
     private static function serialized_text( string $text, array $data, bool $record, array $values, string $path, int $depth, array &$paths, string $named = '' ): string {
         $before = count( $paths );
-        $masked = self::walk( $data, $record, $values, $path, $depth + 1, $paths, $named );
+        $masked = self::walk_text( $data, $record, $values, $path, $depth + 1, $paths, $named );
         // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- written back in the form it was read in.
         return count( $paths ) > $before ? serialize( $masked ) : $text;
     }
 
     private static function url_queries( string $text ): string {
-        if ( false === strpos( $text, '://' ) || strlen( $text ) > self::MAX_DECODE_BYTES ) {
+        if ( false === strpos( $text, '://' ) ) {
             return $text;
         }
         $masked = preg_replace_callback(
@@ -469,7 +513,7 @@ final class Nested_Secrets {
             $paths[] = $path;
             return self::MASK;
         }
-        if ( ! is_array( $value ) && ! $value instanceof \stdClass ) {
+        if ( ! is_array( $value ) && ( ! is_object( $value ) || ! Scrub_Bounds::is_plain_object( $value ) ) ) {
             return is_object( $value ) ? self::mask_whole( $value, $path, $paths ) : $value;
         }
         if ( $depth >= self::MAX_DEPTH ) {
@@ -510,30 +554,20 @@ final class Nested_Secrets {
 
     const PAIR_VALUES = array( 'value', 'display_value' );
 
-    private static function secret_pair( $value ): ?string {
+    private static function pair_names( $value ): array {
         $item = (array) $value;
         if ( ! array_key_exists( 'value', $item ) ) {
-            return null;
+            return array();
         }
+        $names = array();
         foreach ( array( 'key', 'name' ) as $field ) {
-            if ( isset( $item[ $field ] ) && is_string( $item[ $field ] ) && self::is_secret_key( $item[ $field ] ) ) {
-                return $item[ $field ];
+            $name = $item[ $field ] ?? null;
+            $name = is_object( $name ) ? Scrub_Bounds::json_form( $name ) : $name;
+            if ( is_string( $name ) && '' !== $name ) {
+                $names[] = $name;
             }
         }
-        return null;
-    }
-
-    private static function pair_name( $value ): ?string {
-        $item = (array) $value;
-        if ( ! array_key_exists( 'value', $item ) ) {
-            return null;
-        }
-        foreach ( array( 'key', 'name' ) as $field ) {
-            if ( isset( $item[ $field ] ) && is_string( $item[ $field ] ) && '' !== $item[ $field ] ) {
-                return $item[ $field ];
-            }
-        }
-        return null;
+        return $names;
     }
 
     private static function placeholder_in( $value, string $path, int $depth ): ?string {
@@ -610,7 +644,7 @@ final class Nested_Secrets {
     }
 
     private static function may_hold_secret( string $text ): bool {
-        return false !== strpos( $text, '://' ) || Scrub_Bounds::is_json_text( $text ) || Scrub_Bounds::is_serialized_array( $text ) || 0 === strncmp( $text, 'O:', 2 ) || Secret_Shapes::may_match( $text );
+        return false !== strpos( $text, '://' ) || Scrub_Bounds::is_json_text( $text ) || Scrub_Bounds::is_serialized_array( $text ) || Scrub_Bounds::is_serialized_object( $text ) || Secret_Shapes::may_match( $text );
     }
 
     public static function json_member_text( string $value, bool $record, array $values, string $path, int $depth, array &$paths ): string {

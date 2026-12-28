@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\CPT;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Delete_Outcome;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
+use Easy_MCP_AI\Tools\Mailster_Campaigns;
 use Easy_MCP_AI\Tools\Media\Delete_Media;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
@@ -18,7 +19,7 @@ class Delete_CPT_Item extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Deletes a custom post type (CPT) item, also of a type hidden from the REST API but public with an admin screen. Required: `rest_base` (the CPT\'s rest_base, or its post_type slug; a hidden type by its slug) + `item_id`. Optional: `force` — false (default) moves the item to the Trash; true permanently deletes (irreversible). Trashed items can be restored via `wp_update_cpt_item` setting status="draft" or "publish". When the site has no Trash (EMPTY_TRASH_DAYS is 0) or a plugin turns it off for the type, WordPress refuses force=false with a 501 `rest_trash_not_supported` error and deletes nothing; send force=true to delete the item for good. Returns { deleted: true, status, id }: `status` is "trash" when the item was moved to the Trash and "deleted" when it no longer exists, read from what WordPress did, not from `force`; if a plugin stops the trash or the delete, the call is an error. This tool is listed as `read` for all callers regardless of the target CPT, but WordPress enforces the CPT\'s own write capability on the underlying REST request (some require edit_posts, others a custom capability like WooCommerce\'s edit_products) — a low-privilege caller may still see a permission error even though the tool is visible.';
+        return 'Deletes a custom post type (CPT) item, also of a type hidden from the REST API that has an admin screen. Required: `rest_base` (the CPT\'s rest_base, or its post_type slug; a hidden type by its slug) + `item_id`. Optional: `force` — false (default) moves the item to the Trash; true permanently deletes (irreversible). Trashed items can be restored via `wp_update_cpt_item` setting status="draft" or "publish". When the site has no Trash (EMPTY_TRASH_DAYS is 0) or a plugin turns it off for the type, WordPress refuses force=false with a 501 `rest_trash_not_supported` error and deletes nothing; send force=true to delete the item for good. Returns { deleted: true, status, id }: `status` is "trash" when the item was moved to the Trash and "deleted" when it no longer exists, read from what WordPress did, not from `force`; if a plugin stops the trash or the delete, the call is an error. This tool is listed as `read` for all callers regardless of the target CPT, but WordPress enforces the CPT\'s own write capability on the underlying REST request (some require edit_posts, others a custom capability like WooCommerce\'s edit_products) — a low-privilege caller may still see a permission error even though the tool is visible.';
     }
 
     public function get_category() {
@@ -76,6 +77,7 @@ class Delete_CPT_Item extends Base_Tool {
             if ( ! $force && is_string( $arguments['rest_base'] ?? null ) && $this->serves_media( $arguments['rest_base'] ) ) {
                 Delete_Media::refuse_without_trash( (int) $item_id );
             }
+            Mailster_Campaigns::refuse_delete( (int) $item_id );
             Hidden_Post_Types::run_for(
                 $arguments['rest_base'] ?? null,
                 static function () use ( $arguments, $item_id ): void {
@@ -112,7 +114,13 @@ class Delete_CPT_Item extends Base_Tool {
             $request->set_param( 'force', $force );
         }
 
-        $response = rest_do_request( $request );
+        $response = Mailster_Campaigns::while_held(
+            $item_id,
+            static function () use ( $item_id, $request ) {
+                Mailster_Campaigns::refuse_delete( $item_id );
+                return rest_do_request( $request );
+            }
+        );
 
         if ( $response->is_error() ) {
             $wp_error = $response->as_error();

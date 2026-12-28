@@ -35,7 +35,7 @@ class Divi_Meta_Provider extends Meta_Field_Provider {
                 'type'        => 'string',
                 'sanitize'    => 'enum',
                 'enum'        => array( 'on', 'off' ),
-                'description' => 'Whether Divi renders the post as one built with its builder: on or off. Divi prints the layout inside its .et-l--post wrapper and leaves out the theme\'s title only while it is on. A post tool that saves Divi 5 blocks turns it on by itself.',
+                'description' => 'Whether Divi renders the post as one built with its builder: on or off. Divi prints the layout inside its .et-l--post wrapper and leaves out the theme\'s title only while it is on. A post tool that saves a Divi layout turns it on by itself.',
             ),
             '_et_pb_page_layout'   => array(
                 'auth'        => __CLASS__ . '::page_options_allowed',

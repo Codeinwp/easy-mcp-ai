@@ -634,6 +634,10 @@ final class Post_Adapter extends Db_Object_Command {
         return self::custom_rest_base( $post_type, $object, $command );
     }
 
+    public static function meta_read_base( string $post_type, string $command ) {
+        return 'nav_menu_item' === $post_type ? array( 'menu-items' ) : self::read_base( $post_type, $command );
+    }
+
     public static function custom_rest_base( string $post_type, object $object, string $command, bool $cpt_tools = false ) {
         $found = Post_Type_Rest_Base::inspect( $post_type, $object );
         switch ( $found['reason'] ) {

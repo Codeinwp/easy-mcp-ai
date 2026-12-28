@@ -57,17 +57,24 @@ final class Post_Type_Tool_Hint {
     );
 
     const VENDOR_TOOLS = array(
-        'llms_quiz'     => array( 'LifterLMS', array( 'wp_ability_lifterlms_get_quiz', 'wp_ability_lifterlms_update_quiz', 'wp_lifterlms_duplicate_quiz' ) ),
-        'llms_question' => array( 'LifterLMS', array( 'wp_ability_lifterlms_get_question', 'wp_ability_lifterlms_update_question' ) ),
+        'product_variation' => array( 'WooCommerce', array( 'wp_wc_get_product_variation', 'wp_wc_update_product_variation' ), 'meta_data' ),
+        'llms_quiz'         => array( 'LifterLMS', array( 'wp_ability_lifterlms_get_quiz', 'wp_ability_lifterlms_update_quiz', 'wp_lifterlms_duplicate_quiz' ) ),
+        'llms_question'     => array( 'LifterLMS', array( 'wp_ability_lifterlms_get_question', 'wp_ability_lifterlms_update_question' ) ),
+        'tablepress_table'  => array( 'TablePress', array( 'wp_tablepress_list_tables', 'wp_tablepress_get_table', 'wp_tablepress_update_table' ) ),
     );
 
     public static function hidden_type( string $post_type ): string {
-        if ( ! isset( self::VENDOR_TOOLS[ $post_type ] ) ) {
+        $vendor = self::vendor_tools( $post_type );
+        return '' === $vendor ? '' : sprintf( 'Post type "%1$s" is hidden from the REST API; %2$s.', $post_type, $vendor );
+    }
+
+    private static function vendor_tools( string $post_type ): string {
+        $vendor = self::VENDOR_TOOLS[ $post_type ] ?? null;
+        $named  = null === $vendor ? '' : self::reachable_list( $vendor[1] );
+        if ( '' === $named ) {
             return '';
         }
-        list( $plugin, $tools ) = self::VENDOR_TOOLS[ $post_type ];
-        $named                  = self::reachable_list( $tools );
-        return '' === $named ? '' : sprintf( 'Post type "%1$s" is hidden from the REST API; %2$s\'s own tools reach it: %3$s.', $post_type, $plugin, $named );
+        return sprintf( '%1$s\'s own tools reach it: %2$s', $vendor[0], $named ) . ( isset( $vendor[2] ) ? sprintf( ' (custom fields: %s)', $vendor[2] ) : '' );
     }
 
     const VERBS = array(
@@ -95,6 +102,10 @@ final class Post_Type_Tool_Hint {
             : Post_Type_Rest_Base::HIDDEN === $reach['reason'] && in_array( $tool, self::CPT_TOOLS, true );
         if ( $sends ) {
             return sprintf( 'ID %1$d has post type "%2$s", not "%3$s". Send %4$s: %5$s', (int) $post->ID, $type, $expected_type, $argument, $reach['base'] );
+        }
+        $vendor = self::vendor_tools( $type );
+        if ( '' !== $vendor ) {
+            return sprintf( 'ID %1$d has post type "%2$s", not "%3$s"; %4$s.', (int) $post->ID, $type, $expected_type, $vendor );
         }
         return sprintf( 'ID %1$d has post type "%2$s", not "%3$s", and %4$s cannot reach that type.', (int) $post->ID, $type, $expected_type, $tool );
     }
@@ -133,6 +144,13 @@ final class Post_Type_Tool_Hint {
 
     public static function other_controller( string $path ): string {
         return sprintf( 'This tool reaches posts only, and on this site another REST controller, not the post type\'s, answers this request: %s', $path );
+    }
+
+    public static function post_meta_tool( string $post_type ): string {
+        if ( ! \Easy_MCP_AI\Meta\Custom_Fields_Opening::opens_type( $post_type ) || ! self::may_reach( 'wp_update_post_meta' ) ) {
+            return '';
+        }
+        return 'wp_update_post_meta writes this post type\'s meta. ';
     }
 
     public static function property_fields( string $post_type ): string {

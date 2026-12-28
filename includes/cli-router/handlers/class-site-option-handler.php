@@ -300,7 +300,8 @@ class Site_Option_Handler extends Command_Handler {
             return $this->describe_patch( $args );
         }
         $key     = isset( $args[0] ) ? (string) $args[0] : '';
-        $current = $this->preview( $key, $this->get_site_option( $key ), true );
+        $stored  = $this->get_site_option( $key );
+        $current = self::stored( $stored, $this->preview( $key, $stored, true ) );
         if ( 'delete' === $sub ) {
             return array( sprintf( "Site option '%s': %s → delete", $key, $current ) );
         }
@@ -316,8 +317,9 @@ class Site_Option_Handler extends Command_Handler {
         $key    = isset( $args[1] ) ? (string) $args[1] : '';
         $path   = array_slice( $args, 2 );
         $value  = 'delete' === $args[0] ? null : array_pop( $path );
-        $effect = null === $value ? 'delete ' . implode( '.', $path ) : $args[0] . ' ' . implode( '.', $path ) . ' = ' . ( Option_Handler::path_is_secret( $path ) ? self::MASK : $this->preview( $key, $value ) );
-        return array( sprintf( "Site option '%s': %s → %s", $key, $this->preview( $key, $this->get_site_option( $key ), true ), $effect ) );
+        $effect = null === $value ? 'delete ' . implode( '.', $path ) : $args[0] . ' ' . implode( '.', $path ) . ' = ' . ( Option_Handler::path_is_secret( $path, $value ) ? self::MASK : $this->preview( $key, $value ) );
+        $stored = $this->get_site_option( $key );
+        return array( sprintf( "Site option '%s': %s → %s", $key, self::stored( $stored, $this->preview( $key, $stored, true ) ), $effect ) );
     }
 
     private function guard( string $key, bool $write, Context $ctx ): void {

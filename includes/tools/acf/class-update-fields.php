@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\ACF;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Events_Manager_Posts;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -10,6 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Update_Fields extends Base_Tool {
     use Acf_Rest_Tool;
+
+    const REPEATING_NOTICE = 'This is a repeating event: its existing dates are posts with their own copy of these fields, and this call did not change them.';
 
     public function get_name() {
         return 'wp_acf_update_fields';
@@ -37,7 +40,7 @@ class Update_Fields extends Base_Tool {
             'type'       => 'object',
             'properties' => array(
                 'post_id'      => array( 'type' => 'integer', 'description' => 'The ID of the post, page, or CPT item to update ACF fields on. Required unless options_page is sent.' ),
-                'post_type'    => array( 'type' => 'string',  'description' => 'REST base of the post type (e.g. "posts", "pages"). Defaults to "posts". A post_type slug is also accepted. Not used with options_page.', 'default' => 'posts' ),
+                'post_type'    => array( 'type' => 'string',  'description' => 'REST base of the post type (e.g. "posts", "pages"). Defaults to "posts". A post_type slug is also accepted, and is how to name a type hidden from the REST API that the CPT tools open. Not used with options_page.', 'default' => 'posts' ),
                 'options_page' => array( 'type' => 'string',  'description' => 'Slug of an ACF options page (e.g. "general-settings") to update instead of a post; send it without post_id.' . ( Post_Type_Tool_Hint::may_describe( 'wp_acf_list_field_groups' ) ? ' wp_acf_list_field_groups lists the slugs under options_pages.' : '' ) ),
                 'fields'       => array( 'type' => 'object',  'description' => 'Key-value pairs of ACF field names and their new values. Use field names (e.g. my_field_name); field keys (e.g. field_abc123) also work. Group, Repeater and Flexible Content values take sub-field names' . ( Post_Type_Tool_Hint::may_describe( 'wp_acf_get_fields' ) ? ', as wp_acf_get_fields returns them.' : '.' ) ),
                 'resave'       => self::resave_property( 'ACF fields' ),
@@ -58,7 +61,22 @@ class Update_Fields extends Base_Tool {
         } catch ( \InvalidArgumentException $e ) {
             return;
         }
-        $this->acf_post_route( ! empty( $arguments['post_type'] ) ? $this->acf_post_base( $arguments['post_type'] ) : 'posts', $post_id, 'update' );
+        try {
+            $fields = $this->parse_json_param( $arguments['fields'] ?? array(), 'fields' );
+        } catch ( \InvalidArgumentException $e ) {
+            $fields = array();
+        }
+        Events_Manager_Posts::refuse_acf_write( $post_id, self::field_names( $fields ), ! empty( $arguments['resave'] ) );
+        $this->with_acf_post( $arguments, $post_id, 'update', static function (): void {} );
+    }
+
+    private static function field_names( array $fields ): array {
+        $names = array();
+        foreach ( array_keys( $fields ) as $sent ) {
+            $field   = 0 === strpos( (string) $sent, 'field_' ) && function_exists( 'acf_get_field' ) ? acf_get_field( $sent ) : null;
+            $names[] = is_array( $field ) && ! empty( $field['name'] ) ? (string) $field['name'] : (string) $sent;
+        }
+        return $names;
     }
 
     public function execute( array $arguments ) {
@@ -72,11 +90,26 @@ class Update_Fields extends Base_Tool {
             return Acf_Options_Page::write( $page, $this->parse_json_param( $arguments['fields'], 'fields' ) );
         }
         $this->validate_required( $arguments, array( 'post_id', 'fields' ) );
-        $post_id   = $this->parse_required_id( $arguments['post_id'], 'post_id' );
-        $post_type = ! empty( $arguments['post_type'] ) ? $this->acf_post_base( $arguments['post_type'] ) : 'posts';
-        $route     = $this->acf_post_route( $post_type, $post_id, 'update' );
-        $fields    = $this->parse_json_param( $arguments['fields'], 'fields' );
-        return array( 'post_id' => $post_id, 'post_type' => $post_type )
-            + $this->acf_write( 'post', $post_id, $route, $fields, ! empty( $arguments['resave'] ) );
+        $post_id = $this->parse_required_id( $arguments['post_id'], 'post_id' );
+        $fields  = $this->parse_json_param( $arguments['fields'], 'fields' );
+        $resave  = ! empty( $arguments['resave'] );
+        Events_Manager_Posts::refuse_acf_write( $post_id, self::field_names( $fields ), $resave );
+        $reply = $this->with_acf_post(
+            $arguments,
+            $post_id,
+            'update',
+            function ( string $post_type, string $route ) use ( $post_id, $fields, $resave ): array {
+                return array( 'post_id' => $post_id, 'post_type' => $post_type )
+                    + Events_Manager_Posts::with_acf_values(
+                        function () use ( $post_id, $route, $fields, $resave ): array {
+                            return $this->acf_write( 'post', $post_id, $route, $fields, $resave );
+                        }
+                    );
+            }
+        );
+        if ( count( $reply['fields_ignored'] ?? array() ) < count( $fields ) && Events_Manager_Posts::is_repeating( $post_id ) ) {
+            $reply['notice'] = ltrim( ( $reply['notice'] ?? '' ) . ' ' . self::REPEATING_NOTICE );
+        }
+        return $reply;
     }
 }

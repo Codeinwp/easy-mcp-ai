@@ -10,6 +10,8 @@ class Diagnostics {
 
     const CACHE_OPTION = 'easy_mcp_ai_diagnostics_last_run';
 
+    const SWITCHES_OPTION = 'easy_mcp_ai_diagnostics_switches';
+
     const STALE_AFTER = DAY_IN_SECONDS;
 
     const CONNECTION_GROUPS = array( 'a1', 'a9', 'a10' );
@@ -39,7 +41,13 @@ class Diagnostics {
         self::register( array( Check_Conflicts::class, 'run' ), 'e' );
         self::register( array( Check_Config::class, 'run' ), 'f' );
         self::register( array( Check_Environment::class, 'run' ), 'g' );
-        self::register( array( Check_Edge_Block::class, 'run' ), 'a9', true );
+        self::register(
+            static function () {
+                return array_merge( Check_Edge_Block::run(), Check_Public_Path::run() );
+            },
+            'a9',
+            true
+        );
         self::register( array( Check_Discovery::class, 'run' ), 'a10', true );
         self::register( array( Check_Observability::class, 'run' ), 'h', true );
         self::register( array( Check_Multisite::class, 'run' ), 'i', true );
@@ -49,6 +57,7 @@ class Diagnostics {
         $results  = array();
         $now      = time();
         $previous = self::with_version_change( self::stored_report(), $now );
+        $switches = self::switches();
 
         foreach ( self::$checks as $check ) {
             $deep_only = ! empty( $check['deep_only'] );
@@ -88,7 +97,7 @@ class Diagnostics {
         $results = Check_Transport::settle_with_probe( $results );
 
         self::$results = $results;
-        self::persist( $results, self::invalidated_at( $previous ), self::invalidated_by( $previous ) );
+        self::persist( $results, self::invalidated_at( $previous ), self::invalidated_by( $previous ), $switches );
 
         return self::redact_cross_tenant( $results );
     }
@@ -313,7 +322,7 @@ class Diagnostics {
         if ( null === $at || self::from_earlier_version() ) {
             return true;
         }
-        return ( time() - $at ) >= self::STALE_AFTER;
+        return ( time() - $at ) >= self::STALE_AFTER || self::switches() !== ( self::stored_report()['switches'] ?? '' );
     }
 
     public static function invalidate() {
@@ -326,6 +335,15 @@ class Diagnostics {
         $cache['invalidated_at'] = time();
         $cache['invalidated_by'] = 'settings';
         \update_option( self::CACHE_OPTION, $cache, false );
+    }
+
+    public static function expire(): void {
+        \update_option( self::SWITCHES_OPTION, \uniqid( '', true ), false );
+    }
+
+    private static function switches(): string {
+        $switches = \get_option( self::SWITCHES_OPTION, '' );
+        return is_string( $switches ) ? $switches : '';
     }
 
     const INVALIDATING_OPTIONS = array(
@@ -374,7 +392,7 @@ class Diagnostics {
         return $counts;
     }
 
-    private static function persist( array $results, $invalidated_at = 0, $invalidated_by = 'settings' ) {
+    private static function persist( array $results, $invalidated_at = 0, $invalidated_by = 'settings', string $switches = '' ) {
         $saved         = self::stored_report();
         $saved_since   = self::invalidated_at( $saved );
         $changed_since = $saved_since > (int) $invalidated_at;
@@ -382,6 +400,7 @@ class Diagnostics {
             'generated_at' => $changed_since ? 0 : time(),
             'results'      => array_map( function ( $r ) { return $r->to_array(); }, $results ),
             'version'      => self::plugin_version(),
+            'switches'     => $switches,
         );
         $invalidated_at = max( (int) $invalidated_at, $saved_since );
         if ( $invalidated_at > 0 ) {

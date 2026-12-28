@@ -10,7 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Create_Product extends Base_Tool {
 
+    use Product_Gtin;
     use Product_Images;
+    use Product_Meta;
     use Product_Terms;
 
     public function get_name() {
@@ -18,7 +20,7 @@ class Create_Product extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Creates a new WooCommerce product. Required: name. Optional: type (simple/variable/grouped/external), regular_price, sale_price, description, short_description, sku, stock_quantity, manage_stock, stock_status, status (draft/publish/pending/private), virtual, downloadable, weight, categories (array of {id}), tags (array of {id}), images (first = featured image, rest = gallery in order; prefer {id} from the media library, since each {src} is downloaded as a new media item), featured (boolean), catalog_visibility (visible/catalog/search/hidden), tax_status (taxable/shipping/none), tax_class, date_on_sale_from, date_on_sale_to, backorders (no/notify/yes), sold_individually (boolean), dimensions (object with length/width/height), attributes, upsell_ids (array of product IDs), cross_sell_ids (array of product IDs). Returns id, name, status, permalink, plus images as saved when sent.';
+        return 'Creates a new WooCommerce product. Required: name. Optional: type (simple/variable/grouped/external), regular_price, sale_price, description, short_description, sku, global_unique_id (GTIN, UPC, EAN or ISBN, as text), stock_quantity, manage_stock, stock_status, status (draft/publish/pending/private), virtual, downloadable, weight, categories (array of {id}), tags (array of {id}), images (first = featured image, rest = gallery in order; prefer {id} from the media library, since each {src} is downloaded as a new media item), featured (boolean), catalog_visibility (visible/catalog/search/hidden), tax_status (taxable/shipping/none), tax_class, date_on_sale_from, date_on_sale_to, backorders (no/notify/yes), sold_individually (boolean), dimensions (object with length/width/height), attributes, upsell_ids (array of product IDs), cross_sell_ids (array of product IDs), meta_data (custom fields: array of {key, value}). Returns id, name, status, permalink, plus images, global_unique_id and meta_data as saved, each when sent.';
     }
 
     public function get_category() {
@@ -68,6 +70,7 @@ class Create_Product extends Base_Tool {
                     'type'        => 'string',
                     'description' => 'Unique product SKU.',
                 ),
+                'global_unique_id'  => self::gtin_schema(),
                 'stock_quantity'    => array(
                     'type'        => 'integer',
                     'description' => 'Stock quantity.',
@@ -187,6 +190,7 @@ class Create_Product extends Base_Tool {
                     'description' => 'Array of cross-sell product IDs. Each must be the ID of a product or a variation of this site; one that is not is refused before anything is saved.',
                     'items'       => array( 'type' => 'integer' ),
                 ),
+                'meta_data'          => self::meta_data_schema( false ),
             ),
             'required'   => array( 'name' ),
         );
@@ -196,6 +200,8 @@ class Create_Product extends Base_Tool {
         if ( class_exists( 'WooCommerce' ) && ! empty( $arguments['attributes'] ) ) {
             $this->refuse_unknown_attribute_ids( $this->parse_json_param( $arguments['attributes'], 'attributes' ), 'attributes', true, 'Nothing was saved.' );
         }
+        $this->precheck_gtin( $arguments, '' );
+        $this->precheck_meta_data( $arguments, '', 'product' );
     }
 
     public function execute( array $arguments ) {
@@ -224,6 +230,9 @@ class Create_Product extends Base_Tool {
         }
         if ( isset( $arguments['sku'] ) ) {
             $params['sku'] = sanitize_text_field( $arguments['sku'] );
+        }
+        if ( isset( $arguments['global_unique_id'] ) ) {
+            $params['global_unique_id'] = $this->checked_gtin( $arguments['global_unique_id'], 0, '/wc/v3/products' );
         }
         if ( isset( $arguments['stock_quantity'] ) && ! self::is_empty_arg( $arguments['stock_quantity'] ) ) {
             $params['stock_quantity'] = self::whole_number_arg( $arguments['stock_quantity'], 'stock_quantity', 'a whole number (negative for backorders)' );
@@ -292,6 +301,9 @@ class Create_Product extends Base_Tool {
         if ( ! empty( $arguments['cross_sell_ids'] ) ) {
             $params['cross_sell_ids'] = $this->product_ids_param( $this->parse_json_param( $arguments['cross_sell_ids'], 'cross_sell_ids' ), 'cross_sell_ids' );
         }
+        if ( isset( $arguments['meta_data'] ) ) {
+            $params['meta_data'] = $this->checked_meta_data( $arguments['meta_data'], 0, 'product' );
+        }
 
         $this->maybe_force_draft( $params );
 
@@ -315,6 +327,8 @@ class Create_Product extends Base_Tool {
         if ( isset( $params['images'] ) ) {
             $reply['images'] = $this->images_reply( $data['images'] ?? array() );
         }
+        $reply = self::with_saved_gtin( $reply, $params, $data );
+        $reply = $this->with_saved_meta( $reply, $params, $data, '/wc/v3/products/' . $data['id'] );
         return $this->with_unstored_alt( $reply, $unstored_alt );
     }
 }

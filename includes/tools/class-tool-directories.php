@@ -31,6 +31,7 @@ final class Tool_Directories {
         'acf'                 => 'acf',
         'the-events-calendar' => 'events-calendar',
         'redirection'         => 'redirection',
+        'eps-301-redirects'   => 'eps-301-redirects',
         'site-kit'            => 'site-kit',
         'divi'                => 'divi',
         'contact-form-7'      => 'contact-form-7',
@@ -48,15 +49,25 @@ final class Tool_Directories {
         'polylang'            => 'polylang',
         'wp-job-manager'      => 'wp-job-manager',
         'givewp'              => 'givewp',
+        'mailster'            => 'mailster',
         'wp-mail-smtp'        => 'wp-mail-smtp',
         'custom-post-type-ui' => 'custom-post-type-ui',
         'wordfence'           => 'wordfence',
+        'sg-security'         => 'sg-security',
+        'sucuri'              => 'sucuri',
+        'siteguard'           => 'siteguard',
         'akismet'             => 'akismet',
         'litespeed-cache'     => 'litespeed-cache',
         'w3-total-cache'      => 'w3-total-cache',
         'wp-mail-logging'     => 'wp-mail-logging',
+        'wp-activity-log'     => 'wp-activity-log',
         'estatik'             => 'estatik',
+        'tablepress'          => 'tablepress',
+        'newsletter'          => 'newsletter',
+        'updraftplus'         => 'updraftplus',
+        'wpvivid'             => 'wpvivid',
         'pods'                => 'pods',
+        'ase'                 => 'ase',
         'buddypress'          => 'buddypress',
         'yoast-seo'           => 'seo/yoast',
         'rank-math'           => 'seo/rank-math',
@@ -120,6 +131,10 @@ final class Tool_Directories {
         'Easy_MCP_AI\\Tools\\Builders\\Get_Elementor_Addon_Modules'    => array( 'wp_get_elementor_addon_modules', array( 'elementor_addon' ) ),
         'Easy_MCP_AI\\Tools\\Builders\\Update_Elementor_Addon_Modules' => array( 'wp_update_elementor_addon_modules', array( 'elementor_addon' ) ),
         'Easy_MCP_AI\\Tools\\Builders\\List_Elementor_Addon_Templates' => array( 'wp_list_elementor_addon_templates', array( 'elementor_addon' ) ),
+        'Easy_MCP_AI\\Tools\\Builders\\Elementor_Get_Popup'    => array( 'wp_elementor_get_popup', array( 'elementor_popups' ) ),
+        'Easy_MCP_AI\\Tools\\Builders\\Elementor_Update_Popup' => array( 'wp_elementor_update_popup', array( 'elementor_popups' ) ),
+        'Easy_MCP_AI\\Tools\\Builders\\Elementor_List_Theme_Templates' => array( 'wp_elementor_list_theme_templates', array( 'elementor_theme_builder' ) ),
+        'Easy_MCP_AI\\Tools\\Builders\\Elementor_Save_Theme_Template'  => array( 'wp_elementor_save_theme_template', array( 'elementor_theme_builder' ) ),
         'Easy_MCP_AI\\Tools\\BuddyPress\\List_Groups'          => array( 'wp_bp_list_groups', array( 'bp_groups' ) ),
         'Easy_MCP_AI\\Tools\\BuddyPress\\Get_Group'            => array( 'wp_bp_get_group', array( 'bp_groups' ) ),
         'Easy_MCP_AI\\Tools\\BuddyPress\\List_Group_Members'   => array( 'wp_bp_list_group_members', array( 'bp_groups' ) ),
@@ -129,6 +144,7 @@ final class Tool_Directories {
         'Easy_MCP_AI\\Tools\\BuddyPress\\Create_Activity'      => array( 'wp_bp_create_activity', array( 'bp_activity' ) ),
         'Easy_MCP_AI\\Tools\\BuddyPress\\Delete_Activity'      => array( 'wp_bp_delete_activity', array( 'bp_activity' ) ),
         'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Head'           => array( 'wp_rm_get_head', array( 'rank_math_loaded', 'rank_math_setup', 'rank_math_headless' ) ),
+        'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Post_Schema' => array( 'wp_rm_update_post_schema', array( 'rank_math_loaded', 'rank_math_setup' ) ),
         'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Settings'       => array( 'wp_rm_get_settings', array( 'rank_math_loaded', 'rank_math_setup' ) ),
         'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Settings'    => array( 'wp_rm_update_settings', array( 'rank_math_loaded', 'rank_math_setup' ) ),
         'Easy_MCP_AI\\Tools\\SEO\\Rankmath_List_Redirects'     => array( 'wp_rm_list_redirects', array( 'rank_math_loaded', 'rank_math_setup', 'rank_math_redirections' ) ),
@@ -150,6 +166,8 @@ final class Tool_Directories {
         'Easy_MCP_AI\\Tools\\Site_Kit\\GA_Run_Report'       => array( 'wp_sitekit_ga_run_report', array( 'sitekit_analytics' ) ),
         'Easy_MCP_AI\\Tools\\Site_Kit\\GA_List_Key_Events'  => array( 'wp_sitekit_ga_list_key_events', array( 'sitekit_analytics' ) ),
         'Easy_MCP_AI\\Tools\\SEO\\Yoast_Get_Head'             => array( 'wp_yoast_get_head', array( 'yoast_head_endpoint' ) ),
+        'Easy_MCP_AI\\Tools\\SEO\\Yoast_Get_Llms_Txt'         => array( 'wp_yoast_get_llms_txt', array( 'yoast_llms_txt' ) ),
+        'Easy_MCP_AI\\Tools\\SEO\\Yoast_Update_Llms_Txt'      => array( 'wp_yoast_update_llms_txt', array( 'yoast_llms_txt' ) ),
         'Easy_MCP_AI\\Tools\\Loco_Translate\\List_Files'          => array( 'wp_loco_list_files', array( 'loco_classes' ) ),
         'Easy_MCP_AI\\Tools\\Loco_Translate\\Get_Translations'    => array( 'wp_loco_get_translations', array( 'loco_classes' ) ),
         'Easy_MCP_AI\\Tools\\Loco_Translate\\Update_Translations' => array( 'wp_loco_update_translations', array( 'loco_classes', 'loco_tested_version' ) ),
@@ -174,6 +192,9 @@ final class Tool_Directories {
         'Easy_MCP_AI\\Tools\\Smart_Slider\\Reorder_Slides'    => array( 'wp_smartslider_reorder_slides', array( 'unfiltered_html' ) ),
         'Easy_MCP_AI\\Tools\\WP_Mail_SMTP\\Get_Settings'      => array( 'wp_mailsmtp_get_settings', array( 'mailsmtp_store' ) ),
         'Easy_MCP_AI\\Tools\\WP_Mail_SMTP\\Update_Settings'   => array( 'wp_mailsmtp_update_settings', array( 'mailsmtp_store' ) ),
+        'Easy_MCP_AI\\Tools\\SiteGuard\\Get_Status'          => array( 'wp_siteguard_get_status', array( 'siteguard_single_site' ) ),
+        'Easy_MCP_AI\\Tools\\SiteGuard\\List_Lockouts'       => array( 'wp_siteguard_list_lockouts', array( 'siteguard_single_site' ) ),
+        'Easy_MCP_AI\\Tools\\SiteGuard\\List_Logins'         => array( 'wp_siteguard_list_logins', array( 'siteguard_single_site' ) ),
         'Easy_MCP_AI\\Tools\\Avada_Forms\\List_Forms'           => array( 'wp_avada_list_forms', array( 'avada_forms' ) ),
         'Easy_MCP_AI\\Tools\\Avada_Forms\\Get_Form'             => array( 'wp_avada_get_form', array( 'avada_forms' ) ),
         'Easy_MCP_AI\\Tools\\Avada_Forms\\Update_Field'         => array( 'wp_avada_update_field', array( 'avada_forms' ) ),
@@ -246,9 +267,6 @@ final class Tool_Directories {
             }
             $dir = self::of( $class );
             if ( in_array( $dir, self::PLUGIN_GROUPS, true ) && ! in_array( $dir, self::plugin_groups(), true ) ) {
-                return null;
-            }
-            if ( self::BUILDERS === $dir && array() === self::builders() ) {
                 return null;
             }
             return self::first_lacking( $gated[1] );
@@ -328,9 +346,13 @@ final class Tool_Directories {
                 }
             }
         }
-        $hidden = array();
-        $gated  = array_combine( array_keys( self::PREREQUISITE_GATED ), array_column( self::PREREQUISITE_GATED, 0 ) );
+        $hidden   = array();
+        $builders = array() !== self::builders();
+        $gated    = array_combine( array_keys( self::PREREQUISITE_GATED ), array_column( self::PREREQUISITE_GATED, 0 ) );
         foreach ( array_merge( self::TEMPLATE_TOOLS, $gated ) as $class => $name ) {
+            if ( ! $builders && self::BUILDERS === self::of( $class ) ) {
+                continue;
+            }
             if ( null !== self::missing_requirement( $name ) ) {
                 $hidden[ $name ] = Tool_Registry::record_of_class( $class );
             } elseif ( isset( $inactive[ $name ] ) ) {
@@ -390,6 +412,10 @@ final class Tool_Directories {
                 return \Easy_MCP_AI\Builders\Builder_Registry::any_present() && ! \Easy_MCP_AI\Builders\Builder_Registry::any_writes_here();
             case 'elementor_addon':
                 return array() === \Easy_MCP_AI\Builders\Addons\Elementor_Addon_Packs::active();
+            case 'elementor_popups':
+                return ! class_exists( 'ElementorPro\\Modules\\Popup\\Module', false ) || ! \Easy_MCP_AI\Builders\Elementor_Popup::available();
+            case 'elementor_theme_builder':
+                return ! class_exists( 'ElementorPro\\Modules\\ThemeBuilder\\Module', false );
             case 'bp_groups':
                 return Integration_State::buddypress_component_off( 'groups' );
             case 'bp_messages':
@@ -412,6 +438,8 @@ final class Tool_Directories {
                 return Integration_State::tec_rest_api_off();
             case 'yoast_head_endpoint':
                 return Integration_State::yoast_head_endpoint_off();
+            case 'yoast_llms_txt':
+                return Integration_State::yoast_llms_txt_unavailable();
             case 'loco_classes':
                 return function_exists( 'loco_plugin_version' ) && null !== \Easy_MCP_AI\Loco\Loco_Catalogue::missing_class();
             case 'loco_tested_version':
@@ -430,6 +458,8 @@ final class Tool_Directories {
                 return Integration_State::unfiltered_html_disallowed();
             case 'mailsmtp_store':
                 return function_exists( 'wp_mail_smtp' ) && null !== \Easy_MCP_AI\Tools\WP_Mail_SMTP\Mail_SMTP_Settings::unavailable();
+            case 'siteguard_single_site':
+                return is_multisite();
             case 'polylang_rest':
                 return Integration_State::polylang_rest_api_missing();
             case 'avada_forms':

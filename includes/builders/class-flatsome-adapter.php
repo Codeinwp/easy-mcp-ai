@@ -8,102 +8,100 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Flatsome_Adapter extends Shortcode_Adapter {
 
-    const TESTED_VERSIONS = array( '3.16.1', '3.20.11' );
+    const TESTED_VERSIONS = array( '3.16.1', '3.20.11', '3.20.13' );
 
-    const FIELD_KINDS = array( 'text', 'select', 'number', 'color', 'size', 'spacing' );
+    const OPTION_KINDS = array(
+        'checkbox'      => 'boolean',
+        'col-slider'    => 'number',
+        'colorpicker'   => 'color',
+        'gallery'       => 'gallery',
+        'image'         => 'image',
+        'margins'       => 'spacing',
+        'radio-buttons' => 'select',
+        'radio-images'  => 'select',
+        'scrubfield'    => 'size',
+        'select'        => 'select',
+        'slider'        => 'number',
+        'textarea'      => 'text',
+        'textfield'     => 'text',
+    );
+
+    const FIELD_KINDS = array( 'text', 'select', 'number', 'color', 'size', 'spacing', 'boolean', 'gallery' );
+
+    const NO_REGISTRY = 'UX Builder\'s own list of its elements and their fields could not be loaded on this site';
 
     const BLOCKS_TYPE = 'blocks';
 
     const MAX_INNER = 9;
 
     const ELEMENTS = array(
-        'section'      => array(
-            'label'  => 'Section',
-            'roles'  => array( 'image' => 'bg' ),
-            'fields' => 'label:text bg:image bg_size:select bg_color:color bg_overlay:color* effect:select dark:select sticky:select mask:select* padding:size* height:size* margin:size divider_top:select divider:select border:spacing border_color:color* youtube:text video_mp4:text class:text visibility:select',
-        ),
-        'row'          => array(
-            'label'  => 'Row',
-            'roles'  => array(),
-            'fields' => 'label:text style:select col_style:select col_bg:color col_bg_radius:number width:select custom_width:size v_align:select h_align:select padding:spacing* depth:number depth_hover:number class:text visibility:select',
-        ),
-        'col'          => array(
-            'label'  => 'Column',
-            'roles'  => array(),
-            'fields' => 'label:text span:number* force_first:select divider:boolean* padding:spacing* margin:spacing* align:select bg_color:color bg_radius:number color:select sticky:select max_width:size* animate:select hover:select tooltip:text border:spacing border_color:color* class:text visibility:select',
-        ),
-        'ux_banner'    => array(
-            'label'  => 'Banner',
-            'roles'  => array( 'image' => 'bg', 'link' => 'link' ),
-            'fields' => 'label:text height:size* slide_effect:select bg:image bg_size:select bg_color:color bg_overlay:color* bg_pos:text effect:select link:link target:select rel:text link_aria_label:text divider_top:select divider:select border:spacing border_color:color* youtube:text video_mp4:text sticky:select class:text visibility:select',
-        ),
-        'text_box'     => array(
-            'label'  => 'Text Box',
-            'roles'  => array( 'text' => 'content' ),
-            'fields' => 'style:select text_color:select hover:select width:number* scale:number* margin:spacing* padding:spacing* rotate:number animate:select parallax:number position_x:number* position_y:number* text_align:select text_depth:number bg:color radius:number depth:number depth_hover:number border:spacing border_color:color* class:text visibility:select',
-        ),
-        'ux_slider'    => array(
-            'label'  => 'Slider',
-            'roles'  => array(),
-            'fields' => 'label:text type:select style:select slide_width:size* slide_align:select bg_color:color margin:size* infinitive:select freescroll:select draggable:select parallax:number mobile:select hide_nav:select nav_pos:select nav_size:select arrows:select nav_style:select nav_color:select bullets:select bullet_style:select auto_slide:select timer:text pause_hover:select class:text visibility:select',
-        ),
-        'ux_image'     => array(
-            'label'  => 'Image',
-            'roles'  => array( 'image' => 'id', 'link' => 'link' ),
-            'fields' => 'id:image image_size:select width:number* height:size margin:spacing lightbox:select lightbox_image_size:select caption:select image_overlay:color image_hover:select animate:select link:link target:select rel:text class:text visibility:select',
-        ),
-        'button'       => array(
-            'label'  => 'Button',
-            'roles'  => array( 'text' => 'text', 'link' => 'link' ),
-            'fields' => 'text:text letter_case:select color:select style:select size:select animate:select padding:spacing radius:number depth:number depth_hover:number expand:boolean icon:select link:link target:select rel:text class:text visibility:select',
-        ),
-        'title'        => array(
-            'label'  => 'Title',
-            'roles'  => array( 'text' => 'text', 'link' => 'link' ),
-            'fields' => 'style:select text:text tag_name:select color:color icon:select width:size margin_top:size margin_bottom:size size:number link:link link_text:text target:select rel:text class:text visibility:select',
-        ),
-        'ux_text'      => array(
-            'label'  => 'Text',
-            'roles'  => array( 'text' => 'content' ),
-            'fields' => 'font_size:number* line_height:number* text_align:select* text_color:color class:text visibility:select',
-        ),
-        'block'        => array(
-            'label'  => 'UX Block',
-            'roles'  => array(),
-            'fields' => 'id:select',
-        ),
-        'ux_html'      => array(
-            'label'  => 'HTML',
-            'roles'  => array(),
-            'fields' => 'class:text visibility:select',
-            'code'   => true,
-        ),
-        'message_box'  => array(
-            'label'  => 'Message Box',
-            'roles'  => array( 'text' => 'content', 'image' => 'bg' ),
-            'fields' => 'bg:image bg_color:color text_color:select padding:number class:text visibility:select',
-        ),
-        'featured_box' => array(
-            'label'  => 'Icon Box',
-            'roles'  => array( 'text' => 'content', 'image' => 'img', 'link' => 'link' ),
-            'fields' => 'img:image inline_svg:boolean img_width:number pos:select title:text title_small:text tooltip:text font_size:select margin:spacing icon_border:number icon_color:color link:link target:select rel:text class:text visibility:select',
-        ),
+        'section'               => array( 'label' => 'Section', 'roles' => array( 'image' => 'bg' ) ),
+        'row'                   => array( 'label' => 'Row' ),
+        'col'                   => array( 'label' => 'Column' ),
+        'ux_banner'             => array( 'label' => 'Banner', 'roles' => array( 'image' => 'bg', 'link' => 'link' ) ),
+        'text_box'              => array( 'label' => 'Text Box', 'roles' => array( 'text' => 'content' ) ),
+        'ux_slider'             => array( 'label' => 'Slider' ),
+        'ux_image'              => array( 'label' => 'Image', 'roles' => array( 'image' => 'id', 'link' => 'link' ) ),
+        'button'                => array( 'label' => 'Button', 'roles' => array( 'text' => 'text', 'link' => 'link' ) ),
+        'title'                 => array( 'label' => 'Title', 'roles' => array( 'text' => 'text', 'link' => 'link' ) ),
+        'ux_text'               => array( 'label' => 'Text', 'roles' => array( 'text' => 'content' ) ),
+        'block'                 => array( 'label' => 'UX Block' ),
+        'ux_html'               => array( 'label' => 'HTML', 'code' => true ),
+        'message_box'           => array( 'label' => 'Message Box', 'roles' => array( 'text' => 'content', 'image' => 'bg' ) ),
+        'featured_box'          => array( 'label' => 'Icon Box', 'roles' => array( 'text' => 'content', 'image' => 'img', 'link' => 'link' ) ),
+        'accordion'             => array( 'label' => 'Accordion', 'roles' => array( 'text' => 'title' ) ),
+        'accordion-item'        => array( 'label' => 'Accordion Panel', 'roles' => array( 'text' => 'title' ), 'body' => true ),
+        'tabgroup'              => array( 'label' => 'Tabs', 'roles' => array( 'text' => 'title' ) ),
+        'tab'                   => array( 'label' => 'Tab Panel', 'roles' => array( 'text' => 'title' ), 'body' => true ),
+        'blog_posts'            => array( 'label' => 'Blog Posts' ),
+        'bullet_item'           => array( 'label' => 'Bullet Item', 'roles' => array( 'text' => 'text' ) ),
+        'col_grid'              => array( 'label' => 'Grid Item' ),
+        'divider'               => array( 'label' => 'Divider' ),
+        'follow'                => array( 'label' => 'Follow Icons', 'roles' => array( 'text' => 'title' ) ),
+        'gap'                   => array( 'label' => 'Gap' ),
+        'logo'                  => array( 'label' => 'Logo', 'roles' => array( 'image' => 'img', 'link' => 'link' ) ),
+        'map'                   => array( 'label' => 'Map', 'roles' => array( 'text' => 'content' ) ),
+        'page_header'           => array( 'label' => 'Page Header', 'roles' => array( 'text' => 'title', 'image' => 'bg' ) ),
+        'scroll_to'             => array( 'label' => 'Scroll To', 'roles' => array( 'text' => 'title' ) ),
+        'search'                => array( 'label' => 'Search Box' ),
+        'share'                 => array( 'label' => 'Share Icons', 'roles' => array( 'text' => 'title' ) ),
+        'team_member'           => array( 'label' => 'Team Member', 'roles' => array( 'text' => 'content', 'image' => 'img', 'link' => 'link' ) ),
+        'testimonial'           => array( 'label' => 'Testimonial', 'roles' => array( 'text' => 'content', 'image' => 'image' ) ),
+        'ux_banner_grid'        => array( 'label' => 'Banner Grid' ),
+        'ux_countdown'          => array( 'label' => 'Countdown' ),
+        'ux_gallery'            => array( 'label' => 'Gallery' ),
+        'ux_hotspot'            => array( 'label' => 'Hotspot', 'roles' => array( 'text' => 'text', 'link' => 'link' ) ),
+        'ux_image_box'          => array( 'label' => 'Image Box', 'roles' => array( 'text' => 'content', 'image' => 'img', 'link' => 'link' ) ),
+        'ux_instagram_feed'     => array( 'label' => 'Instagram Feed' ),
+        'ux_lottie'             => array( 'label' => 'Lottie', 'roles' => array( 'link' => 'link' ) ),
+        'ux_menu'               => array( 'label' => 'Menu' ),
+        'ux_menu_link'          => array( 'label' => 'Menu Link', 'roles' => array( 'text' => 'text', 'link' => 'link' ) ),
+        'ux_menu_title'         => array( 'label' => 'Menu Title', 'roles' => array( 'text' => 'text' ) ),
+        'ux_nav'                => array( 'label' => 'Navigation' ),
+        'ux_pages'              => array( 'label' => 'Pages' ),
+        'ux_payment_icons'      => array( 'label' => 'Payment Icons', 'roles' => array( 'link' => 'link' ) ),
+        'ux_portfolio'          => array( 'label' => 'Portfolio' ),
+        'ux_price_table'        => array( 'label' => 'Price Table', 'roles' => array( 'text' => 'title' ) ),
+        'ux_product_categories' => array( 'label' => 'Product Categories' ),
+        'ux_product_flip'       => array( 'label' => 'Product Flip Book' ),
+        'ux_products'           => array( 'label' => 'Products' ),
+        'ux_products_list'      => array( 'label' => 'Products List' ),
+        'ux_sidebar'            => array( 'label' => 'Widget Area' ),
+        'ux_stack'              => array( 'label' => 'Stack' ),
+        'ux_video'              => array( 'label' => 'Video' ),
+        'video_button'          => array( 'label' => 'Video Button' ),
     );
 
-    const ADDED_IN = array(
-        'title'     => array( 'rel' => '3.20.5' ),
-        'ux_banner' => array( 'link_aria_label' => '3.20.5' ),
-    );
+    const OTHER_TAGS = array( 'ux_gutenberg', 'ux_shortcode' );
 
-    const OTHER_TAGS = array(
-        'accordion', 'accordion-item', 'blog_posts', 'bullet_item', 'col_grid', 'divider',
-        'follow', 'gap', 'logo', 'map', 'page_header', 'scroll_to', 'search', 'share', 'tab',
-        'tabgroup', 'team_member', 'testimonial', 'ux_banner_grid', 'ux_countdown', 'ux_gallery',
-        'ux_hotspot', 'ux_image_box', 'ux_instagram_feed', 'ux_lottie', 'ux_menu', 'ux_menu_link',
-        'ux_menu_title', 'ux_nav', 'ux_pages', 'ux_payment_icons', 'ux_portfolio', 'ux_price_table',
-        'ux_product_categories', 'ux_product_flip', 'ux_products', 'ux_products_list', 'ux_sidebar',
-        'ux_stack', 'ux_video', 'video_button', 'ux_gutenberg', 'ux_shortcode',
-    );
+    private $element_reader;
+
+    private ?Flatsome_Registry $registry = null;
+
+    public function __construct( ?callable $element_reader = null, ?callable $save_filter = null ) {
+        parent::__construct( $save_filter );
+        $this->element_reader = $element_reader ?? array( Flatsome_Registry::class, 'load' );
+    }
 
     public function id(): string {
         return 'flatsome';
@@ -164,7 +162,18 @@ final class Flatsome_Adapter extends Shortcode_Adapter {
     }
 
     public function structure_rules(): ?Flatsome_Registry {
-        return new Flatsome_Registry( $this->version() );
+        return $this->registry();
+    }
+
+    private function registry(): Flatsome_Registry {
+        if ( null === $this->registry ) {
+            $this->registry = new Flatsome_Registry( ( $this->element_reader )() );
+        }
+        return $this->registry;
+    }
+
+    public function edit_refusal( object $post ): ?string {
+        return parent::edit_refusal( $post ) ?? ( $this->registry()->is_empty() ? self::NO_REGISTRY . ', so this layout can be read but not saved.' : null );
     }
 
     public function field_kinds(): array {
@@ -248,8 +257,12 @@ final class Flatsome_Adapter extends Shortcode_Adapter {
     }
 
     public function element_types(): array {
+        $this->require_registry();
         $types = array();
         foreach ( self::ELEMENTS as $tag => $element ) {
+            if ( ! $this->registry()->has( $tag ) ) {
+                continue;
+            }
             $entry = array(
                 'type'     => $tag,
                 'label'    => $element['label'],
@@ -264,37 +277,81 @@ final class Flatsome_Adapter extends Shortcode_Adapter {
     }
 
     public function element_fields( string $type ): ?array {
+        $this->require_registry();
         $element = self::ELEMENTS[ self::base_tag( $type ) ] ?? null;
-        if ( null === $element ) {
+        if ( null === $element || ! $this->registry()->has( $type ) ) {
             return null;
         }
+        $roles  = $element['roles'] ?? array();
         $fields = array();
-        if ( 'content' === ( $element['roles']['text'] ?? '' ) ) {
+        if ( 'content' === ( $roles['text'] ?? '' ) || ! empty( $element['body'] ) ) {
             $fields[] = array(
                 'name'  => 'content',
                 'kind'  => 'html',
                 'label' => 'Enclosed content',
             );
         }
-        $version = $this->version();
-        $added   = self::ADDED_IN[ self::base_tag( $type ) ] ?? array();
-        foreach ( preg_split( '/\s+/', trim( $element['fields'] ), -1, PREG_SPLIT_NO_EMPTY ) as $spec ) {
-            list( $name, $kind ) = explode( ':', $spec, 2 );
-            if ( isset( $added[ $name ] ) && '' !== $version && version_compare( $version, $added[ $name ], '<' ) ) {
-                continue;
-            }
-            $field = array(
-                'name'  => $name,
-                'kind'  => rtrim( $kind, '*' ),
-                'label' => '',
-            );
-            if ( '*' === substr( $kind, -1 ) ) {
-                $field['responsive'] = true;
-                $field['devices']    = array( $name, $name . '__md', $name . '__sm' );
-            }
-            $fields[] = $field;
+        foreach ( $this->registry()->options( $type ) as $name => $option ) {
+            $fields[] = self::field( $name, $option, ( $roles['link'] ?? '' ) === $name );
         }
         return $fields;
+    }
+
+    private static function field( string $name, array $option, bool $is_link ): array {
+        $config  = isset( $option['config'] ) && is_array( $option['config'] ) ? $option['config'] : array();
+        $values  = (array) ( empty( $option['options'] ) ? ( $config['options'] ?? array() ) : $option['options'] );
+        $default = $option['default'] ?? '';
+        $default = is_array( $default ) ? implode( ',', $default ) : (string) $default;
+        $field   = array(
+            'name'  => $name,
+            'kind'  => $is_link ? 'link' : ( self::OPTION_KINDS[ $option['type'] ?? '' ] ?? 'other' ),
+            'label' => isset( $option['heading'] ) && is_string( $option['heading'] ) ? $option['heading'] : '',
+        );
+        if ( 'select' === $field['kind'] && array() !== $values ) {
+            $field['options'] = array_values( array_diff( array_map( 'strval', array_keys( $values ) ), '' === $default ? array() : array( '' ) ) );
+        }
+        if ( 'gallery' === $field['kind'] || ! empty( $config['multiple'] ) ) {
+            $field['multiple'] = true;
+        }
+        if ( 'boolean' === $field['kind'] ) {
+            $field['on_value']  = 'true';
+            $field['off_value'] = 'true' === $default ? '0' : $default;
+        }
+        if ( '' !== $default ) {
+            $field['default'] = $default;
+        }
+        if ( ! empty( $option['conditions'] ) ) {
+            $field['condition'] = (string) $option['conditions'];
+        }
+        if ( ! empty( $option['responsive'] ) ) {
+            $field['responsive'] = true;
+            $field['devices']    = array( $name, $name . '__md', $name . '__sm' );
+        }
+        return $field;
+    }
+
+    public function field_refusal( array $item, string $field ): ?string {
+        $atts = $this->decoded_atts( $item['tag'], $item['atts'] );
+        if ( '' === ( $atts[ $field ] ?? '' ) ) {
+            return null;
+        }
+        if ( 'ux_menu_link' === $item['tag'] ) {
+            foreach ( array( 'link' => array( 'post', 'term' ), 'term' => array( 'post' ) )[ $field ] ?? array() as $source ) {
+                if ( ! empty( $atts[ $source ] ) ) {
+                    return sprintf( 'this menu link goes to its `%1$s` (%2$s), so its `%3$s` would not be used; set `%1$s` to "" with set_fields first.', $source, $atts[ $source ], $field );
+                }
+            }
+        }
+        if ( 'ux_hotspot' === $item['tag'] && 'product' === ( $atts['type'] ?? '' ) && in_array( $field, array( 'text', 'link' ), true ) ) {
+            return sprintf( 'this hotspot shows a product, so its `%s` would not be used; set `prod_id`, or `type` to "text" first.', $field );
+        }
+        return null;
+    }
+
+    private function require_registry(): void {
+        if ( $this->registry()->is_empty() ) {
+            throw new \RuntimeException( self::NO_REGISTRY . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
     }
 
     public static function base_tag( string $tag ): string {

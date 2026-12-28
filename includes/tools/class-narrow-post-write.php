@@ -27,20 +27,23 @@ final class Narrow_Post_Write {
             return array( 'response' => new \WP_REST_Response( array( 'code' => $refusal->get_error_code(), 'message' => $refusal->get_error_message() ), 403 ), 'wrote' => false );
         }
 
-        $matched = false;
-        $stopped = false;
-        $full    = static function ( $prepared ) use ( $before_full_save ) {
+        $menu_item = 'nav_menu_item' === $post_type;
+        $lent      = $menu_item ? self::lend_to_menu_item( $request ) : array();
+        $matched   = false;
+        $stopped   = false;
+        $full      = static function ( $prepared ) use ( $before_full_save ) {
             $refusal = null === $before_full_save ? null : $before_full_save();
             return $refusal instanceof \WP_Error ? $refusal : $prepared;
         };
-        $stop    = static function ( $prepared, $current ) use ( $request, $post_id, $post_type, $controller, $writer, $full, &$matched, &$stopped ) {
+        $stop      = static function ( $prepared, $current ) use ( $request, $post_id, $post_type, $controller, $writer, $full, $menu_item, $lent, &$matched, &$stopped ) {
             if ( $matched || $current !== $request ) {
                 return $prepared;
             }
             $matched = true;
             $given = array_merge( (array) $request->get_query_params(), (array) $request->get_body_params(), (array) $request->get_json_params() );
-            $sent = array_values( array_unique( array_merge( array_diff( array_keys( $given ), self::NOT_FIELDS ), Status_Field_Guard::taken_fields( $request ) ) ) );
-            if ( ! self::changes_no_column( $prepared, $post_id ) ) {
+            $sent = array_values( array_unique( array_merge( array_diff( array_keys( $given ), self::NOT_FIELDS, $lent ), Status_Field_Guard::taken_fields( $request ) ) ) );
+            $changes_nothing = $menu_item ? $prepared instanceof \stdClass && array( 'meta' ) === $sent : self::changes_no_column( $prepared, $post_id );
+            if ( ! $changes_nothing ) {
                 return $full( $prepared );
             }
             $before_meta = array_merge( self::BEFORE_META, self::taxonomy_fields( $post_type ) );
@@ -54,19 +57,24 @@ final class Narrow_Post_Write {
             $stopped = true;
             return new \WP_Error( self::STOPPED, 'Stopped before the post save.' );
         };
-        $menu_order = 'nav_menu_item' === $post_type && ! isset( $request['menu_order'] ) ? Menus\Menu_Item_Stored_Fields::stored_order( $post_id ) : null;
+        $menu_order = $menu_item && ! isset( $request['menu_order'] ) ? Menus\Menu_Item_Stored_Fields::stored_order( $post_id ) : null;
         $hook       = 'rest_pre_insert_' . $post_type;
         add_filter( $hook, $stop, PHP_INT_MAX, 2 );
         try {
-            $response = 'nav_menu_item' === $post_type
+            $response = $menu_item
                 ? Menus\Menu_Item_Stored_Fields::around(
                     static function () use ( $request ) {
                         return rest_do_request( $request );
-                    }
+                    },
+                    $request,
+                    $lent
                 )
                 : rest_do_request( $request );
         } finally {
             remove_filter( $hook, $stop, PHP_INT_MAX );
+            foreach ( $lent as $field ) {
+                unset( $request[ $field ] );
+            }
         }
 
         if ( ! $stopped ) {
@@ -79,6 +87,17 @@ final class Narrow_Post_Write {
             return array( 'response' => rest_convert_error_to_response( $written ), 'wrote' => true );
         }
         return array( 'response' => $writer->respond( $request, $post_id ), 'wrote' => true );
+    }
+
+    private static function lend_to_menu_item( \WP_REST_Request $request ): array {
+        $given = array_merge( (array) $request->get_query_params(), (array) $request->get_body_params(), (array) $request->get_json_params() );
+        if ( array( 'meta' ) !== array_values( array_diff( array_keys( $given ), self::NOT_FIELDS ) ) ) {
+            return array();
+        }
+        foreach ( Menus\Menu_Item_Stored_Fields::LENT as $field => $value ) {
+            $request->set_param( $field, $value );
+        }
+        return array_keys( Menus\Menu_Item_Stored_Fields::LENT );
     }
 
     private static function menu_order_kept( \WP_REST_Response $response, int $post_id, ?int $menu_order ): \WP_REST_Response {
@@ -193,6 +212,8 @@ final class Narrow_Post_Write {
                 return self::post_writer( $post_type );
             case 'WP_REST_Attachments_Controller':
                 return self::attachment_writer( $post_type );
+            case 'WP_REST_Menu_Items_Controller':
+                return self::menu_item_writer( $post_type );
             default:
                 return null;
         }
@@ -212,6 +233,16 @@ final class Narrow_Post_Write {
                     }
                 }
                 return $fields;
+            }
+        };
+    }
+
+    private static function menu_item_writer( string $post_type ): \WP_REST_Menu_Items_Controller {
+        return new class( $post_type ) extends \WP_REST_Menu_Items_Controller {
+            use Narrow_Post_Steps;
+
+            protected function beside_post_fields(): array {
+                return array( 'meta' );
             }
         };
     }

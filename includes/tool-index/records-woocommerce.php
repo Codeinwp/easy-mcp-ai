@@ -957,6 +957,20 @@ return array(
         'requires' => array(),
         'static' => true,
     ),
+    'Easy_MCP_AI\\Tools\\WooCommerce\\Delete_Product_Attribute' => array(
+        'name' => 'wp_wc_delete_product_attribute',
+        'category' => 'woocommerce',
+        'annotations' => array(
+            'title' => 'WooCommerce: Delete Product Attribute',
+            'readOnlyHint' => false,
+            'destructiveHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'manage_product_terms',
+        'requires' => array(),
+        'static' => false,
+    ),
     'Easy_MCP_AI\\Tools\\WooCommerce\\Set_Product_Attributes' => array(
         'name' => 'wp_wc_set_product_attributes',
         'category' => 'woocommerce',

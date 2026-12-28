@@ -38,7 +38,7 @@ class Get_Fields extends Base_Tool {
             'type'       => 'object',
             'properties' => array(
                 'post_id'      => array( 'type' => 'integer', 'description' => 'The ID of the post, page, or custom post type item to retrieve ACF fields from. Required unless options_page is sent.' ),
-                'post_type'    => array( 'type' => 'string',  'description' => 'REST base of the post type (e.g. "posts", "pages"). Defaults to "posts". A post_type slug is also accepted. Not used with options_page.', 'default' => 'posts' ),
+                'post_type'    => array( 'type' => 'string',  'description' => 'REST base of the post type (e.g. "posts", "pages"). Defaults to "posts". A post_type slug is also accepted, and is how to name a type hidden from the REST API that the CPT tools open. Not used with options_page.', 'default' => 'posts' ),
                 'options_page' => array( 'type' => 'string',  'description' => 'Slug of an ACF options page (e.g. "general-settings") to read instead of a post; send it without post_id.' . ( Post_Type_Tool_Hint::may_describe( 'wp_acf_list_field_groups' ) ? ' wp_acf_list_field_groups lists the slugs under options_pages.' : '' ) ),
             ),
         );
@@ -50,9 +50,15 @@ class Get_Fields extends Base_Tool {
         if ( null !== $page ) {
             return Acf_Options_Page::read( $page );
         }
-        $post_id   = $this->parse_required_id( $arguments['post_id'] ?? null, 'post_id' );
-        $post_type = ! empty( $arguments['post_type'] ) ? $this->acf_post_base( $arguments['post_type'] ) : 'posts';
-        return array( 'post_id' => $post_id, 'post_type' => $post_type )
-            + $this->acf_read( 'post', $post_id, $this->acf_post_route( $post_type, $post_id, 'get' ) );
+        $post_id = $this->parse_required_id( $arguments['post_id'] ?? null, 'post_id' );
+        return $this->with_acf_post(
+            $arguments,
+            $post_id,
+            'get',
+            function ( string $post_type, string $route ) use ( $post_id ): array {
+                return array( 'post_id' => $post_id, 'post_type' => $post_type )
+                    + $this->acf_read( 'post', $post_id, $route );
+            }
+        );
     }
 }

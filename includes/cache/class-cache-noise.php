@@ -51,5 +51,10 @@ final class Cache_Noise {
         'gd_system_polling_invalidation_id',
         'swcfpc_fc_ttl_registry',
         'swcfpc_preloader_lock',
+        'lws_optimize_sitemap_urls',
+        'lws_optimize_preload_is_ongoing',
+        'lws_optimize_cache_statistics',
+        'berqwp_recently_optimized',
+        'bwp_require_flush_cache',
     );
 }

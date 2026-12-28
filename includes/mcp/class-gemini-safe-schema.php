@@ -30,7 +30,7 @@ class Gemini_Safe_Schema {
     }
 
     public static function is_uncoercible_path( $path ) {
-        if ( self::UNCOERCIBLE_PATH === $path ) {
+        if ( 0 === strpos( $path, self::UNCOERCIBLE_PATH ) ) {
             return true;
         }
         foreach ( explode( '.', $path ) as $segment ) {
@@ -303,6 +303,24 @@ class Gemini_Safe_Schema {
         return true;
     }
 
+    private static function any_of_members( array $node, string $path ): array {
+        if ( '' === $path || ! is_array( $node['type'] ?? null )
+            || array_intersect_key( $node, array_flip( array( 'enum', 'const', 'anyOf', 'oneOf', 'allOf', 'not' ) ) ) ) {
+            return array();
+        }
+        $members = array();
+        foreach ( $node['type'] as $type ) {
+            if ( ! in_array( $type, self::SCHEMA_TYPES, true ) ) {
+                return array();
+            }
+            if ( 'null' !== $type && ! in_array( $type, $members, true ) ) {
+                $members[] = $type;
+            }
+        }
+        $text_or_structure = in_array( 'string', $members, true ) && array_intersect( array( 'array', 'object' ), $members );
+        return count( $members ) > 1 && ( $text_or_structure || in_array( 'null', $node['type'], true ) ) ? $members : array();
+    }
+
     private static function with_allowed_values( $description, array $members ): string {
         $values = array_map(
             static function ( $member ) {
@@ -368,9 +386,18 @@ class Gemini_Safe_Schema {
 
     private const SCHEMA_TYPES = array( 'string', 'number', 'integer', 'boolean', 'array', 'object', 'null' );
 
+    private const TYPE_KEYWORDS = array(
+        'object'  => array( 'properties', 'required', 'additionalProperties', 'patternProperties', 'dependentSchemas', 'minProperties', 'maxProperties', 'propertyOrdering' ),
+        'array'   => array( 'items', 'minItems', 'maxItems' ),
+        'string'  => array( 'minLength', 'maxLength', 'pattern', 'format' ),
+        'number'  => array( 'minimum', 'maximum' ),
+        'integer' => array( 'minimum', 'maximum' ),
+        'boolean' => array(),
+    );
+
     const UNCOERCIBLE_PATH = "\0uncoercible";
 
-    private const CALL_TIME_KINDS = array( 'stringify_enum', 'string_union', 'unaddressable_property_name' );
+    private const CALL_TIME_KINDS = array( 'stringify_enum', 'string_union' );
 
     private static function collect_defs( array $schema ) {
         $defs = array();
@@ -469,6 +496,32 @@ class Gemini_Safe_Schema {
 
         unset( $node['$defs'], $node['definitions'] );
 
+        $members = self::any_of_members( $node, $path );
+        if ( array() !== $members ) {
+            if ( $ref_unresolved ) {
+                unset( $node['additionalProperties'] );
+            }
+            $union = array_intersect_key( $node, array_flip( array( 'title', 'description', 'nullable', 'default', 'example' ) ) );
+            foreach ( self::TEXT_KEYWORDS as $keyword ) {
+                if ( isset( $union[ $keyword ] ) && ! is_string( $union[ $keyword ] ) ) {
+                    unset( $union[ $keyword ] );
+                }
+            }
+            if ( in_array( 'null', $node['type'], true ) ) {
+                $union['nullable'] = true;
+            }
+            foreach ( $members as $member ) {
+                $branch           = array_intersect_key( $node, array_flip( self::TYPE_KEYWORDS[ $member ] ) );
+                $union['anyOf'][] = self::walk( array( 'type' => $member ) + $branch, $path, $map, $defs, $depth, $ancestors, $budget );
+            }
+            if ( in_array( 'array', $members, true ) ) {
+                foreach ( array_keys( $map[ $path ] ?? array() ) as $index ) {
+                    $map[ $path ][ $index ]['or_list'] = true;
+                }
+            }
+            return $union;
+        }
+
         if ( array_key_exists( 'additionalProperties', $node ) ) {
             $ap = $node['additionalProperties'];
             if ( false === $ap ) {
@@ -485,7 +538,8 @@ class Gemini_Safe_Schema {
                 }
 
                 if ( ! $has_dynamic_keys ) {
-                    $map[ $path ][] = array( 'kind' => 'drop_additional_properties', 'allowed_keys' => $allowed_keys );
+                    $takes_list = isset( $node['type'] ) ? in_array( 'array', (array) $node['type'], true ) : isset( $node['items'] ) || ! isset( $node['properties'] );
+                    $map[ $path ][] = array( 'kind' => 'drop_additional_properties', 'allowed_keys' => $allowed_keys ) + ( $takes_list ? array( 'or_list' => true ) : array() );
                 }
             }
             unset( $node['additionalProperties'] );
@@ -619,13 +673,12 @@ class Gemini_Safe_Schema {
                 $ambiguous = self::is_ambiguous_property_name( (string) $name );
 
                 if ( $ambiguous ) {
-                    $discard = array();
-                    $node['properties'][ $name ] = self::walk( $sub, self::UNCOERCIBLE_PATH, $discard, $defs, $depth + 1, $ancestors, $budget );
-                    if ( array() !== $discard ) {
-                        $map[ self::UNCOERCIBLE_PATH ][] = array(
-                            'kind'     => 'unaddressable_property_name',
-                            'property' => (string) $name,
-                        );
+                    $inside = array();
+                    $node['properties'][ $name ] = self::walk( $sub, self::UNCOERCIBLE_PATH, $inside, $defs, $depth + 1, $ancestors, $budget );
+                    foreach ( $inside as $descriptors ) {
+                        foreach ( $descriptors as $descriptor ) {
+                            $map[ self::UNCOERCIBLE_PATH ][] = $descriptor;
+                        }
                     }
                     continue;
                 }
@@ -743,7 +796,7 @@ class Gemini_Safe_Schema {
             foreach ( $transforms as $transform ) {
                 if ( 'drop_additional_properties' === $transform['kind'] ) {
                     $arguments = self::apply_at_path( $arguments, $path, function ( $value ) use ( $transform ) {
-                        if ( ! is_array( $value ) ) {
+                        if ( ! is_array( $value ) || ( isset( $transform['or_list'] ) && self::is_list_array( $value ) ) ) {
                             return $value;
                         }
                         return array_intersect_key( $value, array_flip( $transform['allowed_keys'] ) );

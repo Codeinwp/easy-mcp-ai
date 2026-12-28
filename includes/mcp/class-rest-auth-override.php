@@ -18,6 +18,10 @@ class Rest_Auth_Override {
 
     const CLEARED_STATUS = 401;
 
+    const MISREAD_TOKEN_CODES = array(
+        'simple_jwt_login_middleware_error',
+    );
+
     const OBSERVED_GLOBAL = 'easy_mcp_ai_rest_auth_seen';
 
     public static function register() {
@@ -61,8 +65,12 @@ class Rest_Auth_Override {
         if ( ! self::is_own_route( $route ) ) {
             return $result;
         }
-        if ( in_array( (string) $result->get_error_code(), self::PRESERVED_ERROR_CODES, true ) ) {
+        $code = (string) $result->get_error_code();
+        if ( in_array( $code, self::PRESERVED_ERROR_CODES, true ) ) {
             return $result;
+        }
+        if ( in_array( $code, self::MISREAD_TOKEN_CODES, true ) ) {
+            return null;
         }
         if ( self::CLEARED_STATUS !== self::error_status( $result ) ) {
             return $result;
@@ -80,7 +88,7 @@ class Rest_Auth_Override {
 
     public static function is_own_route( $route ) {
         $route = '/' . ltrim( (string) $route, '/' );
-        return 0 === strpos( $route, self::ROUTE_PREFIX );
+        return 0 === stripos( $route, self::ROUTE_PREFIX );
     }
 
     public static function current_route() {

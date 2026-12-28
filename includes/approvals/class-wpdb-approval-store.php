@@ -20,6 +20,7 @@ class Wpdb_Approval_Store implements Approval_Store {
         'decided_by' => '%d', 'decided_at' => '%s', 'decision_via' => '%s', 'audit_id' => '%d',
         'executed_audit_id' => '%d', 'result' => '%s', 'signature' => '%s', 'created_at' => '%s',
         'expires_at' => '%s', 'consumed_at' => '%s',
+        'grant_id' => '%s', 'grant_shape' => '%s', 'grant_until' => '%s', 'grant_uses' => '%d',
     );
 
     private function table() {
@@ -56,6 +57,16 @@ class Wpdb_Approval_Store implements Approval_Store {
             (string) $identity['auth_source'], (int) $identity['token_id'], $client, (int) $identity['wp_user_id'], (string) $tool_name, (string) $args_hash, (string) $status
         ), ARRAY_A );
         return is_array( $row ) ? $row : null;
+    }
+
+    public function find_pending( array $identity, $now, $limit ) {
+        global $wpdb;
+        $client = isset( $identity['oauth_client_id'] ) && is_string( $identity['oauth_client_id'] ) ? $identity['oauth_client_id'] : '';
+        $rows   = $wpdb->get_results( $wpdb->prepare(
+            "SELECT * FROM `{$this->table()}` WHERE auth_source = %s AND token_id = %d AND COALESCE(oauth_client_id, '') = %s AND wp_user_id = %d AND status = 'pending' AND expires_at > %s AND tool_name <> %s ORDER BY id ASC LIMIT %d",
+            (string) $identity['auth_source'], (int) $identity['token_id'], $client, (int) $identity['wp_user_id'], (string) $now, \Easy_MCP_AI\Feedback\Feedback_Queue::ROW_TOOL, (int) $limit
+        ), ARRAY_A );
+        return is_array( $rows ) ? array_values( $rows ) : array();
     }
 
     public function decide( $approval_id, $status, $decided_by, $decision_via, $now ) {
@@ -165,6 +176,53 @@ class Wpdb_Approval_Store implements Approval_Store {
             $deleted += \delete_option( (string) $name ) ? 1 : 0;
         }
         return $deleted;
+    }
+
+    public function start_grant( $approval_id, $shape, $until ) {
+        global $wpdb;
+        $affected = $wpdb->query( $wpdb->prepare(
+            "UPDATE `{$this->table()}` SET grant_shape = %s, grant_until = %s, grant_uses = 0 WHERE approval_id = %s AND status = 'approved' AND grant_until IS NULL",
+            (string) $shape, (string) $until, (string) $approval_id
+        ) );
+        return 1 === (int) $affected;
+    }
+
+    public function find_grants( array $identity, $tool_name, $now, $limit ) {
+        global $wpdb;
+        $client = isset( $identity['oauth_client_id'] ) && is_string( $identity['oauth_client_id'] ) ? $identity['oauth_client_id'] : '';
+        $rows   = $wpdb->get_results( $wpdb->prepare(
+            "SELECT * FROM `{$this->table()}` WHERE auth_source = %s AND token_id = %d AND COALESCE(oauth_client_id, '') = %s AND wp_user_id = %d AND tool_name = %s AND grant_until > %s AND status <> 'denied' ORDER BY id DESC LIMIT %d",
+            (string) $identity['auth_source'], (int) $identity['token_id'], $client, (int) $identity['wp_user_id'], (string) $tool_name, (string) $now, (int) $limit
+        ), ARRAY_A );
+        return is_array( $rows ) ? array_values( $rows ) : array();
+    }
+
+    public function use_grant( $approval_id, $until, $now, $max ) {
+        global $wpdb;
+        $affected = $wpdb->query( $wpdb->prepare(
+            "UPDATE `{$this->table()}` SET grant_uses = grant_uses + 1 WHERE approval_id = %s AND grant_until = %s AND grant_until > %s AND grant_uses < %d AND status <> 'denied'",
+            (string) $approval_id, (string) $until, (string) $now, (int) $max
+        ) );
+        return 1 === (int) $affected;
+    }
+
+    public function stop_grant( $approval_id, $now ) {
+        global $wpdb;
+        $affected = $wpdb->query( $wpdb->prepare(
+            "UPDATE `{$this->table()}` SET grant_until = %s WHERE approval_id = %s AND grant_until > %s",
+            (string) $now, (string) $approval_id, (string) $now
+        ) );
+        return 1 === (int) $affected;
+    }
+
+    public function find_granted( array $grant, $limit ) {
+        global $wpdb;
+        $client = isset( $grant['oauth_client_id'] ) && is_string( $grant['oauth_client_id'] ) ? $grant['oauth_client_id'] : '';
+        $rows   = $wpdb->get_results( $wpdb->prepare(
+            "SELECT * FROM `{$this->table()}` WHERE auth_source = %s AND token_id = %d AND COALESCE(oauth_client_id, '') = %s AND wp_user_id = %d AND grant_id = %s AND decision_via = 'grant' ORDER BY id ASC LIMIT %d",
+            (string) $grant['auth_source'], (int) $grant['token_id'], $client, (int) $grant['wp_user_id'], (string) $grant['approval_id'], (int) $limit
+        ), ARRAY_A );
+        return is_array( $rows ) ? array_values( $rows ) : array();
     }
 
     public function update( $approval_id, array $fields ) {

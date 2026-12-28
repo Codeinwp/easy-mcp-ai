@@ -79,9 +79,9 @@ final class Term_Meta_Handler extends Meta_Command {
         throw new \LogicException( 'term meta delete is Adapters\\Term_Meta_Adapter.' );
     }
 
-    protected function pods_object( $object_id ): ?array {
+    protected function field_owner( $object_id ): ?array {
         $term = self::term( $object_id );
-        return null === $term ? null : array( 'term', (string) $term->taxonomy );
+        return null === $term ? null : array( 'term', (string) $term->taxonomy, (int) $term->term_id );
     }
 
     public static function term( $object_id ): ?object {

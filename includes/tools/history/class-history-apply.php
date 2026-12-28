@@ -6,6 +6,7 @@ use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\History\Change_Log_Repository;
 use Easy_MCP_AI\History\Rebuild_Planner;
 use Easy_MCP_AI\MCP\Html_Loss_Guard;
+use Easy_MCP_AI\Tools\Tablepress\Tablepress_Store;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -430,8 +431,15 @@ class History_Apply extends Base_Tool {
                 $planner->remember_new_id( $plan['new_id_kind'], (int) $row['object_id'], $new_id );
                 $entry['new_id'] = $new_id;
             }
-            foreach ( 'post' === $row['object_type'] ? self::filtered_fields( $arguments, 0 === $index ? $new_id : null ) : array() as $field ) {
-                $entry['not_restored'][ $field ] = __( 'WordPress filtered HTML out of it, because this account cannot post unfiltered HTML', 'easy-mcp-ai' );
+            $is_table = 'post' === $row['object_type'] && Tablepress_Store::POST_TYPE === ( $row['object_subtype'] ?? '' );
+            foreach ( 'post' === $row['object_type'] && ! $is_table ? self::filtered_fields( $arguments, 0 === $index ? $new_id : null ) : array() as $field ) {
+                $entry['not_restored'][ $field ] = \Easy_MCP_AI\Auth\Role_Ceiling::refuses( (int) get_current_user_id(), 'unfiltered_html' )
+                    ? __( 'WordPress filtered HTML out of it, because this connection is limited to a role that cannot post unfiltered HTML', 'easy-mcp-ai' )
+                    : __( 'WordPress filtered HTML out of it, because this account cannot post unfiltered HTML', 'easy-mcp-ai' );
+                $entry['partial']                = true;
+            }
+            foreach ( $is_table ? array_intersect( $plan['restore_fields'], Tablepress_Store::post_fields( (array) ( $payload['stored_differently'] ?? array() ) ) ) : array() as $field ) {
+                $entry['not_restored'][ $field ] = __( 'it was stored in another form than recorded', 'easy-mcp-ai' );
                 $entry['partial']                = true;
             }
             if ( isset( $call['ignored_key'] ) && in_array( $call['ignored_key'], (array) ( $payload['ignored_keys'] ?? array() ), true ) ) {

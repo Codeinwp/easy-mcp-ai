@@ -2,19 +2,40 @@
 
 namespace Easy_MCP_AI\Meta;
 
+use Easy_MCP_AI\Tools\Menus\Menu_Item_Meta_Writes;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
 final class Unregistered_Meta {
 
-    const CORE_KEYS = array( '_edit_lock', '_edit_last', '_thumbnail_id', '_encloseme', '_pingme' );
+    const CORE_KEYS = array(
+        '_edit_lock',
+        '_edit_last',
+        '_thumbnail_id',
+        '_encloseme',
+        '_pingme',
+        ...Menu_Item_Meta_Writes::CORE_KEYS,
+        Menu_Item_Meta_Writes::ORPHAN_KEY,
+        '_wp_admin_notified',
+        '_wp_attached_file',
+        '_wp_desired_post_slug',
+        '_wp_font_face_file',
+        '_wp_ignored_hooked_blocks',
+        '_wp_old_date',
+        '_wp_old_slug',
+        '_wp_page_template',
+        '_wp_sideloaded_file',
+        '_wp_suggested_privacy_policy_content',
+        '_wp_user_notified',
+    );
 
-    const CORE_PREFIXES = array( '_wp_', '_menu_item_' );
+    const CORE_PREFIXES = array( '_wp_attachment_', '_wp_trash_meta_', '_wp_user_request_' );
 
     const INTEGRATION_POST_TYPES = array(
-        'product'           => array( 'WooCommerce', 'wp_wc_update_product' ),
-        'product_variation' => array( 'WooCommerce', 'wp_wc_update_product_variation' ),
+        'product'           => array( 'WooCommerce', 'wp_wc_update_product', 'meta_data' ),
+        'product_variation' => array( 'WooCommerce', 'wp_wc_update_product_variation', 'meta_data' ),
         'tribe_events'      => array( 'The Events Calendar', 'wp_tec_update_event' ),
         'tribe_venue'       => array( 'The Events Calendar', '' ),
         'tribe_organizer'   => array( 'The Events Calendar', '' ),
@@ -43,17 +64,29 @@ final class Unregistered_Meta {
 
     const MSG_CORE ='"%s" is WordPress\'s own bookkeeping, which this tool does not write. Set the post\'s own fields instead (featured_media, template).';
 
+    const MSG_MENU_ITEM = '"%1$s" is how WordPress stores a menu item\'s own fields, so it is not written as meta%2$s.';
+
     const MSG_INTEGRATION = '"%1$s" was not written: %2$s keeps more than post meta for this item%3$s.';
 
-    const MSG_NO_CUSTOM_FIELDS = '"%1$s" was not written: post type %2$s does not support custom fields, so the REST API carries no meta for it.';
+    const MSG_NO_CUSTOM_FIELDS = '"%1$s" was not written: post type %2$s does not support custom fields, and it is a WordPress type or its REST controller is not WordPress\'s own, so the REST API carries no meta for it.';
+
+    const ESTATIK_TYPE = 'properties';
 
     const MSG_PROTECTED = '"%s" starts with an underscore, a protected key nothing registers: only administrators (manage_options) can write it.';
 
-    const MSG_VALUE = '"%1$s" was not written: a key nothing registers takes a text value (or a number), and %2$s was sent.';
+    const MSG_VALUE = '"%1$s" was not written: a key nothing registers takes text, a number, an array or an object, and %2$s was sent.';
+
+    const MSG_ARRAY = '"%s" was not written: only administrators (manage_options) can write an array or object to a key nothing registers.';
 
     const MSG_ROWS = '"%1$s" was not written: it has %2$d values on this post, and this tool would overwrite them all with one.';
 
     const MSG_STORED = '"%1$s" was not written: its value on this post is %2$s, not text, and this tool would replace it with text.';
+
+    const MSG_SEND_ARRAY = ' Send the whole value as an array or object, not as text.';
+
+    const MSG_STORED_TEXT = '"%1$s" was not written: its value on this post is %2$s, and an array or object was sent. Send the kind of value it holds.';
+
+    const MSG_STORED_OBJECT = '"%s" was not written: its value on this post holds a PHP object, which this tool cannot write back.';
 
     public static function plan( int $post_id, array $meta ): array {
         $plan = array(
@@ -68,7 +101,8 @@ final class Unregistered_Meta {
         $rest_names = self::rest_names( $type );
         $registered = self::registered_keys( $type );
         $stored     = array_map( 'strval', array_keys( (array) get_post_meta( $post_id ) ) );
-        $known      = array_merge( array_keys( $rest_names ), array_keys( $registered ), self::provider_field_names(), $stored );
+        $filtered   = array_merge( Meta_Key_Rule::filtered_keys( 'post', $type, 'auth' ), Meta_Key_Rule::filtered_keys( 'post', $type, 'sanitize' ) );
+        $known      = array_merge( array_keys( $rest_names ), array_keys( $registered ), $filtered, self::provider_field_names(), $stored );
         $context    = array(
             'post_id'    => $post_id,
             'type'       => $type,
@@ -83,7 +117,7 @@ final class Unregistered_Meta {
             }
             $why = self::why_not( $key, $value, $context );
             if ( null === $why ) {
-                $plan['open'][ $key ] = is_string( $value ) ? $value : (string) $value;
+                $plan['open'][ $key ] = is_array( $value ) ? $value : (string) $value;
             } elseif ( '' !== $why ) {
                 $plan['skipped'][ $key ] = $why;
             }
@@ -91,14 +125,14 @@ final class Unregistered_Meta {
         return self::without_same_call_spellings( $plan );
     }
 
-    public static function run( callable $call, int $post_id, array $keys ) {
-        $post   = array() === $keys ? null : get_post( $post_id );
+    public static function run( callable $call, int $post_id, array $open ) {
+        $post   = array() === $open ? null : get_post( $post_id );
         $type   = is_object( $post ) && ! empty( $post->post_type ) ? (string) $post->post_type : '';
         $opened = array();
         try {
             if ( '' !== $type && function_exists( 'register_post_meta' ) ) {
-                foreach ( $keys as $key ) {
-                    self::open( $type, (string) $key, $post_id, $opened );
+                foreach ( $open as $key => $value ) {
+                    self::open( $type, (string) $key, self::registration( $post_id, is_array( $value ) ), $opened );
                 }
             }
             return $call();
@@ -109,7 +143,7 @@ final class Unregistered_Meta {
         }
     }
 
-    private static function open( string $type, string $key, int $post_id, array &$opened ): void {
+    private static function open( string $type, string $key, array $args, array &$opened ): void {
         $seen  = null;
         $saved = false;
         $last  = static function ( $args, $defaults, $object_type, $meta_key ) use ( $key, &$seen ) {
@@ -132,7 +166,7 @@ final class Unregistered_Meta {
         };
         add_filter( 'register_meta_args', $last, PHP_INT_MAX, 4 );
         try {
-            $saved = register_post_meta( $type, $key, self::registration( $post_id ) );
+            $saved = register_post_meta( $type, $key, $args );
         } finally {
             remove_filter( 'register_meta_args', $last, PHP_INT_MAX );
             if ( is_array( $seen ) ) {
@@ -223,22 +257,41 @@ final class Unregistered_Meta {
         if ( null !== $pods ) {
             return $pods;
         }
+        $ase = Ase_Fields::refusal( 'post', $post_id, $key, false );
+        if ( null !== $ase ) {
+            return $ase;
+        }
         if ( self::is_core_key( $lower ) ) {
-            return sprintf( self::MSG_CORE, $key );
+            return self::core_refusal( $key, $lower );
+        }
+        $elementor = \Easy_MCP_AI\Builders\Elementor_Template_Meta::refusal( $key, $value );
+        if ( null !== $elementor ) {
+            return $elementor;
         }
         if ( isset( self::INTEGRATION_POST_TYPES[ $type ] ) ) {
             return self::item_refusal( $type, $key, $post_id );
         }
-        if ( ! post_type_supports( $type, 'custom-fields' ) ) {
+        if ( self::ESTATIK_TYPE === $type && function_exists( 'es_get_property' ) ) {
+            $use = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_use( 'wp_estatik_update_property' ) ? '; write it with wp_estatik_update_property' : '';
+            return sprintf( self::MSG_INTEGRATION, $key, 'Estatik', $use );
+        }
+        $owned = Wprm_Recipe_Meta::refusal( $type, $key ) ?? \Easy_MCP_AI\Tools\Mailster_Campaigns::meta_refusal( $type, $key );
+        if ( null !== $owned ) {
+            return $owned;
+        }
+        if ( ! Custom_Fields_Opening::carries_meta( $type ) ) {
             return sprintf( self::MSG_NO_CUSTOM_FIELDS, $key, $type );
         }
         if ( is_protected_meta( $key, 'post' ) && ! current_user_can( 'manage_options' ) ) {
             return sprintf( self::MSG_PROTECTED, $key );
         }
-        if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) ) {
+        if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) && ! is_array( $value ) ) {
             return sprintf( self::MSG_VALUE, $key, self::describe( $value ) );
         }
-        $stored = self::stored_refusal( $post_id, $key );
+        if ( is_array( $value ) && ! current_user_can( 'manage_options' ) ) {
+            return sprintf( self::MSG_ARRAY, $key );
+        }
+        $stored = self::stored_refusal( $post_id, $key, is_array( $value ) );
         if ( null !== $stored ) {
             return $stored;
         }
@@ -254,7 +307,7 @@ final class Unregistered_Meta {
         if ( 'gp_elements' === $type && ! \Easy_MCP_AI\Tools\GeneratePress\GP_Elements::tools_write( $key, $post_id ) ) {
             return sprintf( self::MSG_INTEGRATION, $key, $plugin, '; set it on GP Premium\'s Elements screen' );
         }
-        $use = '' !== $tool && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_use( $tool ) ? '; write it with ' . $tool : '';
+        $use = '' !== $tool && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_use( $tool ) ? '; write it with ' . $tool . ( isset( self::INTEGRATION_POST_TYPES[ $type ][2] ) ? ' (a custom field in its ' . self::INTEGRATION_POST_TYPES[ $type ][2] . ')' : '' ) : '';
         return sprintf( self::MSG_INTEGRATION, $key, $plugin, $use );
     }
 
@@ -266,15 +319,38 @@ final class Unregistered_Meta {
         return $reason . sprintf( self::MSG_SEND, $target );
     }
 
-    private static function stored_refusal( int $post_id, string $key ): ?string {
+    private static function stored_refusal( int $post_id, string $key, bool $array_sent ): ?string {
         $values = (array) get_post_meta( $post_id, $key, false );
         if ( count( $values ) > 1 ) {
             return sprintf( self::MSG_ROWS, $key, count( $values ) );
         }
-        if ( 1 === count( $values ) && ! is_string( reset( $values ) ) ) {
-            return sprintf( self::MSG_STORED, $key, self::describe( reset( $values ) ) );
+        $stored = array() === $values ? '' : reset( $values );
+        if ( '' === $stored ) {
+            return null;
         }
-        return null;
+        if ( self::holds_object( $stored ) ) {
+            return sprintf( self::MSG_STORED_OBJECT, $key );
+        }
+        if ( $array_sent ) {
+            return is_array( $stored ) ? null : sprintf( self::MSG_STORED_TEXT, $key, self::describe( $stored ) );
+        }
+        if ( is_string( $stored ) ) {
+            return null;
+        }
+        return sprintf( self::MSG_STORED, $key, self::describe( $stored ) )
+            . ( is_array( $stored ) && current_user_can( 'manage_options' ) ? self::MSG_SEND_ARRAY : '' );
+    }
+
+    public static function holds_object( $value ): bool {
+        $leaves = array( $value );
+        $found  = false;
+        array_walk_recursive(
+            $leaves,
+            static function ( $leaf ) use ( &$found ): void {
+                $found = $found || is_object( $leaf );
+            }
+        );
+        return $found;
     }
 
     private static function without_same_call_spellings( array $plan ): array {
@@ -294,15 +370,15 @@ final class Unregistered_Meta {
         return $plan;
     }
 
-    private static function registration( int $post_id ): array {
+    private static function registration( int $post_id, bool $is_array ): array {
         return array(
-            'type'          => 'string',
+            'type'          => $is_array ? 'object' : 'string',
             'single'        => true,
-            'show_in_rest'  => true,
-            'auth_callback' => static function ( $allowed, $meta_key, $object_id, $user_id ) use ( $post_id ): bool {
+            'show_in_rest'  => $is_array ? array( 'schema' => array( 'type' => 'object', 'additionalProperties' => true ) ) : true,
+            'auth_callback' => static function ( $allowed, $meta_key, $object_id, $user_id ) use ( $post_id, $is_array ): bool {
                 return (int) $object_id === $post_id
                     && user_can( (int) $user_id, 'edit_post', (int) $object_id )
-                    && ( ! is_protected_meta( (string) $meta_key, 'post' ) || user_can( (int) $user_id, 'manage_options' ) );
+                    && ( ( ! $is_array && ! is_protected_meta( (string) $meta_key, 'post' ) ) || user_can( (int) $user_id, 'manage_options' ) );
             },
         );
     }
@@ -347,14 +423,14 @@ final class Unregistered_Meta {
     }
 
     private static function has_auth_filter( string $key, string $type ): bool {
-        return (bool) has_filter( "auth_post_meta_{$key}_for_{$type}" ) || (bool) has_filter( "auth_post_meta_{$key}" );
+        return (bool) has_filter( "auth_post_meta_{$key}_for_{$type}" ) || (bool) has_filter( "auth_post_meta_{$key}" ) || (bool) has_filter( "auth_post_{$type}_meta_{$key}" );
     }
 
     private static function has_sanitize_filter( string $key, string $type ): bool {
         return (bool) has_filter( "sanitize_post_meta_{$key}_for_{$type}" ) || (bool) has_filter( "sanitize_post_meta_{$key}" );
     }
 
-    private static function is_acf_field( string $key, int $post_id ): bool {
+    public static function is_acf_field( string $key, int $post_id ): bool {
         if ( ! function_exists( 'acf_get_field' ) ) {
             return false;
         }
@@ -366,7 +442,7 @@ final class Unregistered_Meta {
             if ( is_array( acf_get_field( $name ) ) ) {
                 return true;
             }
-            $reference = function_exists( 'acf_get_reference' ) ? acf_get_reference( $name, $post_id ) : null;
+            $reference = $post_id > 0 && function_exists( 'acf_get_reference' ) ? acf_get_reference( $name, $post_id ) : null;
             if ( is_string( $reference ) && '' !== $reference && is_array( acf_get_field( $reference ) ) ) {
                 return true;
             }
@@ -374,7 +450,16 @@ final class Unregistered_Meta {
         return false;
     }
 
-    private static function is_core_key( string $lower ): bool {
+    private static function core_refusal( string $key, string $lower ): string {
+        if ( 0 !== strpos( $lower, '_menu_item_' ) ) {
+            return sprintf( self::MSG_CORE, $key );
+        }
+        $settable = ! in_array( $lower, array( '_menu_item_xfn', Menu_Item_Meta_Writes::ORPHAN_KEY ), true );
+        $use      = $settable && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_use( 'wp_update_menu_item' ) ? '; wp_update_menu_item sets it with its url, target, classes, parent, object_type, object and object_id arguments' : '';
+        return sprintf( self::MSG_MENU_ITEM, $key, $use );
+    }
+
+    public static function is_core_key( string $lower ): bool {
         if ( in_array( $lower, self::CORE_KEYS, true ) ) {
             return true;
         }
@@ -386,15 +471,18 @@ final class Unregistered_Meta {
         return false;
     }
 
-    private static function describe( $value ): string {
+    public static function describe( $value ): string {
         if ( null === $value ) {
             return 'null';
         }
         if ( is_bool( $value ) ) {
             return $value ? 'true' : 'false';
         }
-        if ( is_array( $value ) || is_object( $value ) ) {
+        if ( is_array( $value ) ) {
             return 'an array or object';
+        }
+        if ( is_string( $value ) ) {
+            return 'text';
         }
         return is_int( $value ) || is_float( $value ) ? 'a number' : 'a ' . gettype( $value );
     }

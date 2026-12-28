@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\OAuth;
 
 use Easy_MCP_AI\Config;
+use Easy_MCP_AI\MCP\Public_Path;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -57,7 +58,7 @@ final class Client_Metadata_Support {
     }
 
     public static function advertised(): bool {
-        return 'advertised' === self::status()['reason'];
+        return 'advertised' === self::status()['reason'] && ( ! Public_Path::is_short_request() || Public_Path::short_path() === self::state()['short'] );
     }
 
     public static function status(): array {
@@ -122,13 +123,19 @@ final class Client_Metadata_Support {
         $passed  = $passed && array() !== $results;
         $sign_in = $passed ? Client_Metadata_Reach::check( (string) array_key_first( $results ) ) + array( 'rules' => Client_Metadata_Reach::REFUSER_RULES ) : self::SIGN_IN_NOT_RUN;
 
+        $short = 'reached' === $sign_in['outcome'] ? Public_Path::short_path() : '';
+        if ( '' !== $short && ! Client_Metadata_Reach::reaches_short_address( (string) array_key_first( $results ) ) ) {
+            $short = '';
+        }
+
         $tested_at = time();
         self::change(
-            static function ( array $now ) use ( $tested_at, $passed, $results, $sign_in ): array {
+            static function ( array $now ) use ( $tested_at, $passed, $results, $sign_in, $short ): array {
                 $now['probe_at'] = $tested_at;
                 $now['probe_ok'] = $passed;
                 $now['results']  = $results;
                 $now['sign_in']  = $sign_in;
+                $now['short']    = $short;
                 if ( $passed ) {
                     $now['failures'] = 0;
                 }
@@ -193,6 +200,7 @@ final class Client_Metadata_Support {
             'probe_ok' => isset( $raw['probe_ok'] ) && true === $raw['probe_ok'],
             'results'  => array(),
             'sign_in'  => self::validated_sign_in( $raw['sign_in'] ?? null ),
+            'short'    => isset( $raw['short'] ) && is_string( $raw['short'] ) ? $raw['short'] : '',
             'failures' => isset( $raw['failures'] ) && is_int( $raw['failures'] ) && $raw['failures'] > 0 ? $raw['failures'] : 0,
         );
         if ( isset( $raw['results'] ) && is_array( $raw['results'] ) ) {

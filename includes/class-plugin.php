@@ -63,8 +63,9 @@ class Plugin {
         \add_action( 'easy_mcp_ai_search_replace_tick', array( __CLASS__, 'run_search_replace_tick' ), 10, 1 );
         \add_action( 'plugins_loaded', array( 'Easy_MCP_AI\Activator', 'maybe_upgrade' ) );
         \add_action( 'plugins_loaded', array( $this, 'maybe_upgrade_oauth' ) );
-        \add_action( 'plugins_loaded', array( __CLASS__, 'settle_vendor_ability_ticks' ) );
+        \add_action( 'init', array( __CLASS__, 'settle_vendor_ability_ticks' ), PHP_INT_MAX - 1 );
         \add_filter( 'application_password_is_api_request', array( __CLASS__, 'exempt_oauth_client_credentials_from_application_passwords' ) );
+        self::hide_credential_from_user_lookup();
         \add_filter( 'map_meta_cap', array( __CLASS__, 'map_privileged_meta_cap' ), 10, 3 );
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_learnpress_category' ), 1000 );
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_learnpress_abilities' ), 1000 );
@@ -90,6 +91,15 @@ class Plugin {
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'stop_answering_wpcode_write_setting' ), PHP_INT_MAX );
         \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_suredonation_category' ), 1000 );
         \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_suredonation_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'answer_surerank_setting' ), PHP_INT_MIN );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'stop_answering_surerank_setting' ), PHP_INT_MAX );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_siteseo_categories' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_siteseo_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_mailpoet_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_fluentcrm_category' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_fluentcrm_abilities' ), 1000 );
+        \add_action( 'wp_abilities_api_categories_init', array( __CLASS__, 'register_acpt_categories' ), 1000 );
+        \add_action( 'wp_abilities_api_init', array( __CLASS__, 'register_acpt_abilities' ), 1000 );
         if ( defined( 'WP_CLI' ) && WP_CLI ) {
             Privileged\Privileged_Admin::register_cli();
         }
@@ -313,6 +323,11 @@ class Plugin {
         return null;
     }
 
+    public static function requested_authorize_mode( string $request_uri ): ?string {
+        $short = class_exists( MCP\Public_Path::class, false ) && MCP\Public_Path::is_short_request();
+        return self::authorize_path_mode( $request_uri, $short ? trim( (string) \wp_parse_url( (string) \get_option( 'home' ), PHP_URL_PATH ), '/' ) : self::home_path() );
+    }
+
     public function handle_approval_request() {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public routing check; the page verifies its own nonce on POST.
         if ( ! isset( $_GET['easy_mcp_ai_approve'] ) && ! isset( $_POST['easy_mcp_ai_approve'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -387,10 +402,7 @@ class Plugin {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public routing check; authorize handler enforces its own nonce downstream.
         $oauth_param = isset( $_GET['easy_mcp_ai_oauth'] ) ? sanitize_text_field( wp_unslash( $_GET['easy_mcp_ai_oauth'] ) ) : '';
         $iss_mode  = 'site';
-        $path_mode = self::authorize_path_mode(
-            isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '',
-            self::home_path()
-        );
+        $path_mode = self::requested_authorize_mode( isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
         if ( null !== $path_mode ) {
             $oauth_param = 'authorize';
             $iss_mode    = $path_mode;
@@ -1087,7 +1099,7 @@ class Plugin {
 
     public static function settle_vendor_ability_ticks(): void {
         $pass = \get_option( 'easy_mcp_ai_vendor_ability_ticks_settled' );
-        if ( ( is_int( $pass ) || ( is_string( $pass ) && ctype_digit( $pass ) ) ) && 11 <= (int) $pass ) {
+        if ( ( is_int( $pass ) || ( is_string( $pass ) && ctype_digit( $pass ) ) ) && 17 <= (int) $pass ) {
             return;
         }
         Compat\Vendor_Abilities::settle_ticks();
@@ -1225,6 +1237,60 @@ class Plugin {
         }
     }
 
+    public static function answer_surerank_setting(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'surerank' ) ) {
+            Compat\Surerank_Abilities::answer_enabled();
+        }
+    }
+
+    public static function stop_answering_surerank_setting(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'surerank' ) ) {
+            Compat\Surerank_Abilities::stop_answering();
+        }
+    }
+
+    public static function register_siteseo_categories(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'siteseo' ) ) {
+            Compat\Siteseo_Abilities::register_categories();
+        }
+    }
+
+    public static function register_siteseo_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'siteseo' ) ) {
+            Compat\Siteseo_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_mailpoet_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'mailpoet' ) ) {
+            Compat\Mailpoet_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_fluentcrm_category(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'fluentcrm' ) ) {
+            Compat\Fluentcrm_Abilities::register_category();
+        }
+    }
+
+    public static function register_fluentcrm_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'fluentcrm' ) ) {
+            Compat\Fluentcrm_Abilities::register_abilities();
+        }
+    }
+
+    public static function register_acpt_categories(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'acpt' ) ) {
+            Compat\Acpt_Abilities::register_categories();
+        }
+    }
+
+    public static function register_acpt_abilities(): void {
+        if ( Compat\Vendor_Abilities::may_register( 'acpt' ) ) {
+            Compat\Acpt_Abilities::register_abilities();
+        }
+    }
+
     public static function map_privileged_meta_cap( $caps, $cap, $user_id ) {
         if ( ! is_string( $cap ) || 0 !== strpos( $cap, 'easy_mcp_ai_' ) ) {
             return $caps;
@@ -1290,6 +1356,15 @@ class Plugin {
         return $is_api_request;
     }
 
+    private static function hide_credential_from_user_lookup(): void {
+        if ( ! isset( $_SERVER['HTTP_AUTHORIZATION'] ) && ! isset( $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ) ) {
+            return;
+        }
+        if ( self::is_api_key_basic_path( (string) ( $_SERVER['REQUEST_URI'] ?? '' ) ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Read-only path match; not stored or output.
+            MCP\Hidden_Credentials::guard_user_lookup();
+        }
+    }
+
     public static function is_api_key_basic_path( $request_uri ) {
         $request_uri = (string) $request_uri;
         if ( '' === $request_uri ) {
@@ -1311,7 +1386,7 @@ class Plugin {
                 if ( '' === $p ) {
                     continue;
                 }
-                if ( preg_match( '#/easy-mcp-ai/v1/(mcp|header-probe)(/|$)#', $p ) ) {
+                if ( preg_match( '#/easy-mcp-ai/v1/(mcp|header-probe)(/|$)#i', $p ) ) {
                     return true;
                 }
             }

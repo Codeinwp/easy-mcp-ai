@@ -60,7 +60,7 @@ class Theme_Handler extends Command_Handler {
     const HIDDEN_UPDATES       = 'Update markers are hidden: %s.';
     const HIDDEN_FILE_MODS     = 'file modifications are disabled on this site (DISALLOW_FILE_MODS, or a file_mod_allowed filter), so WordPress withholds update data from every user';
     const HIDDEN_NETWORK       = 'on a multisite network WordPress shows update data only to super admins (the update_themes capability)';
-    const HIDDEN_CAPABILITY    = 'they need the update_themes capability, which your account lacks';
+    const HIDDEN_CAPABILITY    = 'they need the update_themes capability, which %s lacks';
 
     const NOT_CAPTURED_SITE_ALLOWED    = "The site's allowedthemes option is recorded by change history only while it records every option (not in allowlist mode); wp_history_apply cannot restore it.";
     const NOT_CAPTURED_NETWORK_ALLOWED = "The network's allowedthemes option (wp_sitemeta) is recorded by change history only while its meta capture setting is on (the default); wp_history_apply cannot restore it.";
@@ -504,7 +504,7 @@ class Theme_Handler extends Command_Handler {
         if ( \is_multisite() && ! \is_super_admin() ) {
             return self::HIDDEN_NETWORK;
         }
-        return self::HIDDEN_CAPABILITY;
+        return sprintf( self::HIDDEN_CAPABILITY, \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( 'update_themes', 'your account' ) );
     }
 
     private static function shell_word( string $word ): string {
@@ -791,8 +791,13 @@ class Theme_Handler extends Command_Handler {
         try {
             return \Easy_MCP_AI\Tools\Appearance\Customizer_Settings::with_manager(
                 static function ( object $manager ) use ( $candidates ): array {
-                    $owned = array();
+                    $owned    = array();
+                    $advanced = \Easy_MCP_AI\Tools\Appearance\Flatsome_Advanced_Options::settings();
                     foreach ( $candidates as $name ) {
+                        if ( isset( $advanced[ $name ] ) ) {
+                            $owned[] = $name;
+                            continue;
+                        }
                         $setting = $manager->get_setting( $name );
                         if ( ! $setting ) {
                             $manager->add_dynamic_settings( array( $name ) );

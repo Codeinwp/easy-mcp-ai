@@ -75,7 +75,7 @@ final class Tool_Status {
             case 'not_registered':
                 return 'is not available on this site.';
             case 'capability':
-                return sprintf( 'needs the %s capability, which your WordPress account does not have.', $status['capability'] );
+                return sprintf( 'needs the %1$s capability, which %2$s does not have.', $status['capability'], \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( $status['capability'], 'your WordPress account' ) );
             case 'blocked':
                 return sprintf( 'needs the %s capability, which %s.', $status['capability'], $status['cause'] );
             case 'off':
@@ -127,6 +127,8 @@ final class Tool_Status {
                 return 'needs The Events Calendar\'s REST API, which is switched off on this site: The Events Calendar registers its tribe/events/v1 routes only while its rest-v1-disabled option is unset and the tribe_events_rest_api_enabled filter allows them, and neither has a screen in wp-admin.';
             case 'needs_yoast_head_endpoint':
                 return 'needs Yoast SEO\'s REST API head endpoint, which is switched off on this site. An administrator can switch it on in wp-admin under Yoast SEO › Settings › Site features.';
+            case 'needs_yoast_llms_txt':
+                return 'needs Yoast SEO 26.6 or later on a site that is not part of a multisite network: older versions rebuild llms.txt only when its settings are saved in wp-admin, and on a network Yoast SEO switches llms.txt off.';
             case 'needs_sitekit_connection':
                 return 'needs Site Kit to be connected to Google, and no one on this site has connected a Google account to Site Kit yet. An administrator can set up Site Kit from its menu in wp-admin.'
                     . ( class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) && false === \Easy_MCP_AI\MCP\Server::current_caller_may_reach( 'wp_sitekit_get_status' ) ? '' : ' wp_sitekit_get_status shows each module\'s state.' );
@@ -138,6 +140,8 @@ final class Tool_Status {
                 return 'needs the unfiltered_html capability, which Smart Slider 3 requires for every action and which DISALLOW_UNFILTERED_HTML in wp-config.php denies to every account on this site, so its sliders cannot be opened in wp-admin either.';
             case 'needs_mailsmtp_store':
                 return sprintf( 'needs WP Mail SMTP %s or later: this version lacks the list of settings these tools read. An administrator can update WP Mail SMTP in wp-admin.', \Easy_MCP_AI\Tools\WP_Mail_SMTP\Mail_SMTP_Settings::MINIMUM_VERSION );
+            case 'needs_siteguard_single_site':
+                return 'needs a site that is not part of a multisite network: SiteGuard does not support one and locks no login out there.';
             case 'needs_avada_forms':
                 return 'needs Avada Forms, which this site has switched off (an administrator can switch "Avada Forms" on in wp-admin under Avada › Options › Advanced › Features), or the Avada theme, which is not active beside Avada Builder.';
             case 'needs_polylang_rest':
@@ -149,6 +153,10 @@ final class Tool_Status {
                     . ( class_exists( '\\Easy_MCP_AI\\MCP\\Server' ) && false === \Easy_MCP_AI\MCP\Server::current_caller_may_reach( 'wp_get_page_layout' ) ? '' : ' wp_get_page_layout still reads the layouts.' );
             case 'needs_elementor_addon':
                 return sprintf( 'needs an Elementor add-on pack it supports (%s), and none is active on this site with Elementor.', \Easy_MCP_AI\Builders\Addons\Elementor_Addon_Packs::labels() );
+            case 'needs_elementor_popups':
+                return 'needs Elementor Pro with its popups, and this site does not have them: Elementor or Elementor Pro is not active, or its licence has no popups.';
+            case 'needs_elementor_theme_builder':
+                return 'needs Elementor and Elementor Pro, whose Theme Builder makes these templates, and at least one of them is not active on this site.';
             case 'needs_loco_classes':
                 return 'needs classes of Loco Translate that this version of Loco Translate does not have. Update Easy MCP AI, or edit the file in Loco Translate.';
             case 'needs_loco_tested_version':

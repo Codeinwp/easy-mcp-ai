@@ -103,4 +103,32 @@ return array(
         'requires' => array(),
         'static' => false,
     ),
+    'Easy_MCP_AI\\Tools\\SEO\\Yoast_Get_Llms_Txt' => array(
+        'name' => 'wp_yoast_get_llms_txt',
+        'category' => 'yoast-seo',
+        'annotations' => array(
+            'title' => 'Yoast: Get Llms Txt',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'wpseo_manage_options',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Yoast_Update_Llms_Txt' => array(
+        'name' => 'wp_yoast_update_llms_txt',
+        'category' => 'yoast-seo',
+        'annotations' => array(
+            'title' => 'Yoast: Update Llms Txt',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'wpseo_manage_options',
+        'requires' => array(),
+        'static' => true,
+    ),
 );

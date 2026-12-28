@@ -380,7 +380,7 @@ final class Customizer_Settings {
         }
 
         if ( ! $setting ) {
-            throw self::unknown_key_refusal( $manager, $key );
+            throw Flatsome_Advanced_Options::no_draft_refusal( $key ) ?? self::unknown_key_refusal( $manager, $key );
         }
 
         $data   = $setting->id_data();

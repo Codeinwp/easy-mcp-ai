@@ -66,8 +66,6 @@ abstract class Meta_Command extends Command_Handler {
 
     const WRITE_FALSE_UNKNOWN = 'WordPress answered that the custom field was not %1$s, but a database error stopped the meta table being read back, so whether anything changed is not known. Key: %2$s';
 
-    const PREVIEW_DEPTH = 64;
-
     abstract protected function check_object_id( $object_id, string $subcommand );
 
     abstract protected function get_metadata( $object_id, string $meta_key = '', bool $single = false );
@@ -80,25 +78,27 @@ abstract class Meta_Command extends Command_Handler {
         unset( $object_id, $meta_key, $meta_value );
     }
 
-    protected function pods_object( $object_id ): ?array {
+    protected function field_owner( $object_id ): ?array {
         unset( $object_id );
         return null;
     }
 
-    private function pods_refusal( $object_id, string $meta_key, bool $delete ): ?array {
-        $target = $this->pods_object( $object_id );
+    private function field_refusal( $object_id, string $meta_key, bool $delete ): ?array {
+        $target = $this->field_owner( $object_id );
         if ( null === $target ) {
             return null;
         }
-        $refused = \Easy_MCP_AI\Meta\Pods_Fields::exception( $target[0], $target[1], (string) \wp_unslash( $meta_key ), $delete );
+        $key     = (string) \wp_unslash( $meta_key );
+        $refused = \Easy_MCP_AI\Meta\Pods_Fields::exception( $target[0], $target[1], $key, $delete )
+            ?? \Easy_MCP_AI\Meta\Ase_Fields::exception( $target[0], $target[2], $key, $delete );
         if ( null === $refused ) {
             return null;
         }
         return array( $refused->getMessage(), (string) self::whole_refusal( $refused ) );
     }
 
-    private function refuse_pods_field( $object_id, string $meta_key, bool $delete ): void {
-        $refusal = $this->pods_refusal( $object_id, $meta_key, $delete );
+    private function refuse_vendor_field( $object_id, string $meta_key, bool $delete ): void {
+        $refusal = $this->field_refusal( $object_id, $meta_key, $delete );
         if ( null === $refusal ) {
             return;
         }
@@ -390,7 +390,7 @@ abstract class Meta_Command extends Command_Handler {
             $this->delete_all( $inv, $ctx, $object_id );
             return;
         }
-        $this->refuse_pods_field( $object_id, $meta_key, true );
+        $this->refuse_vendor_field( $object_id, $meta_key, true );
 
         $before = $this->stored_values( $this->write_object_id( $object_id ), $meta_key );
         if ( null === $before ) {
@@ -444,7 +444,7 @@ abstract class Meta_Command extends Command_Handler {
         $meta_value = Read_Value::read( $ctx->out, $meta_value, $inv->assoc );
 
         $object_id = $this->check_object_id( $object_id, 'add' );
-        $this->refuse_pods_field( $object_id, $meta_key, false );
+        $this->refuse_vendor_field( $object_id, $meta_key, false );
         $this->check_value( $object_id, $meta_key, $meta_value );
 
         $meta_value = self::slash( $meta_value );
@@ -474,7 +474,7 @@ abstract class Meta_Command extends Command_Handler {
         $meta_value = Read_Value::read( $ctx->out, $meta_value, $inv->assoc );
 
         $object_id = $this->check_object_id( $object_id, 'update' );
-        $this->refuse_pods_field( $object_id, $meta_key, false );
+        $this->refuse_vendor_field( $object_id, $meta_key, false );
         $this->check_value( $object_id, $meta_key, $meta_value );
 
         $meta_value = $this->sanitize_meta( $meta_key, $meta_value );
@@ -540,7 +540,7 @@ abstract class Meta_Command extends Command_Handler {
         $this->guard_key( $meta_key, true );
 
         $object_id = $this->check_object_id( $object_id, 'patch' );
-        $this->refuse_pods_field( $object_id, $meta_key, false );
+        $this->refuse_vendor_field( $object_id, $meta_key, false );
         $key_path  = self::key_path( array_slice( $args, 3 ) );
 
         if ( 'delete' === $action ) {
@@ -751,9 +751,9 @@ abstract class Meta_Command extends Command_Handler {
         $path    = array_slice( $args, 3 );
         $value   = 'delete' === $action ? null : array_pop( $path );
         $current = $this->get_metadata( $id, $key, true );
-        $shown   = null === $value ? '' : ( $this->path_is_secret( $path ) ? self::MASK : $this->preview( $id, $key, $value ) );
+        $shown   = null === $value ? '' : ( $this->path_is_secret( $path, $value ) ? self::MASK : $this->preview( $id, $key, $value ) );
         $effect  = null === $value ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . $shown;
-        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, $this->preview( $id, $key, $current, true ), $effect ) );
+        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, self::stored( $current, $this->preview( $id, $key, $current, true ) ), $effect ) );
     }
 
     private function describe_delete_all( $id, string $label ): array {
@@ -780,8 +780,9 @@ abstract class Meta_Command extends Command_Handler {
         if ( 'add' === $sub ) {
             return array( sprintf( "%s %s meta '%s': %s → add %s", $label, $id, $key, self::count_values( $rows ), $this->preview( $id, $key, $new ) ) );
         }
-        $current = $rows ? $this->preview( $id, $key, self::unserialize( reset( $rows ) ), true ) : '(not set)';
-        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, $current, $this->preview( $id, $key, $new ) ) );
+        $current = $rows ? self::unserialize( reset( $rows ) ) : null;
+        $shown   = $rows ? self::stored( $current, $this->preview( $id, $key, $current, true ) ) : '(not set)';
+        return array( sprintf( "%s %s meta '%s': %s → %s", $label, $id, $key, $shown, $this->preview( $id, $key, $new ) ) );
     }
 
     public static function unsafe_key( string $key ): bool {
@@ -882,9 +883,9 @@ abstract class Meta_Command extends Command_Handler {
             $this->batch->run(
                 $keys,
                 function ( $meta_key ) use ( $ctx, $object_id, &$errors ): string {
-                    $pods = $this->pods_refusal( $object_id, (string) $meta_key, true );
-                    if ( null !== $pods ) {
-                        $ctx->out->warning( $pods[1] );
+                    $refused = $this->field_refusal( $object_id, (string) $meta_key, true );
+                    if ( null !== $refused ) {
+                        $ctx->out->warning( $refused[1] );
                         $errors = true;
                         return Batch::FAILURE;
                     }
@@ -1079,57 +1080,30 @@ abstract class Meta_Command extends Command_Handler {
         if ( $stored && '' === $value ) {
             return '(not set)';
         }
-        if ( is_string( $value ) && $this->json_has_secret_key( $value ) ) {
+        $value = \Easy_MCP_AI\Nested_Secrets::for_record(
+            $value,
+            function ( $name ): ?string {
+                return is_string( $name ) && $this->key_is_secret( $name ) ? self::MASK : null;
+            },
+            true
+        );
+        if ( self::MASK === $value ) {
             return self::MASK;
         }
-        $value = $this->mask_secret_keys( $value, 0 );
-        $text  = is_string( $value ) ? "'" . $value . "'" : (string) json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+        $text = is_string( $value ) ? "'" . $value . "'" : (string) json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
         if ( class_exists( '\\Easy_MCP_AI\\Text_Redactor' ) ) {
             $text = \Easy_MCP_AI\Text_Redactor::redact( $text );
         }
-        return strlen( $text ) > 120 ? Envelope::cut( $text, 117 ) . '...' : $text;
+        return self::cut_preview( $text, 120 );
     }
 
-    private function mask_secret_keys( $value, int $depth ) {
-        if ( is_string( $value ) ) {
-            return $this->json_has_secret_key( $value ) ? self::MASK : $value;
-        }
-        if ( ! is_array( $value ) && ! is_object( $value ) ) {
-            return $value;
-        }
-        if ( $depth >= self::PREVIEW_DEPTH ) {
-            return self::MASK;
-        }
-        if ( $value instanceof \JsonSerializable ) {
-            return $this->mask_secret_keys( $value->jsonSerialize(), $depth + 1 );
-        }
-        return $this->mask_entries( $value, $depth );
-    }
-
-    private function mask_entries( $value, int $depth ) {
-        $entries = is_array( $value ) ? $value : get_object_vars( $value );
-        $masked  = array();
-        foreach ( $entries as $name => $entry ) {
-            $masked[ $name ] = is_string( $name ) && $this->key_is_secret( $name ) ? self::MASK : $this->mask_secret_keys( $entry, $depth + 1 );
-        }
-        return is_array( $value ) ? $masked : (object) $masked;
-    }
-
-    private function json_has_secret_key( string $value ): bool {
-        if ( '' === $value || ( '{' !== $value[0] && '[' !== $value[0] ) ) {
-            return false;
-        }
-        $decoded = json_decode( $value, true );
-        return is_array( $decoded ) && $this->mask_secret_keys( $decoded, 0 ) !== $decoded;
-    }
-
-    private function path_is_secret( array $path ): bool {
+    private function path_is_secret( array $path, $value ): bool {
         foreach ( $path as $element ) {
             if ( is_string( $element ) && $this->key_is_secret( $element ) ) {
                 return true;
             }
         }
-        return false;
+        return Handlers\Option_Handler::path_is_secret( array_map( 'strval', $path ), $value );
     }
 
     private static function object_label( string $meta_type ): string {

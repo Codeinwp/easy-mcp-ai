@@ -17,7 +17,7 @@ final class Read_Action extends Action {
     public function run( array $arguments ): array {
         $path = self::string_argument( $arguments, 'path', '' );
         if ( '' === trim( $path ) ) {
-            throw new \InvalidArgumentException( 'path is required: a file relative to wp-content.' );
+            throw new \InvalidArgumentException( $this->path_required() );
         }
         $offset = self::int_argument( $arguments, 'offset', 1, 1, self::MAX_OFFSET );
         $limit  = self::int_argument( $arguments, 'limit', self::DEFAULT_LIMIT, 1, self::MAX_LIMIT );

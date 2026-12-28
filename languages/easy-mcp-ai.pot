@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: friends@themeisle.com\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-21T14:54:44+00:00\n"
+"POT-Creation-Date: 2026-12-28T11:04:30+00:00\n"
 "Project-Id-Version: Easy MCP AI\n"
 "Report-Msgid-Bugs-To: https://github.com/Codeinwp/wp-plugin-easy-mcp/issues\n"
 "X-Domain: easy-mcp-ai\n"
@@ -39,11 +39,11 @@ msgstr ""
 msgid "https://easymcpai.com/"
 msgstr ""
 
-#: easy-mcp-ai.php:371
+#: easy-mcp-ai.php:387
 msgid "Getting Started"
 msgstr ""
 
-#: easy-mcp-ai.php:372
+#: easy-mcp-ai.php:388
 #: includes/admin/class-app-page.php:218
 #: assets/build/index.js:15
 #: assets/build/index.js:28
@@ -54,7 +54,7 @@ msgstr ""
 msgid "Tools"
 msgstr ""
 
-#: easy-mcp-ai.php:373
+#: easy-mcp-ai.php:389
 #: includes/admin/class-app-page.php:217
 #: assets/build/index.js:15
 #: assets/build/index.js:28
@@ -62,14 +62,14 @@ msgstr ""
 msgid "Connections"
 msgstr ""
 
-#: easy-mcp-ai.php:376
+#: easy-mcp-ai.php:392
 #: includes/admin/class-app-page.php:220
 #: assets/build/index.js:15
 #: assets/build/index.js:28
 msgid "Settings"
 msgstr ""
 
-#: easy-mcp-ai.php:388
+#: easy-mcp-ai.php:404
 msgid "Rate Plugin"
 msgstr ""
 
@@ -122,13 +122,13 @@ msgstr ""
 #: includes/admin/class-app-page.php:276
 #: includes/admin/class-app-page.php:277
 #: includes/admin/class-app-page.php:657
-#: includes/diagnostics/class-diagnostics-site-health.php:183
+#: includes/diagnostics/class-diagnostics-site-health.php:161
 msgid "Easy MCP AI"
 msgstr ""
 
 #: includes/admin/class-app-page.php:305
 #: includes/admin/class-app-page.php:306
-#: includes/oauth/class-scope-map.php:1082
+#: includes/oauth/class-scope-map.php:1135
 #: assets/build/page-activity.js:14
 #: assets/build/page-settings.js:10
 msgid "Change history"
@@ -170,7 +170,7 @@ msgstr ""
 
 #: includes/admin/class-external-data-service.php:662
 #: includes/admin/class-external-data-service.php:1096
-#: includes/admin/class-tool-catalogue.php:1226
+#: includes/admin/class-tool-catalogue.php:1233
 #: includes/admin/rest/class-external-data-controller.php:148
 msgid "Unknown provider."
 msgstr ""
@@ -218,7 +218,7 @@ msgstr ""
 
 #: includes/admin/class-external-data-service.php:1023
 #: includes/admin/class-external-data-service.php:1180
-#: includes/admin/class-tool-catalogue.php:1232
+#: includes/admin/class-tool-catalogue.php:1239
 msgid "Save credentials for this provider first."
 msgstr ""
 
@@ -710,127 +710,127 @@ msgid "- A token whose permissions, OAuth scope, or WordPress user role leave it
 msgstr ""
 
 #: includes/admin/class-support-text.php:173
-#: includes/admin/rest/class-tokens-controller.php:831
+#: includes/admin/rest/class-tokens-controller.php:855
 #: assets/build/page-activity.js:1
 msgid "Unknown"
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:727
+#: includes/admin/class-tool-catalogue.php:730
 msgid "Left out by the allowed tool patterns saved on this site, which a tool must match to be callable."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:730
+#: includes/admin/class-tool-catalogue.php:733
 msgid "Tool enablement is fixed by the deployment tool map."
 msgstr ""
 
 #. translators: %s: the deployed setting, EASY_MCP_AI_DISABLED_TOOLS.
-#: includes/admin/class-tool-catalogue.php:738
+#: includes/admin/class-tool-catalogue.php:741
 #, php-format
 msgid "Switched off by a choice saved on this site, which stays in force while %s is deployed."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:750
+#: includes/admin/class-tool-catalogue.php:753
 msgid "Tool policy is fixed by this deployment setting."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:766
+#: includes/admin/class-tool-catalogue.php:769
 msgid "Approval is fixed by this deployment setting."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:781
-#: includes/admin/rest/class-settings-controller.php:760
+#: includes/admin/class-tool-catalogue.php:784
+#: includes/admin/rest/class-settings-controller.php:764
 msgid "Unknown field."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:787
+#: includes/admin/class-tool-catalogue.php:790
 msgid "Expected off and on namespace lists."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:792
+#: includes/admin/class-tool-catalogue.php:795
 #: includes/admin/rest/class-rest-namespaces-controller.php:56
 msgid "Expected a list of namespaces."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:796
+#: includes/admin/class-tool-catalogue.php:799
 msgid "Invalid namespace."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:802
+#: includes/admin/class-tool-catalogue.php:805
 msgid "A namespace cannot be both on and off."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:806
+#: includes/admin/class-tool-catalogue.php:809
 msgid "Expected a tool-choice object."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:822
+#: includes/admin/class-tool-catalogue.php:825
 msgid "Unknown tool or invalid choice."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:826
-#: includes/admin/class-tool-catalogue.php:1167
-#: includes/admin/class-tool-catalogue.php:1182
-#: includes/admin/class-tool-catalogue.php:1242
-#: includes/admin/class-tool-catalogue.php:1257
+#: includes/admin/class-tool-catalogue.php:829
+#: includes/admin/class-tool-catalogue.php:1174
+#: includes/admin/class-tool-catalogue.php:1189
+#: includes/admin/class-tool-catalogue.php:1249
+#: includes/admin/class-tool-catalogue.php:1264
 #: includes/admin/rest/class-oauth-controller.php:175
-#: includes/admin/rest/class-settings-controller.php:144
+#: includes/admin/rest/class-settings-controller.php:145
 msgid "Expected true or false."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:840
+#: includes/admin/class-tool-catalogue.php:843
 msgid "This tool is not available; activate its plugin or configure its connection first."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:850
+#: includes/admin/class-tool-catalogue.php:853
 msgid "Read tools do not offer approval."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:879
+#: includes/admin/class-tool-catalogue.php:882
 msgid "Another save of the tool policy is still running. Nothing was changed; try again."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:913
-#: includes/tools/class-tool-policy.php:457
+#: includes/admin/class-tool-catalogue.php:916
+#: includes/tools/class-tool-policy.php:475
 msgid "The tool policy could not be saved. Nothing was changed; try again."
 msgstr ""
 
 #. translators: %s: comma-separated tool names and settings that did not apply.
-#: includes/admin/class-tool-catalogue.php:994
+#: includes/admin/class-tool-catalogue.php:1001
 #, php-format
 msgid "These changes did not apply: %s."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:998
+#: includes/admin/class-tool-catalogue.php:1005
 msgid "Nothing was changed; try again."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:999
+#: includes/admin/class-tool-catalogue.php:1006
 msgid "Restoring the previous state also failed; review the Tools screen."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:1126
+#: includes/admin/class-tool-catalogue.php:1133
 msgid "The disabled-tool list is set by a constant or environment variable on this site, so it cannot be changed here."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:1143
+#: includes/admin/class-tool-catalogue.php:1150
 msgid "WordPress Abilities need WordPress 6.9 or later."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:1155
+#: includes/admin/class-tool-catalogue.php:1162
 msgid "Unknown ability group."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:1158
-#: includes/admin/class-tool-catalogue.php:1175
-#: includes/admin/class-tool-catalogue.php:1229
-#: includes/admin/class-tool-catalogue.php:1250
+#: includes/admin/class-tool-catalogue.php:1165
+#: includes/admin/class-tool-catalogue.php:1182
+#: includes/admin/class-tool-catalogue.php:1236
+#: includes/admin/class-tool-catalogue.php:1257
 #: includes/admin/rest/class-external-data-controller.php:70
 #: includes/admin/rest/class-tools-controller.php:86
 msgid "Expected a JSON object."
 msgstr ""
 
-#: includes/admin/class-tool-catalogue.php:1179
-#: includes/admin/class-tool-catalogue.php:1254
+#: includes/admin/class-tool-catalogue.php:1186
+#: includes/admin/class-tool-catalogue.php:1261
 msgid "Unknown tool."
 msgstr ""
 
@@ -970,7 +970,7 @@ msgid "Enter a whole number of seconds, at least %d."
 msgstr ""
 
 #: includes/admin/rest/class-oauth-controller.php:185
-#: includes/admin/rest/class-settings-controller.php:151
+#: includes/admin/rest/class-settings-controller.php:152
 msgid "This setting is set in wp-config.php or the environment and cannot be changed here."
 msgstr ""
 
@@ -1065,103 +1065,103 @@ msgstr ""
 msgid "This key is still being created. Wait a moment, then try again."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:267
+#: includes/admin/rest/class-settings-controller.php:268
 msgid "All options except churn (recommended)"
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:268
+#: includes/admin/rest/class-settings-controller.php:269
 msgid "Allowlist only (legacy)"
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:391
+#: includes/admin/rest/class-settings-controller.php:392
 msgid "Unknown settings section."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:427
+#: includes/admin/rest/class-settings-controller.php:428
 msgid "Another save of the tool policy is still running, so nothing was changed. Try again."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:570
+#: includes/admin/rest/class-settings-controller.php:574
 msgid "Pick roles from the list."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:574
+#: includes/admin/rest/class-settings-controller.php:578
 msgid "Administrators can always connect."
 msgstr ""
 
 #. translators: %s: the wp-config constant name
-#: includes/admin/rest/class-settings-controller.php:609
+#: includes/admin/rest/class-settings-controller.php:613
 #, php-format
 msgid "This setting is set by %s in wp-config.php or the environment and cannot be changed here."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:617
+#: includes/admin/rest/class-settings-controller.php:621
 msgid "Who can connect is set in code by the easy_mcp_ai_oauth_min_capability filter and cannot be changed here."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:634
+#: includes/admin/rest/class-settings-controller.php:638
 msgid "Must be Off, New content or Strict."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:648
+#: includes/admin/rest/class-settings-controller.php:652
 msgid "Must be on or off."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:654
+#: includes/admin/rest/class-settings-controller.php:658
 msgid "Pick one of the listed capabilities. The floor is Author."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:663
+#: includes/admin/rest/class-settings-controller.php:667
 msgid "Pick one of the listed capabilities."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:680
+#: includes/admin/rest/class-settings-controller.php:684
 msgid "Pick one of the recording modes."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:686
+#: includes/admin/rest/class-settings-controller.php:690
 msgid "Expected a list of tool names."
 msgstr ""
 
 #. translators: %s: tool name
-#: includes/admin/rest/class-settings-controller.php:695
+#: includes/admin/rest/class-settings-controller.php:699
 #, php-format
 msgid "%s is not one of the tools this list can disable."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:707
+#: includes/admin/rest/class-settings-controller.php:711
 msgid "Expected comma-separated glob patterns."
 msgstr ""
 
 #. translators: %s: the rejected pattern
-#: includes/admin/rest/class-settings-controller.php:716
+#: includes/admin/rest/class-settings-controller.php:720
 #, php-format
 msgid "%s is not a tool-name pattern. Use letters, digits, _ and the wildcards * and ?."
 msgstr ""
 
 #. translators: %s: the rejected entry
-#: includes/admin/rest/class-settings-controller.php:727
+#: includes/admin/rest/class-settings-controller.php:731
 #, php-format
 msgid "%s is not a tool-name pattern, or one followed by a REST route such as \"wp_rest_write /redirection/v1/*\". Use letters, digits, _ and the wildcards * and ?."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:739
+#: includes/admin/rest/class-settings-controller.php:743
 msgid "Pick one of the listed hold policies."
 msgstr ""
 
-#: includes/admin/rest/class-settings-controller.php:745
+#: includes/admin/rest/class-settings-controller.php:749
 msgid "Expected one IP address or CIDR range per line."
 msgstr ""
 
 #. translators: %s: the rejected lines, comma-separated
-#: includes/admin/rest/class-settings-controller.php:753
+#: includes/admin/rest/class-settings-controller.php:757
 #: assets/build/index.js:8
 #, js-format,php-format
 msgid "Not an IP address or CIDR range: %s"
 msgstr ""
 
 #. translators: 1: minimum, 2: maximum
-#: includes/admin/rest/class-settings-controller.php:777
+#: includes/admin/rest/class-settings-controller.php:781
 #: assets/build/index.js:7
 #, js-format,php-format
 msgid "Enter a whole number from %1$d to %2$d."
@@ -1175,98 +1175,103 @@ msgstr ""
 msgid "Not permitted: on a network only a super administrator can change .htaccess."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:175
+#: includes/admin/rest/class-tokens-controller.php:178
 msgid "Privileged: runs code, reads server files or rewrites the database"
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:211
-#: includes/admin/rest/class-tokens-controller.php:271
+#: includes/admin/rest/class-tokens-controller.php:217
 #: assets/build/page-connections.js:60
 msgid "Give the token a name."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:242
+#. translators: %d: the longest name a token can have, in characters
+#: includes/admin/rest/class-tokens-controller.php:221
+#, php-format
+msgid "Give the token a name of %d characters or fewer."
+msgstr ""
+
+#: includes/admin/rest/class-tokens-controller.php:265
 msgid "Couldn't create the token. Try again."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:327
+#: includes/admin/rest/class-tokens-controller.php:351
 msgid "The key was not updated: the database refused the change, so it works as before. Please try again."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:350
+#: includes/admin/rest/class-tokens-controller.php:374
 msgid "The key was not revoked: the database refused the change. Please try again."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:379
+#: includes/admin/rest/class-tokens-controller.php:403
 msgid "The key could not be re-bound. Please try again."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:419
+#: includes/admin/rest/class-tokens-controller.php:443
 msgid "The change could not be confirmed: the database refused reading the key back. Reload the keys to see whether it is still there and what it allows."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:423
+#: includes/admin/rest/class-tokens-controller.php:447
 msgid "Token not found: it was deleted meanwhile, so nothing was changed."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:440
+#: includes/admin/rest/class-tokens-controller.php:464
 msgid "The key was not deleted: the database refused the delete, so it still works if it was active. Please try again."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:460
+#: includes/admin/rest/class-tokens-controller.php:484
 msgid "The key could not be read: the database did not answer, so nothing was changed. Try again."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:463
+#: includes/admin/rest/class-tokens-controller.php:487
 msgid "Token not found."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:483
+#: includes/admin/rest/class-tokens-controller.php:507
 msgid "Choose Editor or Author."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:488
+#: includes/admin/rest/class-tokens-controller.php:512
 msgid "This preset matches no tool on this site. Pick another preset or choose tools by hand."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:493
+#: includes/admin/rest/class-tokens-controller.php:517
 msgid "Choose an access level."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:511
+#: includes/admin/rest/class-tokens-controller.php:535
 #: assets/build/page-connections.js:60
 msgid "Nothing was saved: no tools were selected. Choose at least one tool, or pick a preset."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:606
+#: includes/admin/rest/class-tokens-controller.php:630
 msgid "Unattended must be on or off."
 msgstr ""
 
 #. translators: %s: the deployed setting, such as EASY_MCP_AI_APPROVAL_REQUIRED.
-#: includes/admin/rest/class-tokens-controller.php:613
+#: includes/admin/rest/class-tokens-controller.php:637
 #, php-format
 msgid "Unattended only applies while approvals can pause calls on this site, and approvals are fixed by %s, which keeps them off."
 msgstr ""
 
 #. translators: %s: the deployed setting, such as EASY_MCP_AI_APPROVAL_ALWAYS.
-#: includes/admin/rest/class-tokens-controller.php:616
+#: includes/admin/rest/class-tokens-controller.php:640
 #, php-format
 msgid "Unattended only applies while approvals can pause calls on this site, and approvals are switched off while %s fixes approval for every tool."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:618
+#: includes/admin/rest/class-tokens-controller.php:642
 msgid "Unattended only applies while approvals can pause calls on this site, and site code (the easy_mcp_ai_requires_approval filter) exempts every tool that requires approval."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:620
+#: includes/admin/rest/class-tokens-controller.php:644
 msgid "Unattended only applies while approvals can pause calls on this site: require approval for a tool that is switched on in the Approval column of the Tools screen first."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:630
+#: includes/admin/rest/class-tokens-controller.php:654
 msgid "Tokens can only be assigned to users who can publish posts (Authors and above), or who hold a role allowed to connect under Settings."
 msgstr ""
 
-#: includes/admin/rest/class-tokens-controller.php:651
+#: includes/admin/rest/class-tokens-controller.php:675
 msgid "You can assign a token only to yourself or to a user whose account you can edit."
 msgstr ""
 
@@ -1484,7 +1489,7 @@ msgid "Revoked"
 msgstr ""
 
 #: includes/admin/views/self-service-keys.php:170
-#: includes/approvals/class-approval-page.php:515
+#: includes/approvals/class-approval-page.php:962
 #: assets/build/page-connections.js:21
 #: assets/build/page-connections.js:54
 msgid "Expired"
@@ -1524,22 +1529,27 @@ msgid "Next keys"
 msgstr ""
 
 #. translators: %s: one-line summary of the operation waiting for approval.
-#: includes/approvals/class-approval-gate.php:1133
+#: includes/approvals/class-approval-gate.php:1164
 #, php-format
 msgid "Approval required: %s"
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1141
+#: includes/approvals/class-approval-gate.php:1172
 msgid "Decision"
 msgstr ""
 
-#. translators: "approve" and "deny" are the two choices the AI client shows, exactly as written: keep both words in English.
-#: includes/approvals/class-approval-gate.php:1143
+#. translators: "approve", "deny" and "approve all like this" are the three choices the AI client shows, exactly as written: keep them in English. 1: the calls covered, in English, e.g. "wp_update_post calls that change only title", 2: minutes, 3: number of calls.
+#: includes/approvals/class-approval-gate.php:1176
+#, php-format
+msgid "approve to run this operation, deny to refuse it, approve all like this to run it and, without asking again, the next %1$s from this connection for %2$d minutes or %3$d calls, whichever comes first"
+msgstr ""
+
+#: includes/approvals/class-approval-gate.php:1182
 msgid "approve to run this operation, deny to refuse it"
 msgstr ""
 
 #. translators: %s: one-line summary of the operation waiting for approval. Keep the two line breaks.
-#: includes/approvals/class-approval-gate.php:1184
+#: includes/approvals/class-approval-gate.php:1223
 #, php-format
 msgid ""
 "Approve or deny this request on the page at the link, then come back here and continue.\n"
@@ -1547,167 +1557,307 @@ msgid ""
 "Request: %s"
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1283
+#: includes/approvals/class-approval-gate.php:1401
 msgid "Unknown or expired approval, or it belongs to another credential."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1286
+#: includes/approvals/class-approval-gate.php:1404
 msgid "This approval was already decided."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1289
+#: includes/approvals/class-approval-gate.php:1407
 msgid "The card secret does not match this approval."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1292
+#: includes/approvals/class-approval-gate.php:1410
 msgid "This approval was decided elsewhere first."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1388
+#: includes/approvals/class-approval-gate.php:1836
 msgid "Only this page shows this request in full, so it can be approved only here. If your AI client is waiting for you, go back to it once you have decided."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1392
+#: includes/approvals/class-approval-gate.php:1840
 msgid "Your AI client offered an in-chat prompt for this first; this page is the fallback."
 msgstr ""
 
-#: includes/approvals/class-approval-gate.php:1394
+#: includes/approvals/class-approval-gate.php:1842
 msgid "Your AI client does not support in-chat approval prompts yet, so this page is used instead."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:53
-#: includes/approvals/class-approval-page.php:64
+#: includes/approvals/class-approval-page.php:63
+#: includes/approvals/class-approval-page.php:74
 msgid "Approval not found"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:53
-#: includes/approvals/class-approval-page.php:64
+#: includes/approvals/class-approval-page.php:63
+#: includes/approvals/class-approval-page.php:74
 msgid "This approval does not exist. It may have been cleaned up, or the link was altered."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:72
+#: includes/approvals/class-approval-page.php:82
 msgid "Not your approval"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:72
+#: includes/approvals/class-approval-page.php:82
 msgid "This approval belongs to a different WordPress account. Log in as the user whose AI assistant made the request."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:81
-#: includes/approvals/class-approval-page.php:302
+#: includes/approvals/class-approval-page.php:100
+#: includes/approvals/class-approval-page.php:618
 msgid "Approval expired"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:81
-#: includes/approvals/class-approval-page.php:315
+#: includes/approvals/class-approval-page.php:100
+#: includes/approvals/class-approval-page.php:631
 msgid "This request has expired. Ask your assistant to run the operation again."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:92
-#: includes/approvals/class-approval-page.php:166
-#: includes/oauth/class-authorization-endpoint.php:402
+#: includes/approvals/class-approval-page.php:111
+#: includes/approvals/class-approval-page.php:173
+#: includes/approvals/class-approval-page.php:205
+#: includes/approvals/class-approval-page.php:482
+#: includes/oauth/class-authorization-endpoint.php:406
 #: includes/oauth/class-device-verification.php:137
 msgid "Security check failed. Please try again."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:96
+#: includes/approvals/class-approval-page.php:118
+#: includes/approvals/class-approval-page.php:221
 msgid "Choose Approve or Deny."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:101
-#: includes/approvals/class-approval-page.php:186
+#: includes/approvals/class-approval-page.php:125
+#: includes/approvals/class-approval-page.php:159
 #: includes/approvals/class-approval-page.php:303
-msgid "Already decided"
-msgstr ""
-
-#: includes/approvals/class-approval-page.php:101
-msgid "This request was decided elsewhere."
-msgstr ""
-
-#: includes/approvals/class-approval-page.php:104
 msgid "Approved"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:104
-#: includes/approvals/class-approval-page.php:309
+#: includes/approvals/class-approval-page.php:125
+#: includes/approvals/class-approval-page.php:625
 msgid "Approved. Ask your assistant to run the operation again; it will now execute. This approval can be used once and expires with the request."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:106
+#: includes/approvals/class-approval-page.php:127
+#: includes/approvals/class-approval-page.php:303
 #: includes/resources/class-approval-card-resource.php:91
 msgid "Denied"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:106
+#: includes/approvals/class-approval-page.php:127
 msgid "Denied. Nothing was changed. Your assistant will be told the operation was refused."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:135
-msgid "Not your report"
-msgstr ""
-
-#: includes/approvals/class-approval-page.php:135
-msgid "This report was written for a different WordPress account. Log in as the user whose AI assistant wrote it, or as an administrator."
+#: includes/approvals/class-approval-page.php:139
+#: includes/approvals/class-approval-page.php:287
+#: includes/approvals/class-approval-page.php:502
+#: includes/approvals/class-approval-page.php:619
+msgid "Already decided"
 msgstr ""
 
 #: includes/approvals/class-approval-page.php:139
-#: includes/approvals/class-approval-page.php:178
+msgid "This request was decided elsewhere."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:157
+msgid "Approved, together with the calls like it. Ask your assistant to run the operation again; it will now execute, and the calls like it will run without asking."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:158
+msgid "Approved, but only this request: the approval for the calls like it could not be recorded. Ask your assistant to run the operation again; it will now execute. This approval can be used once and expires with the request."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:173
+#: includes/approvals/class-approval-page.php:176
+#: includes/approvals/class-approval-page.php:186
+msgid "Not stopped"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:176
+msgid "This request holds no approval for calls like it."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:179
+msgid "Stopped"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:179
+msgid "Stopped. The next call like this one asks for your approval again."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:186
+msgid "The approval for calls like this one could not be stopped. Please try again."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:188
+msgid "Already ended"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:188
+msgid "The approval for calls like this one had already ended. The next one asks for your approval."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:287
+msgid "These requests were already decided or had expired, so nothing was changed here."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:291
+#, php-format
+msgid "%d request approved. Ask your assistant to run it again; it will now execute. The approval can be used once and expires with the request."
+msgid_plural "%d requests approved. Ask your assistant to run them again; each will now execute. Each approval can be used once and expires with its request."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/approvals/class-approval-page.php:293
+#, php-format
+msgid "%d request denied. Nothing was changed. Your assistant will be told it was refused."
+msgid_plural "%d requests denied. Nothing was changed. Your assistant will be told they were refused."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: how many requests could not be decided.
+#: includes/approvals/class-approval-page.php:301
+#, php-format
+msgid "%d other request was already decided or had expired, so it was left as it was."
+msgid_plural "%d other requests were already decided or had expired, so they were left as they were."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/approvals/class-approval-page.php:334
+msgid "Not asking for calls like this one"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:334
+msgid "Asking again for calls like this one"
+msgstr ""
+
+#. translators: 1: calls that ran without asking, 2: the most that may.
+#: includes/approvals/class-approval-page.php:338
+#, php-format
+msgid "%1$d of %2$d calls used"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:344
+#, php-format
+msgid "ends %s"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:345
+msgid "ended"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:351
+msgid "Stop"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:355
+msgid "Ran without asking"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:375
+#, php-format
+msgid "Covered: %s calls from this connection, on any item."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:377
+#, php-format
+msgid "Covered: %1$s calls from this connection that change only %2$s, on any item."
+msgstr ""
+
+#. translators: %s: field names, e.g. "status, categories"
+#: includes/approvals/class-approval-page.php:380
+#, php-format
+msgid "Each must send the same value as this request for %s."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:382
+msgid "Any other call asks again."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:387
+msgid "Approve all like this"
+msgstr ""
+
+#. translators: 1: minutes, 2: number of calls
+#: includes/approvals/class-approval-page.php:399
+#, php-format
+msgid "Approve all like this approves this request and lets your assistant run the next calls like it without asking, for %1$d minutes or %2$d calls, whichever comes first. You can stop it on this page."
+msgstr ""
+
+#. translators: %d: how many other requests are waiting.
+#: includes/approvals/class-approval-page.php:421
+#, php-format
+msgid "%d other request from this connection is still waiting. Review it"
+msgid_plural "%d other requests from this connection are still waiting. Review them"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/approvals/class-approval-page.php:451
+msgid "Not your report"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:451
+msgid "This report was written for a different WordPress account. Log in as the user whose AI assistant wrote it, or as an administrator."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:455
+#: includes/approvals/class-approval-page.php:494
 msgid "Sent"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:140
-#: includes/approvals/class-approval-page.php:181
+#: includes/approvals/class-approval-page.php:456
+#: includes/approvals/class-approval-page.php:497
 msgid "Report discarded"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:141
+#: includes/approvals/class-approval-page.php:457
 msgid "Report being sent"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:143
+#: includes/approvals/class-approval-page.php:459
 msgid "Report not sent"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:147
+#: includes/approvals/class-approval-page.php:463
 msgid "Report expired"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:147
+#: includes/approvals/class-approval-page.php:463
 #: includes/feedback/class-feedback-queue.php:356
 #: includes/feedback/class-feedback-queue.php:371
 msgid "This report expired without being sent."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:171
+#: includes/approvals/class-approval-page.php:487
 msgid "Choose Send or Discard."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:184
+#: includes/approvals/class-approval-page.php:500
 msgid "Sent, but not recorded"
 msgstr ""
 
 #. translators: 1: who queued the report, 2: when it expires, e.g. "in 2 weeks"
-#: includes/approvals/class-approval-page.php:203
+#: includes/approvals/class-approval-page.php:519
 #, php-format
 msgid "Written by %1$s · Expires %2$s"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: includes/approvals/class-approval-page.php:215
+#: includes/approvals/class-approval-page.php:531
 #, php-format
 msgid "Your AI assistant ran into something %s cannot do yet and wrote it up for us. New features usually land within 1-2 weeks. Nothing has been sent yet."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:222
+#: includes/approvals/class-approval-page.php:538
 #: assets/build/index.js:19
 msgid "The report could not be sent, so it is still waiting. Please try again in a moment."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:223
+#: includes/approvals/class-approval-page.php:539
 msgid "Sending needs JavaScript in this browser. Discard works without it."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:230
+#: includes/approvals/class-approval-page.php:546
 #: assets/build/index.js:20
 #: assets/build/page-settings.js:1
 #: assets/build/page-tools.js:1
@@ -1715,36 +1865,32 @@ msgid "Discard"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: includes/approvals/class-approval-page.php:237
+#: includes/approvals/class-approval-page.php:553
 #, php-format
 msgid "Send this to the %s team?"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:271
-#: includes/class-plugin.php:1073
-#: includes/oauth/class-authorization-endpoint.php:1147
+#: includes/approvals/class-approval-page.php:587
+#: includes/class-plugin.php:1107
+#: includes/oauth/class-authorization-endpoint.php:1151
 #: includes/oauth/views/consent.php:729
 #: includes/oauth/views/device.php:161
 msgid "Powered by Easy MCP AI"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:311
+#: includes/approvals/class-approval-page.php:627
 msgid "This request was denied. Nothing was changed."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:313
+#: includes/approvals/class-approval-page.php:629
 msgid "This request was approved and has already been carried out."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:339
+#: includes/approvals/class-approval-page.php:655
 msgid "Your AI assistant wants to run an operation that cannot be undone."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:343
-msgid "Everything below is part of this request. Check all of it before you approve."
-msgstr ""
-
-#: includes/approvals/class-approval-page.php:349
+#: includes/approvals/class-approval-page.php:660
 #: assets/build/page-activity.js:3
 #: assets/build/page-activity.js:8
 #: assets/build/page-activity.js:13
@@ -1752,11 +1898,11 @@ msgstr ""
 msgid "Tool"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:350
+#: includes/approvals/class-approval-page.php:661
 msgid "Requested by"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:351
+#: includes/approvals/class-approval-page.php:662
 #: includes/oauth/views/consent.php:706
 #: assets/build/page-connections.js:54
 #: assets/build/page-connections.js:55
@@ -1766,93 +1912,171 @@ msgstr ""
 msgid "Expires"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:360
+#: includes/approvals/class-approval-page.php:672
+#: includes/approvals/class-approval-page.php:762
 #: includes/resources/class-approval-card-resource.php:85
 msgid "Approve"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:361
+#: includes/approvals/class-approval-page.php:674
+#: includes/approvals/class-approval-page.php:770
 #: includes/oauth/views/consent.php:720
 #: includes/resources/class-approval-card-resource.php:86
 msgid "Deny"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:363
+#: includes/approvals/class-approval-page.php:677
 #: includes/resources/class-approval-card-resource.php:81
 msgid "Approve this operation?"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:403
+#: includes/approvals/class-approval-page.php:698
+msgid "Nothing is waiting"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:698
+msgid "Every request on this list was decided or has expired."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:719
+msgid "Your AI assistant asked for each of these and is waiting for your decision. Approve or deny them together, or leave out any request you want to decide on its own."
+msgstr ""
+
+#. translators: 1: who asked, e.g. "Claude (connected app)", 2: when the oldest request expires, e.g. "in 12 mins"
+#: includes/approvals/class-approval-page.php:722
+#, php-format
+msgid "Requested by %1$s. The oldest expires %2$s."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:727
+msgid "More requests are waiting than this page lists. The rest stay waiting: open this page again once you have decided these."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:736
+msgid "Leave out"
+msgstr ""
+
+#. translators: %s: when the request expires, e.g. "in 12 mins"
+#: includes/approvals/class-approval-page.php:746
+#, php-format
+msgid "expires %s"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:752
+msgid "Left out, still waiting"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:754
+msgid "Put back"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:760
+msgid "No request is included. Put one back to decide it."
+msgstr ""
+
+#. translators: %d: how many requests the button approves.
+#: includes/approvals/class-approval-page.php:764
+#, php-format
+msgid "Approve all %d"
+msgstr ""
+
+#. translators: %d: how many requests the button denies.
+#: includes/approvals/class-approval-page.php:772
+#, php-format
+msgid "Deny all %d"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:778
+msgid "To approve every call like one of these, leave out the others: the choice appears once one request is included."
+msgstr ""
+
+#. translators: %d: how many requests wait for the person's decision.
+#: includes/approvals/class-approval-page.php:783
+msgid "No request is included"
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:783
+#, php-format
+msgid "%d request is waiting for your approval"
+msgid_plural "%d requests are waiting for your approval"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/approvals/class-approval-page.php:797
+msgid "Everything below is part of this request. Check all of it before you approve."
+msgstr ""
+
+#: includes/approvals/class-approval-page.php:841
 msgid "Values shown as [redacted] are secrets and are hidden here. This request may change them."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:419
+#: includes/approvals/class-approval-page.php:857
 msgid "No visible difference."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:419
+#: includes/approvals/class-approval-page.php:857
 msgid "No change."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:426
+#: includes/approvals/class-approval-page.php:864
 msgid "Now"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:427
+#: includes/approvals/class-approval-page.php:865
 msgid "After approval"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:435
+#: includes/approvals/class-approval-page.php:873
 msgid "Only visible spacing changes. Now:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:435
+#: includes/approvals/class-approval-page.php:873
 msgid "Only spacing changes. Now:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:436
+#: includes/approvals/class-approval-page.php:874
 msgid "After approval:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:440
+#: includes/approvals/class-approval-page.php:878
 msgid "The comparison above ignores spacing. Exactly what will be saved:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:455
+#: includes/approvals/class-approval-page.php:893
 msgid "See what changed"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:457
+#: includes/approvals/class-approval-page.php:895
 msgid "Your site administrator can see what it changed under Activity › Change history."
 msgstr ""
 
 #. translators: %s: OAuth client name
-#: includes/approvals/class-approval-page.php:469
+#: includes/approvals/class-approval-page.php:907
 #, php-format
 msgid "%s (connected app)"
 msgstr ""
 
 #. translators: %s: OAuth client name
-#: includes/approvals/class-approval-page.php:470
+#: includes/approvals/class-approval-page.php:908
 #, php-format
 msgid "a connected app (client %s)"
 msgstr ""
 
 #. translators: %s: API key name
-#: includes/approvals/class-approval-page.php:474
+#: includes/approvals/class-approval-page.php:912
 #, php-format
 msgid "API key '%s'"
 msgstr ""
 
 #. translators: %s: API key name
-#: includes/approvals/class-approval-page.php:475
+#: includes/approvals/class-approval-page.php:913
 #: includes/class-audit-log-repository.php:378
 #, php-format
 msgid "API key #%d"
 msgstr ""
 
 #. translators: %s: a human time span such as "12 mins"
-#: includes/approvals/class-approval-page.php:518
+#: includes/approvals/class-approval-page.php:965
 #, php-format
 msgid "in %s"
 msgstr ""
@@ -1941,8 +2165,8 @@ msgstr ""
 msgid "Easy MCP AI: Invalid deployment settings use safe fallback values: %s"
 msgstr ""
 
-#: includes/class-plugin.php:1054
-#: includes/oauth/class-authorization-endpoint.php:1122
+#: includes/class-plugin.php:1088
+#: includes/oauth/class-authorization-endpoint.php:1126
 msgid "Authorization Error"
 msgstr ""
 
@@ -2132,7 +2356,7 @@ msgid "Something in front of WordPress rejects the request type AI clients use, 
 msgstr ""
 
 #: includes/diagnostics/class-blocker-copy.php:171
-#: includes/diagnostics/class-check-edge-block.php:398
+#: includes/diagnostics/class-check-edge-block.php:400
 msgid "Ask your host, CDN or security plugin to allow POST requests carrying JSON to /wp-json/easy-mcp-ai/. A rule that only permits GET, or that rejects JSON bodies, is the usual cause."
 msgstr ""
 
@@ -2234,7 +2458,7 @@ msgstr ""
 #: includes/diagnostics/class-check-tool-visibility.php:520
 #: includes/diagnostics/class-check-tool-visibility.php:524
 #: includes/diagnostics/class-check-tool-visibility.php:530
-#: includes/diagnostics/class-check-tool-visibility.php:1595
+#: includes/diagnostics/class-check-tool-visibility.php:1596
 msgid "unnamed"
 msgstr ""
 
@@ -2263,7 +2487,7 @@ msgid "Every tool this token (user %s) is allowed to use is switched off on the 
 msgstr ""
 
 #: includes/diagnostics/class-blocker-copy.php:281
-#: includes/diagnostics/class-check-tool-visibility.php:1129
+#: includes/diagnostics/class-check-tool-visibility.php:1130
 msgid "Switch on the tools you need under Easy MCP AI → Tools."
 msgstr ""
 
@@ -2585,269 +2809,279 @@ msgstr ""
 msgid "Find and remove the add_filter( 'easy_mcp_ai_oauth_enabled', ... ) call, usually in the active theme's functions.php or an mu-plugin. API tokens are unaffected and keep working."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:166
+#: includes/diagnostics/class-check-conflicts.php:169
 msgid "No competing MCP plugin"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:187
-#: includes/diagnostics/class-check-conflicts.php:373
-#: includes/diagnostics/class-check-conflicts.php:766
+#: includes/diagnostics/class-check-conflicts.php:190
+#: includes/diagnostics/class-check-conflicts.php:376
+#: includes/diagnostics/class-check-conflicts.php:771
 msgid "Could not read the list of active plugins."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:197
+#: includes/diagnostics/class-check-conflicts.php:200
 msgid "Check which plugin your AI client is actually connected to. If it is the wrong one, keep a single MCP plugin active, deactivate the other, and reconnect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:203
+#: includes/diagnostics/class-check-conflicts.php:206
 msgid "Could not check which plugins are set up to answer the sign-in addresses at the root of this site."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:210
+#: includes/diagnostics/class-check-conflicts.php:213
 #, php-format
 msgid "Could not check whether these are set up to answer the sign-in addresses at the root of this site, because a file of theirs could not be read or is too large to read: %s."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:212
+#: includes/diagnostics/class-check-conflicts.php:215
 #, php-format
 msgid "Could not check whether %s is set up to answer the sign-in addresses at the root of this site, because one of its files could not be read or is too large to read."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:220
+#: includes/diagnostics/class-check-conflicts.php:223
 msgid "None found among the active plugins."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:239
+#: includes/diagnostics/class-check-conflicts.php:242
 #, php-format
 msgid "Also active: %s. If they also serve MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:241
+#: includes/diagnostics/class-check-conflicts.php:244
 #, php-format
 msgid "Also active: %s. If it also serves MCP or OAuth discovery on this site, an AI client may connect to whichever answers first, so a connection can succeed and still reach the wrong plugin."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:265
+#: includes/diagnostics/class-check-conflicts.php:268
 #, php-format
 msgid "These look set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server): %s. If they do, this plugin answers there first, so an AI client that signs in to one of them through those addresses may receive this plugin's sign-in details instead and fail to connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:267
+#: includes/diagnostics/class-check-conflicts.php:270
 #, php-format
 msgid "%1$s looks set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server). If it does, this plugin answers there first, so an AI client that signs in to %1$s through those addresses may receive this plugin's sign-in details instead and fail to connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:271
+#: includes/diagnostics/class-check-conflicts.php:274
 #, php-format
 msgid "These look set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server): %s. Only one plugin can answer there, so an AI client that signs in through those addresses to a plugin that does not answer may receive another plugin's sign-in details and fail to connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:273
+#: includes/diagnostics/class-check-conflicts.php:276
 #, php-format
 msgid "%s looks set up to answer the sign-in addresses at the root of this site (/.well-known/oauth-protected-resource and /.well-known/oauth-authorization-server). Only one plugin can answer there, so an AI client that signs in through those addresses to the plugin that does not answer may receive the other plugin's sign-in details and fail to connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:301
+#: includes/diagnostics/class-check-conflicts.php:304
 msgid "Check which plugin each of your AI clients connects to. If they all connect to this plugin, nothing needs to change. If one cannot sign in to another plugin, only one of them can serve AI sign-in at these addresses for now: keep active the one that client needs, deactivate the other, and reconnect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:303
+#: includes/diagnostics/class-check-conflicts.php:306
 msgid "Check which plugin each of your AI clients connects to. If they all connect to this plugin, nothing needs to change. If one cannot sign in to another plugin or theme, only one of them can serve AI sign-in at these addresses for now: keep the one that client needs, turn off the other, and reconnect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:305
+#: includes/diagnostics/class-check-conflicts.php:308
 msgid "A plugin is turned off by deactivating it on the Plugins screen."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:308
+#: includes/diagnostics/class-check-conflicts.php:311
 msgid "A must-use plugin cannot be deactivated: it is turned off by removing its file from the must-use plugins folder (usually wp-content/mu-plugins)."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:311
+#: includes/diagnostics/class-check-conflicts.php:314
 msgid "A theme is turned off by activating another theme on the Themes screen."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:368
+#: includes/diagnostics/class-check-conflicts.php:371
 msgid "Firewall and security plugins"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:385
+#: includes/diagnostics/class-check-conflicts.php:388
 #, php-format
 msgid "Detected: %s. These plugins work normally on most sites and nothing here indicates a problem. If an AI client cannot connect, a firewall rule refusing requests before WordPress sees them is worth ruling out: allow /wp-json/easy-mcp-ai/ and /.well-known/oauth-*, and check it is not filtering by user agent. Cover the ?rest_route=/easy-mcp-ai/ form of the same address too: a rule written only against the path silently misses it."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:387
+#: includes/diagnostics/class-check-conflicts.php:390
 #, php-format
 msgid "Detected: %s. This plugin works normally on most sites and nothing here indicates a problem. If an AI client cannot connect, a firewall rule refusing requests before WordPress sees them is worth ruling out: allow /wp-json/easy-mcp-ai/ and /.well-known/oauth-*, and check it is not filtering by user agent. Cover the ?rest_route=/easy-mcp-ai/ form of the same address too: a rule written only against the path silently misses it."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:403
+#: includes/diagnostics/class-check-conflicts.php:406
 msgid "No firewall plugin found among the active plugins. This cannot see protection that runs outside WordPress — a host-level firewall, a must-use plugin, or a CDN rule."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:459
+#: includes/diagnostics/class-check-conflicts.php:462
 msgid "REST API authentication unmodified"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:472
+#: includes/diagnostics/class-check-conflicts.php:475
 msgid "Identify the plugin the callback above belongs to and allow the easy-mcp-ai/v1 endpoints in its own REST settings. Then press Re-run checks."
 msgstr ""
 
 #. translators: 1: date, 2: a WP_Error code such as rest_cannot_access.
-#: includes/diagnostics/class-check-conflicts.php:482
+#: includes/diagnostics/class-check-conflicts.php:485
 #, php-format
 msgid "Measured on %1$s: a test request to this plugin's endpoints was refused with a sign-in challenge (%2$s) and let through to the plugin, which then checked the credential itself."
 msgstr ""
 
 #. translators: %s: date.
-#: includes/diagnostics/class-check-conflicts.php:489
+#: includes/diagnostics/class-check-conflicts.php:492
 #, php-format
 msgid "Measured on %s: a test request to this plugin's endpoints reached the plugin without being refused by that filter."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:496
+#: includes/diagnostics/class-check-conflicts.php:499
 msgid "AI routes get past REST authentication filters"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:497
+#: includes/diagnostics/class-check-conflicts.php:500
 msgid "Another plugin or theme filters REST API authentication on this site, and this plugin's own endpoints are exempted from a \"sign in required\" refusal there; the filter keeps protecting every other REST route."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:507
+#: includes/diagnostics/class-check-conflicts.php:510
 msgid "Whether the exemption lets a request through on this site has not been measured yet."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:508
+#: includes/diagnostics/class-check-conflicts.php:511
 msgid "Press Re-run checks: the connection test sends a real request through that filter and records what it answered."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:510
+#: includes/diagnostics/class-check-conflicts.php:513
 msgid "The filter callbacks have changed since the exemption was last measured, so the earlier measurement no longer applies."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:511
+#: includes/diagnostics/class-check-conflicts.php:514
 msgid "Press Re-run checks so the connection test measures the filter as it is now."
 msgstr ""
 
 #. translators: %s: date.
-#: includes/diagnostics/class-check-conflicts.php:515
+#: includes/diagnostics/class-check-conflicts.php:518
 #, php-format
 msgid "Measured on %s: a test request to this plugin's endpoints did not get through to the plugin. The exemption covers a \"sign in required\" refusal only; a refusal that enforces a policy (an IP or rate rule, or a plugin that blocks at dispatch, as Solid Security's and All-In-One Security's REST restrictions do) is not cleared, and the callback named here is the likely cause."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:525
+#: includes/diagnostics/class-check-conflicts.php:528
 msgid "Another plugin or theme filters REST API authentication on this site. This plugin exempts its own endpoints from a \"sign in required\" refusal there, but not from a policy refusal."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:554
+#: includes/diagnostics/class-check-conflicts.php:557
 msgid "Another plugin or theme filters REST API authentication on this site, and this plugin reaches WordPress through that API. Plugins that legitimately add their own authentication — WooCommerce, Jetpack and similar — are already excluded from this check, so what is named here is worth identifying: a \"disable REST API\" or \"restrict REST API\" feature works the same way."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:555
+#: includes/diagnostics/class-check-conflicts.php:558
 msgid "Identify the plugin the callback above belongs to. If it offers a \"disable REST API\" or \"restrict REST API\" setting, exempt the easy-mcp-ai/v1 namespace so AI clients can authenticate."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:576
+#: includes/diagnostics/class-check-conflicts.php:579
 msgid "Nothing was modifying REST authentication at the time this check ran."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:578
+#: includes/diagnostics/class-check-conflicts.php:581
 msgid "A plugin that only hooks in during a REST request would not be visible from the admin screen."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:620
+#: includes/diagnostics/class-check-conflicts.php:623
 msgid "Change tracking hooks stay registered"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:628
+#: includes/diagnostics/class-check-conflicts.php:631
 msgid "Could not read the change history table."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:638
+#: includes/diagnostics/class-check-conflicts.php:641
 msgid "Could not verify — change history recording is switched off, so no evidence is collected either way."
 msgstr ""
 
 #. translators: 1: number of recorded reassertion events, 2: number of days in the reporting window.
-#: includes/diagnostics/class-check-conflicts.php:649
+#: includes/diagnostics/class-check-conflicts.php:652
 #, php-format
 msgid "On %1$d occasion(s) in the last %2$d days, another plugin removed this plugin's tracking hooks during an AI request. They were re-registered automatically and the change was still recorded, so nothing was lost and no action is needed. If you are investigating missing history entries, Easy MCP AI → Activity → Change history lists the affected requests."
 msgstr ""
 
 #. translators: %d: number of days in the reporting window.
-#: includes/diagnostics/class-check-conflicts.php:666
+#: includes/diagnostics/class-check-conflicts.php:669
 #, php-format
 msgid "No hook removals recorded in the last %d days."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:700
+#: includes/diagnostics/class-check-conflicts.php:703
 msgid "Coming-soon and maintenance pages"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:709
+#: includes/diagnostics/class-check-conflicts.php:712
 msgid "Could not read the list of active plugins, so this was not checked."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:720
+#: includes/diagnostics/class-check-conflicts.php:723
 msgid "No coming-soon or maintenance plugin found among the active plugins. A holding page added by your theme or your host would not be visible from here."
 msgstr ""
 
 #. translators: %s: the plugin name, or a comma-separated list of plugin names when more than one is active.
-#: includes/diagnostics/class-check-conflicts.php:734
+#: includes/diagnostics/class-check-conflicts.php:737
 #, php-format
 msgid "Detected: %s. Nothing here indicates a problem — putting a site behind a holding page is a deliberate choice. Worth knowing, though: the screen where you approve an AI client is a normal page on the front of your site, not part of the admin area, so a holding page can hide it. If approving a connection never loads, allow the address ?easy_mcp_ai_oauth=authorize through, or switch the holding page off while you connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:761
+#: includes/diagnostics/class-check-conflicts.php:766
 msgid "Caching excludes API endpoints"
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:775
+#: includes/diagnostics/class-check-conflicts.php:780
 msgid "No caching plugin found among the active plugins. Caching done by the host or a CDN is not visible from here."
-msgstr ""
-
-#: includes/diagnostics/class-check-conflicts.php:806
-#, php-format
-msgid "%s are caching without an exclusion for this plugin's endpoints. A cached authentication or discovery response can make a connection succeed once and then fail, or keep working after a token is revoked."
-msgstr ""
-
-#: includes/diagnostics/class-check-conflicts.php:808
-#, php-format
-msgid "%s is caching without an exclusion for this plugin's endpoints. A cached authentication or discovery response can make a connection succeed once and then fail, or keep working after a token is revoked."
 msgstr ""
 
 #: includes/diagnostics/class-check-conflicts.php:814
 #, php-format
-msgid "Exclude %s from page caching in each of those plugins' settings."
+msgid "%s are caching without an exclusion for this plugin's endpoints. A cached authentication or discovery response can make a connection succeed once and then fail, or keep working after a token is revoked."
 msgstr ""
 
 #: includes/diagnostics/class-check-conflicts.php:816
 #, php-format
+msgid "%s is caching without an exclusion for this plugin's endpoints. A cached authentication or discovery response can make a connection succeed once and then fail, or keep working after a token is revoked."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:822
+#, php-format
+msgid "Exclude %s from page caching in each of those plugins' settings."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:824
+#, php-format
 msgid "Exclude %s from page caching in that plugin's settings."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:831
+#: includes/diagnostics/class-check-conflicts.php:839
 #, php-format
 msgid "Detected: %1$s. Their exclusion rules could not be read from here, so this was not verified either way. If AI connections drop or behave inconsistently, exclude %2$s from page caching."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:833
+#: includes/diagnostics/class-check-conflicts.php:841
 #, php-format
 msgid "Detected: %1$s. Its exclusion rules could not be read from here, so this was not verified either way. If AI connections drop or behave inconsistently, exclude %2$s from page caching."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:848
+#: includes/diagnostics/class-check-conflicts.php:857
+#, php-format
+msgid "Detected: %s. They do not store this plugin's endpoints: their own exclusion rules cover them, or this plugin's replies tell them not to."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:859
+#, php-format
+msgid "Detected: %s. This plugin's replies tell it not to store them, so no exclusion is needed."
+msgstr ""
+
+#: includes/diagnostics/class-check-conflicts.php:873
 #, php-format
 msgid "Detected: %s. Their own exclusion rules already cover this plugin's endpoints."
 msgstr ""
 
-#: includes/diagnostics/class-check-conflicts.php:850
+#: includes/diagnostics/class-check-conflicts.php:875
 #, php-format
 msgid "Detected: %s. Its own exclusion rules already cover this plugin's endpoints."
 msgstr ""
 
 #. translators: 1: comma-separated list of all but the last item, 2: the last item.
 #. translators: 1, 2: client names
-#: includes/diagnostics/class-check-conflicts.php:958
+#: includes/diagnostics/class-check-conflicts.php:995
 #: assets/build/page-connections.js:18
 #: assets/build/page-dashboard.js:18
 #: assets/build/page-setup.js:18
@@ -2856,13 +3090,13 @@ msgid "%1$s and %2$s"
 msgstr ""
 
 #. translators: %s: comma-separated list of PHP callback names.
-#: includes/diagnostics/class-check-conflicts.php:1623
+#: includes/diagnostics/class-check-conflicts.php:1650
 #, php-format
 msgid "Found: %s."
 msgstr ""
 
 #. translators: %d: number of additional callbacks not listed.
-#: includes/diagnostics/class-check-conflicts.php:1630
+#: includes/diagnostics/class-check-conflicts.php:1657
 #, php-format
 msgid "And %d more."
 msgid_plural "And %d more."
@@ -3012,7 +3246,7 @@ msgid "This site's own address redirects somewhere else, so nothing could be che
 msgstr ""
 
 #: includes/diagnostics/class-check-discovery.php:868
-#: includes/diagnostics/class-check-edge-block.php:182
+#: includes/diagnostics/class-check-edge-block.php:184
 msgid "The test request did not reach this site's own code, so the result would not mean anything. Some hosts stop a site from calling its own address; on its own that is not a fault."
 msgstr ""
 
@@ -3181,80 +3415,80 @@ msgstr ""
 msgid "The connection test could not run on this site."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:176
+#: includes/diagnostics/class-check-edge-block.php:178
 msgid "The test request could not leave this site, so there is nothing to compare. Some hosts stop a site from calling its own address; on its own that is not a fault."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:231
+#: includes/diagnostics/class-check-edge-block.php:233
 msgid "A test request carrying the AI assistant's name got no reply, while the same request from this plugin was answered normally. That may be a passing network problem, or something in front of WordPress dropping the assistant's requests."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:232
+#: includes/diagnostics/class-check-edge-block.php:234
 msgid "Run the checks again. If it keeps happening, check your CDN or firewall for a bot-filtering rule naming Claude."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:242
+#: includes/diagnostics/class-check-edge-block.php:244
 msgid "Something in front of WordPress refuses Anthropic's crawler (ClaudeBot), while the assistant itself gets through. Connecting is not affected: the assistant never uses the crawler's name."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:243
+#: includes/diagnostics/class-check-edge-block.php:245
 msgid "No action is needed to connect. This is usually a \"block AI bots\" setting on a CDN or security plugin. If that rule is widened to the assistant itself, this check will fail."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:252
+#: includes/diagnostics/class-check-edge-block.php:254
 msgid "Requests carrying the AI assistant's name reach WordPress normally."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:278
+#: includes/diagnostics/class-check-edge-block.php:280
 msgid "Something in front of WordPress is refusing the AI assistant. An identical request to this site's AI endpoint is answered normally for this plugin but rejected when it carries the assistant's name, so the request never reaches WordPress and nothing is recorded here to explain it."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:284
+#: includes/diagnostics/class-check-edge-block.php:286
 msgid "Both stages are affected: adding this site as a connector will fail straight away, and even if one were already set up it would stop working."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:288
+#: includes/diagnostics/class-check-edge-block.php:290
 msgid "The sign-in stage is the one being blocked, so adding this site as a connector fails immediately — the assistant cannot register with the site at all. Anyone already connected is unaffected."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:291
+#: includes/diagnostics/class-check-edge-block.php:293
 msgid "The sign-in stage still works, which is what makes this confusing: connecting appears to succeed, access is approved, and only then does the assistant report that it could not connect."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:323
+#: includes/diagnostics/class-check-edge-block.php:325
 msgid "This is a setting on your CDN, firewall or security plugin, not in WordPress."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:325
+#: includes/diagnostics/class-check-edge-block.php:327
 msgid "If you use Cloudflare, look for the AI bot or AI Scrapers and Crawlers blocking option and allow this site's AI endpoint through; on other providers look for a bot-filtering rule that blocks AI assistants. A robots.txt on this site that disallows ClaudeBot is a sign the same rule set is switched on."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:329
+#: includes/diagnostics/class-check-edge-block.php:331
 msgid "The agent being refused is an ordinary HTTP client library, not an AI name, so an \"AI bot\" setting is usually not the cause. Look instead for a rule that blocks user agents beginning \"python-\" — these are common in generic scraper and vulnerability-scanner rule sets, and appear in nginx and Apache configuration, ModSecurity rule sets and security plugins as often as in a CDN. Allow that agent through for this site's AI endpoint."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:335
+#: includes/diagnostics/class-check-edge-block.php:337
 msgid "Two different kinds of rule are involved, so check for both."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:371
-#: includes/diagnostics/class-check-edge-block.php:494
+#: includes/diagnostics/class-check-edge-block.php:373
+#: includes/diagnostics/class-check-edge-block.php:504
 msgid "This site accepts posted AI requests"
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:379
+#: includes/diagnostics/class-check-edge-block.php:381
 msgid "The test request did not reach this site's own code, so there is nothing to compare. Some hosts stop a site from calling its own address; on its own that is not a fault."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:388
+#: includes/diagnostics/class-check-edge-block.php:390
 msgid "Requests sent the way an AI assistant sends them reach WordPress normally."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:397
+#: includes/diagnostics/class-check-edge-block.php:399
 msgid "An ordinary request to this site's AI endpoint is answered correctly, but the same request sent the way an AI assistant actually sends it — as a POST carrying JSON — is not. Something in front of WordPress is refusing it on the request type alone, so no AI client can make a single call, however it signs in."
 msgstr ""
 
-#: includes/diagnostics/class-check-edge-block.php:479
+#: includes/diagnostics/class-check-edge-block.php:489
 msgid "AI assistant can reach this site"
 msgstr ""
 
@@ -3416,7 +3650,7 @@ msgid "API keys sent as a username and password reach WordPress"
 msgstr ""
 
 #: includes/diagnostics/class-check-header-probe.php:265
-#: includes/diagnostics/class-check-header-probe.php:655
+#: includes/diagnostics/class-check-header-probe.php:660
 msgid "AI session headers reach this site"
 msgstr ""
 
@@ -3503,13 +3737,13 @@ msgstr ""
 msgid "%1$s \"%2$s\" has the details."
 msgstr ""
 
-#: includes/diagnostics/class-check-header-probe.php:640
+#: includes/diagnostics/class-check-header-probe.php:645
 #: includes/diagnostics/class-check-transport.php:434
 msgid "Login credentials reach WordPress"
 msgstr ""
 
 #: includes/diagnostics/class-check-multisite.php:106
-#: includes/diagnostics/class-diagnostics.php:642
+#: includes/diagnostics/class-diagnostics.php:658
 msgid "Every site on the network is set up"
 msgstr ""
 
@@ -3759,6 +3993,68 @@ msgstr ""
 
 #: includes/diagnostics/class-check-observability.php:353
 msgid "Changes to other plugins' own database tables are noticed only while database capture is on."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:63
+msgid "Short MCP address reaches the plugin"
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:71
+msgid "EASY_MCP_AI_MCP_PATH is set to a value that cannot be used, so it is ignored and the site has only its default MCP address."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:72
+msgid "Use letters, digits, hyphens and underscores, such as mcp or ai/connect, and not one of WordPress's own addresses."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:77
+msgid "None is set. AI clients use the default MCP address."
+msgstr ""
+
+#. translators: %s: the short MCP address.
+#: includes/diagnostics/class-check-public-path.php:83
+#, php-format
+msgid "%s needs permalinks that WordPress can rewrite, and this site's are Plain or start with index.php. The default MCP address is shown instead."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:84
+msgid "Choose another structure under Settings › Permalinks."
+msgstr ""
+
+#. translators: %s: the short MCP address.
+#: includes/diagnostics/class-check-public-path.php:90
+#, php-format
+msgid "This site could not ask itself for %s, so this was not verified either way."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:97
+#, php-format
+msgid "Something else answered %1$s (HTTP %2$d): the site has a file or folder of that name, which the web server serves before WordPress. AI clients given that address cannot connect."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:99
+#, php-format
+msgid "Something else answered %1$s (HTTP %2$d) before the plugin could. AI clients given that address cannot connect."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:100
+msgid "Set EASY_MCP_AI_MCP_PATH to another path, or have your host or security plugin let this one through. The default MCP address keeps working."
+msgstr ""
+
+#. translators: 1: the short MCP address; 2: a page's title.
+#: includes/diagnostics/class-check-public-path.php:108
+#, php-format
+msgid "%1$s reaches the plugin, and hides the published page \"%2$s\", which has the same address."
+msgstr ""
+
+#: includes/diagnostics/class-check-public-path.php:109
+msgid "Change the page's address, or set EASY_MCP_AI_MCP_PATH to another path."
+msgstr ""
+
+#. translators: %s: the short MCP address.
+#: includes/diagnostics/class-check-public-path.php:114
+#, php-format
+msgid "Confirmed: %s reaches the plugin."
 msgstr ""
 
 #: includes/diagnostics/class-check-schema.php:83
@@ -4033,17 +4329,17 @@ msgid "Tool filter patterns match something"
 msgstr ""
 
 #: includes/diagnostics/class-check-tool-visibility.php:123
-#: includes/diagnostics/class-check-tool-visibility.php:727
+#: includes/diagnostics/class-check-tool-visibility.php:728
 msgid "All tool categories are available"
 msgstr ""
 
 #: includes/diagnostics/class-check-tool-visibility.php:125
-#: includes/diagnostics/class-check-tool-visibility.php:849
+#: includes/diagnostics/class-check-tool-visibility.php:850
 msgid "WordPress Abilities available"
 msgstr ""
 
 #: includes/diagnostics/class-check-tool-visibility.php:126
-#: includes/diagnostics/class-check-tool-visibility.php:987
+#: includes/diagnostics/class-check-tool-visibility.php:988
 msgid "Plugin ability schemas are client-compatible"
 msgstr ""
 
@@ -4090,62 +4386,62 @@ msgstr ""
 msgid "Correct or remove the pattern in the allowed tool patterns setting (the easy_mcp_ai_allowed_tool_patterns option or EASY_MCP_AI_ALLOWED_TOOL_PATTERNS)."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:626
+#: includes/diagnostics/class-check-tool-visibility.php:627
 msgid "Every tool EASY_MCP_AI_TOOLS names exists"
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:629
+#: includes/diagnostics/class-check-tool-visibility.php:630
 msgid "Could not read the list of tools this plugin ships."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:632
+#: includes/diagnostics/class-check-tool-visibility.php:633
 msgid "EASY_MCP_AI_TOOLS is not set."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:635
+#: includes/diagnostics/class-check-tool-visibility.php:636
 msgid "EASY_MCP_AI_TOOLS names no tool."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:639
+#: includes/diagnostics/class-check-tool-visibility.php:640
 msgid "the EASY_MCP_AI_TOOLS environment variable"
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:640
+#: includes/diagnostics/class-check-tool-visibility.php:641
 msgid "the EASY_MCP_AI_TOOLS constant in wp-config.php"
 msgstr ""
 
 #. translators: %s: comma-separated ability tool names.
-#: includes/diagnostics/class-check-tool-visibility.php:646
+#: includes/diagnostics/class-check-tool-visibility.php:647
 #, php-format
-msgid "These ability tools are not registered on this site now: %s. That is expected while the plugin that provides the ability is inactive; if it is active, the name is misspelled."
+msgid "These ability tools are not registered on this site now: %s. That is expected while the plugin that provides the ability, or a plugin that ability needs, is inactive; otherwise the name is misspelled."
 msgstr ""
 
 #. translators: %s: comma-separated ability tool names.
-#: includes/diagnostics/class-check-tool-visibility.php:654
+#: includes/diagnostics/class-check-tool-visibility.php:655
 #, php-format
 msgid "Not checked on this page: %s. This plugin registers these abilities only on its own requests, so whether they exist shows only there."
 msgstr ""
 
 #. translators: 1: where EASY_MCP_AI_TOOLS is set, 2: comma-separated tool names.
-#: includes/diagnostics/class-check-tool-visibility.php:663
+#: includes/diagnostics/class-check-tool-visibility.php:664
 #, php-format
 msgid "These names in %1$s match no tool: %2$s. A name that matches no tool switches nothing, so the tool you meant is on or off exactly as if the entry were not there."
 msgstr ""
 
 #. translators: %s: where EASY_MCP_AI_TOOLS is set.
-#: includes/diagnostics/class-check-tool-visibility.php:674
+#: includes/diagnostics/class-check-tool-visibility.php:675
 #, php-format
 msgid "Correct the names in %s. Tool names are exact and lower case, for example wp_delete_post."
 msgstr ""
 
 #. translators: %s: where EASY_MCP_AI_TOOLS is set.
-#: includes/diagnostics/class-check-tool-visibility.php:693
+#: includes/diagnostics/class-check-tool-visibility.php:694
 #, php-format
-msgid "If the plugin is active, correct the name in %s: an ability tool is named wp_ability_ followed by the ability, as the Tools screen lists it."
+msgid "If the plugin and what the ability needs are active, correct the name in %s: an ability tool is named wp_ability_ followed by the ability, as the Tools screen lists it."
 msgstr ""
 
 #. translators: %d: number of tool names EASY_MCP_AI_TOOLS lists.
-#: includes/diagnostics/class-check-tool-visibility.php:706
+#: includes/diagnostics/class-check-tool-visibility.php:707
 #, php-format
 msgid "The %d name it lists is a tool."
 msgid_plural "All %d names it lists are tools."
@@ -4153,161 +4449,161 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: comma-separated tool category names.
-#: includes/diagnostics/class-check-tool-visibility.php:736
+#: includes/diagnostics/class-check-tool-visibility.php:737
 #, php-format
 msgid "Every tool is switched off in: %s. If an AI client cannot do something in these areas, this is why."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:764
+#: includes/diagnostics/class-check-tool-visibility.php:765
 msgid "Approved clients have usable permissions"
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:767
+#: includes/diagnostics/class-check-tool-visibility.php:768
 msgid "Could not read the approved clients."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:775
+#: includes/diagnostics/class-check-tool-visibility.php:776
 msgid "unnamed client"
 msgstr ""
 
 #. translators: %d: number of approved clients examined.
-#: includes/diagnostics/class-check-tool-visibility.php:790
+#: includes/diagnostics/class-check-tool-visibility.php:791
 #, php-format
 msgid "(Only the first %d approved clients were checked.)"
 msgstr ""
 
 #. translators: 1: comma-separated OAuth client names, 2: comma-separated plugin names.
-#: includes/diagnostics/class-check-tool-visibility.php:797
+#: includes/diagnostics/class-check-tool-visibility.php:798
 #, php-format
 msgid "Not checked on this page: %1$s. Their permissions name abilities of %2$s, which this plugin registers only on its own requests, so what they reach shows only there."
 msgstr ""
 
 #. translators: %s: comma-separated OAuth client names.
-#: includes/diagnostics/class-check-tool-visibility.php:813
+#: includes/diagnostics/class-check-tool-visibility.php:814
 #, php-format
 msgid "These approved clients were granted permissions that resolve to no tools: %s. When they sign in they will see an empty tool list."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:816
+#: includes/diagnostics/class-check-tool-visibility.php:817
 msgid "Disconnect the client and reconnect it, approving broader permissions on the consent screen."
 msgstr ""
 
 #. translators: 1: current WordPress version, 2: minimum required version.
-#: includes/diagnostics/class-check-tool-visibility.php:864
+#: includes/diagnostics/class-check-tool-visibility.php:865
 #, php-format
 msgid "This site runs WordPress %1$s. Abilities published by other plugins only become available as MCP tools on WordPress %2$s and later."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:868
+#: includes/diagnostics/class-check-tool-visibility.php:869
 msgid "Update WordPress to make plugin abilities available to your AI client."
 msgstr ""
 
 #. translators: 1: number of abilities, 2: comma-separated plugin names, 3: comma-separated ability slugs, 4: what to do next.
-#: includes/diagnostics/class-check-tool-visibility.php:892
+#: includes/diagnostics/class-check-tool-visibility.php:893
 #, php-format
 msgid "%1$d ability from %2$s is switched on but could not be checked here, because it is registered only on requests this plugin serves: %3$s. %4$s"
 msgid_plural "%1$d abilities from %2$s are switched on but could not be checked here, because they are registered only on requests this plugin serves: %3$s. %4$s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:901
+#: includes/diagnostics/class-check-tool-visibility.php:902
 msgid "Run the diagnostics again from the Easy MCP AI dashboard to check them."
 msgstr ""
 
 #. translators: 1: "1 ability" or "N abilities", 2: nothing — the count is already inside %1$s.
-#: includes/diagnostics/class-check-tool-visibility.php:922
+#: includes/diagnostics/class-check-tool-visibility.php:923
 #, php-format
 msgid "%1$s available on this site. None are switched on, which is the default — abilities are opt-in under Easy MCP AI → Tools."
 msgstr ""
 
 #. translators: %d: number of abilities registered in WordPress.
-#: includes/diagnostics/class-check-tool-visibility.php:925
+#: includes/diagnostics/class-check-tool-visibility.php:926
 #, php-format
 msgid "%d ability is"
 msgid_plural "%d abilities are"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:937
+#: includes/diagnostics/class-check-tool-visibility.php:938
 msgid "Supported, but no installed plugin publishes any abilities yet. Nothing is wrong."
 msgstr ""
 
 #. translators: %d: number of registered abilities.
-#: includes/diagnostics/class-check-tool-visibility.php:948
+#: includes/diagnostics/class-check-tool-visibility.php:949
 #, php-format
 msgid "%d abilities registered."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:995
+#: includes/diagnostics/class-check-tool-visibility.php:996
 msgid "Could not verify — the schema compatibility component is not available on this request."
 msgstr ""
 
 #. translators: %s: comma-separated ability names.
-#: includes/diagnostics/class-check-tool-visibility.php:1006
+#: includes/diagnostics/class-check-tool-visibility.php:1007
 #, php-format
 msgid "These plugin abilities have an input this plugin reformats for AI clients and cannot convert back: %s. A call can reach the ability with the reformatted value and be refused. The rest of the tool list is not affected."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1009
+#: includes/diagnostics/class-check-tool-visibility.php:1010
 msgid "Report the ability names above to the plugin that provides them. Until it changes, switch the affected tools off on the Tools screen if their calls fail."
 msgstr ""
 
 #. translators: %d: number of abilities adjusted automatically.
-#: includes/diagnostics/class-check-tool-visibility.php:1033
+#: includes/diagnostics/class-check-tool-visibility.php:1034
 #, php-format
 msgid "%d plugin ability schema(s) are adjusted automatically for client compatibility. No action needed."
 msgstr ""
 
 #. translators: %d: number of plugin abilities.
-#: includes/diagnostics/class-check-tool-visibility.php:1051
+#: includes/diagnostics/class-check-tool-visibility.php:1052
 #, php-format
 msgid "%d plugin ability is registered but switched off or outside the allowed tool patterns, so no AI client receives its tool description. Nothing to check."
 msgid_plural "%d plugin abilities are registered but switched off or outside the allowed tool patterns, so no AI client receives their tool descriptions. Nothing to check."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1068
+#: includes/diagnostics/class-check-tool-visibility.php:1069
 msgid "No plugin abilities are registered, so there was nothing to check."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1112
+#: includes/diagnostics/class-check-tool-visibility.php:1113
 msgid "the token is limited to tools that do not exist or are not registered."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1114
+#: includes/diagnostics/class-check-tool-visibility.php:1115
 msgid "every tool it is allowed to use has been switched off in Settings."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1116
+#: includes/diagnostics/class-check-tool-visibility.php:1117
 msgid "the tool filter patterns in Settings exclude all of them."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1118
+#: includes/diagnostics/class-check-tool-visibility.php:1119
 msgid "the WordPress user this token belongs to does not have permission for any of them."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1120
+#: includes/diagnostics/class-check-tool-visibility.php:1121
 msgid "no tools are registered."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1127
+#: includes/diagnostics/class-check-tool-visibility.php:1128
 msgid "Edit the token under Easy MCP AI → Connections → API tokens and widen the tools it may use."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1131
+#: includes/diagnostics/class-check-tool-visibility.php:1132
 msgid "Correct or clear the allowed tool patterns setting (the easy_mcp_ai_allowed_tool_patterns option or EASY_MCP_AI_ALLOWED_TOOL_PATTERNS)."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1133
+#: includes/diagnostics/class-check-tool-visibility.php:1134
 msgid "Assign the token to a WordPress user whose role permits these actions — an Editor or Administrator for most tools."
 msgstr ""
 
-#: includes/diagnostics/class-check-tool-visibility.php:1135
+#: includes/diagnostics/class-check-tool-visibility.php:1136
 msgid "Check that the plugin is fully activated."
 msgstr ""
 
 #. translators: %d: number of tokens examined.
-#: includes/diagnostics/class-check-tool-visibility.php:1608
+#: includes/diagnostics/class-check-tool-visibility.php:1609
 #, php-format
 msgid "(Only the first %d tokens were checked.)"
 msgstr ""
@@ -4559,63 +4855,63 @@ msgstr ""
 msgid "Warning"
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics-site-health.php:150
+#: includes/diagnostics/class-diagnostics-site-health.php:128
 msgid "No problems found in this area."
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics-site-health.php:190
+#: includes/diagnostics/class-diagnostics-site-health.php:168
 msgid "Open Easy MCP AI diagnostics"
 msgstr ""
 
 #. translators: 1: total checks, 2: passed, 3: warnings, 4: failures, 5: could not run on this host.
-#: includes/diagnostics/class-diagnostics-site-health.php:300
+#: includes/diagnostics/class-diagnostics-site-health.php:278
 #, php-format
 msgid "%1$d checks: %2$d passed, %3$d warnings, %4$d failed, %5$d could not be checked on this host."
 msgstr ""
 
 #. translators: %d: number of slower checks not run on this page load.
-#: includes/diagnostics/class-diagnostics-site-health.php:310
+#: includes/diagnostics/class-diagnostics-site-health.php:288
 #, php-format
 msgid "(%d slower checks not run — press Re-run checks.)"
 msgstr ""
 
 #. translators: %d: number of checks hidden because the viewer is not a network administrator.
-#: includes/diagnostics/class-diagnostics-site-health.php:317
+#: includes/diagnostics/class-diagnostics-site-health.php:295
 #, php-format
 msgid "(%d hidden — only a network administrator can see them.)"
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics-site-health.php:323
+#: includes/diagnostics/class-diagnostics-site-health.php:301
 msgid "Easy MCP AI diagnostics"
 msgstr ""
 
 #. translators: %s: diagnostics group name, e.g. "Database schema".
-#: includes/diagnostics/class-diagnostics-site-health.php:361
+#: includes/diagnostics/class-diagnostics-site-health.php:339
 #, php-format
 msgid "Easy MCP AI: %s"
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics.php:204
+#: includes/diagnostics/class-diagnostics.php:220
 msgid "Check could not run"
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics.php:351
+#: includes/diagnostics/class-diagnostics.php:367
 msgid "Detailed check"
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics.php:392
+#: includes/diagnostics/class-diagnostics.php:408
 msgid "Not run — press Re-run checks to include the slower checks."
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics.php:412
+#: includes/diagnostics/class-diagnostics.php:428
 msgid "Out of date — this was checked by an earlier version of this plugin. Press Re-run checks to check it again."
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics.php:413
+#: includes/diagnostics/class-diagnostics.php:429
 msgid "Out of date — the site address or permalinks changed after this was last checked. Press Re-run checks to check it again."
 msgstr ""
 
-#: includes/diagnostics/class-diagnostics.php:643
+#: includes/diagnostics/class-diagnostics.php:659
 msgid "Only a network administrator can check the other sites on this network."
 msgstr ""
 
@@ -4666,561 +4962,596 @@ msgstr ""
 msgid "Send for development"
 msgstr ""
 
-#: includes/history/class-change-recorder.php:884
+#: includes/history/class-change-recorder.php:933
 msgid "unavailable — this content type does not keep revisions, or revisions are switched off, so the previous body text was not stored anywhere"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:249
-#: includes/history/class-rebuild-planner.php:296
-#: includes/history/class-rebuild-planner.php:304
-#: includes/history/class-rebuild-planner.php:468
-#: includes/history/class-rebuild-planner.php:803
-msgid "the history restore"
+#: includes/history/class-change-recorder.php:938
+msgid "unavailable — WordPress keeps no revision of the previous body text, and the body before or after this change is over 256 KB, the most change history keeps, so it was not stored anywhere"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:253
-#, php-format
-msgid "this entry records a creation; %s never deletes"
+#: includes/history/class-rebuild-planner.php:251
+#: includes/history/class-rebuild-planner.php:298
+#: includes/history/class-rebuild-planner.php:306
+#: includes/history/class-rebuild-planner.php:514
+#: includes/history/class-rebuild-planner.php:966
+msgid "the history restore"
 msgstr ""
 
 #: includes/history/class-rebuild-planner.php:255
 #, php-format
+msgid "this entry records a creation; %s never deletes"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:257
+#, php-format
 msgid "this entry records a creation; %1$s never deletes — %2$s removes it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:279
+#: includes/history/class-rebuild-planner.php:281
 msgid "a deleted user cannot be recreated: the email is never recorded and a new account needs a password"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:281
+#: includes/history/class-rebuild-planner.php:283
 #, php-format
 msgid "a deleted user cannot be recreated: the email is never recorded and a new account needs a password. Their content went to user %d"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:290
+#: includes/history/class-rebuild-planner.php:292
 msgid "no tool writes comment meta"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:292
+#: includes/history/class-rebuild-planner.php:294
 msgid "no tool writes network options"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:296
+#: includes/history/class-rebuild-planner.php:298
 #, php-format
 msgid "WooCommerce objects are not rebuilt by %s yet"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:299
+#: includes/history/class-rebuild-planner.php:301
 msgid "raw database entries are a record, not something a tool can write back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:301
+#: includes/history/class-rebuild-planner.php:303
 msgid "the change happened in another service; nothing local can put it back"
 msgstr ""
 
 #. translators: 1: wp_history_apply, or "the history restore", 2: object type
-#: includes/history/class-rebuild-planner.php:304
+#: includes/history/class-rebuild-planner.php:306
 #, php-format
 msgid "%1$s does not rebuild %2$s entries"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:415
+#: includes/history/class-rebuild-planner.php:461
+#: includes/history/class-rebuild-planner.php:573
 msgid "no previous state was recorded for this post"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:453
+#: includes/history/class-rebuild-planner.php:499
 msgid "redacted: the log never keeps a password"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:455
-#: includes/history/class-rebuild-planner.php:698
-#: includes/history/class-rebuild-planner.php:893
-#: includes/history/class-rebuild-planner.php:1130
-#: includes/history/class-rebuild-planner.php:1171
-#: includes/history/class-rebuild-planner.php:1259
-#: includes/history/class-rebuild-planner.php:1358
+#: includes/history/class-rebuild-planner.php:501
+#: includes/history/class-rebuild-planner.php:600
+#: includes/history/class-rebuild-planner.php:861
+#: includes/history/class-rebuild-planner.php:1056
+#: includes/history/class-rebuild-planner.php:1299
+#: includes/history/class-rebuild-planner.php:1340
+#: includes/history/class-rebuild-planner.php:1428
+#: includes/history/class-rebuild-planner.php:1527
 #, php-format
 msgid "%s has no argument for it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:455
-#: includes/history/class-rebuild-planner.php:893
+#: includes/history/class-rebuild-planner.php:501
+#: includes/history/class-rebuild-planner.php:1056
 msgid "the post update tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:468
+#: includes/history/class-rebuild-planner.php:514
 #, php-format
 msgid "putting a post back in the trash is not a rebuild; %s never trashes"
 msgstr ""
 
 #. translators: %s: post status
 #. translators: %s: comment status
-#: includes/history/class-rebuild-planner.php:473
-#: includes/history/class-rebuild-planner.php:1351
+#: includes/history/class-rebuild-planner.php:519
+#: includes/history/class-rebuild-planner.php:1520
 #, php-format
 msgid "the tool cannot set the status \"%s\""
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:478
-#: includes/history/class-rebuild-planner.php:1136
+#: includes/history/class-rebuild-planner.php:524
+#: includes/history/class-rebuild-planner.php:1305
 msgid "the previous value was empty, and the tool keeps the current value when given an empty string"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:497
-#: includes/history/class-rebuild-planner.php:1144
-#: includes/history/class-rebuild-planner.php:1268
-#: includes/history/class-rebuild-planner.php:1363
+#: includes/history/class-rebuild-planner.php:543
+#: includes/history/class-rebuild-planner.php:608
+#: includes/history/class-rebuild-planner.php:1313
+#: includes/history/class-rebuild-planner.php:1437
+#: includes/history/class-rebuild-planner.php:1532
 msgid "nothing in this entry can be written back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:498
-#: includes/history/class-rebuild-planner.php:1145
-#: includes/history/class-rebuild-planner.php:1269
-#: includes/history/class-rebuild-planner.php:1364
+#: includes/history/class-rebuild-planner.php:544
+#: includes/history/class-rebuild-planner.php:607
+#: includes/history/class-rebuild-planner.php:1314
+#: includes/history/class-rebuild-planner.php:1438
+#: includes/history/class-rebuild-planner.php:1533
 msgid "no recorded field changed"
 msgstr ""
 
+#: includes/history/class-rebuild-planner.php:564
+msgid "TablePress is not active, and only it writes its tables"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:569
+msgid "TablePress no longer lists this table, or reports it as corrupted"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:583
+msgid "the previous content was not a table TablePress can read"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:587
+msgid "the table hides or hid rows or columns, and putting its cells back could show what they hold"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:600
+msgid "the TablePress update tool"
+msgstr ""
+
 #. translators: %s: the page builder's own reason, a sentence.
-#: includes/history/class-rebuild-planner.php:525
+#: includes/history/class-rebuild-planner.php:688
 #, php-format
 msgid "the page builder does not let this account change it: %s"
 msgstr ""
 
 #. translators: %s: the page builder's own reason, a sentence.
-#: includes/history/class-rebuild-planner.php:550
+#: includes/history/class-rebuild-planner.php:713
 #, php-format
 msgid "the page builder does not let this account create it: %s"
 msgstr ""
 
 #. translators: %d: post id
-#: includes/history/class-rebuild-planner.php:568
+#: includes/history/class-rebuild-planner.php:731
 #, php-format
 msgid "another user has post %d open in an editor, and their next save there would replace what this entry puts back; apply it once they close it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:591
-#: includes/history/class-rebuild-planner.php:604
+#: includes/history/class-rebuild-planner.php:754
+#: includes/history/class-rebuild-planner.php:767
 msgid "the previous body was empty, and the tool keeps the current body when given an empty string"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:594
-#: includes/history/class-rebuild-planner.php:609
+#: includes/history/class-rebuild-planner.php:757
+#: includes/history/class-rebuild-planner.php:772
 msgid "the previous body was \"0\", and WordPress's REST update stores that as an empty body"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:620
+#: includes/history/class-rebuild-planner.php:783
 msgid "a revision goes with its parent post; the parent entry carries the body"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:623
+#: includes/history/class-rebuild-planner.php:786
 msgid "a deleted media file cannot be rebuilt: the file itself is never recorded (the entry keeps its details and URL)"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:631
-#: includes/history/class-rebuild-planner.php:1154
+#: includes/history/class-rebuild-planner.php:794
+#: includes/history/class-rebuild-planner.php:1323
 msgid "no pre-delete snapshot was recorded"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:634
+#: includes/history/class-rebuild-planner.php:797
 msgid "this entry was written before permanent deletes kept the body; recreating it would leave the post empty"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:639
+#: includes/history/class-rebuild-planner.php:802
 msgid "a value the recreated post needs cannot be given back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:643
+#: includes/history/class-rebuild-planner.php:806
 msgid "the post had no title, and the create tools require one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:652
+#: includes/history/class-rebuild-planner.php:815
 msgid "the recreated post gets a new id; entries after it in this call use the new one"
 msgstr ""
 
 #. translators: %s: post status
-#: includes/history/class-rebuild-planner.php:661
+#: includes/history/class-rebuild-planner.php:824
 #, php-format
 msgid "recreated as a draft: the tool cannot set the status \"%s\""
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:665
+#: includes/history/class-rebuild-planner.php:828
 msgid "the site's Draft mode setting makes the recreated post a draft"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:698
+#: includes/history/class-rebuild-planner.php:861
 msgid "the item create tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:711
+#: includes/history/class-rebuild-planner.php:874
 #, php-format
 msgid "%s has no argument for the parent or menu order"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:711
+#: includes/history/class-rebuild-planner.php:874
 msgid "the create tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:716
+#: includes/history/class-rebuild-planner.php:879
 msgid "redacted: if the post had a password, set it again by hand"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:736
+#: includes/history/class-rebuild-planner.php:899
 msgid "the post format could not be set on the recreated post"
 msgstr ""
 
 #. translators: %s: post format slug
-#: includes/history/class-rebuild-planner.php:743
+#: includes/history/class-rebuild-planner.php:906
 #, php-format
 msgid "the post format \"%s\" is not one WordPress knows, so the recreated post has none"
 msgstr ""
 
 #. translators: 1: wp_history_apply, or "the history restore", 2: post type
-#: includes/history/class-rebuild-planner.php:803
+#: includes/history/class-rebuild-planner.php:966
 #, php-format
 msgid "%1$s does not rebuild \"%2$s\" posts"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:827
+#: includes/history/class-rebuild-planner.php:990
 msgid "the entry does not name the meta key"
 msgstr ""
 
 #. translators: 1: wp_update_user, or "a user update", 2: change-history entry id
-#: includes/history/class-rebuild-planner.php:835
+#: includes/history/class-rebuild-planner.php:998
 #, php-format
 msgid "WordPress's storage of the user's roles, which %1$s rewrites; entry %2$d puts the roles back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:835
+#: includes/history/class-rebuild-planner.php:998
 msgid "a user update"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:838
+#: includes/history/class-rebuild-planner.php:1001
 #, php-format
 msgid "WordPress's storage of the user's roles, which %s never writes; apply the user entry that changed the roles"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:838
-#: includes/history/class-rebuild-planner.php:870
+#: includes/history/class-rebuild-planner.php:1001
+#: includes/history/class-rebuild-planner.php:1033
 msgid "the user meta tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:841
+#: includes/history/class-rebuild-planner.php:1004
 msgid "the key held several values; the meta tools write one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:849
-#: includes/history/class-rebuild-planner.php:1388
-#: includes/history/class-rebuild-planner.php:1543
+#: includes/history/class-rebuild-planner.php:1012
+#: includes/history/class-rebuild-planner.php:1557
+#: includes/history/class-rebuild-planner.php:1727
 msgid "the previous value was not captured"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:854
-#: includes/history/class-rebuild-planner.php:1392
+#: includes/history/class-rebuild-planner.php:1017
+#: includes/history/class-rebuild-planner.php:1561
 msgid "the previous value cannot be given back"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:870
+#: includes/history/class-rebuild-planner.php:1033
 #, php-format
 msgid "%s writes a string, and the previous value was not one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:879
+#: includes/history/class-rebuild-planner.php:1042
 msgid "the post this meta belongs to no longer exists"
 msgstr ""
 
 #. translators: %s: page template file
-#: includes/history/class-rebuild-planner.php:903
+#: includes/history/class-rebuild-planner.php:1066
 #, php-format
 msgid "the template \"%s\" is not one the active theme offers for this post type, so WordPress would refuse it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:916
+#: includes/history/class-rebuild-planner.php:1079
 msgid "the previous image URL was not text"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:920
+#: includes/history/class-rebuild-planner.php:1083
 #, php-format
 msgid "Yoast's image URL goes back through %s, which this connection cannot use on this site"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:920
-#: includes/history/class-rebuild-planner.php:1643
+#: includes/history/class-rebuild-planner.php:1083
+#: includes/history/class-rebuild-planner.php:1827
 msgid "Yoast's SEO tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:935
+#: includes/history/class-rebuild-planner.php:1098
 msgid "the key is not registered for the REST API on this post type, so a history restore does not write it; write it with wp_update_post_meta"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:936
+#: includes/history/class-rebuild-planner.php:1099
 msgid "the key is not registered for the REST API on this post type, so a history restore does not write it"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:991
+#: includes/history/class-rebuild-planner.php:1160
 msgid "the entry does not name the taxonomy"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:995
+#: includes/history/class-rebuild-planner.php:1164
 msgid "the previous set could not be read when the change was recorded"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:998
+#: includes/history/class-rebuild-planner.php:1167
 msgid "the previous set includes terms that could not be identified"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1020
+#: includes/history/class-rebuild-planner.php:1189
 msgid "an earlier version recorded this entry, and recorded an added tag with an empty previous set whatever tags the post had, so restoring it could remove them"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1025
+#: includes/history/class-rebuild-planner.php:1194
 msgid "WordPress always gives a post a category, so an empty category list cannot be restored"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1028
+#: includes/history/class-rebuild-planner.php:1197
 #, php-format
 msgid "%s cannot empty a taxonomy"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1028
-#: includes/history/class-rebuild-planner.php:1187
+#: includes/history/class-rebuild-planner.php:1197
+#: includes/history/class-rebuild-planner.php:1356
 msgid "the post terms tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1048
+#: includes/history/class-rebuild-planner.php:1217
 msgid "the post had no Polylang language, and no tool removes one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1054
+#: includes/history/class-rebuild-planner.php:1223
 msgid "the media tools take no Polylang language"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1068
+#: includes/history/class-rebuild-planner.php:1237
 msgid "the language it had is no longer one of the site's Polylang languages"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1072
+#: includes/history/class-rebuild-planner.php:1241
 #, php-format
 msgid "a term's Polylang language is not written back; send lang to %s"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1072
-#: includes/history/class-rebuild-planner.php:1130
+#: includes/history/class-rebuild-planner.php:1241
+#: includes/history/class-rebuild-planner.php:1299
 msgid "the term update tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1075
+#: includes/history/class-rebuild-planner.php:1244
 #, php-format
 msgid "Polylang's translation groups are not written back; link it again with %s"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1075
+#: includes/history/class-rebuild-planner.php:1244
 msgid "the translation link tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1098
+#: includes/history/class-rebuild-planner.php:1267
 #, php-format
 msgid "a Polylang language is not recreated as a term; add it again with %s"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1098
-#: includes/history/class-rebuild-planner.php:1100
+#: includes/history/class-rebuild-planner.php:1267
+#: includes/history/class-rebuild-planner.php:1269
 msgid "Polylang's languages screen"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1100
+#: includes/history/class-rebuild-planner.php:1269
 #, php-format
 msgid "a Polylang language is not written back as a term; change it with %s"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1121
+#: includes/history/class-rebuild-planner.php:1290
 msgid "no previous state was recorded for this term"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1167
+#: includes/history/class-rebuild-planner.php:1336
 msgid "the recreated term gets a new id; entries after it in this call use the new one"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1171
+#: includes/history/class-rebuild-planner.php:1340
 msgid "the term create tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1187
+#: includes/history/class-rebuild-planner.php:1356
 #, php-format
 msgid "this taxonomy is not for posts; %s cannot re-attach its objects"
 msgstr ""
 
 #. translators: %d: number of posts
-#: includes/history/class-rebuild-planner.php:1207
+#: includes/history/class-rebuild-planner.php:1376
 #, php-format
 msgid "%d post that carried the term no longer exists"
 msgid_plural "%d posts that carried the term no longer exist"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/history/class-rebuild-planner.php:1210
+#: includes/history/class-rebuild-planner.php:1379
 msgid "the term was on more objects than the log keeps; only the recorded ones are re-attached"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1250
+#: includes/history/class-rebuild-planner.php:1419
 #, php-format
 msgid "the user had no role, and %s cannot remove every role"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1250
-#: includes/history/class-rebuild-planner.php:1259
+#: includes/history/class-rebuild-planner.php:1419
+#: includes/history/class-rebuild-planner.php:1428
 msgid "the user update tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1256
+#: includes/history/class-rebuild-planner.php:1425
 msgid "redacted: the log never keeps an email address"
 msgstr ""
 
 #. translators: %d: change-history entry id
-#: includes/history/class-rebuild-planner.php:1265
+#: includes/history/class-rebuild-planner.php:1434
 #, php-format
 msgid "a step of this call's role change; entry %d puts the roles back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1289
+#: includes/history/class-rebuild-planner.php:1458
 msgid "no previous state was recorded for this comment"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1295
+#: includes/history/class-rebuild-planner.php:1464
 msgid "the comment text cannot be given back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1307
+#: includes/history/class-rebuild-planner.php:1476
 msgid "this site requires a name and an email for a new comment (Settings > Discussion), and the change history never keeps the email"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1316
+#: includes/history/class-rebuild-planner.php:1485
 msgid "the recreated comment gets a new id"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1317
+#: includes/history/class-rebuild-planner.php:1486
 msgid "never recorded"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1321
+#: includes/history/class-rebuild-planner.php:1490
 #, php-format
 msgid "%s cannot set a parent, so the reply is recreated outside its thread"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1321
-#: includes/history/class-rebuild-planner.php:1325
-#: includes/history/class-rebuild-planner.php:1329
+#: includes/history/class-rebuild-planner.php:1490
+#: includes/history/class-rebuild-planner.php:1494
+#: includes/history/class-rebuild-planner.php:1498
 msgid "the comment create tool"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1325
+#: includes/history/class-rebuild-planner.php:1494
 #, php-format
 msgid "%s cannot set the date"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1329
+#: includes/history/class-rebuild-planner.php:1498
 #, php-format
 msgid "%s cannot set the registered author"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1342
+#: includes/history/class-rebuild-planner.php:1511
 msgid "the previous text was empty"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1358
+#: includes/history/class-rebuild-planner.php:1527
 msgid "the comment update tool"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1374
+#: includes/history/class-rebuild-planner.php:1543
 msgid "this entry records one part of an option; no tool writes a part"
 msgstr ""
 
 #. translators: %s: option name
-#: includes/history/class-rebuild-planner.php:1384
+#: includes/history/class-rebuild-planner.php:1553
 #, php-format
 msgid "no tool writes the option \"%s\"; its previous value is in this entry for a person to restore"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1435
+#. translators: 1: wp_update_site_settings, or the words that stand for it, 2: its refusal
+#: includes/history/class-rebuild-planner.php:1574
+#, php-format
+msgid "%1$s would refuse it: %2$s"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1574
+#: includes/history/class-rebuild-planner.php:1700
+msgid "the site settings tool"
+msgstr ""
+
+#: includes/history/class-rebuild-planner.php:1619
 #, php-format
 msgid "site_logo did not exist before this entry, so WordPress showed the theme's own custom_logo then; it names attachment %d now, and writing 0 would hide it. wp_update_theme_mod sets custom_logo"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1437
+#: includes/history/class-rebuild-planner.php:1621
 #, php-format
 msgid "site_logo did not exist before this entry, so WordPress showed the theme's own custom_logo then; it names attachment %d now, and writing 0 would hide it"
 msgstr ""
 
 #. translators: %d: change-history entry id
-#: includes/history/class-rebuild-planner.php:1463
+#: includes/history/class-rebuild-planner.php:1647
 #, php-format
 msgid "a step of this call's homepage change; entry %d puts the homepage settings back"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1516
+#: includes/history/class-rebuild-planner.php:1700
 #, php-format
 msgid "a page ID the site kept while its homepage showed the latest posts; it had no effect there, and %s refuses one sent with show_on_front \"posts\""
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1516
-msgid "the site settings tool"
-msgstr ""
-
-#: includes/history/class-rebuild-planner.php:1567
+#: includes/history/class-rebuild-planner.php:1751
 msgid "the post no longer exists"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1578
+#: includes/history/class-rebuild-planner.php:1762
 msgid "no post it names exists any more"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1582
+#: includes/history/class-rebuild-planner.php:1766
 msgid "the post is recreated by this same call, with its sticky flag"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1583
+#: includes/history/class-rebuild-planner.php:1767
 msgid "no post was stuck or unstuck"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1634
+#: includes/history/class-rebuild-planner.php:1818
 msgid "WordPress's queue of pings and enclosures to send; it fills it again when the post is published"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1637
+#: includes/history/class-rebuild-planner.php:1821
 msgid "WordPress's own record of a trash, not content of the post"
 msgstr ""
 
 #. translators: %s: a tool name, or the words that stand for it
-#: includes/history/class-rebuild-planner.php:1643
+#: includes/history/class-rebuild-planner.php:1827
 #, php-format
 msgid "Yoast's attachment id for a social image, which %s sets from the image URL each time it writes one; applying the URL's entry sets it again, and an id repaired on its own is not put back"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1648
+#: includes/history/class-rebuild-planner.php:1832
 msgid "Rank Math's attachment id for a social image, which is set from the image URL each time the URL is written; applying the URL's entry sets it again"
 msgstr ""
 
-#: includes/history/class-rebuild-planner.php:1659
+#: includes/history/class-rebuild-planner.php:1843
 msgid "WooCommerce's record of when the customer last changed; it stamps it again on the next profile update"
 msgstr ""
 
 #. translators: %s: taxonomy name
-#: includes/history/class-rebuild-planner.php:1665
+#: includes/history/class-rebuild-planner.php:1849
 #, php-format
 msgid "WordPress's cache of the %s hierarchy; it rebuilds it itself"
 msgstr ""
@@ -5232,7 +5563,7 @@ msgstr ""
 #. translators: %s: the plugin behind an ability prefix (e.g. "Core", "WPForms")
 #. translators: %s: the plugin behind an ability prefix (e.g. "Core", "WPForms", "All in One SEO (AIOSEO): aioseo-posts")
 #: includes/oauth/class-ability-scopes.php:463
-#: includes/oauth/class-scope-map.php:1235
+#: includes/oauth/class-scope-map.php:1298
 #, php-format
 msgid "Abilities — %s"
 msgstr ""
@@ -5252,8 +5583,8 @@ msgid "%s (write)"
 msgstr ""
 
 #: includes/oauth/class-authorization-endpoint.php:171
-#: includes/oauth/class-authorization-endpoint.php:389
-#: includes/oauth/class-authorization-endpoint.php:956
+#: includes/oauth/class-authorization-endpoint.php:393
+#: includes/oauth/class-authorization-endpoint.php:960
 #: includes/oauth/class-device-verification.php:488
 msgid "Your account does not have sufficient permissions to authorize MCP access."
 msgstr ""
@@ -5264,86 +5595,86 @@ msgid "Unknown scope requested."
 msgstr ""
 
 #: includes/oauth/class-authorization-endpoint.php:275
-#: includes/oauth/class-authorization-endpoint.php:600
+#: includes/oauth/class-authorization-endpoint.php:604
 msgid "Failed to issue authorization code."
 msgstr ""
 
 #. translators: 1: application name, 2: where the sign-in goes, such as 127.0.0.1
-#: includes/oauth/class-authorization-endpoint.php:325
+#: includes/oauth/class-authorization-endpoint.php:329
 #, php-format
 msgid "%1$s will hand this sign-in to a program on your computer (%2$s). Any program can use this application's public client ID, so approve only if you started this connection yourself just now."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:379
+#: includes/oauth/class-authorization-endpoint.php:383
 #: includes/oauth/class-device-verification.php:104
 msgid "You must be logged in to authorize this request."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:420
+#: includes/oauth/class-authorization-endpoint.php:424
 msgid "Scope integrity check failed. Please restart authorization."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:496
+#: includes/oauth/class-authorization-endpoint.php:500
 #: includes/oauth/class-token-endpoint.php:285
 msgid "The user denied the authorization request."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:524
+#: includes/oauth/class-authorization-endpoint.php:528
 #: includes/oauth/class-device-verification.php:227
 msgid "No permissions were selected, so nothing was granted. Choose at least one permission and approve again."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:543
+#: includes/oauth/class-authorization-endpoint.php:547
 #: includes/oauth/class-device-verification.php:234
 msgid "This site does not allow this app any of the permissions selected, so nothing was granted."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:596
+#: includes/oauth/class-authorization-endpoint.php:600
 #: includes/oauth/class-device-verification.php:263
 msgid "The approval could not be saved. Please try again."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:926
+#: includes/oauth/class-authorization-endpoint.php:930
 #: includes/oauth/class-device-authorization.php:184
 msgid "Missing required parameter: client_id"
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:933
+#: includes/oauth/class-authorization-endpoint.php:937
 msgid "Missing required parameter: redirect_uri"
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:973
+#: includes/oauth/class-authorization-endpoint.php:977
 #: includes/oauth/class-client-metadata.php:738
 msgid "The database did not answer, so the application could not be looked up. Nothing was approved. Start the sign-in again from the application."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:981
+#: includes/oauth/class-authorization-endpoint.php:985
 msgid "Unknown or inactive client."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:993
+#: includes/oauth/class-authorization-endpoint.php:997
 msgid "The redirect_uri does not match any registered URI for this client."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:1005
+#: includes/oauth/class-authorization-endpoint.php:1009
 msgid "Only response_type=code is supported."
 msgstr ""
 
 #. translators: %s: parameter name
-#: includes/oauth/class-authorization-endpoint.php:1019
+#: includes/oauth/class-authorization-endpoint.php:1023
 #, php-format
 msgid "Missing required parameter: %s"
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:1028
+#: includes/oauth/class-authorization-endpoint.php:1032
 msgid "Only code_challenge_method=S256 is supported."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:1037
+#: includes/oauth/class-authorization-endpoint.php:1041
 msgid "Invalid code_challenge format."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:1050
+#: includes/oauth/class-authorization-endpoint.php:1054
 #: includes/oauth/class-device-authorization.php:234
 msgid "Resource parameter does not match this server."
 msgstr ""
@@ -5363,7 +5694,7 @@ msgid "The application's registration asks to authenticate in a way this site do
 msgstr ""
 
 #: includes/oauth/class-client-metadata.php:729
-#: includes/oauth/class-client-registry.php:701
+#: includes/oauth/class-client-registry.php:714
 msgid "Maximum number of registered clients has been reached."
 msgstr ""
 
@@ -5450,19 +5781,19 @@ msgstr ""
 msgid "Redirect URIs must not contain wildcards."
 msgstr ""
 
-#: includes/oauth/class-client-registry.php:561
-msgid "Plain-HTTP redirect URIs are allowed only for loopback (localhost, 127.0.0.1, [::1]); use HTTPS otherwise."
+#: includes/oauth/class-client-registry.php:560
+msgid "Plain-HTTP redirect URIs are allowed only for loopback (localhost, 127.x.x.x, [::1]); use HTTPS otherwise."
 msgstr ""
 
-#: includes/oauth/class-client-registry.php:568
+#: includes/oauth/class-client-registry.php:567
 msgid "Redirect URIs must use HTTPS, loopback HTTP, or a supported native-app scheme (cursor://, vscode://)."
 msgstr ""
 
-#: includes/oauth/class-client-registry.php:571
+#: includes/oauth/class-client-registry.php:570
 msgid "Custom-scheme redirect URIs must include a host (for example cursor://host/path)."
 msgstr ""
 
-#: includes/oauth/class-client-registry.php:697
+#: includes/oauth/class-client-registry.php:710
 msgid "The database did not answer, so the number of registered clients could not be checked. No client was registered. Send the request again."
 msgstr ""
 
@@ -5621,11 +5952,11 @@ msgstr ""
 msgid "Device code:"
 msgstr ""
 
-#: includes/oauth/class-discovery.php:299
+#: includes/oauth/class-discovery.php:328
 msgid "No discovery document is served at this address on this site."
 msgstr ""
 
-#: includes/oauth/class-discovery.php:319
+#: includes/oauth/class-discovery.php:348
 msgid "OAuth metadata endpoints require HTTPS."
 msgstr ""
 
@@ -5700,421 +6031,458 @@ msgstr ""
 msgid "A role limit cannot be saved on this site yet. Approve without one and try again later."
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1014
+#: includes/oauth/class-scope-map.php:1056
 msgid "Posts & pages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1015
+#: includes/oauth/class-scope-map.php:1057
 msgid "Custom content types"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1016
+#: includes/oauth/class-scope-map.php:1058
 msgid "Media library"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1017
+#: includes/oauth/class-scope-map.php:1059
 msgid "Categories, tags & other taxonomies"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1018
+#: includes/oauth/class-scope-map.php:1060
 msgid "Comments"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1019
+#: includes/oauth/class-scope-map.php:1061
 msgid "User list & profiles"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1020
+#: includes/oauth/class-scope-map.php:1062
 msgid "Menus"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1021
+#: includes/oauth/class-scope-map.php:1063
 msgid "Patterns & reusable blocks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1022
+#: includes/oauth/class-scope-map.php:1064
 msgid "Plugins — turn on, off & update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1023
+#: includes/oauth/class-scope-map.php:1065
 msgid "Themes — switch & update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1024
+#: includes/oauth/class-scope-map.php:1066
 msgid "Site settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1026
+#: includes/oauth/class-scope-map.php:1068
 msgid "Advanced Custom Fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1027
+#: includes/oauth/class-scope-map.php:1069
 msgid "Advanced Custom Fields — post & page fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1029
+#: includes/oauth/class-scope-map.php:1071
 msgid "The Events Calendar"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1060
+#: includes/oauth/class-scope-map.php:1113
 msgid "Yoast SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1061
+#: includes/oauth/class-scope-map.php:1114
 msgid "All in One SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1062
+#: includes/oauth/class-scope-map.php:1115
 msgid "Rank Math SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1063
+#: includes/oauth/class-scope-map.php:1116
 #: assets/build/page-tools.js:10
 msgid "Google Search Console"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1064
+#: includes/oauth/class-scope-map.php:1117
 msgid "Google Analytics"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1065
+#: includes/oauth/class-scope-map.php:1118
 msgid "DataforSEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1066
+#: includes/oauth/class-scope-map.php:1119
 #: assets/build/page-tools.js:12
 msgid "Semrush"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1067
+#: includes/oauth/class-scope-map.php:1120
 msgid "Ahrefs domain rating"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1068
+#: includes/oauth/class-scope-map.php:1121
 #: assets/build/page-tools.js:14
 msgid "SE Ranking"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1069
+#: includes/oauth/class-scope-map.php:1122
 msgid "SEOPress"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1070
+#: includes/oauth/class-scope-map.php:1123
 msgid "Slim SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1071
+#: includes/oauth/class-scope-map.php:1124
 msgid "The SEO Framework"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1072
+#: includes/oauth/class-scope-map.php:1125
 msgid "Squirrly SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1073
+#: includes/oauth/class-scope-map.php:1126
 msgid "Extra fields on categories, tags & other terms"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1074
+#: includes/oauth/class-scope-map.php:1127
 msgid "Extra profile fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1075
+#: includes/oauth/class-scope-map.php:1128
 msgid "Site appearance"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1076
+#: includes/oauth/class-scope-map.php:1129
 msgid "Widgets & sidebars"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1077
+#: includes/oauth/class-scope-map.php:1130
 msgid "WooCommerce webhooks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1078
+#: includes/oauth/class-scope-map.php:1131
 msgid "WooCommerce store setup"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1079
+#: includes/oauth/class-scope-map.php:1132
 msgid "Users — create"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1080
+#: includes/oauth/class-scope-map.php:1133
 msgid "Users — update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1081
+#: includes/oauth/class-scope-map.php:1134
 msgid "Users — delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1083
+#: includes/oauth/class-scope-map.php:1136
 #: assets/build/page-activity.js:14
 #: assets/build/page-settings.js:10
 msgid "Audit log"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1084
+#: includes/oauth/class-scope-map.php:1137
 msgid "Site Health, scheduled tasks & error log"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1085
+#: includes/oauth/class-scope-map.php:1138
 msgid "WordPress core update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1086
+#: includes/oauth/class-scope-map.php:1139
 msgid "Plugins — install & delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1087
+#: includes/oauth/class-scope-map.php:1140
 msgid "Themes — install & delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1088
+#: includes/oauth/class-scope-map.php:1141
 msgid "WP-CLI commands"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1089
+#: includes/oauth/class-scope-map.php:1142
 msgid "REST API routes"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1090
+#: includes/oauth/class-scope-map.php:1143
 msgid "REST API routes — delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1091
+#: includes/oauth/class-scope-map.php:1144
 msgid "Clear caches"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1092
+#: includes/oauth/class-scope-map.php:1145
 msgid "Send email to site users"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1105
+#: includes/oauth/class-scope-map.php:1158
 msgid "Deleting a file can’t be undone"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1106
+#: includes/oauth/class-scope-map.php:1159
 msgid "Names, emails and roles of site accounts"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1107
+#: includes/oauth/class-scope-map.php:1160
 msgid "Can change email, password and role"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1108
+#: includes/oauth/class-scope-map.php:1161
 msgid "Account deleted for good; posts move or are deleted"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1109
+#: includes/oauth/class-scope-map.php:1162
 msgid "Lists block menus too; edits classic menus only"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1110
+#: includes/oauth/class-scope-map.php:1163
 msgid "Read also covers templates, global styles and the theme list"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1111
+#: includes/oauth/class-scope-map.php:1164
 msgid "Read: Customizer and CSS. Write also: templates and styles"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1112
-#: includes/oauth/class-scope-map.php:1113
+#: includes/oauth/class-scope-map.php:1165
+#: includes/oauth/class-scope-map.php:1166
 msgid "Also from a ZIP or URL; can replace code. Deletes are final"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1114
+#: includes/oauth/class-scope-map.php:1167
 msgid "Title, tagline, dates, language, homepage; reads admin email"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1115
+#: includes/oauth/class-scope-map.php:1168
 msgid "Products, orders, customers, coupons; reads store settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1116
+#: includes/oauth/class-scope-map.php:1169
 msgid "Webhooks send store data to outside URLs"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1117
+#: includes/oauth/class-scope-map.php:1170
 msgid "Address, currency, shipping, payment methods and tax"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1118
+#: includes/oauth/class-scope-map.php:1171
 msgid "Includes other content types and options pages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1119
+#: includes/oauth/class-scope-map.php:1172
 msgid "Includes your private messages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1120
+#: includes/oauth/class-scope-map.php:1173
 msgid "Divi performance settings and the Theme Builder list"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1121
+#: includes/oauth/class-scope-map.php:1174
 msgid "Write can change where form emails go"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1122
+#: includes/oauth/class-scope-map.php:1175
 msgid "Write can delete slides; Smart Slider keeps no trash for them"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1123
+#: includes/oauth/class-scope-map.php:1176
 msgid "Write changes layer text, sizes and positions on live sliders"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1124
+#: includes/oauth/class-scope-map.php:1177
 msgid "Write can delete fields and forms and redirect form emails"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1125
+#: includes/oauth/class-scope-map.php:1178
 msgid "Write adds giveaways, copied from existing ones"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1126
+#: includes/oauth/class-scope-map.php:1179
 msgid "Write adds and removes links in published posts"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1127
+#: includes/oauth/class-scope-map.php:1180
 msgid "Write can delete fields and change the message after submitting"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1128
+#: includes/oauth/class-scope-map.php:1181
 msgid "Write can delete fields and change what forms ask visitors"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1129
+#: includes/oauth/class-scope-map.php:1182
 msgid "Write can delete fields and change where form emails go"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1130
+#: includes/oauth/class-scope-map.php:1183
 msgid "Write copies quizzes, with their correct answers, into lessons"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1131
+#: includes/oauth/class-scope-map.php:1184
 msgid "Write changes the text plugins and themes show"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1132
+#: includes/oauth/class-scope-map.php:1185
 msgid "Write changes what visitors read in each language"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1133
+#: includes/oauth/class-scope-map.php:1186
 msgid "Write adds and deletes languages and changes URL settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1134
+#: includes/oauth/class-scope-map.php:1187
 msgid "Job listings; write also changes the job board's settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1135
+#: includes/oauth/class-scope-map.php:1188
 msgid "Donor details; write refunds donations and cancels subscriptions"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1136
+#: includes/oauth/class-scope-map.php:1189
+msgid "Write saves drafts and sends tests; it never sends a campaign"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1190
 msgid "Write can change where the site's email is sent from and stop it"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1137
+#: includes/oauth/class-scope-map.php:1191
 msgid "Write changes how product options look in the shop"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1138
+#: includes/oauth/class-scope-map.php:1192
 msgid "Read includes the products each customer saved"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1139
+#: includes/oauth/class-scope-map.php:1193
 msgid "Write can add, change and remove post types and taxonomies"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1140
+#: includes/oauth/class-scope-map.php:1194
 msgid "Visitors' IP addresses, login names and the URLs they asked for"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1141
+#: includes/oauth/class-scope-map.php:1195
+msgid "Who did what, IP addresses and the URLs visitors asked for"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1196
+msgid "Login names, IP addresses and what users changed"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1197
+msgid "Login names and IP addresses, failed logins included"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1198
 msgid "Write sends pending comments to Akismet and moves the spam"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1142
-msgid "Write changes how every page's CSS, scripts and images load"
+#: includes/oauth/class-scope-map.php:1199
+msgid "Write changes how pages load and which of them are cached"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1143
+#: includes/oauth/class-scope-map.php:1200
 msgid "Write changes how every page is cached and its server rules"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1144
+#: includes/oauth/class-scope-map.php:1201
 msgid "Every email the site sent: who it went to and what it said"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1145
+#: includes/oauth/class-scope-map.php:1202
+msgid "User activity: logins, emails, IP addresses, old and new values"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1203
 msgid "Write can delete property images and files when confirmed"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1146
+#: includes/oauth/class-scope-map.php:1204
+msgid "Write changes tables on live pages and can delete them"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1205
+msgid "Write saves drafts and sends tests; it never sends a newsletter"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1206
+msgid "Write starts backups, after which older ones can be deleted"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1207
+msgid "Write starts backups, each of which can cost an older one"
+msgstr ""
+
+#: includes/oauth/class-scope-map.php:1208
+#: includes/oauth/class-scope-map.php:1209
 msgid "Write can delete content types, fields and their values"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1147
+#: includes/oauth/class-scope-map.php:1210
 msgid "Write can delete post types, fields and their values"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1148
+#: includes/oauth/class-scope-map.php:1211
 msgid "Write also changes site-wide SEO settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1149
+#: includes/oauth/class-scope-map.php:1212
 msgid "Write changes the site-wide JSON-LD identity"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1150
+#: includes/oauth/class-scope-map.php:1213
 msgid "Paid lookups, billed to your DataForSEO account"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1151
+#: includes/oauth/class-scope-map.php:1214
 msgid "Paid lookups, billed to your Semrush account"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1152
+#: includes/oauth/class-scope-map.php:1215
 msgid "Paid lookups, billed to your SE Ranking account"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1153
+#: includes/oauth/class-scope-map.php:1216
 msgid "Any route your role allows, even areas unticked above"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1154
+#: includes/oauth/class-scope-map.php:1217
 msgid "Deletes through any route your role allows"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1155
+#: includes/oauth/class-scope-map.php:1218
 msgid "Write: put back AI changes, if that area also has Write"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1156
+#: includes/oauth/class-scope-map.php:1219
 msgid "Every AI call and failed sign-in, all users. Admins only"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1157
+#: includes/oauth/class-scope-map.php:1220
 msgid "Write: run a scheduled task now"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1158
+#: includes/oauth/class-scope-map.php:1221
 msgid "Other addresses, except the admin email, need a person’s OK"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1159
+#: includes/oauth/class-scope-map.php:1222
 msgid "Can change options, roles, capabilities and permalinks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1237
+#: includes/oauth/class-scope-map.php:1300
 msgid "WordPress’s own abilities, and any without a plugin prefix"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1238
+#: includes/oauth/class-scope-map.php:1301
 msgid "Read or Write as the plugin declares each ability"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1276
+#: includes/oauth/class-scope-map.php:1339
 msgid "Core"
 msgstr ""
 
@@ -6317,11 +6685,11 @@ msgstr ""
 msgid "Client authentication failed."
 msgstr ""
 
-#: includes/oauth/class-token-endpoint.php:1788
+#: includes/oauth/class-token-endpoint.php:1792
 msgid "HTTPS is required, and this request arrived over HTTPS at your proxy or CDN — but WordPress does not know that, so is_ssl() returns false. TLS is terminating in front of PHP and the forwarded protocol is not being honoured. Fix it in wp-config.php, above the \"stop editing\" line: if ( isset( $_SERVER[\"HTTP_X_FORWARDED_PROTO\"] ) && $_SERVER[\"HTTP_X_FORWARDED_PROTO\"] === \"https\" ) { $_SERVER[\"HTTPS\"] = \"on\"; } Only add this if a proxy you trust sets that header. This also corrects WordPress core and every other plugin on the site, not just this one."
 msgstr ""
 
-#: includes/oauth/class-token-endpoint.php:1791
+#: includes/oauth/class-token-endpoint.php:1795
 msgid "HTTPS is required. This request reached PHP over plain HTTP. If your site is served over HTTPS through a proxy or CDN, WordPress is not being told — set $_SERVER[\"HTTPS\"] from the forwarded protocol in wp-config.php. For local development over plain HTTP, define EASY_MCP_AI_OAUTH_ALLOW_HTTP as true in wp-config.php instead. Never set that on a production site."
 msgstr ""
 
@@ -6658,23 +7026,27 @@ msgstr ""
 msgid "Preview link"
 msgstr ""
 
-#: includes/privileged/class-code-tools-addon.php:106
+#: includes/privileged/class-code-tools-addon.php:113
 msgid "Runs PHP code on this site. Part of the Code Tools add-on, for staging, development and local sites."
 msgstr ""
 
-#: includes/privileged/class-code-tools-addon.php:107
+#: includes/privileged/class-code-tools-addon.php:114
 msgid "Runs SQL on this site’s database. Part of the Code Tools add-on, for staging, development and local sites."
 msgstr ""
 
-#: includes/privileged/class-code-tools-addon.php:108
+#: includes/privileged/class-code-tools-addon.php:115
 msgid "Creates, changes and deletes files under wp-content. Part of the Code Tools add-on, for staging, development and local sites."
 msgstr ""
 
-#: includes/privileged/class-code-tools-addon.php:253
+#: includes/privileged/class-code-tools-addon.php:116
+msgid "Switches WP_DEBUG and WP_DEBUG_LOG on or off in wp-config.php. Part of the Code Tools add-on, for staging, development and local sites."
+msgstr ""
+
+#: includes/privileged/class-code-tools-addon.php:261
 msgid "The Code Tools add-on is not on this site yet. Upload its ZIP under Plugins first."
 msgstr ""
 
-#: includes/privileged/class-code-tools-addon.php:256
+#: includes/privileged/class-code-tools-addon.php:264
 msgid "Sorry, you are not allowed to activate plugins on this site."
 msgstr ""
 
@@ -6796,7 +7168,7 @@ msgstr ""
 msgid "Visitors refill the caches from the server afterwards; no content or setting is deleted."
 msgstr ""
 
-#: includes/tools/class-base-tool.php:544
+#: includes/tools/class-base-tool.php:555
 msgid "(no title)"
 msgstr ""
 
@@ -6807,7 +7179,7 @@ msgid "Privileged operation: %1$s (group %2$s). Nothing runs until you approve i
 msgstr ""
 
 #. translators: 1: preview length, 2: the most the approval page shows
-#: includes/tools/cli/class-cli-run.php:231
+#: includes/tools/cli/class-cli-run.php:234
 #, php-format
 msgid "This command's approval preview is %1$d characters long and the approval page shows %2$d, so it was not sent for approval: a person must see every write they approve. Run it for fewer targets at a time."
 msgstr ""
@@ -6841,6 +7213,18 @@ msgstr ""
 #, php-format
 msgid "Update contact form #%1$d \"%2$s\": %3$s"
 msgstr ""
+
+#: includes/tools/eps-301-redirects/class-delete-redirects.php:84
+msgid "off"
+msgstr ""
+
+#. translators: 1: number of redirects, 2: list of redirects
+#: includes/tools/eps-301-redirects/class-delete-redirects.php:89
+#, php-format
+msgid "Permanently delete %1$d redirect of 301 Redirects: %2$s"
+msgid_plural "Permanently delete %1$d redirects of 301 Redirects: %2$s"
+msgstr[0] ""
+msgstr[1] ""
 
 #: includes/tools/estatik/class-update-property.php:88
 msgid "Estatik deletes no attachment."
@@ -6900,89 +7284,97 @@ msgstr ""
 msgid "GiveWP will send: %s."
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:222
+#: includes/tools/history/class-history-apply.php:223
 #, php-format
 msgid " — overwrites a later change to %s"
 msgstr ""
 
 #. translators: %s: field names
-#: includes/tools/history/class-history-apply.php:227
+#: includes/tools/history/class-history-apply.php:228
 #, php-format
 msgid " (not put back: %s)"
 msgstr ""
 
 #. translators: 1: number of entries, 2: one line per write
-#: includes/tools/history/class-history-apply.php:233
+#: includes/tools/history/class-history-apply.php:234
 #, php-format
 msgid "Put back %1$d change-history entry: %2$s."
 msgid_plural "Put back %1$d change-history entries: %2$s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/tools/history/class-history-apply.php:235
+#: includes/tools/history/class-history-apply.php:236
 msgid "nothing is written"
 msgstr ""
 
 #. translators: %s: counts by status, e.g. "2 incidental, 1 refused"
-#: includes/tools/history/class-history-apply.php:243
+#: includes/tools/history/class-history-apply.php:244
 #, php-format
 msgid "Not written: %s — a dry run says why."
 msgstr ""
 
 #. translators: %d: number of characters
-#: includes/tools/history/class-history-apply.php:349
+#: includes/tools/history/class-history-apply.php:350
 #, php-format
 msgid "[the earlier body, %d characters]"
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:352
+#: includes/tools/history/class-history-apply.php:353
 msgid "[the new id]"
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:476
+#: includes/tools/history/class-history-apply.php:477
 msgid "checked when the call runs, after the newer entry for this object"
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:480
+#: includes/tools/history/class-history-apply.php:481
 msgid "the current state could not be read, so a later change cannot be ruled out"
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:487
+#: includes/tools/history/class-history-apply.php:488
 msgid "the object has changed since this entry was recorded; pass force: true to overwrite that change"
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:488
+#: includes/tools/history/class-history-apply.php:489
 msgid "the current state could not be read; pass force: true to write anyway"
 msgstr ""
 
 #. translators: 1: tool names, 2: OAuth scopes
-#: includes/tools/history/class-history-apply.php:551
+#: includes/tools/history/class-history-apply.php:552
 #, php-format
 msgid "this entry needs %1$s, which this connection cannot call: it needs the OAuth scope %2$s; ask the user to reconnect this app to the site and approve it"
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:553
+#: includes/tools/history/class-history-apply.php:554
 msgid "this connection cannot call the tools that put this entry back"
 msgstr ""
 
 #. translators: %s: tool name
-#: includes/tools/history/class-history-apply.php:583
+#: includes/tools/history/class-history-apply.php:584
 #, php-format
 msgid "%s needs a person's approval on this site; approve it, then apply this entry again"
 msgstr ""
 
 #. translators: %s: tool name
-#: includes/tools/history/class-history-apply.php:598
+#: includes/tools/history/class-history-apply.php:599
 #, php-format
 msgid "%s did not return the new id"
 msgstr ""
 
-#: includes/tools/history/class-history-apply.php:605
+#: includes/tools/history/class-history-apply.php:609
+msgid "WordPress filtered HTML out of it, because this connection is limited to a role that cannot post unfiltered HTML"
+msgstr ""
+
+#: includes/tools/history/class-history-apply.php:610
 msgid "WordPress filtered HTML out of it, because this account cannot post unfiltered HTML"
 msgstr ""
 
+#: includes/tools/history/class-history-apply.php:614
+msgid "it was stored in another form than recorded"
+msgstr ""
+
 #. translators: %s: the tool that just ran
-#: includes/tools/history/class-history-apply.php:610
+#: includes/tools/history/class-history-apply.php:619
 #, php-format
 msgid "not registered for the REST API, so %s could not write it"
 msgstr ""
@@ -7247,44 +7639,44 @@ msgstr ""
 msgid "Delete post '%1$s' (ID %2$d, %3$s) — %4$s."
 msgstr ""
 
-#: includes/tools/posts/class-replace-in-post.php:209
+#: includes/tools/posts/class-replace-in-post.php:214
 #, php-format
 msgid "Edit the Additional CSS (post %1$d, field %2$s): the CSS its theme prints on every page."
 msgstr ""
 
-#: includes/tools/posts/class-replace-in-post.php:211
+#: includes/tools/posts/class-replace-in-post.php:216
 #, php-format
 msgid "Edit the site's global styles (post %1$d, field %2$s): the block theme styles, Additional CSS included, that every page prints."
 msgstr ""
 
 #. translators: %s: the text or pattern to find, as a JSON string
-#: includes/tools/posts/class-replace-in-post.php:215
+#: includes/tools/posts/class-replace-in-post.php:220
 #, php-format
 msgid "Find the regular expression: %s"
 msgstr ""
 
-#: includes/tools/posts/class-replace-in-post.php:215
+#: includes/tools/posts/class-replace-in-post.php:220
 #, php-format
 msgid "Find: %s"
 msgstr ""
 
-#: includes/tools/posts/class-replace-in-post.php:220
+#: includes/tools/posts/class-replace-in-post.php:225
 msgid "Delete each match."
 msgstr ""
 
-#: includes/tools/posts/class-replace-in-post.php:222
+#: includes/tools/posts/class-replace-in-post.php:227
 #, php-format
 msgid "Replace with: %s"
 msgstr ""
 
 #. translators: %d: the most matches replaced
-#: includes/tools/posts/class-replace-in-post.php:225
+#: includes/tools/posts/class-replace-in-post.php:230
 #, php-format
 msgid "(at most %d matches)"
 msgstr ""
 
 #. translators: 1: preview length, 2: the most the approval page shows
-#: includes/tools/posts/class-replace-in-post.php:252
+#: includes/tools/posts/class-replace-in-post.php:257
 #, php-format
 msgid "This change to the site's CSS has an approval preview of %1$d characters and the approval page shows %2$d, so it was not sent for approval: a person must see every change they approve. Make it in shorter replacements."
 msgstr ""
@@ -7409,6 +7801,18 @@ msgstr ""
 #: includes/tools/users/class-delete-user.php:124
 #, php-format
 msgid "Permanently delete user '%1$s' (%2$s, ID %3$d); their posts are reassigned to user #%4$d."
+msgstr ""
+
+#. translators: 1: attribute name, 2: taxonomy name such as pa_color, 3: attribute id, 4: number of terms, 5: number of products
+#: includes/tools/woocommerce/class-delete-product-attribute.php:85
+#, php-format
+msgid "Permanently delete product attribute '%1$s' (%2$s, ID %3$d) and its %4$d term(s); %5$d product(s) will lose it."
+msgstr ""
+
+#. translators: 1: attribute name, 2: taxonomy name such as pa_color, 3: attribute id, 4: number of terms, 5: number of products the connected account may read
+#: includes/tools/woocommerce/class-delete-product-attribute.php:88
+#, php-format
+msgid "Permanently delete product attribute '%1$s' (%2$s, ID %3$d) and its %4$d term(s); %5$d product(s) this account may read will lose it, and products it may not read may lose it too."
 msgstr ""
 
 #. translators: 1: product name, 2: product id, 3: status
@@ -12427,6 +12831,134 @@ msgid "About the Code Tools add-on"
 msgstr ""
 
 #: assets/build/page-tools.js:16
+msgid "The changes are added to this screen. Nothing is saved until you press Save changes."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Every tool in the file that this site can change is already set that way."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "This turns on unrestricted access tools"
+msgstr ""
+
+#. translators: %d: number of tools.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d tool turns on"
+msgid_plural "%d tools turn on"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of tools.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d tool turns off"
+msgid_plural "%d tools turn off"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of tools.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d tool starts asking for approval"
+msgid_plural "%d tools start asking for approval"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of tools.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d tool stops asking for approval"
+msgid_plural "%d tools stop asking for approval"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of REST namespaces, such as wp/v2.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d REST namespace turns on"
+msgid_plural "%d REST namespaces turn on"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of REST namespaces, such as wp/v2.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d REST namespace turns off"
+msgid_plural "%d REST namespaces turn off"
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/build/page-tools.js:16
+msgid "Not imported"
+msgstr ""
+
+#. translators: %d: number of tools.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d tool needs a plugin or a connection that is not active on this site"
+msgid_plural "%d tools need a plugin or a connection that is not active on this site"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of tools.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d tool is not on this site"
+msgid_plural "%d tools are not on this site"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of tools and REST namespaces.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "%d is locked by your site configuration"
+msgid_plural "%d are locked by your site configuration"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of tools.
+#: assets/build/page-tools.js:16
+#, js-format
+msgid "The approval setting of %d tool is fixed by your site configuration"
+msgid_plural "The approval settings of %d tools are fixed by your site configuration"
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/build/page-tools.js:16
+msgid "Activate the same plugins and connect the same data sources as on the other site, then import the file again."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Import these tool settings?"
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Nothing to import"
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Import"
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "More tool settings"
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Export tool settings"
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Import tool settings"
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Tool settings file"
+msgstr ""
+
+#: assets/build/page-tools.js:16
 msgid "Show every group"
 msgstr ""
 
@@ -12649,6 +13181,34 @@ msgid "%d disabled"
 msgstr ""
 
 #: assets/build/page-tools.js:16
+msgid "Couldn’t read the REST namespaces."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Reload the page and try again."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "This is not a file exported from the Tools screen."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "This file was exported by a newer version of the plugin. Update the plugin on this site, then import the file again."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "This file is damaged. Export it again on the other site."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "The file could not be read. Pick it again."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Couldn’t import the file."
+msgstr ""
+
+#: assets/build/page-tools.js:16
 msgid "The Code Tools add-on is active. Save your changes to turn the tool on."
 msgstr ""
 
@@ -12704,6 +13264,22 @@ msgstr ""
 
 #: assets/build/page-tools.js:16
 msgid "Reset to recommended"
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Couldn’t export the tool settings."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Your unsaved changes are not in the file."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Settings locked by your site configuration are not in the file."
+msgstr ""
+
+#: assets/build/page-tools.js:16
+msgid "Tool settings exported."
 msgstr ""
 
 #: assets/build/page-tools.js:16

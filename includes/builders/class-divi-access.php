@@ -33,19 +33,26 @@ final class Divi_Access {
         'border'        => 'edit_borders',
     );
 
+    const TAB_PERMISSIONS = array(
+        'general'  => 'general_settings',
+        'advanced' => 'advanced_settings',
+    );
+
     const PERMISSION_LABELS = array(
-        'add_module'         => 'Add/Delete Item',
-        'move_module'        => 'Move Item',
-        'edit_module'        => 'Edit Item',
-        'lock_module'        => 'Lock Item',
-        'general_settings'   => 'Content Settings',
-        'edit_content'       => 'Edit Content',
-        'edit_colors'        => 'Edit Colors',
-        'edit_fonts'         => 'Edit Fonts',
-        'edit_buttons'       => 'Edit Buttons',
-        'edit_layout'        => 'Edit Layout',
-        'edit_configuration' => 'Edit Configuration',
-        'edit_borders'       => 'Edit Borders',
+        'divi_builder_control' => 'Toggle Divi Builder',
+        'add_module'           => 'Add/Delete Item',
+        'move_module'          => 'Move Item',
+        'edit_module'          => 'Edit Item',
+        'lock_module'          => 'Lock Item',
+        'general_settings'     => 'Content Settings',
+        'advanced_settings'    => 'Design Settings',
+        'edit_content'         => 'Edit Content',
+        'edit_colors'          => 'Edit Colors',
+        'edit_fonts'           => 'Edit Fonts',
+        'edit_buttons'         => 'Edit Buttons',
+        'edit_layout'          => 'Edit Layout',
+        'edit_configuration'   => 'Edit Configuration',
+        'edit_borders'         => 'Edit Borders',
     );
 
     public static function refusal( object $post ): ?string {
@@ -74,11 +81,18 @@ final class Divi_Access {
         return null;
     }
 
-    public static function op_refusal( string $op, string $module = '' ): ?string {
+    public static function start_refusal(): ?string {
+        return et_pb_is_allowed( 'divi_builder_control' ) ? null : self::missing( 'divi_builder_control', 'starting a Divi layout' );
+    }
+
+    public static function op_refusal( string $op, string $module = '', bool $by_field = false ): ?string {
         if ( ! function_exists( 'et_pb_is_allowed' ) ) {
             return null;
         }
         foreach ( self::OP_PERMISSIONS[ $op ] ?? array() as $permission ) {
+            if ( $by_field && 'set_fields' === $op && in_array( $permission, self::TAB_PERMISSIONS, true ) ) {
+                continue;
+            }
             if ( ! et_pb_is_allowed( $permission ) ) {
                 return self::missing( $permission, $op );
             }
@@ -91,6 +105,17 @@ final class Divi_Access {
             return null;
         }
         return sprintf( 'Divi\'s Role Editor does not let this account use %s modules (Module Use).', $module );
+    }
+
+    public static function tab_refusal( string $field, string $tab ): ?string {
+        $permission = self::TAB_PERMISSIONS[ '' === $tab ? 'general' : $tab ] ?? '';
+        if ( '' === $permission ) {
+            return sprintf( 'field "%s" is on a Divi tab these tools do not write.', $field );
+        }
+        if ( ! function_exists( 'et_pb_is_allowed' ) || et_pb_is_allowed( $permission ) ) {
+            return null;
+        }
+        return self::missing( $permission, sprintf( 'field "%s"', $field ) );
     }
 
     public static function field_refusal( string $field, string $category ): ?string {

@@ -48,7 +48,7 @@ final class Unseen_Abilities {
     private static function loaded_class_of( string $slug ): ?string {
         $prefix = (string) strstr( $slug, '/', true );
         foreach ( Vendor_Abilities::CLASSES as $class ) {
-            if ( $class::PREFIX === $prefix . '/' ) {
+            if ( in_array( $prefix . '/', $class::namespaces(), true ) ) {
                 return $class::plugin_loaded() ? $class : null;
             }
         }
@@ -60,8 +60,10 @@ final class Unseen_Abilities {
             return false;
         }
         foreach ( Vendor_Abilities::CLASSES as $class ) {
-            if ( 0 === strpos( $name, Dynamic_Tool_Registrar::build_tool_name( rtrim( $class::PREFIX, '/' ) ) . '_' ) ) {
-                return $class::plugin_loaded();
+            foreach ( $class::namespaces() as $namespace ) {
+                if ( 0 === strpos( $name, Dynamic_Tool_Registrar::build_tool_name( rtrim( $namespace, '/' ) ) . '_' ) ) {
+                    return $class::plugin_loaded() && ! in_array( $name, array_map( array( Dynamic_Tool_Registrar::class, 'build_tool_name' ), $class::ALWAYS_REGISTERED ), true );
+                }
             }
         }
         return false;
@@ -84,8 +86,10 @@ final class Unseen_Abilities {
                 if ( 'single' === $parsed['kind'] && $class::always_registered( $parsed['name'] ) ) {
                     continue;
                 }
-                if ( Dynamic_Tool_Registrar::normalize_identifier( rtrim( $class::PREFIX, '/' ) ) === $prefix && $class::plugin_loaded() && ! $class::own_abilities_registered() ) {
-                    $vendors[ $class::VENDOR ] = true;
+                foreach ( $class::namespaces() as $namespace ) {
+                    if ( Dynamic_Tool_Registrar::normalize_identifier( rtrim( $namespace, '/' ) ) === $prefix && $class::plugin_loaded() && ! $class::own_abilities_registered() ) {
+                        $vendors[ $class::VENDOR ] = true;
+                    }
                 }
             }
         }
@@ -104,6 +108,7 @@ final class Unseen_Abilities {
     }
 
     private static function is_vendor_slug( string $slug ): bool {
-        return null !== self::loaded_class_of( $slug );
+        $class = self::loaded_class_of( $slug );
+        return null !== $class && ! $class::always_registered( $slug );
     }
 }

@@ -58,7 +58,12 @@ final class Scrub_Bounds {
         $left = self::MAX_NODES;
         $open = array();
         $memo = array();
-        return null !== self::measure( $value, 0, $left, $open, $memo );
+        try {
+            return null !== self::measure( $value, 0, $left, $open, $memo );
+        } catch ( Scrub_Exhausted $e ) {
+            unset( $e );
+            return false;
+        }
     }
 
     private static function measure( $value, int $depth, int &$left, array &$open, array &$memo ): ?int {
@@ -77,14 +82,14 @@ final class Scrub_Bounds {
                 return null;
             }
             if ( isset( $memo[ $id ] ) ) {
-                return self::counted( $memo[ $id ], $left );
+                return self::counted( $memo[ $id ][0], $left );
             }
-            $members = $value instanceof \stdClass ? get_object_vars( $value ) : array();
             $open[ $id ] = true;
-            $count       = self::measure_members( $members, $depth, $left, $open, $memo );
+            $form        = self::json_form( $value );
+            $count       = is_object( $form ) ? self::measure_members( get_object_vars( $form ), $depth, $left, $open, $memo ) : self::measure( $form, $depth, $left, $open, $memo );
             unset( $open[ $id ] );
             if ( null !== $count ) {
-                $memo[ $id ] = $count;
+                $memo[ $id ] = array( $count, $form );
             }
             return $count;
         }
@@ -103,13 +108,13 @@ final class Scrub_Bounds {
                     return null;
                 }
                 if ( isset( $memo[ $id ] ) ) {
-                    $nodes = self::counted( $memo[ $id ], $left );
+                    $nodes = self::counted( $memo[ $id ][0], $left );
                 } else {
                     $open[ $id ] = true;
                     $nodes       = self::measure( $item, $depth + 1, $left, $open, $memo );
                     unset( $open[ $id ] );
                     if ( null !== $nodes ) {
-                        $memo[ $id ] = $nodes;
+                        $memo[ $id ] = array( $nodes, $members );
                     }
                 }
             }
@@ -124,6 +129,47 @@ final class Scrub_Bounds {
     private static function counted( int $nodes, int &$left ): ?int {
         $left -= $nodes;
         return $left < 0 ? null : $nodes;
+    }
+
+    public static function json_form( object $value ) {
+        for ( $i = 0; $i < self::MAX_DEPTH; $i++ ) {
+            if ( self::is_plain_object( $value ) ) {
+                return $value;
+            }
+            $form = $value;
+            if ( $value instanceof \JsonSerializable ) {
+                $form = $value->jsonSerialize();
+            } elseif ( $value instanceof \BackedEnum ) {
+                $form = $value->value;
+            }
+            if ( $form === $value ) {
+                return self::public_members( $value );
+            }
+            if ( ! is_object( $form ) ) {
+                $keys = is_array( $form ) ? array_keys( $form ) : array();
+                return array_keys( $keys ) === $keys ? $form : (object) $form;
+            }
+            $value = $form;
+        }
+        throw new Scrub_Exhausted( 'An object that answers with another object without end.' );
+    }
+
+    public static function is_plain_object( object $value ): bool {
+        return \stdClass::class === get_class( $value );
+    }
+
+    private static function public_members( object $value ): \stdClass {
+        $members = $value instanceof \Closure ? array() : (array) $value;
+        if ( ! $value instanceof \ArrayObject && ! $value instanceof \ArrayIterator ) {
+            $members = get_object_vars( $value ) + $members;
+        }
+        $out = new \stdClass();
+        foreach ( $members as $name => $item ) {
+            if ( 0 !== strncmp( (string) $name, "\0", 1 ) ) {
+                $out->{$name} = $item;
+            }
+        }
+        return $out;
     }
 
     public static function read( string $text, int $depth = 0 ): array {
@@ -171,7 +217,7 @@ final class Scrub_Bounds {
     }
 
     public static function is_serialized_object( string $text ): bool {
-        return 0 === strncmp( $text, 'O:', 2 ) && 0 !== preg_match( '/^O:\d+:"/', $text );
+        return ( 0 === strncmp( $text, 'O:', 2 ) || 0 === strncmp( $text, 'C:', 2 ) ) && 0 !== preg_match( '/^[OC]:\d+:"/', $text );
     }
 
     private static function read_json( string $text, int $depth ): array {
@@ -264,8 +310,7 @@ final class Scrub_Bounds {
         $strings = array();
         if ( self::is_json_text( $text ) ) {
             foreach ( self::json_strings( $text ) as $raw ) {
-                $read      = false === strpos( $raw, '\\' ) ? $raw : json_decode( '"' . $raw . '"' );
-                $strings[] = is_string( $read ) ? $read : stripslashes( $raw );
+                $strings[] = false === strpos( $raw, '\\' ) ? $raw : self::json_string( $raw );
             }
             return $strings;
         }
@@ -287,6 +332,22 @@ final class Scrub_Bounds {
         return $strings;
     }
 
+    private static function json_string( string $raw ): string {
+        $read = json_decode( '"' . $raw . '"' );
+        if ( is_string( $read ) ) {
+            return $read;
+        }
+        $read = preg_replace_callback(
+            '/\\\\(?:u[0-9a-fA-F]{4}|.?)/s',
+            static function ( array $match ): string {
+                $char = json_decode( '"' . $match[0] . '"' );
+                return is_string( $char ) ? $char : (string) substr( $match[0], 1 );
+            },
+            $raw
+        );
+        return is_string( $read ) ? $read : stripslashes( $raw );
+    }
+
     private static function json_strings( string $text ): array {
         $out = array();
         $len = strlen( $text );
@@ -296,6 +357,7 @@ final class Scrub_Bounds {
             while ( true ) {
                 $end += strcspn( $text, '"\\', $end );
                 if ( $end >= $len ) {
+                    $out[] = (string) substr( $text, $at + 1 );
                     return $out;
                 }
                 if ( '\\' === $text[ $end ] ) {

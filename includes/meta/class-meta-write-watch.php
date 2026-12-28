@@ -11,6 +11,12 @@ final class Meta_Write_Watch {
 
     const REASON = 'WordPress did not store the value sent for %s: a plugin answered the write as done without storing it.';
 
+    const ANSWERED = 'answered';
+
+    const LATE = 'late';
+
+    const STORED = 'stored';
+
     const ANY_VALUE = 'any';
 
     private $meta_type;
@@ -26,6 +32,8 @@ final class Meta_Write_Watch {
     private $answered = array();
 
     private $blocked = array();
+
+    private $tried = array();
 
     public function __construct( string $meta_type, array $sent, int $object_id = 0 ) {
         $this->meta_type = $meta_type;
@@ -47,7 +55,8 @@ final class Meta_Write_Watch {
             $hook    = "{$operation}_{$this->meta_type}_metadata";
             $hooks[] = array(
                 $hook,
-                function ( $check, $written_id, $meta_key ) use ( $hook, $writes, &$began ) {
+                function ( $check, $written_id, $meta_key, $meta_value = null ) use ( $hook, $writes, &$began ) {
+                    $this->tried[ (int) $written_id ][ (string) $meta_key ][] = $meta_value;
                     if ( $this->watches( (int) $written_id, (string) $meta_key ) ) {
                         $began[ $hook . '|' . (int) $written_id . '|' . $meta_key ][] = $writes->count();
                         if ( ! isset( $this->before[ (int) $written_id ][ (string) $meta_key ] ) ) {
@@ -136,10 +145,17 @@ final class Meta_Write_Watch {
         if ( null === $this->sent[ $meta_key ] ) {
             return array() !== $after;
         }
-        if ( array() === $after && array() === array_filter( $answered ) ) {
+        if ( array() === $after && array() === array_filter( $answered, array( __CLASS__, 'needs_a_row' ) ) ) {
             return false;
         }
-        return ! self::all_among( $answered, $after );
+        if ( is_array( $this->sent[ $meta_key ] ) && self::all_stored( $this->sent[ $meta_key ], $after ) ) {
+            return false;
+        }
+        return ! self::all_stored( $answered, $after );
+    }
+
+    private static function needs_a_row( $value ): bool {
+        return is_array( $value ) || ! empty( $value );
     }
 
     public static function unstored_keys( string $meta_type, int $object_id, array $sent, callable $callback, ?callable $created = null ): array {
@@ -173,9 +189,27 @@ final class Meta_Write_Watch {
             }
             $names[ (string) $meta_key ] = $name;
         }
-        list( $result, $unstored, $untouched ) = self::unstored_keys( $meta_type, $object_id, $sent, $request, $created );
-        $maybe_saved                           = array_diff_key( $names, array_flip( $untouched ) );
-        return array( $result, array_values( array_unique( array_diff( array_intersect_key( $names, array_flip( $unstored ) ), $maybe_saved ) ) ) );
+        $watch  = new self( $meta_type, $sent, $object_id );
+        $result = $watch->during( $request );
+        if ( 0 === $object_id && null !== $created ) {
+            $object_id = (int) $created( $result );
+        }
+        list( $unstored, $untouched ) = $watch->verdict( $object_id );
+        $maybe_saved                  = array_diff_key( $names, array_flip( $untouched ) );
+        $found                        = array_fill_keys( array_diff( array_intersect_key( $names, array_flip( $unstored ) ), $maybe_saved ), self::ANSWERED );
+        $tried                        = $watch->tried[ $object_id ] ?? array();
+        $carried                      = Sent_Meta_Keys::written_keys( $meta, $meta_type, $subtype );
+        foreach ( array_diff( array_keys( $meta ), $names ) as $name ) {
+            $keys  = array_keys( $carried, (string) $name, true );
+            $rows  = self::stored( $meta_type, $object_id, (string) $name );
+            $holds = null === $meta[ $name ] ? array() === $rows : self::all_stored( array( $meta[ $name ] ), $rows );
+            if ( $holds && isset( $tried[ $name ] ) && ( null === $meta[ $name ] || self::all_stored( array( $meta[ $name ] ), $tried[ $name ] ) ) ) {
+                $found[ $name ] = self::STORED;
+            } elseif ( ! $holds && array() !== $keys && array() === array_intersect( $keys, array_keys( $tried ) ) ) {
+                $found[ $name ] = self::LATE;
+            }
+        }
+        return array( $result, $found );
     }
 
     public static function dropped( string $meta_type, int $object_id, string $meta_key, $value, callable $write ): array {
@@ -237,13 +271,20 @@ final class Meta_Write_Watch {
         }
     }
 
-    private static function all_among( array $values, array $stored ): bool {
+    private static function all_stored( array $values, array $stored ): bool {
         foreach ( $values as $value ) {
-            if ( ! self::among( $value, $stored ) ) {
-                return false;
+            foreach ( $stored as $row ) {
+                if ( self::is_row_of( $value, $row ) ) {
+                    continue 2;
+                }
             }
+            return false;
         }
         return true;
+    }
+
+    private static function is_row_of( $value, $row ): bool {
+        return is_scalar( $value ) || null === $value ? self::same_value( $value, $row ) : self::identical( array( $value ), array( $row ) );
     }
 
     private static function among( $value, array $candidates ): bool {

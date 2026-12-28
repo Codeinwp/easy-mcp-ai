@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Batch_Update_Products extends Base_Tool {
 
     use Batch_Reply;
+    use Product_Gtin;
     use Product_Terms;
 
     public function get_name() {
@@ -70,6 +71,7 @@ class Batch_Update_Products extends Base_Tool {
         if ( ! class_exists( 'WooCommerce' ) ) {
             return;
         }
+        $this->checked_batch_gtins( $arguments, null );
         foreach ( array( 'create', 'update' ) as $branch ) {
             if ( empty( $arguments[ $branch ] ) || ! is_array( $arguments[ $branch ] ) ) {
                 continue;
@@ -136,6 +138,7 @@ class Batch_Update_Products extends Base_Tool {
             throw new \InvalidArgumentException( 'At least one of `create`, `update`, or `delete` must be provided and non-empty.' );
         }
         WC_Meta_Data::refuse_in_batch( $arguments, false );
+        $body = $this->checked_batch_gtins( $body, '/wc/v3/products' );
         $this->refuse_switched_off_action( 'POST', '/wc/v3/products/batch', $body );
 
         wp_raise_memory_limit( 'admin' );

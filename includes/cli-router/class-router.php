@@ -127,8 +127,8 @@ final class Router {
     }
 
     public static function describe( Classification $c ): string {
-        $lines = array( 'WP-CLI: ' . $c->masked );
-        if ( 'own' === $c->kind && $c->write && null !== $c->invocation && ! empty( $c->invocation->route['describe'] ) ) {
+        $lines = array( 'WP-CLI: ' . self::summary_command( $c ) );
+        if ( self::has_own_preview( $c ) ) {
             $lines = array_merge( $lines, self::own_describe_lines( $c->invocation ) );
         }
         if ( 'delegate' === $c->kind && null !== $c->plan ) {
@@ -141,10 +141,24 @@ final class Router {
     }
 
     public static function details( Classification $c ): array {
-        if ( 'delegate' !== $c->kind || null === $c->plan ) {
-            return array();
-        }
         $details = array();
+        $hidden  = self::has_own_preview( $c ) ? Command_Handler::hidden_by(
+            static function () use ( $c ): void {
+                self::own_describe_lines( $c->invocation );
+            }
+        ) : array();
+        if ( array() !== $hidden || self::summary_command( $c ) !== $c->masked ) {
+            $details[] = array(
+                'label' => 'WP-CLI command',
+                'after' => $c->masked,
+            );
+        }
+        if ( array() !== $hidden ) {
+            $details[0]['before_hidden'] = hash( 'sha256', implode( "\n", $hidden ) );
+        }
+        if ( 'delegate' !== $c->kind || null === $c->plan ) {
+            return $details;
+        }
         foreach ( $c->plan as $call ) {
             $tool      = self::tool( (string) $call['tool'] );
             $arguments = (array) $call['arguments'];
@@ -164,6 +178,10 @@ final class Router {
             }
         }
         return $details;
+    }
+
+    private static function has_own_preview( Classification $c ): bool {
+        return 'own' === $c->kind && $c->write && null !== $c->invocation && ! empty( $c->invocation->route['describe'] );
     }
 
     private static function own_describe_lines( Invocation $inv ): array {
@@ -1338,6 +1356,14 @@ final class Router {
             return is_object( $registry ) && method_exists( $registry, 'get_tool' ) ? $registry->get_tool( $name ) : null;
         }
         return null;
+    }
+
+    private static function summary_command( Classification $c ): string {
+        try {
+            return Redactor::long_values_by_size( $c->command, $c->masked );
+        } catch ( \Throwable $e ) {
+            return $c->masked;
+        }
     }
 
     private static function masked( string $command ): string {

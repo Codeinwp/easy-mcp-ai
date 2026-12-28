@@ -57,28 +57,31 @@ final class Preview_Values {
     }
 
     public static function mask( array $values, array $top_level = array() ): array {
-        $masked = \Easy_MCP_AI\Nested_Secrets::for_record( self::mask_by_name( $values, $top_level ) );
+        $masked = self::recorded( $values, $top_level );
         return is_array( $masked ) ? $masked : array();
     }
 
-    private static function mask_by_name( array $values, array $top_level = array() ): array {
-        foreach ( $values as $key => $value ) {
-            if ( in_array( $key, $top_level, true ) || ( is_string( $key ) && self::is_secret_name( $key ) ) ) {
-                $values[ $key ] = self::MASK;
-            } elseif ( is_array( $value ) ) {
-                $values[ $key ] = self::mask_by_name( $value );
+    private static function recorded( $value, array $top_level = array() ) {
+        return \Easy_MCP_AI\Nested_Secrets::for_record(
+            $value,
+            static function ( $key, $item, int $depth ) use ( $top_level ): ?string {
+                return ( 0 === $depth && in_array( $key, $top_level, true ) ) || ( is_string( $key ) && self::is_secret_name( $key ) ) ? self::MASK : null;
             }
-        }
-        return $values;
+        );
     }
 
     public static function before( $value ): array {
-        $masked = is_array( $value ) ? self::mask( $value ) : \Easy_MCP_AI\Nested_Secrets::for_record( $value );
+        $masked = self::recorded( $value );
         $before = array( 'before' => self::full( $masked ) );
         if ( $masked !== $value ) {
-            $before['before_hidden'] = hash_hmac( 'sha256', self::full( $value ), \wp_salt( 'auth' ) );
+            $before['before_hidden'] = self::hidden_hash( $value );
         }
         return $before;
+    }
+
+    public static function hidden_hash( $value ): string {
+        $whole = \Easy_MCP_AI\Scrub_Bounds::fits( $value ) ? self::full( $value ) : self::MASK;
+        return hash_hmac( 'sha256', $whole, \wp_salt( 'auth' ) );
     }
 
     private static function is_secret_name( string $key ): bool {

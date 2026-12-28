@@ -68,6 +68,10 @@ abstract class Meta_Field_Provider {
         return array_key_exists( $key, $this->get_fields() ) ? (string) $this->get_dedicated_tool() : '';
     }
 
+    public function write_tools(): array {
+        return array_values( array_unique( array_filter( array_map( array( $this, 'write_tool_for' ), array_keys( $this->get_fields() ) ) ) ) );
+    }
+
     public function after_write( $post_id, array $keys ) {
     }
 
@@ -142,7 +146,7 @@ abstract class Meta_Field_Provider {
                 return implode( ',', self::clean_tokens( $tokens, $allowed ) );
             case 'string_list':
                 $allowed = isset( $field['enum'] ) ? (array) $field['enum'] : array();
-                $tokens  = is_array( $value ) ? $value : explode( ',', (string) self::scalar( $value ) );
+                $tokens = is_array( $value ) ? $value : wp_parse_list( (string) self::scalar( $value ) );
                 return self::clean_tokens( $tokens, $allowed );
             case 'object_keys':
                 $out   = array();
@@ -194,9 +198,9 @@ abstract class Meta_Field_Provider {
 
     private static function clean_tokens( array $tokens, array $allowed ) {
         $out = array();
-        foreach ( $tokens as $token ) {
-            $token = self::clean_text( $token );
-            if ( '' === $token ) {
+        foreach ( $tokens as $sent ) {
+            $token = self::clean_text( $sent );
+            if ( '' === $token && ( '' !== $sent || ! in_array( '', $allowed, true ) ) ) {
                 continue;
             }
             if ( ! empty( $allowed ) && ! in_array( $token, $allowed, true ) ) {

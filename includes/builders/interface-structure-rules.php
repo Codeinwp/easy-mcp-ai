@@ -28,5 +28,7 @@ interface Structure_Rules {
 
     public function always_saved( string $tag, string $parent ): array;
 
-    public function copy_drops(): array;
+    public function copy_changes( string $tag ): array;
+
+    public function leave_refusal( array $item, array $chain, ?array $to ): ?string;
 }

@@ -10,65 +10,24 @@ final class Flatsome_Registry implements Structure_Rules {
 
     const ROOT = '_root';
 
-    const COPY_DROPS = array( '_id' );
+    const COPY_CHANGES = array( '_id' => null );
 
-    const ELEMENTS = array(
-        '_root'             => 'container hidden',
-        'accordion'         => 'container allow:accordion-item',
-        'accordion-item'    => 'container hidden require:accordion',
-        'block'             => 'normal text',
-        'blog_posts'        => 'normal',
-        'bullet_item'       => 'normal hidden require:ux_price_table',
-        'button'            => 'normal',
-        'col'               => 'container nested require:row',
-        'col_grid'          => 'container nested allow:ux_banner,ux_slider,ux_image,ux_lottie require:row',
-        'divider'           => 'normal',
-        'featured_box'      => 'container',
-        'follow'            => 'normal',
-        'gallery'           => 'normal',
-        'gap'               => 'normal',
-        'logo'              => 'normal',
-        'map'               => 'container',
-        'message_box'       => 'container',
-        'page_header'       => 'normal',
-        'row'               => 'container nested allow:col',
-        'scroll_to'         => 'normal',
-        'search'            => 'normal',
-        'section'           => 'container',
-        'share'             => 'normal',
-        'tab'               => 'container hidden require:tabgroup',
-        'tabgroup'          => 'container allow:tab',
-        'team_member'       => 'container',
-        'testimonial'       => 'container',
-        'text'              => 'container text',
-        'text_box'          => 'container allow:ux_breadcrumbs,ux_the_title,ux_image,ux_lottie,ux_stack,ux_html,text,divider,button,title,video_button,row,follow,share,gap,testimonial,ux_countdown,search,ux_video require:ux_banner',
-        'title'             => 'normal',
-        'ux_banner'         => 'container allow:text_box,ux_image,ux_lottie,ux_hotspot',
-        'ux_banner_grid'    => 'container allow:col_grid',
-        'ux_countdown'      => 'normal',
-        'ux_gallery'        => 'normal',
-        'ux_gutenberg'      => 'container text require:_root',
-        'ux_hotspot'        => 'normal require:ux_banner',
-        'ux_html'           => 'container text',
-        'ux_image'          => 'normal',
-        'ux_image_box'      => 'container',
-        'ux_instagram_feed' => 'normal',
-        'ux_lottie'         => 'normal',
-        'ux_menu'           => 'container allow:ux_menu_link,ux_menu_title',
-        'ux_menu_link'      => 'normal require:ux_menu',
-        'ux_menu_title'     => 'normal require:ux_menu',
-        'ux_nav'            => 'normal',
-        'ux_pages'          => 'normal',
-        'ux_portfolio'      => 'normal',
-        'ux_price_table'    => 'container allow:text,bullet_item,button',
-        'ux_sidebar'        => 'normal',
-        'ux_slider'         => 'container allow:ux_banner,ux_image,ux_lottie,section,row,ux_banner_grid,logo',
-        'ux_stack'          => 'container nested',
-        'ux_video'          => 'normal',
-        'video_button'      => 'normal',
+    const BOOT_FILES = array(
+        'server/helpers/components.php',
+        'server/helpers/shortcodes.php',
+        'server/helpers/templates.php',
+        'server/helpers/misc.php',
+        'server/helpers/modules.php',
+        'server/helpers/options.php',
+        'server/helpers/page.php',
+        'server/helpers/paths.php',
+        'server/helpers/strings.php',
+        'server/helpers/templating.php',
+        'server/helpers/transformers.php',
+        'server/src/Application.php',
+        'shortcodes/shortcodes.php',
+        'server/setup.php',
     );
-
-    const ADDED_IN = array( 'ux_lottie' => '3.20.11' );
 
     const ALWAYS_SAVED = array(
         'text_box'   => array(
@@ -87,34 +46,95 @@ final class Flatsome_Registry implements Structure_Rules {
 
     private $elements = array();
 
-    public function __construct( string $version ) {
-        $missing = array();
-        foreach ( self::ADDED_IN as $tag => $since ) {
-            if ( version_compare( $version, $since, '<' ) ) {
-                $missing[] = $tag;
+    public function __construct( array $registered ) {
+        foreach ( $registered as $tag => $element ) {
+            $this->elements[ $tag ] = array(
+                'kind'    => (string) ( $element['type'] ?? 'normal' ),
+                'hidden'  => ! empty( $element['hidden'] ),
+                'nested'  => ! empty( $element['nested'] ),
+                'text'    => empty( $element['compile'] ),
+                'allow'   => array_values( (array) ( $element['allow'] ?? array() ) ),
+                'require' => array_values( (array) ( $element['require'] ?? array() ) ),
+                'options' => (array) ( $element['options'] ?? array() ),
+            );
+        }
+        foreach ( $registered as $tag => $element ) {
+            foreach ( (array) ( $element['allow_in'] ?? array() ) as $parent ) {
+                if ( isset( $this->elements[ $parent ] ) ) {
+                    $this->elements[ $parent ]['allow'][] = $tag;
+                }
             }
         }
-        foreach ( self::ELEMENTS as $tag => $spec ) {
-            if ( in_array( $tag, $missing, true ) ) {
-                continue;
+        ksort( $this->elements );
+    }
+
+    public static function load(): array {
+        global $shortcode_tags;
+        if ( ! defined( 'UX_BUILDER_PATH' ) || ! function_exists( 'ux_builder' ) ) {
+            return array();
+        }
+        $shortcodes = $shortcode_tags;
+        ob_start();
+        try {
+            if ( ! did_action( 'ux_builder_setup' ) ) {
+                $path = constant( 'UX_BUILDER_PATH' ) . '/';
+                foreach ( self::BOOT_FILES as $file ) {
+                    if ( ! is_readable( $path . $file ) ) {
+                        return array();
+                    }
+                }
+                spl_autoload_register(
+                    static function ( string $name ) use ( $path ): void {
+                        $file = $path . 'server/src/' . str_replace( '\\', '/', substr( $name, 10 ) ) . '.php';
+                        if ( 0 === strpos( $name, 'UxBuilder\\' ) && is_readable( $file ) ) {
+                            require_once $file;
+                        }
+                    }
+                );
+                foreach ( self::BOOT_FILES as $file ) {
+                    require_once $path . $file;
+                }
+                do_action( 'ux_builder_setup' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- UX Builder's own hook.
             }
-            $this->elements[ $tag ] = self::parse_spec( $spec, $missing );
+            return array_filter( (array) \ux_builder( 'elements' )->all(), 'is_array' );
+        } catch ( \Throwable $e ) {
+            return array();
+        } finally {
+            ob_end_clean();
+            $shortcode_tags = $shortcodes; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Takes back only what UX Builder's registry added above.
         }
     }
 
-    public function dump(): array {
-        $dump = array();
-        foreach ( $this->elements as $tag => $element ) {
-            $dump[ $tag ] = array(
-                'type'    => $element['kind'],
-                'hidden'  => $element['hidden'],
-                'nested'  => $element['nested'],
-                'compile' => ! $element['text'],
-                'allow'   => $element['allow'],
-                'require' => $element['require'],
-            );
+    public function is_empty(): bool {
+        return array() === $this->elements;
+    }
+
+    public function has( string $tag ): bool {
+        return isset( $this->elements[ self::element_of( $tag ) ] );
+    }
+
+    public function options( string $tag ): array {
+        return self::flatten( $this->elements[ self::element_of( $tag ) ]['options'] ?? array() );
+    }
+
+    private static function flatten( array $options ): array {
+        $flat = array();
+        foreach ( $options as $name => $option ) {
+            if ( ! is_array( $option ) || '$' === substr( (string) $name, 0, 1 ) ) {
+                continue;
+            }
+            $inner = 'group' === ( $option['type'] ?? '' ) ? self::flatten( (array) ( $option['options'] ?? array() ) ) : array( $name => $option );
+            foreach ( $inner as $key => $found ) {
+                if ( 'group' === ( $option['type'] ?? '' ) && ! empty( $option['conditions'] ) ) {
+                    $found['conditions'] = empty( $found['conditions'] ) ? $option['conditions'] : $found['conditions'] . ' && ' . $option['conditions'];
+                }
+                if ( isset( $flat[ $key ]['options'], $found['options'] ) ) {
+                    $found['options'] += $flat[ $key ]['options'];
+                }
+                $flat[ $key ] = $found;
+            }
         }
-        return $dump;
+        return $flat;
     }
 
     public function name(): string {
@@ -134,8 +154,14 @@ final class Flatsome_Registry implements Structure_Rules {
         return self::nested_name( $tag, $same );
     }
 
-    public function copy_drops(): array {
-        return self::COPY_DROPS;
+    public function copy_changes( string $tag ): array {
+        unset( $tag );
+        return self::COPY_CHANGES;
+    }
+
+    public function leave_refusal( array $item, array $chain, ?array $to ): ?string {
+        unset( $item, $chain, $to );
+        return null;
     }
 
     public function fixed_refusal( string $tag ): ?string {
@@ -149,8 +175,7 @@ final class Flatsome_Registry implements Structure_Rules {
     }
 
     public function insertable( string $tag ): bool {
-        $name = self::element_of( $tag );
-        return isset( $this->elements[ $name ] ) && 'text' !== $name;
+        return $this->has( $tag ) && 'text' !== self::element_of( $tag );
     }
 
     public function holds_elements( string $tag ): bool {
@@ -231,26 +256,5 @@ final class Flatsome_Registry implements Structure_Rules {
 
     private function is_registered( string $tag ): bool {
         return isset( $this->elements[ $tag ] );
-    }
-
-    private static function parse_spec( string $spec, array $missing ): array {
-        $words   = explode( ' ', $spec );
-        $element = array(
-            'kind'    => (string) array_shift( $words ),
-            'hidden'  => false,
-            'nested'  => false,
-            'text'    => false,
-            'allow'   => array(),
-            'require' => array(),
-        );
-        foreach ( $words as $word ) {
-            if ( false === strpos( $word, ':' ) ) {
-                $element[ $word ] = true;
-                continue;
-            }
-            list( $key, $list ) = explode( ':', $word, 2 );
-            $element[ $key ]    = array_values( array_diff( explode( ',', $list ), $missing ) );
-        }
-        return $element;
     }
 }

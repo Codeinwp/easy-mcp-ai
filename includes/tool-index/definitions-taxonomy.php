@@ -357,6 +357,56 @@ return array(
             ),
         ),
     ),
+    'Easy_MCP_AI\\Tools\\Taxonomy\\Replace_In_Term_Meta' => array(
+        'description' => 'Search and replace a text in one meta key across the terms of a taxonomy (categories, tags, product categories, any custom taxonomy), without reading and sending each value back. Required: `taxonomy`, `key`, `search`, `replace` (may be empty). Dry run by default: it returns each term with its number of matches and before/after excerpts and writes nothing; send `dry_run` false to write. Case-sensitive, no regular expressions. Serialized arrays are replaced inside and stay valid, and the JSON-escaped form of the text (`https:\\/\\/`) is replaced too. A call takes up to 50 terms in ID order; while `more` is true, call again with `after_term_id` set to `next_after_term_id`, and do not repeat a finished call: a replacement that contains the search text would be applied twice. `expected_count` (the dry run\'s `matches_total`) refuses the call when the number has changed. A term is left as it is and listed in `skipped` with the reason when this account may not edit it or the key, the key holds several values, or its value holds a PHP object, is over 1 MB, holds JSON that would become invalid, or could not be put back by the change history, which hides credentials and cuts a text over 256 KB. Returns { changed, dry_run, taxonomy, key, matches_total, terms: [{ term_id, name, matches, samples }], skipped, failed, more, next_after_term_id, notice }.',
+        'inputSchema' => array(
+            'type' => 'object',
+            'properties' => array(
+                'taxonomy' => array(
+                    'type' => 'string',
+                    'description' => 'The taxonomy whose terms are searched, e.g. category, post_tag or product_cat.',
+                ),
+                'key' => array(
+                    'type' => 'string',
+                    'description' => 'The meta key whose values are changed. Every other key is left alone.',
+                ),
+                'search' => array(
+                    'type' => 'string',
+                    'description' => 'Text to find, byte for byte and case-sensitive. At most 500 bytes.',
+                ),
+                'replace' => array(
+                    'type' => 'string',
+                    'description' => 'Replacement text. An empty string deletes each match.',
+                ),
+                'dry_run' => array(
+                    'type' => 'boolean',
+                    'description' => 'Default true: report what would change and write nothing. false writes.',
+                    'default' => true,
+                ),
+                'term_ids' => array(
+                    'type' => 'array',
+                    'items' => array(
+                        'type' => 'integer',
+                    ),
+                    'description' => 'Only these terms of the taxonomy, at most 50. Default: every term.',
+                ),
+                'expected_count' => array(
+                    'type' => 'integer',
+                    'description' => 'The matches this call must find in the terms it can change. Any other number is refused before anything is written.',
+                ),
+                'after_term_id' => array(
+                    'type' => 'integer',
+                    'description' => 'Go on after this term: the previous call\'s `next_after_term_id`.',
+                ),
+            ),
+            'required' => array(
+                'taxonomy',
+                'key',
+                'search',
+                'replace',
+            ),
+        ),
+    ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Delete_Term_Meta' => array(
         'description' => 'Deletes a term meta key. Required: `term_id`, `key`. Optional: `value` — if provided, deletes only rows matching that value; omit to remove ALL rows for the key. Returns { deleted: bool, term_id, taxonomy, key, value_provided: bool }. If a plugin stops the delete (a `delete_term_metadata` filter returning true, which makes WordPress answer true and keep the rows), the call is an error. Authorization is WordPress\'s own: the per-term `edit_term` capability, and core\'s `delete_term_meta` check for that term and key — the key\'s registered auth callback plus any auth_term_meta filters, for every key (a key a plugin registered with a rule that denies is refused, administrators included); a protected key nothing has registered needs administrator privileges. A key containing a backslash is refused (WordPress removes it before it stores or matches the key). A Pods field Pods keeps outside the meta rows (a relationship or file field other than a simple list\'s, or any other field of a pod with table storage) is refused: deleting the rows would leave Pods reading the old value.',
         'inputSchema' => array(
@@ -402,7 +452,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Create_Term' => array(
-        'description' => 'Creates a new term in any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `name`, `taxonomy` (e.g. category, post_tag, product_cat). Optional: `slug` (auto-derived from name if omitted), `description`, `parent` (for hierarchical taxonomies; 0 = top-level). Returns { id, name, slug, description, parent, count, taxonomy }. Capability resolved dynamically via the taxonomy\'s cap->edit_terms (e.g. manage_categories for category, manage_product_terms for product_cat). Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.',
+        'description' => 'Creates a new term in any taxonomy exposed in the REST API (show_in_rest), or one hidden from it that has an admin screen (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `name`, `taxonomy` (e.g. category, post_tag, product_cat). Optional: `slug` (auto-derived from name if omitted), `description`, `parent` (for hierarchical taxonomies; 0 = top-level). Returns { id, name, slug, description, parent, count, taxonomy }. Capability resolved dynamically via the taxonomy\'s cap->edit_terms (e.g. manage_categories for category, manage_product_terms for product_cat). Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -434,7 +484,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Update_Term' => array(
-        'description' => 'Updates a term in any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Optional updateable fields: `name`, `slug`, `description`, `parent`, `clear_description` (boolean, default false: true empties the description). Returns { id, name, slug, description, parent, count, taxonomy, changed } — `changed` is false when the term already had every value sent, so nothing changed. Capability resolved dynamically via taxonomy cap->edit_terms. Passing an empty string for `description` preserves the existing value (it is not cleared) — use `clear_description: true` to blank it. Pass `parent` as `0` (or `null`) to clear the parent and move the term to the top level. Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.',
+        'description' => 'Updates a term in any taxonomy exposed in the REST API (show_in_rest), or one hidden from it that has an admin screen (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Optional updateable fields: `name`, `slug`, `description`, `parent`, `clear_description` (boolean, default false: true empties the description). Returns { id, name, slug, description, parent, count, taxonomy, changed } — `changed` is false when the term already had every value sent, so nothing changed. Capability resolved dynamically via taxonomy cap->edit_terms. Passing an empty string for `description` preserves the existing value (it is not cleared) — use `clear_description: true` to blank it. Pass `parent` as `0` (or `null`) to clear the parent and move the term to the top level. Writes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -475,7 +525,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\Delete_Term' => array(
-        'description' => 'Deletes a term from any taxonomy exposed in the REST API (show_in_rest), or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Returns { deleted: true, term_id, taxonomy }. Capability resolved dynamically via taxonomy cap->delete_terms. Note: deleting a term removes the term-object relationships but does not delete the related posts. Deletes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too. If the term still exists after WordPress answers (a plugin or theme answered the request in its place), the call is an error.',
+        'description' => 'Deletes a term from any taxonomy exposed in the REST API (show_in_rest), or one hidden from it that has an admin screen (`wp_get_taxonomies` marks it `rest_api: false`); WooCommerce attribute taxonomies (pa_*) are not. Required: `term_id`, `taxonomy`. Returns { deleted: true, term_id, taxonomy }. Capability resolved dynamically via taxonomy cap->delete_terms. Note: deleting a term removes the term-object relationships but does not delete the related posts. Deletes through the taxonomy\'s own REST route, so a taxonomy registered under a custom `rest_namespace` works too. If the term still exists after WordPress answers (a plugin or theme answered the request in its place), the call is an error.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -495,7 +545,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\Taxonomy\\List_Terms' => array(
-        'description' => 'Lists terms of ANY taxonomy exposed in the REST API, or a public taxonomy hidden from it that belongs to a hidden post type the CPT tools open (`wp_get_taxonomies` marks it `rest_api: false`) — media folders such as `mlo-category`, product categories and brands (product_cat, product_brand), ACF or other custom taxonomies, as well as category and post_tag. Use `wp_get_taxonomies` to discover the taxonomy slugs. Required: `taxonomy` (the taxonomy slug). Optional: `search`, `parent` (filter by parent ID; use 0 for top-level only), `per_page` (default 100), `page`, `orderby` (id/term_id/name/slug/count/include/term_group/description/parent/term_taxonomy_id/none/meta_value/meta_value_num — default name), `order` (asc/desc), `hide_empty` (boolean, default false), and the get_terms() filters `include` / `exclude` / `exclude_tree` / `term_taxonomy_id` (arrays of IDs), `slug` / `name` (arrays of exact values), `child_of` (every descendant of a term), `childless` (boolean), `name__like` / `description__like` (substring), `pad_counts` (boolean: add descendants\' counts to each parent\'s count), `meta_key` with optional `meta_value` and `meta_compare` (needs the taxonomy\'s edit_terms capability, the one reading term meta needs; a protected key, starting with an underscore, also needs manage_options), `include_url` (boolean, default false). Returns { taxonomy, terms: [{ id, name, slug, description, parent, count, term_taxonomy_id, term_group, url (only with include_url) }], total, total_pages, page, per_page }. Reads through the taxonomy\'s own REST route — its `rest_namespace` (default wp/v2) and `rest_base` — so a taxonomy registered under a custom namespace is reached too. Capability resolved dynamically per taxonomy via cap->assign_terms.',
+        'description' => 'Lists terms of ANY taxonomy exposed in the REST API, or one hidden from it that has an admin screen (`wp_get_taxonomies` marks it `rest_api: false`) — media folders such as `mlo-category`, product categories and brands (product_cat, product_brand), ACF or other custom taxonomies, as well as category and post_tag. Use `wp_get_taxonomies` to discover the taxonomy slugs. Required: `taxonomy` (the taxonomy slug). Optional: `search`, `parent` (filter by parent ID; use 0 for top-level only), `per_page` (default 100), `page`, `orderby` (id/term_id/name/slug/count/include/term_group/description/parent/term_taxonomy_id/none/meta_value/meta_value_num — default name), `order` (asc/desc), `hide_empty` (boolean, default false), and the get_terms() filters `include` / `exclude` / `exclude_tree` / `term_taxonomy_id` (arrays of IDs), `slug` / `name` (arrays of exact values), `child_of` (every descendant of a term), `childless` (boolean), `name__like` / `description__like` (substring), `pad_counts` (boolean: add descendants\' counts to each parent\'s count), `meta_key` with optional `meta_value` and `meta_compare` (needs the taxonomy\'s edit_terms capability, the one reading term meta needs; a protected key, starting with an underscore, also needs manage_options), `include_url` (boolean, default false). Returns { taxonomy, terms: [{ id, name, slug, description, parent, count, term_taxonomy_id, term_group, url (only with include_url) }], total, total_pages, page, per_page }. Reads through the taxonomy\'s own REST route — its `rest_namespace` (default wp/v2) and `rest_base` — so a taxonomy registered under a custom namespace is reached too. Capability resolved dynamically per taxonomy via cap->assign_terms.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(

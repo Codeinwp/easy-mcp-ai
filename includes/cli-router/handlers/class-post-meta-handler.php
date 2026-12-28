@@ -66,7 +66,7 @@ final class Post_Meta_Handler extends Meta_Command {
             return false;
         }
         $type = (string) $post->post_type;
-        return is_array( Post_Adapter::read_base( $type, $inv->command ) ) && Post_Adapter::is_rest_meta_key( $type, $key );
+        return is_array( Post_Adapter::meta_read_base( $type, $inv->command ) ) && Post_Adapter::is_rest_meta_key( $type, $key );
     }
 
     private static function id_arg( Invocation $inv ): string {
@@ -108,8 +108,9 @@ final class Post_Meta_Handler extends Meta_Command {
         return $parent ? (int) $parent : $post_id;
     }
 
-    protected function pods_object( $object_id ): ?array {
-        return array( 'post', (string) \get_post_type( self::rows_owner( (int) $object_id ) ) );
+    protected function field_owner( $object_id ): ?array {
+        $owner = self::rows_owner( (int) $object_id );
+        return array( 'post', (string) \get_post_type( $owner ), $owner );
     }
 
     protected function delete_metadata( $object_id, string $meta_key, $meta_value = '' ): bool {
@@ -152,6 +153,10 @@ final class Post_Meta_Handler extends Meta_Command {
         $type = (string) $post->post_type;
         if ( in_array( $subcommand, self::WRITES, true ) && in_array( $type, \Easy_MCP_AI\Meta\Unregistered_Meta::CODE_POST_TYPES, true ) && ! Post_Adapter::is_rest_meta_key( $type, $key ) ) {
             $this->ctx->out->error( sprintf( self::MSG_REFUSED_VALUE, \Easy_MCP_AI\Meta\Unregistered_Meta::item_refusal( $type, $key, $post_id ) ) );
+        }
+        $owned = in_array( $subcommand, self::WRITES, true ) ? \Easy_MCP_AI\Meta\Wprm_Recipe_Meta::refusal( $type, $key ) ?? \Easy_MCP_AI\Tools\Mailster_Campaigns::meta_refusal( $type, $key ) : null;
+        if ( null !== $owned ) {
+            $this->ctx->out->error( sprintf( self::MSG_REFUSED_VALUE, $owned ) );
         }
         if ( in_array( $subcommand, self::WRITES, true ) && '' !== $key ) {
             $layout = \Easy_MCP_AI\Builders\Builder_Registry::layout_write_refusal( $post, array( $key => $key ) );
@@ -204,6 +209,10 @@ final class Post_Meta_Handler extends Meta_Command {
     }
 
     protected function check_value( $object_id, string $meta_key, $meta_value ): void {
+        $elementor = \Easy_MCP_AI\Builders\Elementor_Template_Meta::refusal( $meta_key, $meta_value );
+        if ( null !== $elementor ) {
+            $this->ctx->out->error( sprintf( self::MSG_REFUSED_VALUE, $elementor ) );
+        }
         if ( ! class_exists( '\\Easy_MCP_AI\\Meta\\Meta_Exposure' ) ) {
             return;
         }

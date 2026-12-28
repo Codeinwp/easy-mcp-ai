@@ -26,6 +26,10 @@ final class Strict_Refusal extends Detailed_Runtime_Error {
         return self::with_cause( sprintf( 'Post %1$d is %2$s, and this call would delete it.', $post_id, self::status_words( $status ) ), $post_id );
     }
 
+    public static function for_shown( int $post_id, int $shown_in, string $act ): self {
+        return self::with_cause( sprintf( 'Post %1$d is shown in live post %2$d, and this call would %3$s it.', $post_id, $shown_in, $act ), $post_id );
+    }
+
     public static function for_child( int $post_id, int $parent_id ): self {
         return self::with_cause(
             sprintf( 'This call would delete variation %1$d of published product %2$d, which customers see at once.', $post_id, $parent_id ),
@@ -49,7 +53,7 @@ final class Strict_Refusal extends Detailed_Runtime_Error {
     private static function with_cause( string $cause, int $post_id, ?string $next = null ): self {
         if ( null === $next ) {
             $post = $post_id > 0 ? \get_post( $post_id ) : null;
-            $live = is_object( $post ) && isset( $post->post_status ) && Strict_Ceiling::is_live_status( (string) $post->post_status );
+            $live = is_object( $post ) && Strict_Ceiling::is_on_live_pages( $post );
             if ( $live && Duplicate_Post::copies_type( (string) ( $post->post_type ?? '' ) ) ) {
                 $next = sprintf( 'Copy post %d with wp_duplicate_post and edit the copy.', $post_id );
             } elseif ( $live ) {

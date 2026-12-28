@@ -201,7 +201,7 @@ final class Plugin_Handler extends Command_Handler {
         if ( \is_multisite() && ! \is_super_admin() ) {
             return 'on a multisite network WordPress shows update data only to super admins (the update_plugins capability)';
         }
-        return 'it needs the update_plugins capability, which your account lacks';
+        return sprintf( 'it needs the update_plugins capability, which %s lacks', \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( 'update_plugins', 'your account' ) );
     }
 
     public static function hidden_updates_warning(): string {

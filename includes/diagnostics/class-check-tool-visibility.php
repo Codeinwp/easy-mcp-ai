@@ -425,7 +425,7 @@ class Check_Tool_Visibility {
         if ( ! empty( $status['abilities'] ) ) {
             $abilities = sprintf(
                 /* translators: %s: comma-separated ability tool names. */
-                __( 'These ability tools are not registered on this site now: %s. That is expected while the plugin that provides the ability is inactive; if it is active, the name is misspelled.', 'easy-mcp-ai' ),
+                __( 'These ability tools are not registered on this site now: %s. That is expected while the plugin that provides the ability, or a plugin that ability needs, is inactive; otherwise the name is misspelled.', 'easy-mcp-ai' ),
                 implode( ', ', $status['abilities'] )
             );
         }
@@ -472,7 +472,7 @@ class Check_Tool_Visibility {
                 $abilities,
                 sprintf(
                     /* translators: %s: where EASY_MCP_AI_TOOLS is set. */
-                    __( 'If the plugin is active, correct the name in %s: an ability tool is named wp_ability_ followed by the ability, as the Tools screen lists it.', 'easy-mcp-ai' ),
+                    __( 'If the plugin and what the ability needs are active, correct the name in %s: an ability tool is named wp_ability_ followed by the ability, as the Tools screen lists it.', 'easy-mcp-ai' ),
                     $where
                 ),
                 $status

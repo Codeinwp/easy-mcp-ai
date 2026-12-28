@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\Meta\Meta_Write_Watch;
+use Easy_MCP_AI\Meta\Providers\Rank_Math_Meta_Provider;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
@@ -44,7 +45,7 @@ class Rankmath_Update_Post_Seo extends Base_Tool {
 	}
 
 	public function get_description() {
-		return 'Updates Rank Math SEO fields on a post by writing to the Rank Math postmeta keys. Fields: title (rank_math_title), description (rank_math_description), focus_keyword (rank_math_focus_keyword), canonical_url (rank_math_canonical_url), facebook_title, facebook_description, facebook_image or facebook_image_id, twitter_title, twitter_description, twitter_image or twitter_image_id, twitter_use_facebook, facebook_enable_image_overlay, facebook_image_overlay, twitter_enable_image_overlay, twitter_image_overlay, robots (array of index/noindex/nofollow/noarchive/noimageindex/nosnippet), advanced_robots (array), breadcrumb_title, primary_term + taxonomy, pillar_content (boolean). Rank Math builds a post\'s social image from a Media Library attachment and never prints an image URL, so an image URL must be a Media Library image (its attachment ID is stored with it) and is refused otherwise. While twitter_use_facebook is on (Rank Math\'s default), the X card copies the Facebook title, description, image and overlay, so a twitter_* field is refused unless the call also sends twitter_use_facebook: false or the post already has it off. Returns { post_id, updated_fields, fields }: `fields` is the stored value of every field sent, read back after the write (robots and advanced_robots as arrays, pillar_content, twitter_use_facebook and the overlay switches as booleans, the image IDs as integers), so a value re-sent unchanged, which updated_fields leaves out, is confirmed too.';
+		return 'Updates Rank Math SEO fields on a post by writing to the Rank Math postmeta keys. Fields: title (rank_math_title), description (rank_math_description), focus_keyword (rank_math_focus_keyword), canonical_url (rank_math_canonical_url), facebook_title, facebook_description, facebook_image or facebook_image_id, twitter_title, twitter_description, twitter_image or twitter_image_id, twitter_use_facebook, facebook_enable_image_overlay, facebook_image_overlay, twitter_enable_image_overlay, twitter_image_overlay, robots (array of index/noindex/follow/nofollow/noarchive/noimageindex/nosnippet), advanced_robots (array), breadcrumb_title, primary_term + taxonomy, pillar_content (boolean). Rank Math builds a post\'s social image from a Media Library attachment and never prints an image URL, so an image URL must be a Media Library image (its attachment ID is stored with it) and is refused otherwise. While twitter_use_facebook is on (Rank Math\'s default), the X card copies the Facebook title, description, image and overlay, so a twitter_* field is refused unless the call also sends twitter_use_facebook: false or the post already has it off. Returns { post_id, updated_fields, fields }: `fields` is the stored value of every field sent, read back after the write (robots and advanced_robots as arrays, pillar_content, twitter_use_facebook and the overlay switches as booleans, the image IDs as integers), so a value re-sent unchanged, which updated_fields leaves out, is confirmed too.';
 	}
 
 	public function get_category() {
@@ -143,7 +144,7 @@ class Rankmath_Update_Post_Seo extends Base_Tool {
 				'robots'               => array(
 					'type'        => 'array',
 					'items'       => array( 'type' => 'string' ),
-					'description' => 'Robots meta (rank_math_robots) as an array of tokens. Allowed: index, noindex, nofollow, noarchive, noimageindex, nosnippet. A comma-separated string is also accepted and split on ",".',
+					'description' => 'Robots meta (rank_math_robots) as an array of tokens. Allowed: index, noindex, follow, nofollow, noarchive, noimageindex, nosnippet. When both are sent, Rank Math prints noindex rather than index and nofollow rather than follow. Text is also accepted, split at commas and spaces. An empty entry read from a post (Rank Math\'s SEOPress importer stores one) is kept when sent back in the array.',
 				),
 				'advanced_robots'      => array(
 					'type'        => 'object',
@@ -288,22 +289,21 @@ class Rankmath_Update_Post_Seo extends Base_Tool {
 		if ( ! isset( $arguments['robots'] ) ) {
 			return null;
 		}
-		$allowed_robots = array( 'index', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet' );
-		$robots_in      = $arguments['robots'];
+		$robots_in = $arguments['robots'];
 		if ( is_string( $robots_in ) ) {
-			$robots_in = explode( ',', $robots_in );
+			$robots_in = wp_parse_list( $robots_in );
 		}
 		if ( ! is_array( $robots_in ) ) {
-			throw new \InvalidArgumentException( 'robots must be an array of tokens or a comma-separated string.' );
+			throw new \InvalidArgumentException( 'robots must be an array of tokens, or text split at commas or spaces.' );
 		}
 		$robots = array();
-		foreach ( $robots_in as $token ) {
-			$token = sanitize_text_field( trim( (string) $token ) );
-			if ( '' === $token ) {
+		foreach ( $robots_in as $sent ) {
+			$token = sanitize_text_field( trim( (string) $sent ) );
+			if ( '' === $token && '' !== $sent ) {
 				continue;
 			}
-			if ( ! in_array( $token, $allowed_robots, true ) ) {
-				throw new \InvalidArgumentException( 'robots tokens must be among: ' . implode( ', ', $allowed_robots ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			if ( '' !== $token && ! in_array( $token, Rank_Math_Meta_Provider::ROBOTS_TOKENS, true ) ) {
+				throw new \InvalidArgumentException( 'robots tokens must be among: ' . implode( ', ', Rank_Math_Meta_Provider::ROBOTS_TOKENS ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 			}
 			if ( ! in_array( $token, $robots, true ) ) {
 				$robots[] = $token;

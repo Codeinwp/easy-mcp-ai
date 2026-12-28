@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 return array(
     'Easy_MCP_AI\\Tools\\WooCommerce\\List_Products' => array(
-        'description' => 'Lists WooCommerce products with optional filtering by status, category, price range, stock status, and search. Returns { products: [ { id, name, sku, status, price, regular_price, sale_price, stock_status, stock_quantity, type, permalink } ], total, total_pages, page, per_page }, where total and total_pages count every product that matches the filters.',
+        'description' => 'Lists WooCommerce products with optional filtering by status, category, price range, stock status, and search. Returns { products: [ { id, name, sku, status, price, regular_price, sale_price, stock_status, stock_quantity, type, permalink, global_unique_id (GTIN, UPC, EAN or ISBN, "" when none; WooCommerce 9.2+) } ], total, total_pages, page, per_page }, where total and total_pages count every product that matches the filters.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -111,7 +111,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\WooCommerce\\Get_Product' => array(
-        'description' => 'Gets a single WooCommerce product by ID. Required: `id`. Returns the full WooCommerce REST API v3 product object — key fields: id, name, slug, permalink, type (simple/variable/grouped/external), status, featured, description, short_description, sku, price, regular_price, sale_price, on_sale, manage_stock, stock_quantity, stock_status (instock/outofstock/onbackorder), weight, dimensions (object with length/width/height), categories (array of {id,name,slug}), tags, images (featured image first, if any, then the gallery), attributes (array), variations (array of IDs — fetch each with wp_wc_get_product_variation), meta_data. SEO head markup (yoast_head*, aioseo_head*, aioseo_breadcrumb*) is omitted. Requires WooCommerce active.',
+        'description' => 'Gets a single WooCommerce product by ID. Required: `id`. Returns the full WooCommerce REST API v3 product object — key fields: id, name, slug, permalink, type (simple/variable/grouped/external), status, featured, description, short_description, sku, global_unique_id (GTIN, UPC, EAN or ISBN; WooCommerce 9.2+), price, regular_price, sale_price, on_sale, manage_stock, stock_quantity, stock_status (instock/outofstock/onbackorder), weight, dimensions (object with length/width/height), categories (array of {id,name,slug}), tags, images (featured image first, if any, then the gallery), attributes (array), variations (array of IDs — fetch each with wp_wc_get_product_variation), meta_data. SEO head markup (yoast_head*, aioseo_head*, aioseo_breadcrumb*) is omitted. Requires WooCommerce active.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -126,7 +126,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\WooCommerce\\Create_Product' => array(
-        'description' => 'Creates a new WooCommerce product. Required: name. Optional: type (simple/variable/grouped/external), regular_price, sale_price, description, short_description, sku, stock_quantity, manage_stock, stock_status, status (draft/publish/pending/private), virtual, downloadable, weight, categories (array of {id}), tags (array of {id}), images (first = featured image, rest = gallery in order; prefer {id} from the media library, since each {src} is downloaded as a new media item), featured (boolean), catalog_visibility (visible/catalog/search/hidden), tax_status (taxable/shipping/none), tax_class, date_on_sale_from, date_on_sale_to, backorders (no/notify/yes), sold_individually (boolean), dimensions (object with length/width/height), attributes, upsell_ids (array of product IDs), cross_sell_ids (array of product IDs). Returns id, name, status, permalink, plus images as saved when sent.',
+        'description' => 'Creates a new WooCommerce product. Required: name. Optional: type (simple/variable/grouped/external), regular_price, sale_price, description, short_description, sku, global_unique_id (GTIN, UPC, EAN or ISBN, as text), stock_quantity, manage_stock, stock_status, status (draft/publish/pending/private), virtual, downloadable, weight, categories (array of {id}), tags (array of {id}), images (first = featured image, rest = gallery in order; prefer {id} from the media library, since each {src} is downloaded as a new media item), featured (boolean), catalog_visibility (visible/catalog/search/hidden), tax_status (taxable/shipping/none), tax_class, date_on_sale_from, date_on_sale_to, backorders (no/notify/yes), sold_individually (boolean), dimensions (object with length/width/height), attributes, upsell_ids (array of product IDs), cross_sell_ids (array of product IDs), meta_data (custom fields: array of {key, value}). Returns id, name, status, permalink, plus images, global_unique_id and meta_data as saved, each when sent.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -160,6 +160,10 @@ return array(
                 'sku' => array(
                     'type' => 'string',
                     'description' => 'Unique product SKU.',
+                ),
+                'global_unique_id' => array(
+                    'type' => 'string',
+                    'description' => 'GTIN, UPC, EAN or ISBN (WooCommerce 9.2+), as text so leading zeros are kept; "" removes it. Digits and hyphens, plus a final ISBN-10 X from WooCommerce 10.9; spaces, tabs and line breaks are dropped. Refused when another product or variation already has it.',
                 ),
                 'stock_quantity' => array(
                     'type' => 'integer',
@@ -338,6 +342,26 @@ return array(
                         'type' => 'integer',
                     ),
                 ),
+                'meta_data' => array(
+                    'type' => 'array',
+                    'description' => 'Custom fields other plugins or the theme keep on the item. Fields not sent stay as they are. Refused before anything is saved: a field WooCommerce, an SEO plugin, ACF or a page builder has its own argument or tool for, true or false (send the text the plugin stores, such as "yes" or "1").',
+                    'items' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'key' => array(
+                                'type' => 'string',
+                                'description' => 'The field\'s name (its meta key).',
+                            ),
+                            'value' => array(
+                                'description' => 'Text, a number, a list or an object, stored whole.',
+                            ),
+                        ),
+                        'required' => array(
+                            'key',
+                            'value',
+                        ),
+                    ),
+                ),
             ),
             'required' => array(
                 'name',
@@ -345,7 +369,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\WooCommerce\\Update_Product' => array(
-        'description' => 'Updates an existing WooCommerce product (PATCH semantics). Required: `id`. Optional: `name`, `status` (draft/publish/pending/private), `regular_price` (string, e.g. "29.99"), `sale_price` (string — set to "" to remove a sale), `description`, `short_description`, `sku`, `manage_stock` (boolean), `stock_quantity` (integer), `stock_status` (instock/outofstock/onbackorder), `categories` (array of { id }), `tags` (array of { id }), `images` (see below), `featured` (boolean), `catalog_visibility` (visible/catalog/search/hidden), `tax_status` (taxable/shipping/none), `tax_class`, `date_on_sale_from`, `date_on_sale_to`, `backorders` (no/notify/yes), `sold_individually` (boolean), `weight`, `dimensions` (object with length/width/height), `attributes`, `upsell_ids` (array of product IDs), `cross_sell_ids` (array of product IDs), `author` (user ID the product belongs to: WordPress emails that user new reviews while comment notifications are on, and marketplace plugins read it as the vendor; another user needs edit_others_products). `categories`, `tags`, `attributes`, `upsell_ids` and `cross_sell_ids` replace the stored list; `[]` empties it (categories fall back to the store default category). Images: the first is the featured image, the rest the gallery in order; the list replaces both and `[]` removes all. Prefer { id } (media library) over { src }, which is downloaded again as a new media item. To change the gallery, send the whole list read from wp_wc_get_product (if the product has no featured image, that list is the gallery alone and its first image becomes featured). Returns `id`, `name`, `status`, `permalink`, plus `images` as saved when sent, and `author` and `author_changed` (false when the product already had that author) when `author` is sent. To unpublish/hide without deleting set status="draft". Requires WooCommerce active.',
+        'description' => 'Updates an existing WooCommerce product (PATCH semantics). Required: `id`. Optional: `name`, `status` (draft/publish/pending/private), `regular_price` (string, e.g. "29.99"), `sale_price` (string — set to "" to remove a sale), `description`, `short_description`, `sku`, `global_unique_id` (GTIN, UPC, EAN or ISBN, as text; "" removes it), `manage_stock` (boolean), `stock_quantity` (integer), `stock_status` (instock/outofstock/onbackorder), `categories` (array of { id }), `tags` (array of { id }), `images` (see below), `featured` (boolean), `catalog_visibility` (visible/catalog/search/hidden), `tax_status` (taxable/shipping/none), `tax_class`, `date_on_sale_from`, `date_on_sale_to`, `backorders` (no/notify/yes), `sold_individually` (boolean), `virtual`, `downloadable` (booleans), `weight`, `dimensions` (object with length/width/height), `attributes`, `upsell_ids`, `cross_sell_ids` (arrays of product IDs), `author` (user ID the product belongs to: WordPress emails that user new reviews while comment notifications are on, and marketplace plugins read it as the vendor; another user needs edit_others_products), `meta_data` (custom fields: { key, value }; null deletes). `categories`, `tags`, `attributes`, `upsell_ids` and `cross_sell_ids` replace the stored list; `[]` empties it (categories fall back to the store default category). Images: the first is the featured image, the rest the gallery in order; the list replaces both and `[]` removes all. Prefer { id } (media library) over { src }, which is downloaded again as a new media item. To change the gallery, send the whole list read from wp_wc_get_product (if the product has no featured image, that list is the gallery alone and its first image becomes featured). Returns `id`, `name`, `status`, `permalink`, plus `images`, `global_unique_id` and `meta_data` as saved, each when sent, and `author` and `author_changed` (false when the product already had that author) when `author` is sent. To unpublish/hide without deleting set status="draft". Requires WooCommerce active.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -376,6 +400,10 @@ return array(
                 'sku' => array(
                     'type' => 'string',
                     'description' => 'Unique product SKU.',
+                ),
+                'global_unique_id' => array(
+                    'type' => 'string',
+                    'description' => 'GTIN, UPC, EAN or ISBN (WooCommerce 9.2+), as text so leading zeros are kept; "" removes it. Digits and hyphens, plus a final ISBN-10 X from WooCommerce 10.9; spaces, tabs and line breaks are dropped. Refused when another product or variation already has it.',
                 ),
                 'stock_quantity' => array(
                     'type' => 'integer',
@@ -501,6 +529,14 @@ return array(
                     'type' => 'boolean',
                     'description' => 'Whether to limit purchases to one per order.',
                 ),
+                'virtual' => array(
+                    'type' => 'boolean',
+                    'description' => 'Whether the product is virtual (no shipping required).',
+                ),
+                'downloadable' => array(
+                    'type' => 'boolean',
+                    'description' => 'Whether the product is downloadable.',
+                ),
                 'weight' => array(
                     'type' => 'string',
                     'description' => 'Product weight.',
@@ -544,6 +580,30 @@ return array(
                 'author' => array(
                     'type' => 'integer',
                     'description' => 'ID of the user to reassign the product to (its post author). WooCommerce\'s own API has no such field, so WordPress saves the whole product for it. Assigning it to another user needs the edit_others_products capability.',
+                ),
+                'meta_data' => array(
+                    'type' => 'array',
+                    'description' => 'Custom fields other plugins or the theme keep on the item. Fields not sent stay as they are. Refused before anything is saved: a field WooCommerce, an SEO plugin, ACF or a page builder has its own argument or tool for, true or false (send the text the plugin stores, such as "yes" or "1"), and text over a stored list or object or the reverse.',
+                    'items' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'key' => array(
+                                'type' => 'string',
+                                'description' => 'The field\'s name (its meta key).',
+                            ),
+                            'value' => array(
+                                'description' => 'Text, a number, a list or an object, stored whole. null deletes the field.',
+                            ),
+                            'id' => array(
+                                'type' => 'integer',
+                                'description' => 'The stored row\'s id, needed only when the key has several values.',
+                            ),
+                        ),
+                        'required' => array(
+                            'key',
+                            'value',
+                        ),
+                    ),
                 ),
             ),
             'required' => array(
@@ -594,7 +654,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\WooCommerce\\Get_Product_Variation' => array(
-        'description' => 'Gets a single WooCommerce product variation by parent product ID and variation ID. Required: `product_id`, `id`. Returns the full WC REST API v3 variation object — key fields: id, sku, regular_price, sale_price, price, on_sale, status, stock_status, stock_quantity, manage_stock, weight, dimensions, attributes (array of {id,name,option}), image (or null), gallery_image_ids (WooCommerce 11.1+), description, downloadable, virtual, meta_data. The variation is read in WooCommerce\'s edit context, the one the variation write tools reply in: `image` is the variation\'s own image and null when it has none (the store then shows the parent product\'s image), `tax_class` reads "parent" when the variation uses the parent\'s tax class, and `downloads` lists its files even when the variation is not downloadable. Requires WooCommerce active.',
+        'description' => 'Gets a single WooCommerce product variation by parent product ID and variation ID. Required: `product_id`, `id`. Returns the full WC REST API v3 variation object — key fields: id, sku, global_unique_id (GTIN, UPC, EAN or ISBN; WooCommerce 9.2+), regular_price, sale_price, price, on_sale, status, stock_status, stock_quantity, manage_stock, weight, dimensions, attributes (array of {id,name,option}), image (or null), gallery_image_ids (WooCommerce 11.1+), description, downloadable, virtual, meta_data. The variation is read in WooCommerce\'s edit context, the one the variation write tools reply in: `image` is the variation\'s own image and null when it has none (the store then shows the parent product\'s image), `tax_class` reads "parent" when the variation uses the parent\'s tax class, and `downloads` lists its files even when the variation is not downloadable. Requires WooCommerce active.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -614,7 +674,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\WooCommerce\\Create_Product_Variation' => array(
-        'description' => 'Creates a variation for a WooCommerce variable product. Required: product_id, attributes (array of {name, option}). Optional: regular_price, sale_price, sku, stock_quantity, manage_stock, stock_status, weight, description, status, virtual, downloadable, image ({id} or {src}, as for product images), gallery_image_ids (WooCommerce 11.1+: media library image IDs in order; the main image is left out). Returns the variation summary, plus image / gallery_image_ids as saved, each when sent. If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), status is silently overridden to `draft` regardless of the value supplied — outside the declared publish/private enum.',
+        'description' => 'Creates a variation for a WooCommerce variable product. Required: product_id, attributes (array of {name, option}). Optional: regular_price, sale_price, sku, global_unique_id (GTIN, UPC, EAN or ISBN, as text), stock_quantity, manage_stock, stock_status, weight, description, status, virtual, downloadable, image ({id} or {src}, as for product images), gallery_image_ids (WooCommerce 11.1+: media library image IDs in order; the main image is left out), meta_data (custom fields: array of {key, value}). Returns the variation summary, plus image / gallery_image_ids / global_unique_id / meta_data as saved, each when sent. If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), status is silently overridden to `draft` regardless of the value supplied — outside the declared publish/private enum.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -648,6 +708,10 @@ return array(
                 'sku' => array(
                     'type' => 'string',
                     'description' => 'Variation SKU.',
+                ),
+                'global_unique_id' => array(
+                    'type' => 'string',
+                    'description' => 'GTIN, UPC, EAN or ISBN (WooCommerce 9.2+), as text so leading zeros are kept; "" removes it. Digits and hyphens, plus a final ISBN-10 X from WooCommerce 10.9; spaces, tabs and line breaks are dropped. Refused when another product or variation already has it.',
                 ),
                 'stock_quantity' => array(
                     'type' => 'integer',
@@ -720,6 +784,26 @@ return array(
                         'type' => 'integer',
                     ),
                 ),
+                'meta_data' => array(
+                    'type' => 'array',
+                    'description' => 'Custom fields other plugins or the theme keep on the item. Fields not sent stay as they are. Refused before anything is saved: a field WooCommerce, an SEO plugin, ACF or a page builder has its own argument or tool for, true or false (send the text the plugin stores, such as "yes" or "1").',
+                    'items' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'key' => array(
+                                'type' => 'string',
+                                'description' => 'The field\'s name (its meta key).',
+                            ),
+                            'value' => array(
+                                'description' => 'Text, a number, a list or an object, stored whole.',
+                            ),
+                        ),
+                        'required' => array(
+                            'key',
+                            'value',
+                        ),
+                    ),
+                ),
             ),
             'required' => array(
                 'product_id',
@@ -728,7 +812,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\WooCommerce\\Update_Product_Variation' => array(
-        'description' => 'Updates an existing WooCommerce product variation (PUT/PATCH semantics). Required: `product_id`, `id`. Optional: `regular_price`, `sale_price` (set "" to remove a sale), `sku`, `stock_quantity`, `manage_stock`, `stock_status` (instock/outofstock/onbackorder), `status` (publish/private), `weight`, `description`, `virtual`, `downloadable`, `attributes` (array of {name, option}; [] clears them, so the variation matches any value), `image` ({id} or {src}, as for product images; {} removes it), `gallery_image_ids` (WooCommerce 11.1+: media library image IDs in order; replaces the gallery, [] clears it, the main image is left out). Returns the updated variation summary, plus `image` / `gallery_image_ids` as saved, each when sent. Requires WooCommerce active.',
+        'description' => 'Updates an existing WooCommerce product variation (PUT/PATCH semantics). Required: `product_id`, `id`. Optional: `regular_price`, `sale_price` (set "" to remove a sale), `sku`, `global_unique_id` (GTIN, UPC, EAN or ISBN, as text; "" removes it), `stock_quantity`, `manage_stock`, `stock_status` (instock/outofstock/onbackorder), `status` (publish/private), `weight`, `description`, `virtual`, `downloadable`, `attributes` (array of {name, option}; [] clears them, so the variation matches any value), `image` ({id} or {src}, as for product images; {} removes it), `gallery_image_ids` (WooCommerce 11.1+: media library image IDs in order; replaces the gallery, [] clears it, the main image is left out), `meta_data` (custom fields: array of {key, value}; value null deletes one). Returns the updated variation summary, plus `image` / `gallery_image_ids` / `global_unique_id` / `meta_data` as saved, each when sent. Requires WooCommerce active.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -751,6 +835,10 @@ return array(
                 'sku' => array(
                     'type' => 'string',
                     'description' => 'Variation SKU.',
+                ),
+                'global_unique_id' => array(
+                    'type' => 'string',
+                    'description' => 'GTIN, UPC, EAN or ISBN (WooCommerce 9.2+), as text so leading zeros are kept; "" removes it. Digits and hyphens, plus a final ISBN-10 X from WooCommerce 10.9; spaces, tabs and line breaks are dropped. Refused when another product or variation already has it.',
                 ),
                 'stock_quantity' => array(
                     'type' => 'integer',
@@ -835,6 +923,30 @@ return array(
                     'description' => 'WooCommerce 11.1+: media library image IDs, in order. Replaces the gallery; [] clears it.',
                     'items' => array(
                         'type' => 'integer',
+                    ),
+                ),
+                'meta_data' => array(
+                    'type' => 'array',
+                    'description' => 'Custom fields other plugins or the theme keep on the item. Fields not sent stay as they are. Refused before anything is saved: a field WooCommerce, an SEO plugin, ACF or a page builder has its own argument or tool for, true or false (send the text the plugin stores, such as "yes" or "1"), and text over a stored list or object or the reverse.',
+                    'items' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'key' => array(
+                                'type' => 'string',
+                                'description' => 'The field\'s name (its meta key).',
+                            ),
+                            'value' => array(
+                                'description' => 'Text, a number, a list or an object, stored whole. null deletes the field.',
+                            ),
+                            'id' => array(
+                                'type' => 'integer',
+                                'description' => 'The stored row\'s id, needed only when the key has several values.',
+                            ),
+                        ),
+                        'required' => array(
+                            'key',
+                            'value',
+                        ),
                     ),
                 ),
             ),

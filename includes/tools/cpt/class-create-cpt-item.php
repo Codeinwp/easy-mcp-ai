@@ -5,6 +5,7 @@ use Easy_MCP_AI\Multilingual\Translation_Write;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
+use Easy_MCP_AI\Tools\Mailster_Campaigns;
 use Easy_MCP_AI\Tools\Post_Type_Rest_Base;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\Tools\Posts\Update_Post;
@@ -39,12 +40,14 @@ class Create_CPT_Item extends Base_Tool {
         'meta'           => 'it does not support "custom-fields"',
     );
 
+    const TEXT_FIELDS = array( 'title', 'content', 'excerpt' );
+
     public function get_name() {
         return 'wp_create_cpt_item';
     }
 
     public function get_description() {
-        return 'Creates a new item in any custom post type (CPT) shown in the REST API, or hidden from it (`show_in_rest` false) but public with an admin screen. Required: `rest_base` (the CPT\'s rest_base, or its post_type slug — `wp_get_post_types` lists both; a hidden type by its slug) and `title` (unless `allow_empty_title` is true and `content` or `excerpt` is given). Optional: `status` (default draft; publish/draft/pending/private/future or a custom status registered on this site; "future" needs `date` or `date_gmt`), `slug`, `date` (site time, ISO 8601) or `date_gmt` (UTC) — never both, `author` (user ID), `parent` (parent item ID, hierarchical types only), `menu_order`, `comment_status` / `ping_status` (open/closed), `password` (protects the content and excerpt), `featured_media` (attachment ID), `template`, `meta` (only REST-registered keys persist; dropped keys are reported back as `meta_ignored` with a `notice`) `tax_input` ({ taxonomy slug: [term IDs] } for taxonomies of the type the tools reach, as the property says; every term must exist in that taxonomy) and `allow_empty_title` (boolean, default false). `title`, `content` and `excerpt` are forwarded as before and silently ignored when the CPT lacks the matching `supports` entry; every field added since is refused, naming the missing support, when the CPT does not accept it. If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), `status` is silently overridden to `draft` regardless of the value supplied. For built-in post/page use `wp_create_post` / `wp_create_page` for richer schemas. Returns { id, title, status, link }, plus `meta_ignored` and `notice` when sent meta keys were dropped. This tool is listed as `read` for all callers regardless of the target CPT, but WordPress enforces the CPT\'s own write capability on the underlying REST request (some require edit_posts, others a custom capability like WooCommerce\'s edit_products) — a low-privilege caller may still see a permission error even though the tool is visible.' . Translation_Write::description();
+        return 'Creates a new item in any custom post type (CPT) shown in the REST API, or hidden from it (`show_in_rest` false) that has an admin screen. Required: `rest_base` (the CPT\'s rest_base, or its post_type slug — `wp_get_post_types` lists both; a hidden type by its slug) and `title` (unless `allow_empty_title` is true and `content` or `excerpt` is given, or the type has no titles). Optional: `status` (default draft; publish/draft/pending/private/future or a custom status registered on this site; "future" needs `date` or `date_gmt`), `slug`, `date` (site time, ISO 8601) or `date_gmt` (UTC) — never both, `author` (user ID), `parent` (parent item ID, hierarchical types only), `menu_order`, `comment_status` / `ping_status` (open/closed), `password` (protects the content and excerpt), `featured_media` (attachment ID), `template`, `meta` (only REST-registered keys persist; dropped keys are reported back as `meta_ignored` with a `notice`) `tax_input` ({ taxonomy slug: [term IDs] } for taxonomies of the type the tools reach, as the property says; every term must exist in that taxonomy) and `allow_empty_title` (boolean, default false). A field the CPT does not support (`title`, `content` and `excerpt` included) is refused, naming the missing support. If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), `status` is silently overridden to `draft` regardless of the value supplied. For built-in post/page use `wp_create_post` / `wp_create_page` for richer schemas. Returns { id, title, status, link }, plus `meta_ignored` and `notice` when sent meta keys were dropped. This tool is listed as `read` for all callers regardless of the target CPT, but WordPress enforces the CPT\'s own write capability on the underlying REST request (some require edit_posts, others a custom capability like WooCommerce\'s edit_products) — a low-privilege caller may still see a permission error even though the tool is visible.' . Translation_Write::description();
     }
 
     public function get_category() {
@@ -78,11 +81,11 @@ class Create_CPT_Item extends Base_Tool {
                 ),
                 'title'     => array(
                     'type'        => 'string',
-                    'description' => 'The title for the new item. Required unless allow_empty_title is true.',
+                    'description' => 'The title for the new item. Required unless allow_empty_title is true or the post type does not support "title", which refuses it.',
                 ),
                 'content'   => array(
                     'type'        => 'string',
-                    'description' => 'The content for the item.' . Vendor_Block_Rules::description( true ),
+                    'description' => 'The content for the item. Refused when the post type does not support "editor".' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'    => array(
                     'type'        => 'string',
@@ -92,7 +95,7 @@ class Create_CPT_Item extends Base_Tool {
                 ),
                 'excerpt'   => array(
                     'type'        => 'string',
-                    'description' => 'The excerpt for the item. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
+                    'description' => 'The excerpt for the item. HTML is accepted; markup WordPress would remove for your account is refused, naming it. Refused when the post type does not support "excerpt".',
                 ),
                 'slug'      => array(
                     'type'        => 'string',
@@ -146,7 +149,7 @@ class Create_CPT_Item extends Base_Tool {
                 ),
                 'tax_input' => array(
                     'type'        => 'object',
-                    'description' => 'Terms to assign, as { taxonomy slug: [term IDs] }, e.g. {"genre": [12, 15]}. Only taxonomies registered for this post type and shown in the REST API (or, for a hidden post type, its hidden public taxonomies) are accepted; every term ID must exist in that taxonomy. Each listed taxonomy\'s terms are replaced by the list given.',
+                    'description' => 'Terms to assign, as { taxonomy slug: [term IDs] }, e.g. {"genre": [12, 15]}. Only taxonomies registered for this post type and shown in the REST API (or, for a hidden post type, its hidden taxonomies with an admin screen) are accepted; every term ID must exist in that taxonomy. Each listed taxonomy\'s terms are replaced by the list given.',
                 ),
                 'allow_empty_title' => array(
                     'type'        => 'boolean',
@@ -225,7 +228,7 @@ class Create_CPT_Item extends Base_Tool {
 
         $result = array(
             'id'     => $data['id'],
-            'title'  => $data['title']['raw'] ?? $data['title']['rendered'],
+            'title'  => $data['title']['raw'] ?? $data['title']['rendered'] ?? '',
             'status' => Status_Taxonomy::status_of( $data ),
             'link'   => $data['link'] ?? '',
         );
@@ -239,12 +242,7 @@ class Create_CPT_Item extends Base_Tool {
     }
 
     private function checked_custom_type( array $arguments ): array {
-        if ( self::allows_empty_title( $arguments ) ) {
-            $this->validate_required( $arguments, array( 'rest_base' ) );
-            self::require_title_content_or_excerpt( $arguments );
-        } else {
-            $this->validate_required( $arguments, array( 'rest_base', 'title' ) );
-        }
+        $this->validate_required( $arguments, array( 'rest_base' ) );
         if ( self::has_text( $arguments, 'title' ) ) {
             $this->validate_title_length( $arguments['title'] );
         }
@@ -252,7 +250,23 @@ class Create_CPT_Item extends Base_Tool {
         $rest_base                            = $this->resolve_post_type_rest_base( $sent, 'rest_base' );
         list( $post_type, $post_type_object ) = self::custom_post_type_for( $rest_base, $sent );
         $this->refuse_switched_off_dedicated_tool( $rest_base );
+        $accepted = self::rest_item_fields( $post_type_object );
+        if ( null === $accepted || in_array( 'title', $accepted, true ) ) {
+            $this->require_title( $arguments );
+        }
+        self::refuse_unsupported_fields( array_values( array_filter( self::TEXT_FIELDS, static function ( string $field ) use ( $arguments ): bool {
+            return self::has_text( $arguments, $field );
+        } ) ), $post_type_object, $post_type );
+        Mailster_Campaigns::refuse_status( $post_type, $arguments['status'] ?? null );
         return array( $rest_base, $post_type, $post_type_object );
+    }
+
+    private function require_title( array $arguments ): void {
+        if ( self::allows_empty_title( $arguments ) ) {
+            self::require_title_content_or_excerpt( $arguments );
+            return;
+        }
+        $this->validate_required( $arguments, array( 'title' ) );
     }
 
     private static function custom_post_type_for( string $rest_base, string $sent ): array {
@@ -521,7 +535,10 @@ class Create_CPT_Item extends Base_Tool {
                 );
             }
             $clean = self::existing_term_ids( $ids, $taxonomy );
-            $base  = $map[ $taxonomy ];
+            if ( array() === $clean && ! current_user_can( get_taxonomy( $taxonomy )->cap->assign_terms ) ) {
+                throw new \InvalidArgumentException( sprintf( 'tax_input: you may not assign terms of taxonomy "%s", so you may not clear them. Nothing was written.', $taxonomy ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
+            $base = $map[ $taxonomy ];
             if ( array_key_exists( $base, $params ) || array_key_exists( $base, $out ) ) {
                 throw new \InvalidArgumentException( sprintf( 'tax_input: taxonomy "%1$s" is sent to WordPress as "%2$s", which this call already sets. Nothing was written.', $taxonomy, $base ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
@@ -584,9 +601,16 @@ class Create_CPT_Item extends Base_Tool {
             }
             $why   = isset( self::MISSING_FIELD_REASONS[ $field ] ) ? self::MISSING_FIELD_REASONS[ $field ] : 'its REST API schema has no such field';
             $label = '' === $prefix ? $field : $prefix . ' (' . $field . ')';
-            $hint  = 'meta' === $field ? Post_Type_Tool_Hint::property_fields( $post_type ) : '';
+            $hint  = 'meta' === $field ? self::meta_hint( $post_type ) : Mailster_Campaigns::write_hint( $post_type );
             throw new \InvalidArgumentException( $hint . sprintf( '%1$s: post type "%2$s" does not accept it (%3$s), so WordPress would ignore it. Nothing was written.', $label, $post_type, $why ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+    }
+
+    private static function meta_hint( string $post_type ): string {
+        if ( \Easy_MCP_AI\Meta\Unregistered_Meta::ESTATIK_TYPE === $post_type && function_exists( 'es_get_property' ) ) {
+            return Post_Type_Tool_Hint::property_fields( $post_type );
+        }
+        return Post_Type_Tool_Hint::post_meta_tool( $post_type );
     }
 
     public static function post_type_for_rest_base( string $rest_base ): array {

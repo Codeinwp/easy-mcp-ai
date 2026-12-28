@@ -1,6 +1,7 @@
 <?php
 namespace Easy_MCP_AI\Tools\Posts;
 
+use Easy_MCP_AI\Builders\Elementor_Template_Meta;
 use Easy_MCP_AI\Database_Read;
 use Easy_MCP_AI\Meta\Meta_Exposure;
 use Easy_MCP_AI\Meta\Meta_Write_Watch;
@@ -59,6 +60,7 @@ class Duplicate_Post extends Base_Tool {
         '_wp_page_template',
         '_elementor_css',
         '_elementor_element_cache',
+        'wprm_parent_post_id',
         '_elementor_page_assets',
         self::COPY_OF_KEY,
     );
@@ -168,7 +170,7 @@ class Duplicate_Post extends Base_Tool {
         }
 
         $copy = get_post( $new_id );
-        if ( is_object( $copy ) && $copy->post_content !== $source->post_content ) {
+        if ( is_object( $copy ) && $copy->post_content !== self::copied_content( $source ) ) {
             $reply['content_filtered'] = true;
         }
         if ( array() !== $meta['skipped'] ) {
@@ -281,6 +283,10 @@ class Duplicate_Post extends Base_Tool {
         return $usable ? array( 'featured_media' => $thumbnail ) : array( 'skipped_featured_media' => $thumbnail );
     }
 
+    private static function copied_content( object $source ): string {
+        return (string) preg_replace( sprintf( '/\A(\[cs_content)\s+_p=([\'"])%d\2/', (int) $source->ID ), '$1', $source->post_content );
+    }
+
     private function copied_fields( object $source, array $arguments ): array {
         $title = $source->post_title;
         if ( isset( $arguments['title'] ) && '' !== $arguments['title'] ) {
@@ -289,7 +295,7 @@ class Duplicate_Post extends Base_Tool {
         $params  = array(
             'status'         => 'draft',
             'title'          => $title,
-            'content'        => $source->post_content,
+            'content'        => self::copied_content( $source ),
             'excerpt'        => $source->post_excerpt,
             'comment_status' => self::discussion_status( $source->comment_status ),
             'ping_status'    => self::discussion_status( $source->ping_status ),
@@ -428,7 +434,7 @@ class Duplicate_Post extends Base_Tool {
                 continue;
             }
             $values = (array) get_post_meta( $source_id, $key );
-            if ( self::is_skipped_meta( $key ) || in_array( $key, $pods, true ) || self::holds_unloadable_object( $values ) ) {
+            if ( self::is_skipped_meta( $key ) || in_array( $key, $pods, true ) || self::holds_unloadable_object( $values ) || Elementor_Template_Meta::holds_unreadable( $key, $values ) ) {
                 $skipped[] = $key;
             } else {
                 $copied[ $key ] = $values;

@@ -21,7 +21,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Post_Seo' => array(
-        'description' => 'Gets all Rank Math SEO meta fields for a post: title, description, focus keyword, robots settings, canonical URL, Open Graph fields, and Twitter card fields, including the social image attachment IDs (Rank Math shows the image by its ID), the image overlay settings and rank_math_twitter_use_facebook (empty or "on": the X card copies the Facebook fields). Reads directly from postmeta, so a field never saved is "". Rank Math\'s own rank-math/get-post-seo-meta ability returns the description Rank Math prints instead, which falls back to the excerpt and then a template when none is saved: use this tool to find posts without a description.',
+        'description' => 'Gets all Rank Math SEO meta fields for a post: title, description, focus keyword, robots settings, canonical URL, Open Graph fields, and Twitter card fields, including the social image attachment IDs (Rank Math shows the image by its ID), the image overlay settings and rank_math_twitter_use_facebook (empty or "on": the X card copies the Facebook fields). Reads directly from postmeta, so a field never saved is "". Rank Math\'s own rank-math/get-post-seo-meta ability returns the description Rank Math prints instead, which falls back to the excerpt and then a template when none is saved: use this tool to find posts without a description. schema is what Rank Math\'s Schema module prints for the post, { source, types, schemas }: source is "post" for its own schemas or None, "default" for the post type\'s default; empty types means no schema is printed; schemas holds each stored one\'s id, type and properties, with Rank Math variables such as %seo_title% as saved. schema is null, with the reason in schema_unavailable, while the module is off or the account may not edit schemas.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -36,7 +36,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Post_Seo' => array(
-        'description' => 'Updates Rank Math SEO fields on a post by writing to the Rank Math postmeta keys. Fields: title (rank_math_title), description (rank_math_description), focus_keyword (rank_math_focus_keyword), canonical_url (rank_math_canonical_url), facebook_title, facebook_description, facebook_image or facebook_image_id, twitter_title, twitter_description, twitter_image or twitter_image_id, twitter_use_facebook, facebook_enable_image_overlay, facebook_image_overlay, twitter_enable_image_overlay, twitter_image_overlay, robots (array of index/noindex/nofollow/noarchive/noimageindex/nosnippet), advanced_robots (array), breadcrumb_title, primary_term + taxonomy, pillar_content (boolean). Rank Math builds a post\'s social image from a Media Library attachment and never prints an image URL, so an image URL must be a Media Library image (its attachment ID is stored with it) and is refused otherwise. While twitter_use_facebook is on (Rank Math\'s default), the X card copies the Facebook title, description, image and overlay, so a twitter_* field is refused unless the call also sends twitter_use_facebook: false or the post already has it off. Returns { post_id, updated_fields, fields }: `fields` is the stored value of every field sent, read back after the write (robots and advanced_robots as arrays, pillar_content, twitter_use_facebook and the overlay switches as booleans, the image IDs as integers), so a value re-sent unchanged, which updated_fields leaves out, is confirmed too.',
+        'description' => 'Updates Rank Math SEO fields on a post by writing to the Rank Math postmeta keys. Fields: title (rank_math_title), description (rank_math_description), focus_keyword (rank_math_focus_keyword), canonical_url (rank_math_canonical_url), facebook_title, facebook_description, facebook_image or facebook_image_id, twitter_title, twitter_description, twitter_image or twitter_image_id, twitter_use_facebook, facebook_enable_image_overlay, facebook_image_overlay, twitter_enable_image_overlay, twitter_image_overlay, robots (array of index/noindex/follow/nofollow/noarchive/noimageindex/nosnippet), advanced_robots (array), breadcrumb_title, primary_term + taxonomy, pillar_content (boolean). Rank Math builds a post\'s social image from a Media Library attachment and never prints an image URL, so an image URL must be a Media Library image (its attachment ID is stored with it) and is refused otherwise. While twitter_use_facebook is on (Rank Math\'s default), the X card copies the Facebook title, description, image and overlay, so a twitter_* field is refused unless the call also sends twitter_use_facebook: false or the post already has it off. Returns { post_id, updated_fields, fields }: `fields` is the stored value of every field sent, read back after the write (robots and advanced_robots as arrays, pillar_content, twitter_use_facebook and the overlay switches as booleans, the image IDs as integers), so a value re-sent unchanged, which updated_fields leaves out, is confirmed too.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -117,7 +117,7 @@ return array(
                     'items' => array(
                         'type' => 'string',
                     ),
-                    'description' => 'Robots meta (rank_math_robots) as an array of tokens. Allowed: index, noindex, nofollow, noarchive, noimageindex, nosnippet. A comma-separated string is also accepted and split on ",".',
+                    'description' => 'Robots meta (rank_math_robots) as an array of tokens. Allowed: index, noindex, follow, nofollow, noarchive, noimageindex, nosnippet. When both are sent, Rank Math prints noindex rather than index and nofollow rather than follow. Text is also accepted, split at commas and spaces. An empty entry read from a post (Rank Math\'s SEOPress importer stores one) is kept when sent back in the array.',
                 ),
                 'advanced_robots' => array(
                     'type' => 'object',
@@ -142,6 +142,70 @@ return array(
             ),
             'required' => array(
                 'post_id',
+            ),
+        ),
+    ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Post_Schema' => array(
+        'description' => 'Sets the schema (structured data) Rank Math SEO prints for one post, as the Schema tab of Rank Math\'s editor saves it. schema_type is the type to print (Article, Service, Product, Recipe, Event, JobPosting, …), "none" for no schema, or "default" for the post type\'s default. properties are that type\'s schema.org fields. While the post already has a schema of the same kind, only the fields sent change: objects such as offers are merged, lists are replaced, and "" removes a field or puts Rank Math\'s default back. Another type replaces the stored schema; fields left out then get Rank Math\'s editor defaults, such as %seo_title% for the headline. Rank Math variables (%title%, %excerpt%, %customfield(name)%) are kept and filled in when the page is printed. A value the type\'s form would not take is refused and nothing is changed. A post holding several schemas (Rank Math PRO) is refused a type; "none" and "default" remove them all. Returns { post_id, changed, schema, removed, stored_differently, warnings }: changed is false when the post already had it; schema is what is stored now, { source, types, schemas }, where source "default" means the post type\'s default applies and empty types means nothing is printed; removed holds the schemas this call deleted; stored_differently lists fields not stored as sent (Rank Math\'s sanitiser strips HTML, collapses whitespace, writes & as &amp; and drops % plus two digits). Needs Rank Math\'s Schema module on and its rank_math_onpage_snippet capability.',
+        'inputSchema' => array(
+            'type' => 'object',
+            'properties' => array(
+                'post_id' => array(
+                    'type' => 'integer',
+                    'description' => 'The ID of the post.',
+                ),
+                'schema_type' => array(
+                    'type' => 'string',
+                    'enum' => array(
+                        'none',
+                        'default',
+                        'Article',
+                        'BlogPosting',
+                        'NewsArticle',
+                        'Book',
+                        'Course',
+                        'Event',
+                        'BusinessEvent',
+                        'ChildrensEvent',
+                        'ComedyEvent',
+                        'DanceEvent',
+                        'DeliveryEvent',
+                        'EducationEvent',
+                        'ExhibitionEvent',
+                        'Festival',
+                        'FoodEvent',
+                        'LiteraryEvent',
+                        'MusicEvent',
+                        'PublicationEvent',
+                        'SaleEvent',
+                        'ScreeningEvent',
+                        'SocialEvent',
+                        'SportsEvent',
+                        'TheaterEvent',
+                        'VisualArtsEvent',
+                        'JobPosting',
+                        'MusicGroup',
+                        'MusicAlbum',
+                        'Person',
+                        'Product',
+                        'Recipe',
+                        'Restaurant',
+                        'Service',
+                        'SoftwareApplication',
+                        'VideoObject',
+                        'WooCommerceProduct',
+                        'EDDProduct',
+                    ),
+                    'description' => 'The schema.org type to print, "none" for no schema, or "default" to go back to the post type\'s default (Rank Math prints a default for existing posts only when it is an Article type or a shop product). WooCommerceProduct and EDDProduct are built from the shop\'s product data and take no properties.',
+                ),
+                'properties' => array(
+                    'type' => 'object',
+                    'description' => 'The type\'s schema.org fields by name, without @type, for example { "name": "Dog walking", "serviceType": "Pet care", "offers": { "price": "20", "priceCurrency": "EUR" } }. Fields by type. Article: headline, description, keywords, author, datePublished, dateModified, image, articleSection. Book: name, image, url, author, hasPart, review (url required). Course: name, description, image, provider, hasCourseInstance, offers, review. Event: name, description, image, eventStatus, eventAttendanceMode, startDate, endDate, location, performer, offers, review (startDate required). JobPosting: title, description, datePosted, hiringOrganization, image, baseSalary, validThrough, employmentType, id, jobLocation. Music: name, description, image, url. Person: name, description, email, address, gender, jobTitle. Product: name, description, image, sku, brand, gtin8, mpn, isbn, offers, review. Recipe: name, description, image, datePublished, author, prepTime, cookTime, totalTime, recipeCategory, recipeCuisine, keywords, recipeYield, nutrition, recipeIngredient, recipeInstructions, video, review. Restaurant: name, description, image, telephone, priceRange, address, geo, openingHoursSpecification, servesCuisine, hasMenu. Service: name, description, image, serviceType, offers. SoftwareApplication: name, description, image, operatingSystem, applicationCategory, offers, review. VideoObject: name, description, uploadDate, thumbnailUrl, embedUrl, contentUrl, duration. Object fields: address { streetAddress, addressLocality, addressRegion, postalCode, addressCountry }, author { name }, baseSalary { currency, value }, baseSalary.value { value, unitText }, brand { name }, courseSchedule { duration, repeatCount, repeatFrequency, startDate, endDate }, geo { latitude, longitude }, hasCourseInstance { courseMode, courseWorkload, courseSchedule }, hasPart { name, bookEdition, isbn, url, author, datePublished, bookFormat }, hiringOrganization { name, sameAs, logo }, image { url }, itemListElement { text }, jobLocation { name, url, address }, location { name, url, address }, nutrition { calories }, offers { name, category, url, price, priceCurrency, availability, validFrom, priceValidUntil, inventoryLevel }, openingHoursSpecification { dayOfWeek, opens, closes }, performer { name, sameAs }, provider { name, sameAs }, recipeInstructions { name, itemListElement }, review { datePublished, dateModified, author, reviewRating }, reviewRating { ratingValue, worstRating, bestRating }, video { name, description, embedUrl, contentUrl, thumbnailUrl, duration, uploadDate }. Lists of text: recipeIngredient, servesCuisine, dayOfWeek, employmentType. recipeInstructions is one text or sections; an online event\'s location is { "@type": "VirtualLocation", "url": "…" }, a mixed event\'s a list of one VirtualLocation and one Place. Durations are ISO 8601, such as PT30M.',
+                ),
+            ),
+            'required' => array(
+                'post_id',
+                'schema_type',
             ),
         ),
     ),
@@ -220,7 +284,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Get_Settings' => array(
-        'description' => 'Gets Rank Math SEO\'s site-wide settings that wp_rm_update_settings changes, as Rank Math reads them: the noindex switches for paginated pages, search results and password-protected pages, the 404 title, the social profiles (Facebook page, Twitter username, additional profile URLs), the Image SEO alt and title formats, the custom robots.txt text, and the Local SEO tab (Person or Company, names, logo, URL, email, phone, address, business type, opening hours, phone numbers, price range, additional info, whether a Maps API key is set, geo, About and Contact pages), the webmaster verification codes (google_verify, bing_verify, baidu_verify, yandex_verify, pinterest_verify, norton_verify), post_type_archives: the archive title and description of each post type that has an archive, "" where Rank Math prints its fallback, and taxonomy_archives: each taxonomy\'s archive title, description, custom_robots and robots. Returns { settings, about, not_applied, robots_txt }: settings holds each field\'s value under the name wp_rm_update_settings takes; about gives each one\'s name on Rank Math\'s screen and what it does (noindex_paginated_pages does not reach the pages of a post split with <!--nextpage-->, whatever its label says); not_applied lists fields that have no effect on this site or that Rank Math\'s own screen would not offer, with the reason (Image SEO or Local SEO module off; a field for a Person while the site is an Organization, or the reverse; robots.txt not served); the Maps API key is never returned, only "set, ending in" its last 4 characters; robots_txt is { served_from, editable, reason }, where served_from is physical_file (a robots.txt file in the site root is served instead), rank_math (the custom text) or wordpress (WordPress\'s default, with Rank Math\'s Sitemap line). Fields of a Rank Math settings group the user lacks the capability for are left out. Requires Rank Math\'s rank_math_titles capability (administrators by default); the Image SEO, robots.txt and verification fields also rank_math_general.',
+        'description' => 'Gets Rank Math SEO\'s site-wide settings that wp_rm_update_settings changes, as Rank Math reads them: the noindex switches for paginated pages, search results and password-protected pages, the 404 title, the social profiles (Facebook page, Twitter username, additional profile URLs), the Image SEO alt and title formats, the custom robots.txt text, and the Local SEO tab (Person or Company, names, logo, URL, email, phone, address, business type, opening hours, phone numbers, price range, additional info, whether a Maps API key is set, geo, About and Contact pages), the webmaster verification codes (google_verify, bing_verify and so on), post_type_archives: the archive title and description of each post type that has an archive, "" where Rank Math prints its fallback, taxonomy_archives: each taxonomy\'s archive title, description, custom_robots and robots, and post_type_schemas: each post type\'s default schema. Returns { settings, about, not_applied, robots_txt }: settings holds each field\'s value under the name wp_rm_update_settings takes; about gives each one\'s name on Rank Math\'s screen and what it does (noindex_paginated_pages does not reach the pages of a post split with <!--nextpage-->, whatever its label says); not_applied lists fields that have no effect on this site or that Rank Math\'s own screen would not offer, with the reason (Image SEO, Local SEO or Schema module off; a field for a Person while the site is an Organization, or the reverse; robots.txt not served); the Maps API key is never returned, only "set, ending in" its last 4 characters; robots_txt is { served_from, editable, reason }, where served_from is physical_file (a robots.txt file in the site root is served instead), rank_math (the custom text) or wordpress (WordPress\'s default, with Rank Math\'s Sitemap line). Fields of a Rank Math settings group the user lacks the capability for are left out. Requires Rank Math\'s rank_math_titles capability (administrators by default); the Image SEO, robots.txt and verification fields also rank_math_general.',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => (object) array(),

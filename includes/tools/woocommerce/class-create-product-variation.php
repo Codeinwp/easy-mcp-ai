@@ -9,14 +9,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Create_Product_Variation extends Base_Tool {
 
+	use Product_Gtin;
 	use Product_Images;
+	use Product_Meta;
 
 	public function get_name() {
 		return 'wp_wc_create_product_variation';
 	}
 
 	public function get_description() {
-		return 'Creates a variation for a WooCommerce variable product. Required: product_id, attributes (array of {name, option}). Optional: regular_price, sale_price, sku, stock_quantity, manage_stock, stock_status, weight, description, status, virtual, downloadable, image ({id} or {src}, as for product images), gallery_image_ids (WooCommerce 11.1+: media library image IDs in order; the main image is left out). Returns the variation summary, plus image / gallery_image_ids as saved, each when sent. If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), status is silently overridden to `draft` regardless of the value supplied — outside the declared publish/private enum.';
+		return 'Creates a variation for a WooCommerce variable product. Required: product_id, attributes (array of {name, option}). Optional: regular_price, sale_price, sku, global_unique_id (GTIN, UPC, EAN or ISBN, as text), stock_quantity, manage_stock, stock_status, weight, description, status, virtual, downloadable, image ({id} or {src}, as for product images), gallery_image_ids (WooCommerce 11.1+: media library image IDs in order; the main image is left out), meta_data (custom fields: array of {key, value}). Returns the variation summary, plus image / gallery_image_ids / global_unique_id / meta_data as saved, each when sent. If **Easy MCP AI → Settings → Draft mode** saves new content as drafts (New content or Strict), status is silently overridden to `draft` regardless of the value supplied — outside the declared publish/private enum.';
 	}
 
 	public function get_category() {
@@ -67,6 +69,7 @@ class Create_Product_Variation extends Base_Tool {
 					'type'        => 'string',
 					'description' => 'Variation SKU.',
 				),
+				'global_unique_id' => self::gtin_schema(),
 				'stock_quantity' => array(
 					'type'        => 'integer',
 					'description' => 'Stock quantity.',
@@ -111,9 +114,15 @@ class Create_Product_Variation extends Base_Tool {
 					'description' => 'WooCommerce 11.1+: media library image IDs, in order.',
 					'items'       => array( 'type' => 'integer' ),
 				),
+				'meta_data'      => self::meta_data_schema( false ),
 			),
 			'required'   => array( 'product_id', 'attributes' ),
 		);
+	}
+
+	public function precheck( array $arguments ): void {
+		$this->precheck_gtin( $arguments, '' );
+		$this->precheck_meta_data( $arguments, '', 'product_variation' );
 	}
 
 	public function execute( array $arguments ) {
@@ -144,6 +153,9 @@ class Create_Product_Variation extends Base_Tool {
 		if ( isset( $arguments['sku'] ) ) {
 			$params['sku'] = sanitize_text_field( $arguments['sku'] );
 		}
+		if ( isset( $arguments['global_unique_id'] ) ) {
+			$params['global_unique_id'] = $this->checked_gtin( $arguments['global_unique_id'], 0, '/wc/v3/products/' . $product_id . '/variations' );
+		}
 		if ( isset( $arguments['stock_quantity'] ) && ! self::is_empty_arg( $arguments['stock_quantity'] ) ) {
 			$params['stock_quantity'] = self::whole_number_arg( $arguments['stock_quantity'], 'stock_quantity', 'a whole number (negative for backorders)' );
 		}
@@ -172,6 +184,9 @@ class Create_Product_Variation extends Base_Tool {
 			$params['gallery_image_ids'] = $this->variation_gallery_param( $arguments['gallery_image_ids'] );
 			$this->require_variation_gallery_support( $product_id );
 		}
+		if ( isset( $arguments['meta_data'] ) ) {
+			$params['meta_data'] = $this->checked_meta_data( $arguments['meta_data'], 0, 'product_variation' );
+		}
 
 		$this->maybe_force_draft( $params );
 
@@ -193,6 +208,8 @@ class Create_Product_Variation extends Base_Tool {
 			'stock_quantity' => $data['stock_quantity'] ?? null,
 			'attributes'     => $data['attributes'] ?? array(),
 		) );
+		$reply = self::with_saved_gtin( $reply, $params, $data );
+		$reply = $this->with_saved_meta( $reply, $params, $data, '/wc/v3/products/' . $product_id . '/variations/' . $data['id'] );
 		return $this->with_unstored_alt( $reply, $unstored_alt );
 	}
 }

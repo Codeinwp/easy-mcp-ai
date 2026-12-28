@@ -2,6 +2,8 @@
 
 namespace Easy_MCP_AI\Diagnostics;
 
+use Easy_MCP_AI\MCP\Public_Path;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -43,6 +45,7 @@ class Check_Conflicts {
     );
 
     const CACHE_COVERED    = 'covered';
+    const CACHE_OPTED_OUT  = 'opted_out';
     const CACHE_UNCOVERED  = 'uncovered';
     const CACHE_UNREADABLE = 'unreadable';
 
@@ -426,10 +429,13 @@ class Check_Conflicts {
         $coverage = is_array( $coverage ) ? $coverage : array();
         $uncovered = array();
         $unreadable = array();
+        $opted_out = array();
         foreach ( $found as $name ) {
             $verdict = isset( $coverage[ $name ] ) ? $coverage[ $name ] : self::CACHE_UNREADABLE;
             if ( self::CACHE_UNCOVERED === $verdict ) {
                 $uncovered[] = $name;
+            } elseif ( self::CACHE_OPTED_OUT === $verdict ) {
+                $opted_out[] = $name;
             } elseif ( self::CACHE_COVERED !== $verdict ) {
                 $unreadable[] = $name;
             }
@@ -484,6 +490,23 @@ class Check_Conflicts {
             );
         }
 
+        if ( $opted_out ) {
+            return Diagnostic_Result::pass(
+                'e5',
+                Diagnostic_Result::TIER_WARNING,
+                $label,
+                sprintf(
+                    count( $found ) > 1
+                        /* translators: %s: comma-separated plugin names. */
+                        ? __( 'Detected: %s. They do not store this plugin\'s endpoints: their own exclusion rules cover them, or this plugin\'s replies tell them not to.', 'easy-mcp-ai' )
+                        /* translators: %s: a plugin name. */
+                        : __( 'Detected: %s. This plugin\'s replies tell it not to store them, so no exclusion is needed.', 'easy-mcp-ai' ),
+                    implode( ', ', $found )
+                ),
+                $evidence
+            );
+        }
+
         return Diagnostic_Result::pass(
             'e5',
             Diagnostic_Result::TIER_WARNING,
@@ -524,13 +547,24 @@ class Check_Conflicts {
             $paths[ $label ] = $subject;
         }
 
+        $short = Public_Path::short_path();
+        if ( '' !== $short ) {
+            $paths['Short MCP address']         = $short;
+            $paths['Short MCP address sign-in'] = $short . '/discovery/resource/oauth-protected-resource';
+        }
+
         return $paths;
     }
 
     private static function exclusion_hints() {
         $hints = array();
+        $short = Public_Path::short_path();
 
         foreach ( self::protected_paths() as $subject ) {
+            if ( '' !== $short && 0 === strpos( $subject . '/', $short . '/' ) ) {
+                $hints[] = $short;
+                continue;
+            }
             if ( false !== strpos( $subject, 'rest_route=' ) ) {
                 $hints[] = 'rest_route=/easy-mcp-ai/';
                 continue;
@@ -590,7 +624,7 @@ class Check_Conflicts {
             if ( 'wp-super-cache' === $slug && self::regex_hits( $r, $subject ) ) {
                 return true;
             }
-            if ( 'litespeed-cache' === $slug && self::litespeed_hits( $r, $subject ) ) {
+            if ( 'litespeed-cache' === $slug && \Easy_MCP_AI\Cache\LiteSpeed_Uri_Matcher::hits( $r, $subject ) ) {
                 return true;
             }
             if ( 'wp-rocket' === $slug ) {
@@ -602,45 +636,6 @@ class Check_Conflicts {
         }
 
         return false;
-    }
-
-    private static function litespeed_hits( string $rule, string $subject ): bool {
-        if ( is_callable( array( '\LiteSpeed\REST', 'str_hit_uri' ) ) ) {
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- saved and restored below; nothing is acted on.
-            $saved = array_key_exists( 'rest_route', $_GET ) ? array( $_GET['rest_route'] ) : array();
-            $query = array();
-            parse_str( (string) wp_parse_url( $subject, PHP_URL_QUERY ), $query );
-            unset( $_GET['rest_route'] );
-            if ( isset( $query['rest_route'] ) ) {
-                $_GET['rest_route'] = $query['rest_route'];
-            }
-            try {
-                return false !== \LiteSpeed\REST::str_hit_uri( $subject, array( $rule ) );
-            } catch ( \Throwable $e ) {
-                unset( $e );
-            } finally {
-                unset( $_GET['rest_route'] );
-                if ( $saved ) {
-                    $_GET['rest_route'] = $saved[0];
-                }
-            }
-        }
-
-        $starts = '^' === substr( $rule, 0, 1 );
-        $ends   = '$' === substr( $rule, -1 );
-
-        if ( $starts && $ends ) {
-            return substr( $rule, 1, -1 ) === $subject;
-        }
-        if ( $ends ) {
-            $needle = substr( $rule, 0, -1 );
-            return '' !== $needle && substr( $subject, -strlen( $needle ) ) === $needle;
-        }
-        if ( $starts ) {
-            $needle = substr( $rule, 1 );
-            return '' !== $needle && 0 === strpos( $subject, $needle );
-        }
-        return false !== strpos( $subject, $rule );
     }
 
     private static function wpfc_hits( $entry, $subject ) {
@@ -722,6 +717,11 @@ class Check_Conflicts {
 
         $coverage = array();
         foreach ( $detected as $slug => $name ) {
+            if ( 'litespeed-cache' === $slug && self::litespeed_opted_out( $paths ) ) {
+                $coverage[ $name ] = self::CACHE_OPTED_OUT;
+                continue;
+            }
+
             $rules = self::cache_rules_for( $slug );
             if ( null === $rules ) {
                 $coverage[ $name ] = self::CACHE_UNREADABLE;
@@ -749,6 +749,32 @@ class Check_Conflicts {
         }
 
         return $coverage;
+    }
+
+    private static function litespeed_opted_out( array $paths ): bool {
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own filter, asked as it asks it.
+        if ( \apply_filters( 'litespeed_const_DONOTCACHEPAGE', defined( 'DONOTCACHEPAGE' ) ? \constant( 'DONOTCACHEPAGE' ) : true ) ) {
+            return true;
+        }
+        foreach ( array( 'cache-force_uri', 'cache-force_pub_uri' ) as $setting ) {
+            try {
+                $forced = \apply_filters( 'litespeed_conf', $setting );
+            } catch ( \Throwable $e ) {
+                return false;
+            }
+            if ( ! is_array( $forced ) ) {
+                return false;
+            }
+            foreach ( $forced as $rule ) {
+                $rule = explode( ' ', (string) $rule )[0];
+                foreach ( $paths as $path ) {
+                    if ( '' !== $rule && \Easy_MCP_AI\Cache\LiteSpeed_Uri_Matcher::hits( $rule, $path ) ) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private static function cache_coverage_now() {

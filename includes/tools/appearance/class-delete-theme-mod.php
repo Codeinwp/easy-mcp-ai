@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Tools\Appearance;
 
+use Easy_MCP_AI\Credential_Names;
+use Easy_MCP_AI\Nested_Secrets;
 use Easy_MCP_AI\Tools\Base_Tool;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -76,18 +78,24 @@ class Delete_Theme_Mod extends Base_Tool {
         $stylesheet = get_option( 'stylesheet' );
         $removed    = Customizer_Settings::with_manager(
             static function ( object $manager ) use ( $keys, $raw_ok, $stylesheet ): array {
-                $targets = array();
+                $targets  = array();
+                $advanced = Flatsome_Advanced_Options::settings();
                 foreach ( $keys as $key ) {
-                    $targets[ $key ] = $raw_ok && ! self::is_registered( $manager, $key ) ? null : Customizer_Settings::resolve_writable_setting( $manager, $key );
+                    $by_name         = ( $raw_ok || isset( $advanced[ $key ] ) ) && ! self::is_registered( $manager, $key );
+                    $targets[ $key ] = $by_name ? null : Customizer_Settings::resolve_writable_setting( $manager, $key );
                 }
                 return Theme_Mods_Lock::hold(
                     'wp_delete_theme_mod',
                     $stylesheet,
-                    static function ( callable $before_write ) use ( $targets ): array {
+                    static function ( callable $before_write ) use ( $targets, $advanced ): array {
                         $removed = array();
                         foreach ( $targets as $key => $setting ) {
                             $before_write();
-                            $removed[] = null === $setting ? self::remove_stored( (string) $key ) : self::remove_setting( $setting );
+                            if ( null !== $setting ) {
+                                $removed[] = self::remove_setting( $setting );
+                                continue;
+                            }
+                            $removed[] = self::remove_stored( (string) $key, $advanced[ $key ] ?? null );
                         }
                         return $removed;
                     }
@@ -167,19 +175,26 @@ class Delete_Theme_Mod extends Base_Tool {
         );
     }
 
-    private static function remove_stored( string $name ): array {
+    private static function remove_stored( string $name, ?array $advanced ): array {
+        $default  = $advanced['default'] ?? false;
         $mods     = get_theme_mods();
         $stored   = is_array( $mods ) && array_key_exists( $name, $mods );
-        $previous = get_theme_mod( $name );
+        $previous = get_theme_mod( $name, $default );
         if ( $stored ) {
-            remove_theme_mod( $name );
+            try {
+                remove_theme_mod( $name );
+            } finally {
+                if ( null !== $advanced ) {
+                    Flatsome_Advanced_Options::refresh_permalinks();
+                }
+            }
             self::require_gone( $name, $name, array() );
         }
         return array(
             'key'        => $name,
             'deleted'    => $stored,
-            'previous'   => $previous,
-            'value'      => $stored ? get_theme_mod( $name ) : $previous,
+            'previous'   => $stored && Credential_Names::is_secret( $name ) ? Nested_Secrets::MASK : $previous,
+            'value'      => $stored ? get_theme_mod( $name, $default ) : $previous,
             'customizer' => false,
         );
     }

@@ -24,7 +24,7 @@ final class Pods_Meta_Guard {
     }
 
     public static function before_dispatch( $result, $request, $route = '', $handler = null ) {
-        if ( null !== $result || ! $request instanceof \WP_REST_Request || ! function_exists( 'pods_api' ) ) {
+        if ( null !== $result || ! $request instanceof \WP_REST_Request || ( ! function_exists( 'pods_api' ) && ! function_exists( 'CFG' ) ) ) {
             return $result;
         }
         if ( ! in_array( strtoupper( $request->get_method() ), array( 'POST', 'PUT', 'PATCH' ), true ) ) {
@@ -60,17 +60,26 @@ final class Pods_Meta_Guard {
             return array();
         }
         list( $meta_type, $subtype ) = $target;
-        $reasons                     = array();
+        $object_id = 'create_item' === $handler['callback'][1] ? 0 : (int) $request['id'];
+        $reasons   = array();
         foreach ( Sent_Meta_Keys::written_keys( $meta, $meta_type, $subtype ) as $key => $name ) {
             $key  = (string) $key;
             $name = (string) $name;
-            $reason = Pods_Fields::refusal( $meta_type, $subtype, $key, null === $meta[ $name ], $key === $name ? null : '"' . $name . '"' );
+            $reason = self::reason( $meta_type, $subtype, $object_id, $key, null === $meta[ $name ], $key === $name ? null : '"' . $name . '"' );
             if ( null === $reason ) {
                 continue;
             }
             $reasons[] = $reason;
         }
         return $reasons;
+    }
+
+    private static function reason( string $meta_type, string $subtype, int $object_id, string $key, bool $delete, ?string $shown, bool $copy = false ): ?string {
+        $pods = function_exists( 'pods_api' ) ? Pods_Fields::refusal( $meta_type, $subtype, $key, $delete, $shown ) : null;
+        if ( null !== $pods || ! function_exists( 'CFG' ) ) {
+            return $pods;
+        }
+        return Ase_Fields::refusal( $meta_type, $object_id, $key, $delete, $subtype, $shown, $copy );
     }
 
     private static function meta_data_reasons( \WP_REST_Request $request, $handler ): array {
@@ -125,7 +134,7 @@ final class Pods_Meta_Guard {
                     }
                 }
                 foreach ( $checks as $name => list( $delete, $shown ) ) {
-                    $reason = Pods_Fields::refusal( $meta_type, $subtype, (string) $name, $delete, $shown );
+                    $reason = self::reason( $meta_type, $subtype, $object_id, (string) $name, $delete, $shown, 'duplicate_product' === $method );
                     if ( null !== $reason && ! in_array( $reason, $reasons, true ) ) {
                         $reasons[] = $reason;
                     }
@@ -214,6 +223,21 @@ final class Pods_Meta_Guard {
         if ( ! in_array( $method, array( 'create_item', 'update_item', 'update_current_item' ), true ) ) {
             return null;
         }
+        $target = self::served_object( $controller );
+        if ( null === $target ) {
+            return null;
+        }
+        if ( 'create_item' === $method && 'term' !== $target[0] && ! empty( $request['id'] ) ) {
+            return null;
+        }
+        $schema = method_exists( $controller, 'get_item_schema' ) ? $controller->get_item_schema() : null;
+        if ( ! is_array( $schema ) || empty( $schema['properties']['meta'] ) ) {
+            return null;
+        }
+        return $target;
+    }
+
+    public static function served_object( $controller ): ?array {
         if ( $controller instanceof \WP_REST_Posts_Controller ) {
             $target = array( 'post', self::property( $controller, 'post_type' ) );
         } elseif ( $controller instanceof \WP_REST_Terms_Controller ) {
@@ -225,17 +249,7 @@ final class Pods_Meta_Guard {
         } else {
             return null;
         }
-        if ( '' === $target[1] ) {
-            return null;
-        }
-        if ( 'create_item' === $method && 'term' !== $target[0] && ! empty( $request['id'] ) ) {
-            return null;
-        }
-        $schema = method_exists( $controller, 'get_item_schema' ) ? $controller->get_item_schema() : null;
-        if ( ! is_array( $schema ) || empty( $schema['properties']['meta'] ) ) {
-            return null;
-        }
-        return $target;
+        return '' === $target[1] ? null : $target;
     }
 
     private static function property( $controller, string $name ): string {

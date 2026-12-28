@@ -14,6 +14,8 @@ final class Acf_Rest_Call {
         'user' => 'edit_user',
     );
 
+    const NAMED_BASE = 'easy-mcp-ai-acf-target';
+
     public static function run( callable $call, $type, $id, $route, $write ) {
         $id     = (int) $id;
         $route  = (string) $route;
@@ -63,6 +65,22 @@ final class Acf_Rest_Call {
             $hooks[] = array( 'acf/load_field_groups', array( __CLASS__, 'expose_groups' ), 30, 1 );
         }
 
+        $object = self::rest_object( $type, $id );
+        $base   = null === $object ? '' : (string) ( ! empty( $object->rest_base ) ? $object->rest_base : $object->name );
+        if ( null !== $object && '' !== $own && $own === $route && '/wp/v2/' . $base . '/' . $id !== $route ) {
+            $hooks[] = array(
+                'rest_pre_dispatch',
+                static function ( $result, $server, $request ) use ( $route, $object, $id ) {
+                    if ( $request->get_route() === $route ) {
+                        self::name_object( $object, $id, $server, $request->get_method() );
+                    }
+                    return $result;
+                },
+                10,
+                3,
+            );
+        }
+
         $set_aside = self::set_aside_acf_fields();
         foreach ( $hooks as $hook ) {
             add_filter( $hook[0], $hook[1], $hook[2], $hook[3] );
@@ -81,6 +99,20 @@ final class Acf_Rest_Call {
             'opened' => $opened,
             'fields' => $fields,
         );
+    }
+
+    private static function name_object( object $object, int $id, $server, string $method ): void {
+        $reader = function_exists( 'acf_get_instance' ) && class_exists( 'ACF_Rest_Api' ) ? \acf_get_instance( 'ACF_Rest_Api' ) : null;
+        if ( ! is_object( $reader ) || ! method_exists( $reader, 'initialize' ) ) {
+            return;
+        }
+        $base              = $object->rest_base;
+        $object->rest_base = self::NAMED_BASE;
+        try {
+            $reader->initialize( null, $server, new \WP_REST_Request( $method, '/wp/v2/' . self::NAMED_BASE . '/' . $id ) );
+        } finally {
+            $object->rest_base = $base;
+        }
     }
 
     private static function set_aside_acf_fields() {
@@ -172,12 +204,23 @@ final class Acf_Rest_Call {
         return '/' . $trimmed . '/' . substr( $route, strlen( $prefix ) );
     }
 
-    private static function object_route( $type, $id ) {
+    private static function rest_object( $type, int $id ): ?object {
+        $object = null;
+        if ( 'post' === $type ) {
+            $object = \get_post_type_object( (string) \get_post_type( $id ) );
+        } elseif ( 'term' === $type ) {
+            $term   = \get_term( $id );
+            $object = \get_taxonomy( (string) ( $term->taxonomy ?? '' ) );
+        }
+        return is_object( $object ) ? $object : null;
+    }
+
+    public static function object_route( $type, $id ) {
         if ( 'post' === $type && function_exists( 'rest_get_route_for_post' ) ) {
-            return self::unpad_namespace( (string) rest_get_route_for_post( $id ), \get_post_type_object( (string) \get_post_type( $id ) ) );
+            return self::unpad_namespace( (string) rest_get_route_for_post( $id ), self::rest_object( $type, $id ) );
         }
         if ( 'term' === $type && function_exists( 'rest_get_route_for_term' ) ) {
-            return (string) rest_get_route_for_term( $id );
+            return self::unpad_namespace( (string) rest_get_route_for_term( $id ), self::rest_object( $type, $id ) );
         }
         if ( 'user' === $type ) {
             return '/wp/v2/users/' . $id;

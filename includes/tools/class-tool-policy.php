@@ -144,14 +144,15 @@ final class Tool_Policy {
         $changed = $first;
         $baseline = $first || ! empty( $state['unlisted'] );
         unset( $state['unlisted'] );
+        $before = $state;
         foreach ( $categories as $name => $category ) {
             if ( ! array_key_exists( $name, $state['known'] ) ) {
                 $addition = ! $baseline || in_array( $name, $added_since_seed, true );
                 $state['known'][ $name ] = array(
                     'held' => $addition && self::held_by( $category, $state['holdPolicy'] ?? 'write_destructive' ),
                 );
-                if ( ! $baseline && in_array( $category, array( 'destructive', 'unrestricted' ), true ) && ! isset( $state['choices'][ $name ]['requireApproval'] ) ) {
-                    $state['choices'][ $name ]['requireApproval'] = true;
+                if ( ! $baseline ) {
+                    $state = self::with_first_approval( $state, $name, $category, $before );
                 }
                 $changed = true;
             }
@@ -189,6 +190,17 @@ final class Tool_Policy {
             }
         }
         return array( $state, $changed, $baseline, $retire_patterns );
+    }
+
+    private static function with_first_approval( array $state, string $name, string $category, array $before ): array {
+        if ( isset( $state['choices'][ $name ]['requireApproval'] ) ) {
+            return $state;
+        }
+        $choice = New_Tool_Approval::choice_for( $name, $category, $before );
+        if ( null !== $choice ) {
+            $state['choices'][ $name ]['requireApproval'] = $choice;
+        }
+        return $state;
     }
 
     public static function observe( Base_Tool $tool ): void {
@@ -234,11 +246,10 @@ final class Tool_Policy {
                 }
             }
             if ( ! isset( $state['known'] ) ) {
+                $before        = $state;
                 $state['seen'] = array_merge( $state['seen'], array_fill_keys( array_keys( $added ), true ) );
                 foreach ( $added as $name => $entry ) {
-                    if ( in_array( $entry[1], array( 'destructive', 'unrestricted' ), true ) && ! isset( $state['choices'][ $name ]['requireApproval'] ) ) {
-                        $state['choices'][ $name ]['requireApproval'] = true;
-                    }
+                    $state = self::with_first_approval( $state, $name, $entry[1], $before );
                 }
                 $recorded = self::persist( $state );
                 if ( ! $recorded ) {

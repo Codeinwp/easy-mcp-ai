@@ -39,14 +39,22 @@ class Rankmath_Update_Settings extends Base_Tool {
 
 	const ROW_KINDS = array(
 		'archives'          => array(
-			'id'   => 'post_type',
-			'noun' => 'post type',
-			'none' => 'none on this site, since no post type it covers has an archive',
+			'id'    => 'post_type',
+			'noun'  => 'post type',
+			'offer' => 'archive settings',
+			'none'  => 'none on this site, since no post type it covers has an archive',
 		),
 		'taxonomy_archives' => array(
-			'id'   => 'taxonomy',
-			'noun' => 'taxonomy',
-			'none' => 'none on this site',
+			'id'    => 'taxonomy',
+			'noun'  => 'taxonomy',
+			'offer' => 'archive settings',
+			'none'  => 'none on this site',
+		),
+		'schemas'           => array(
+			'id'    => 'post_type',
+			'noun'  => 'post type',
+			'offer' => 'a default schema',
+			'none'  => 'none on this site',
 		),
 	);
 
@@ -63,7 +71,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 	}
 
 	public function get_description() {
-		return 'Updates Rank Math SEO\'s site-wide settings, as Rank Math\'s settings screen saves them. Send only what changes; wp_rm_get_settings shows the current values. Covers the noindex switches for paginated pages, search results and password-protected pages, the 404 title, the social profiles used in the site\'s schema, the Image SEO formats (they need Rank Math\'s Image SEO module on), the custom robots.txt text, the Local SEO tab (identity, logo, contact details, address, business type, opening hours, Maps API key, geo, About and Contact pages), the webmaster verification codes, each post type archive\'s title and description (post_type_archives), and each taxonomy archive\'s title, description and robots meta, such as noindex for tags (taxonomy_archives). A Local SEO value Rank Math\'s own settings screen would not offer (its module off, or a Person field on an Organization) is refused; clearing one ("", [], 0) is always accepted. A call that changes robots_txt always asks for approval while approvals are on, and robots_txt is refused wherever Rank Math\'s own screen locks it: a robots.txt file in the site root, search engines discouraged, DISALLOW_FILE_EDIT, or a user who is not a super admin. An unknown setting or a bad value is refused and nothing is changed. Returns { updated, changed_fields, unchanged_fields, stored_differently, not_saved, previous, warnings, settings }: updated is false when every value was already stored; stored_differently lists settings Rank Math\'s sanitiser changed (it strips HTML, collapses whitespace and drops % plus two digits); not_saved lists settings nothing was stored for; previous holds the old value of each changed setting. Simultaneous calls are saved one after another. Cached pages keep the old output until cleared: use wp_clear_cache with scope "site"; a CDN may keep serving the old /robots.txt until it is purged there too. Requires Rank Math\'s rank_math_titles capability (administrators by default); the Image SEO, robots.txt and verification settings also rank_math_general.';
+		return 'Updates Rank Math SEO\'s site-wide settings, as Rank Math\'s settings screen saves them. Send only what changes; wp_rm_get_settings shows the current values. Covers the noindex switches for paginated pages, search results and password-protected pages, the 404 title, the social profiles used in the site\'s schema, the Image SEO formats, the custom robots.txt text, the Local SEO tab (identity, logo, contact details, address, business type, opening hours, Maps API key, geo, About and Contact pages), the webmaster verification codes, each post type archive\'s title and description (post_type_archives), each taxonomy archive\'s title, description and robots meta, such as noindex for tags (taxonomy_archives), and each post type\'s default schema (post_type_schemas). A Local SEO value Rank Math\'s own settings screen would not offer (its module off, or a Person field on an Organization) is refused; clearing one ("", [], 0) is always accepted. A call that changes robots_txt always asks for approval while approvals are on, and robots_txt is refused wherever Rank Math\'s own screen locks it: a robots.txt file in the site root, search engines discouraged, DISALLOW_FILE_EDIT, or a user who is not a super admin. An unknown setting or a bad value is refused and nothing is changed. Returns { updated, changed_fields, unchanged_fields, stored_differently, not_saved, previous, warnings, settings }: updated is false when every value was already stored; stored_differently lists settings Rank Math\'s sanitiser changed (it strips HTML, collapses whitespace and drops % plus two digits); not_saved lists settings nothing was stored for; previous holds the old value of each changed setting. Simultaneous calls are saved one after another. Cached pages keep the old output until cleared: use wp_clear_cache with scope "site"; a CDN may keep serving the old /robots.txt until it is purged there too. Requires Rank Math\'s rank_math_titles capability (administrators by default); the Image SEO, robots.txt and verification settings also rank_math_general.';
 	}
 
 	public function get_category() {
@@ -111,7 +119,8 @@ class Rankmath_Update_Settings extends Base_Tool {
 			$before = self::current( $wanted );
 			self::refuse_not_applied( $wanted, self::clears( $arguments ) );
 			self::refuse_unused_robots( $wanted, $before );
-			$wanted = self::merged( $wanted, $before );
+			self::refuse_unused_schema_fields( $wanted, $before );
+			$wanted = self::with_article_types( self::merged( $wanted, $before ), $before );
 			$expected = self::expected( $wanted );
 			self::refuse_values_rank_math_would_not_use( $expected );
 			$changes = self::changes( $wanted, $expected, $before );
@@ -187,6 +196,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 				return self::checked_verify( $field, $value );
 			case 'archives':
 			case 'taxonomy_archives':
+			case 'schemas':
 				return self::checked_archives( $field, $kind, $value );
 		}
 		if ( 'toggle' === $kind ) {
@@ -281,7 +291,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 		if ( ! is_array( $value ) || array() === $value || array_values( $value ) !== $value ) {
 			throw new \InvalidArgumentException( sprintf( '%s must be a list of { %s, %s }, with at least one row. Nothing was changed.', $field, $id, implode( ', ', $fields ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
-		$offered = 'archives' === $kind ? Rankmath_Site_Settings::archive_post_types() : Rankmath_Site_Settings::archive_taxonomies();
+		$offered = self::row_items( $kind );
 		$rows    = array();
 		foreach ( $value as $i => $row ) {
 			$unknown = is_array( $row ) ? array_diff( array_map( 'strval', array_keys( $row ) ), array_merge( array( $id ), $fields ) ) : array();
@@ -290,7 +300,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 			}
 			$item = $row[ $id ];
 			if ( ! is_string( $item ) || ! in_array( $item, $offered, true ) ) {
-				throw new \InvalidArgumentException( sprintf( '%s[%d].%s must be a %s Rank Math offers archive settings for: %s. Nothing was changed.', $field, $i, $id, $shape['noun'], $offered ? implode( ', ', $offered ) : $shape['none'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				throw new \InvalidArgumentException( sprintf( '%s[%d].%s must be a %s Rank Math offers %s for: %s. Nothing was changed.', $field, $i, $id, $shape['noun'], $shape['offer'], $offered ? implode( ', ', $offered ) : $shape['none'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 			}
 			if ( in_array( $item, array_column( $rows, $id ), true ) ) {
 				throw new \InvalidArgumentException( sprintf( '%s names %s %s more than once. Nothing was changed.', $field, $shape['noun'], $item ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -298,7 +308,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 			$out = array( $id => $item );
 			foreach ( $fields as $name ) {
 				if ( array_key_exists( $name, $row ) ) {
-					$out[ $name ] = self::checked_row_field( sprintf( '%s[%d].%s', $field, $i, $name ), $kind, $name, $row[ $name ] );
+					$out[ $name ] = self::checked_row_field( sprintf( '%s[%d].%s', $field, $i, $name ), $kind, $item, $name, $row[ $name ] );
 				}
 			}
 			$rows[] = $out;
@@ -306,7 +316,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 		return $rows;
 	}
 
-	private static function checked_row_field( string $path, string $kind, string $name, $value ) {
+	private static function checked_row_field( string $path, string $kind, string $item, string $name, $value ) {
 		if ( 'custom_robots' === $name ) {
 			if ( ! is_bool( $value ) ) {
 				throw new \InvalidArgumentException( sprintf( '%s must be true or false. Nothing was changed.', $path ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -329,14 +339,37 @@ class Rankmath_Update_Settings extends Base_Tool {
 			}
 			return Rankmath_Site_Settings::robots_in_order( $value );
 		}
+		if ( 'schema_type' === $name || 'article_type' === $name ) {
+			$offered = 'schema_type' === $name ? Rankmath_Site_Settings::schema_choices( $item ) : Rankmath_Site_Settings::ARTICLE_TYPES;
+			if ( ! in_array( $value, $offered, true ) ) {
+				throw Rankmath_Post_Schema::refusal( sprintf( '%s for %s must be one of: %s.', $path, $item, implode( ', ', $offered ) ) );
+			}
+			return $value;
+		}
 		if ( ! is_string( $value ) ) {
 			throw new \InvalidArgumentException( sprintf( '%s must be a string%s. Nothing was changed.', $path, 'archives' === $kind ? ' ("" goes back to Rank Math\'s fallback)' : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
-		return $value;
+		return 'schemas' === $kind && '' === trim( $value ) ? Rankmath_Site_Settings::SCHEMA_DEFAULTS[ $name ] : $value;
 	}
 
 	private static function row_fields( string $kind ): array {
-		return 'archives' === $kind ? Rankmath_Site_Settings::ARCHIVE_FIELDS : array_keys( Rankmath_Site_Settings::TAXONOMY_FIELDS );
+		switch ( $kind ) {
+			case 'archives':
+				return Rankmath_Site_Settings::ARCHIVE_FIELDS;
+			case 'schemas':
+				return array_keys( Rankmath_Site_Settings::SCHEMA_FIELDS );
+		}
+		return array_keys( Rankmath_Site_Settings::TAXONOMY_FIELDS );
+	}
+
+	private static function row_items( string $kind ): array {
+		switch ( $kind ) {
+			case 'archives':
+				return Rankmath_Site_Settings::archive_post_types();
+			case 'schemas':
+				return Rankmath_Site_Settings::schema_post_types();
+		}
+		return Rankmath_Site_Settings::archive_taxonomies();
 	}
 
 	private static function part( string $field, $value, $sent ) {
@@ -586,6 +619,35 @@ class Rankmath_Update_Settings extends Base_Tool {
 		}
 	}
 
+	private static function refuse_unused_schema_fields( array $wanted, array $before ): void {
+		if ( ! isset( $wanted['post_type_schemas'] ) ) {
+			return;
+		}
+		$stored = array_column( Rankmath_Site_Settings::value( 'post_type_schemas', $before['titles'] ), 'schema_type', 'post_type' );
+		foreach ( $wanted['post_type_schemas'] as $i => $row ) {
+			$type   = $row['schema_type'] ?? $stored[ $row['post_type'] ] ?? 'off';
+			$unused = array();
+			if ( 'article' !== $type ) {
+				$unused[] = 'article_type';
+			}
+			if ( 'off' === $type || Rankmath_Site_Settings::is_shop_product( $row['post_type'] ) ) {
+				array_push( $unused, 'headline', 'description' );
+			} elseif ( 'book' === $type || Rankmath_Site_Settings::is_web_story( $row['post_type'] ) ) {
+				$unused[] = 'description';
+			}
+			$sent = array_intersect( $unused, array_keys( $row ) );
+			if ( $sent ) {
+				$fix = 'Send a schema_type that uses it in the same row.';
+				if ( Rankmath_Site_Settings::is_shop_product( $row['post_type'] ) ) {
+					$fix = 'Rank Math takes a product\'s schema name from its SEO title.';
+				} elseif ( 'article' === $type ) {
+					$fix = 'Rank Math has no description for a web story.';
+				}
+				throw Rankmath_Post_Schema::refusal( sprintf( 'post_type_schemas[%d]: Rank Math does not use %s for %s while its schema_type is %s. %s', $i, implode( ' and ', $sent ), $row['post_type'], $type, $fix ) );
+			}
+		}
+	}
+
 	private static function current( array $wanted ): array {
 		$before = array();
 		foreach ( array_keys( $wanted ) as $field ) {
@@ -619,6 +681,19 @@ class Rankmath_Update_Settings extends Base_Tool {
 				},
 				ARRAY_FILTER_USE_KEY
 			);
+		}
+		return $wanted;
+	}
+
+	private static function with_article_types( array $wanted, array $before ): array {
+		if ( ! isset( $wanted['post_type_schemas'] ) ) {
+			return $wanted;
+		}
+		$stored = array_column( Rankmath_Site_Settings::value( 'post_type_schemas', $before['titles'] ), 'article_type', 'post_type' );
+		foreach ( $wanted['post_type_schemas'] as $i => $row ) {
+			if ( 'article' === ( $row['schema_type'] ?? '' ) && ! isset( $row['article_type'] ) && '' === ( $stored[ $row['post_type'] ] ?? '' ) ) {
+				$wanted['post_type_schemas'][ $i ]['article_type'] = 'post' === $row['post_type'] ? 'BlogPosting' : 'Article';
+			}
 		}
 		return $wanted;
 	}
@@ -678,7 +753,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 
 	private static function refuse_archive_switch_words( string $field, array $rows ): void {
 		foreach ( $rows as $i => $row ) {
-			foreach ( Rankmath_Site_Settings::ARCHIVE_FIELDS as $name ) {
+			foreach ( array( 'title', 'headline', 'description' ) as $name ) {
 				if ( isset( $row[ $name ] ) && in_array( $row[ $name ], self::SWITCH_WORDS, true ) ) {
 					throw new \InvalidArgumentException( sprintf( '%s[%d].%s cannot be "%s": Rank Math reads that word as a switch value, not as text, so it would not use it. Nothing was changed.', $field, $i, $name, $row[ $name ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 				}
@@ -761,14 +836,18 @@ class Rankmath_Update_Settings extends Base_Tool {
 				break;
 			case 'archives':
 			case 'taxonomy_archives':
-				$id          = self::ROW_KINDS[ $definition['kind'] ]['id'];
-				$field_types = 'archives' === $definition['kind'] ? array_fill_keys( Rankmath_Site_Settings::ARCHIVE_FIELDS, $type ) : Rankmath_Site_Settings::TAXONOMY_FIELDS;
-				$settings    = array();
-				$types       = array();
+			case 'schemas':
+				$id       = self::ROW_KINDS[ $definition['kind'] ]['id'];
+				$settings = array();
+				$types    = array();
 				foreach ( $value as $row ) {
-					foreach ( $field_types as $name => $field_type ) {
+					foreach ( self::row_fields( $definition['kind'] ) as $name ) {
 						if ( array_key_exists( $name, $row ) ) {
-							$row_key              = sprintf( $key, $row[ $id ], $name );
+							list( $suffix, $field_type ) = 'schemas' === $definition['kind']
+								? Rankmath_Site_Settings::SCHEMA_FIELDS[ $name ]
+								: array( $name, 'archives' === $definition['kind'] ? $type : Rankmath_Site_Settings::TAXONOMY_FIELDS[ $name ] );
+
+							$row_key              = sprintf( $key, $row[ $id ], $suffix );
 							$settings[ $row_key ] = $row[ $name ];
 							$types[ $row_key ]    = $field_type;
 						}
@@ -813,7 +892,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 		$differently = array();
 		$not_saved   = array();
 		$previous    = array();
-		$term_robots = array();
+		$row_notes   = array();
 		foreach ( $wanted as $field => $value ) {
 			$type = Rankmath_Site_Settings::FIELDS[ $field ]['type'];
 			$was  = self::part( $field, Rankmath_Site_Settings::value( $field, $before[ $type ] ), $value );
@@ -826,7 +905,9 @@ class Rankmath_Update_Settings extends Base_Tool {
 				$changed[]          = $field;
 				$previous[ $field ] = Rankmath_Site_Settings::shown( $field, $was );
 				if ( 'taxonomy_archives' === $field ) {
-					$term_robots = self::term_robots_warnings( $was, $now );
+					$row_notes = array_merge( $row_notes, self::term_robots_warnings( $was, $now ) );
+				} elseif ( 'post_type_schemas' === $field ) {
+					$row_notes = array_merge( $row_notes, self::schema_warnings( $was, $now ) );
 				}
 			}
 			if ( $now !== $value && ! in_array( $field, $not_saved, true ) ) {
@@ -842,7 +923,7 @@ class Rankmath_Update_Settings extends Base_Tool {
 			'previous'           => (object) $previous,
 			'warnings'           => array_merge(
 				in_array( 'robots_txt', $changed, true ) ? self::robots_warnings( (string) $wanted['robots_txt'] ) : array(),
-				$term_robots,
+				$row_notes,
 				self::kept_warnings( $before, $after )
 			),
 			'settings'           => $settings,
@@ -888,6 +969,17 @@ class Rankmath_Update_Settings extends Base_Tool {
 				$warnings[] = sprintf( 'The terms of %s with robots of their own (set in the term\'s Rank Math SEO controls) could not be counted; Rank Math prints those instead of this setting.', $row['taxonomy'] );
 			} elseif ( (int) $count > 0 ) {
 				$warnings[] = sprintf( '%d term(s) of %s have robots of their own (set in the term\'s Rank Math SEO controls), which Rank Math prints instead of this setting.', (int) $count, $row['taxonomy'] );
+			}
+		}
+		return $warnings;
+	}
+
+	private static function schema_warnings( array $was, array $now ): array {
+		$warnings = array();
+		foreach ( $now as $i => $row ) {
+			$type = $row['schema_type'] ?? 'off';
+			if ( ( $was[ $i ]['schema_type'] ?? 'off' ) !== $type && ! in_array( $type, array( 'off', 'article' ), true ) && ! Rankmath_Site_Settings::is_shop_product( $row['post_type'] ) ) {
+				$warnings[] = sprintf( 'Rank Math does not print %1$s as a default: existing posts of the type %2$s without a schema of their own now print none, and it is only what the editor starts a new post with.', $type, $row['post_type'] );
 			}
 		}
 		return $warnings;
@@ -1002,6 +1094,25 @@ class Rankmath_Update_Settings extends Base_Tool {
 						'required'   => array( 'taxonomy' ),
 					),
 					'description' => $where . ' Send taxonomy with at least one other field.',
+				);
+			case 'schemas':
+				return array(
+					'type'        => 'array',
+					'items'       => array(
+						'type'       => 'object',
+						'properties' => array(
+							'post_type'    => array( 'type' => 'string', 'description' => 'A post type Rank Math covers, such as post or page.' ),
+							'schema_type'  => array( 'type' => 'string', 'description' => 'off, ' . implode( ', ', Rankmath_Site_Settings::SCHEMA_TYPES ) . ', or another type Rank Math\'s screen lists for it; a shop product takes only off or product.' ),
+							'article_type' => array(
+								'type' => 'string',
+								'enum' => Rankmath_Site_Settings::ARTICLE_TYPES,
+							),
+							'headline'     => array( 'type' => 'string' ),
+							'description'  => array( 'type' => 'string' ),
+						),
+						'required'   => array( 'post_type' ),
+					),
+					'description' => $where . ' Send post_type with at least one other field.',
 				);
 			case 'email':
 				return array( 'type' => 'string', 'description' => $where . ' An email address;' . $clears );

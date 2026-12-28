@@ -18,6 +18,10 @@ final class Events_Manager_Posts {
 
     private static $hooked = false;
 
+    private static $acf_row = null;
+
+    private static $acf_posts = array();
+
     public static function types(): array {
         if ( is_callable( array( 'EM\\Archetypes', 'get_cpts' ) ) ) {
             return array_values( array_map( 'strval', (array) \EM\Archetypes::get_cpts() ) );
@@ -51,8 +55,8 @@ final class Events_Manager_Posts {
             \add_filter( 'wp_insert_post_data', array( self::class, 'guard_save' ), PHP_INT_MAX, 2 );
             \add_filter( 'pre_delete_post', array( self::class, 'guard_delete' ), PHP_INT_MIN, 2 );
             \add_filter( 'pre_delete_attachment', array( self::class, 'guard_attachment_delete' ), PHP_INT_MIN, 2 );
-            \add_filter( 'add_post_metadata', array( self::class, 'guard_meta' ), PHP_INT_MIN, 2 );
-            \add_filter( 'update_post_metadata', array( self::class, 'guard_meta' ), PHP_INT_MIN, 2 );
+            \add_filter( 'add_post_metadata', array( self::class, 'guard_meta' ), PHP_INT_MIN, 3 );
+            \add_filter( 'update_post_metadata', array( self::class, 'guard_meta' ), PHP_INT_MIN, 3 );
             \add_filter( 'delete_post_metadata', array( self::class, 'guard_meta_delete' ), PHP_INT_MIN, 5 );
             \add_filter( 'update_post_metadata_by_mid', array( self::class, 'guard_meta_by_mid' ), PHP_INT_MIN, 2 );
             \add_filter( 'delete_post_metadata_by_mid', array( self::class, 'guard_meta_by_mid' ), PHP_INT_MIN, 2 );
@@ -86,6 +90,61 @@ final class Events_Manager_Posts {
         }
     }
 
+    public static function refuse_acf_write( int $post_id, array $names, bool $resave ): void {
+        $type = self::known_type( $post_id );
+        if ( '' === $type ) {
+            return;
+        }
+        if ( $resave ) {
+            throw Detailed_Runtime_Error::for_validation( sprintf( 'Post %1$d is Events Manager\'s "%2$s", which only Events Manager saves. Send the call without resave to write the ACF fields alone.', $post_id, $type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        foreach ( $names as $name ) {
+            foreach ( array( $name => false, '_' . $name => true ) as $key => $reference ) {
+                if ( self::is_own_row( $post_id, (string) $key, $reference ) ) {
+                    throw self::own_row_refusal( $post_id, (string) $key ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+                }
+            }
+        }
+    }
+
+    public static function with_acf_values( callable $call ) {
+        \add_filter( 'acf/pre_update_metadata', array( self::class, 'note_acf_update' ), PHP_INT_MAX, 5 );
+        \add_filter( 'acf/pre_delete_metadata', array( self::class, 'note_acf_delete' ), PHP_INT_MAX, 4 );
+        self::$acf_posts = array();
+        try {
+            return $call();
+        } finally {
+            \remove_filter( 'acf/pre_update_metadata', array( self::class, 'note_acf_update' ), PHP_INT_MAX );
+            \remove_filter( 'acf/pre_delete_metadata', array( self::class, 'note_acf_delete' ), PHP_INT_MAX );
+            self::$acf_row = null;
+            foreach ( array_keys( self::$acf_posts ) as $post_id ) {
+                self::forget_cached( $post_id );
+            }
+            self::$acf_posts = array();
+        }
+    }
+
+    public static function note_acf_update( $pre, $post_id, $name, $value, $hidden = false ) {
+        self::$acf_row = null === $pre && is_string( $name ) ? array( 'key' => ( $hidden ? '_' : '' ) . $name, 'reference' => (bool) $hidden ) : null;
+        return $pre;
+    }
+
+    public static function note_acf_delete( $pre, $post_id, $name, $hidden = false ) {
+        return self::note_acf_update( $pre, $post_id, $name, null, $hidden );
+    }
+
+    public static function is_repeating( int $post_id ): bool {
+        return self::is_repeating_type( self::known_type( $post_id ) );
+    }
+
+    public static function is_repeating_type( string $post_type ): bool {
+        if ( ! self::owns( $post_type ) ) {
+            return false;
+        }
+        $types = is_callable( array( 'EM\\Archetypes', 'get_cpts' ) ) ? (array) \EM\Archetypes::get_cpts( array(), array( 'repeating' ) ) : array( 'event-recurring' );
+        return in_array( $post_type, $types, true );
+    }
+
     public static function guard_save( $data, $postarr ) {
         if ( ! self::refuses() ) {
             return $data;
@@ -116,8 +175,8 @@ final class Events_Manager_Posts {
         return $delete;
     }
 
-    public static function guard_meta( $check, $object_id ) {
-        if ( self::refuses() && is_numeric( $object_id ) ) {
+    public static function guard_meta( $check, $object_id, $meta_key = '' ) {
+        if ( self::refuses() && is_numeric( $object_id ) && ! self::is_acf_write( (int) $object_id, $meta_key ) ) {
             self::refuse_post( (int) $object_id );
         }
         return $check;
@@ -131,7 +190,9 @@ final class Events_Manager_Posts {
             self::refuse_post( self::owned_post_with( $meta_key, $meta_value ) );
             return $check;
         }
-        self::refuse_post( (int) $object_id );
+        if ( ! self::is_acf_write( (int) $object_id, $meta_key ) ) {
+            self::refuse_post( (int) $object_id );
+        }
         return $check;
     }
 
@@ -147,6 +208,52 @@ final class Events_Manager_Posts {
 
     private static function is_own_ability( Base_Tool $tool ): bool {
         return $tool instanceof Dynamic_Tool && 0 === strpos( (string) $tool->get_ability(), self::ABILITY_PREFIX );
+    }
+
+    private static function is_acf_write( int $post_id, $meta_key ): bool {
+        if ( null === self::$acf_row || self::$acf_row['key'] !== $meta_key || ! self::owns( (string) \get_post_type( $post_id ) ) ) {
+            return false;
+        }
+        if ( self::is_own_row( $post_id, $meta_key, self::$acf_row['reference'] ) ) {
+            throw self::kept( self::own_row_refusal( $post_id, $meta_key ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        self::$acf_posts[ $post_id ] = true;
+        return true;
+    }
+
+    private static function is_own_row( int $post_id, string $key, bool $reference ): bool {
+        if ( 0 !== strpos( $key, '_' ) ) {
+            return false;
+        }
+        foreach ( array( 'EM_Event', 'EM_Location' ) as $class ) {
+            $fields = class_exists( $class ) ? ( get_class_vars( $class )['fields'] ?? array() ) : array();
+            if ( is_array( $fields ) && isset( $fields[ substr( $key, 1 ) ] ) ) {
+                return true;
+            }
+        }
+        if ( ! $reference ) {
+            return false;
+        }
+        $stored = \get_post_meta( $post_id, $key, true );
+        return '' !== $stored && ! ( is_string( $stored ) && 0 === strpos( $stored, 'field_' ) );
+    }
+
+    private static function forget_cached( int $post_id ): void {
+        foreach ( array( 'em_events', 'em_locations' ) as $group ) {
+            $id = \wp_cache_get( $post_id, $group . '_ids' );
+            if ( is_scalar( $id ) && $id ) {
+                \wp_cache_delete( $id, $group );
+                \wp_cache_delete( (int) $id, $group );
+            }
+        }
+    }
+
+    private static function known_type( int $post_id ): string {
+        $type = $post_id > 0 ? (string) \get_post_type( $post_id ) : '';
+        if ( ! self::owns( $type ) || ! \get_post_type_object( $type ) ) {
+            return '';
+        }
+        return \current_user_can( 'edit_post', $post_id ) || \current_user_can( 'read_post', $post_id ) ? $type : '';
     }
 
     private static function refuses(): bool {
@@ -178,13 +285,24 @@ final class Events_Manager_Posts {
     }
 
     private static function refuse( int $post_id, string $type ): void {
-        $what = $post_id > 0 ? sprintf( 'Post %1$d is Events Manager\'s "%2$s"', $post_id, $type ) : sprintf( 'A new post would be Events Manager\'s "%s"', $type );
-        $next    = self::has_abilities() ? ' Use ' . self::TOOLS . '.' : ' Change it in Events Manager.';
-        $refusal = Detailed_Runtime_Error::for_validation( $what . ', kept in its own tables, so tools cannot write it or its meta.' . $next );
+        throw self::kept( self::refusal_of( $post_id, $type ) );
+    }
+
+    private static function kept( Detailed_Runtime_Error $refusal ): Detailed_Runtime_Error {
         $last = array_key_last( self::$frames );
         if ( null !== $last ) {
             self::$frames[ $last ]['refusal'] = $refusal;
         }
-        throw $refusal;
+        return $refusal;
+    }
+
+    private static function own_row_refusal( int $post_id, string $key ): Detailed_Runtime_Error {
+        return Detailed_Runtime_Error::for_validation( sprintf( 'An ACF field cannot be saved on post %1$d: Events Manager keeps its own data in "%2$s", which the field would overwrite. Rename the field in ACF.', $post_id, $key ) );
+    }
+
+    private static function refusal_of( int $post_id, string $type ): Detailed_Runtime_Error {
+        $what = $post_id > 0 ? sprintf( 'Post %1$d is Events Manager\'s "%2$s"', $post_id, $type ) : sprintf( 'A new post would be Events Manager\'s "%s"', $type );
+        $next = self::has_abilities() ? ' Use ' . self::TOOLS . '.' : ' Change it in Events Manager.';
+        return Detailed_Runtime_Error::for_validation( $what . ', kept in its own tables, so tools cannot write it or its meta.' . $next );
     }
 }

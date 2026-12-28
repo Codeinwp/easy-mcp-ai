@@ -78,7 +78,7 @@ final class Credential_Names {
 
     const KEY_PARENTS = array( 'license', 'licence', 'licenses', 'licences', 'purchase' );
 
-    const VENDOR_NAMES = array( 'sq_api', 'sq_site_key' );
+    const VENDOR_NAMES = array( 'sq_api', 'sq_site_key', 'maintenance_mode_bypass_key', 'google_map_api' );
 
     public static function is_secret( string $key, array $extra = array() ): bool {
         $plain = preg_match( '/^[A-Za-z0-9_\-. ]{1,128}\z/', $key );

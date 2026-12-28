@@ -34,8 +34,21 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
         return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), $value );
     }
 
+    public function ops(): array {
+        return Shortcode_Editor::OPS;
+    }
+
+    public function writes_code( string $tag ): bool {
+        unset( $tag );
+        return false;
+    }
+
+    public function is_unwritten_code( string $tag ): bool {
+        return in_array( $tag, $this->code_tags(), true ) && ! $this->writes_code( $tag );
+    }
+
     public function element_refusal( string $tag ): ?string {
-        if ( in_array( $tag, $this->code_tags(), true ) ) {
+        if ( $this->is_unwritten_code( $tag ) ) {
             return 'it holds code (HTML or script), which these operations do not write; change it in the builder.';
         }
         return null;
@@ -53,6 +66,11 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
 
     public function op_refusal( string $op, string $type ): ?string {
         unset( $op, $type );
+        return null;
+    }
+
+    public function structure_access_refusal( string $op, string $tag ): ?string {
+        unset( $op, $tag );
         return null;
     }
 
@@ -74,6 +92,10 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
     public function image_attributes( string $tag, string $field, array $spec, array $media ): array {
         unset( $tag, $spec );
         return array( $field => (string) $media['id'] );
+    }
+
+    public function registers( string $tag ): bool {
+        return shortcode_exists( $tag );
     }
 
     public function structure_rules(): ?Structure_Rules {
@@ -158,10 +180,14 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
         $changed = $plan['content'] !== $original;
         $parents = isset( $plan['parents'] ) ? array( 'parents' => $plan['parents'] ) : array();
         if ( $dry_run || ! $changed ) {
+            $conversion = $changed ? $this->save_conversion( $plan['content'] ) : null;
+            if ( null !== $conversion ) {
+                $warnings[] = $conversion['note'];
+            }
             return array(
                 'changed'  => $changed,
                 'saved'    => false,
-                'results'  => self::public_results( $plan['results'] ),
+                'results'  => self::public_results( $plan['results'], $plan['results'] ),
                 'warnings' => $warnings,
             ) + $parents;
         }
@@ -193,9 +219,19 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
         return array(
             'changed'  => true,
             'saved'    => true,
-            'results'  => self::public_results( $this->read_back( $plan['results'], $plan['content'], $stored, $warnings ) ),
+            'results'  => self::public_results( $this->read_back( $plan['results'], $plan['content'], $stored, $warnings ), $plan['results'] ),
             'warnings' => $warnings,
         ) + $parents;
+    }
+
+    public function save_conversion( string $content ): ?array {
+        unset( $content );
+        return null;
+    }
+
+    public function conversion_note( string $saved, string $stored ): ?string {
+        $conversion = $saved === $stored ? null : $this->save_conversion( $saved );
+        return null !== $conversion && $conversion['content'] === $stored ? $conversion['note'] : null;
     }
 
     protected function after_save( int $post_id ): void {
@@ -211,14 +247,14 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
         return 'set_fields' === $result['op'] ? array_map( 'trim', explode( ',', $result['field'] ) ) : array( $result['field'] );
     }
 
-    private static function public_results( array $results ): array {
+    private static function public_results( array $results, array $planned ): array {
         foreach ( $results as $index => $result ) {
             unset( $results[ $index ]['written'] );
             if ( ! self::is_structural( $result ) && ( $result['address'] ?? null ) === $result['element'] ) {
                 unset( $results[ $index ]['address'] );
             }
         }
-        return $results;
+        return Text_Replacement::shown( $results, $planned );
     }
 
     private static function is_structural( array $result ): bool {
@@ -231,7 +267,7 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
         return is_object( $post ) ? (string) $post->post_content : '';
     }
 
-    private function save_problems( string $content ): array {
+    public function save_problems( string $content ): array {
         if ( Shortcode_Editor::same_text( (string) ( $this->save_filter )( $content ), $content ) ) {
             return array();
         }
@@ -300,7 +336,10 @@ abstract class Shortcode_Adapter extends Layout_Adapter {
             $results[ $index ]['after']   = 'set_fields' === $result['op'] ? $after : reset( $after );
             $results[ $index ]['changed'] = wp_json_encode( $result['before'] ) !== wp_json_encode( $results[ $index ]['after'] );
         }
-        if ( count( $warnings ) === $before ) {
+        $conversion = $this->conversion_note( $planned, $stored );
+        if ( null !== $conversion ) {
+            $warnings[] = $conversion;
+        } elseif ( count( $warnings ) === $before ) {
             $warnings[] = 'WordPress stored the content differently from the plan outside the fields written (a plugin filter changed it on save).';
         }
         return $results;

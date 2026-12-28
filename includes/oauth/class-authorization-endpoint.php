@@ -32,7 +32,7 @@ class Authorization_Endpoint {
             return null;
         }
         if ( self::ISS_RESOURCE === $mode ) {
-            return rest_url( self::NAMESPACE_V1 . '/mcp' );
+            return \Easy_MCP_AI\MCP\Public_Path::request_url();
         }
         return home_url();
     }
@@ -169,7 +169,9 @@ class Authorization_Endpoint {
         $consent_options = array();
         if ( self::ISS_SITE !== $this->iss_mode ) {
             $consent_options = array(
-                'form_action'  => home_url( '?easy_mcp_ai_oauth=authorize&' . self::ISS_PARAM . '=' . $this->iss_mode ),
+                'form_action'  => self::ISS_RESOURCE === $this->iss_mode && \Easy_MCP_AI\MCP\Public_Path::is_short_request()
+                    ? Discovery::authorization_endpoint( Discovery::ISSUER_RESOURCE )
+                    : home_url( '?easy_mcp_ai_oauth=authorize&' . self::ISS_PARAM . '=' . $this->iss_mode ),
                 'nonce_action' => self::consent_nonce_action( $params['client_id'], $this->iss_mode ),
             );
         }
@@ -459,7 +461,7 @@ class Authorization_Endpoint {
         $resource_raw = $request->get_param( 'resource' );
         $resource     = is_string( $resource_raw ) && '' !== $resource_raw
             ? esc_url_raw( $resource_raw )
-            : rest_url( self::NAMESPACE_V1 . '/mcp' );
+            : \Easy_MCP_AI\MCP\Public_Path::request_url();
 
         return array(
             'response_type'         => sanitize_text_field( $request->get_param( 'response_type' ) ),

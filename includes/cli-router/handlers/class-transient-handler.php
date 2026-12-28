@@ -349,7 +349,7 @@ class Transient_Handler extends Command_Handler {
             $decoded = json_decode( (string) $value, true );
             $value   = null === $decoded ? $value : $decoded;
         }
-        $effect = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . Option_Handler::preview( $key, $value );
+        $effect = 'delete' === $action ? 'delete ' . implode( '.', $path ) : $action . ' ' . implode( '.', $path ) . ' = ' . ( Option_Handler::path_is_secret( $path, $value ) ? Option_Handler::MASK : Option_Handler::preview( $key, $value ) );
         return array(
             sprintf(
                 "%s '%s': %s → %s, %s",
@@ -577,7 +577,7 @@ class Transient_Handler extends Command_Handler {
         } else {
             $value = $this->get_option( '_transient_' . $key );
         }
-        return false === $value ? '(not set)' : Option_Handler::preview( $key, $value );
+        return false === $value ? '(not set)' : self::stored( $value, Option_Handler::preview( $key, $value ) );
     }
 
     private static function expiry_text( int $expiration ): string {

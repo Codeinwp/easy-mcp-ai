@@ -22,6 +22,15 @@ class Detailed_Runtime_Error extends \RuntimeException {
         return $this->details;
     }
 
+    public static function whole_text( \Throwable $error ): string {
+        $message = $error->getMessage();
+        $details = $error instanceof self || $error instanceof Detailed_Tool_Error ? $error->get_details() : '';
+        if ( '' === $details ) {
+            return $message;
+        }
+        return 0 === strpos( $details, str_replace( self::CONTINUED, '', $message ) ) ? $details : $message . ' ' . $details;
+    }
+
     public function is_validation(): bool {
         return $this->validation;
     }

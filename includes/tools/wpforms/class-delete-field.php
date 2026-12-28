@@ -40,7 +40,7 @@ class Delete_Field extends Base_Tool {
                 ),
                 'field_id' => array(
                     'type'        => 'integer',
-                    'description' => 'The ID of the field to delete' . ( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_describe( 'wp_ability_wpforms_get_form' ) ? ', as WPForms\' wpforms/get-form ability lists it' : '' ) . ' (WPForms numbers fields from 0).',
+                    'description' => 'The ID of the field to delete' . self::where_fields_are_listed() . ' (WPForms numbers fields from 0).',
                 ),
             ),
             'required'   => array( 'form_id', 'field_id' ),

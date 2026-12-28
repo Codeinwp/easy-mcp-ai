@@ -458,6 +458,7 @@ class Tool_Catalogue {
             $item['unavailableReason'] = $item['available'] ? null : self::unavailable_reason( $name, (string) $item['status'] );
             $item['lock'] = self::policy_lock( $name, $patterns );
             $item['locked'] = null !== $item['lock'];
+            $item['approvalChoice'] = $approval_choice;
             $item['approvalLock'] = $approval_lock;
             $item['approvalLocked'] = null !== $approval_lock;
         }
@@ -509,6 +510,7 @@ class Tool_Catalogue {
                 'category'           => 'destructive',
                 'recommended'        => array( 'enabled' => false, 'requireApproval' => true ),
                 'requireApproval'    => true,
+                'approvalChoice'     => null,
                 'source'             => 'core',
                 'needs'              => null,
                 'lock'               => $lock,
@@ -794,8 +796,11 @@ class Tool_Catalogue {
                 $failed[] = $option;
             }
         }
+        $restored = ! $failed || self::restore_options( $snapshot );
+        if ( array_column( $choices, 'enabled' ) ) {
+            \Easy_MCP_AI\Diagnostics\Diagnostics::expire();
+        }
         if ( $failed ) {
-            $restored = self::restore_options( $snapshot );
             $message  = sprintf(
                 /* translators: %s: comma-separated tool names and settings that did not apply. */
                 \__( 'These changes did not apply: %s.', 'easy-mcp-ai' ),

@@ -24,6 +24,10 @@ class Transport {
     private $last_scope_challenge = null;
     private $in_batch = false;
 
+    private const DISABLED_TOOLS_TOOL = 'wp_list_disabled_tools';
+
+    private const TOOL_LIST_CHANGED = array( 'jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed' );
+
     public function __construct( Server $server, Token_Manager $token_manager ) {
         $this->server        = $server;
         $this->token_manager = $token_manager;
@@ -79,7 +83,7 @@ class Transport {
 
         \add_filter( 'rest_allowed_cors_headers', array( $this, 'filter_cors_allowed_headers' ), 10, 2 );
 
-        \add_filter( 'rest_pre_serve_request', array( $this, 'serve_listen_stream' ), 10, 4 );
+        \add_filter( 'rest_pre_serve_request', array( $this, 'serve_event_stream' ), 10, 4 );
         \add_filter( 'rest_pre_serve_request', array( $this, 'send_rest_content_type' ), 10, 4 );
         \add_filter( 'rest_pre_serve_request', array( $this, 'send_empty_reply_length' ), PHP_INT_MAX, 4 );
         \add_filter( 'rest_pre_serve_request', array( $this, 'serve_tool_list' ), PHP_INT_MAX, 3 );
@@ -407,8 +411,11 @@ class Transport {
     }
 
     private function stream_listing( $request, $message ): bool {
-        if ( 'tools/list' !== ( $message['method'] ?? '' ) || ! $request || $this->in_batch
-            || ! defined( 'REST_REQUEST' ) || ! REST_REQUEST || ! ( $this->server instanceof Server ) ) {
+        return 'tools/list' === ( $message['method'] ?? '' ) && $this->server instanceof Server && $this->writes_own_body( $request );
+    }
+
+    private function writes_own_body( $request ): bool {
+        if ( ! $request || $this->in_batch || ! defined( 'REST_REQUEST' ) || ! REST_REQUEST ) {
             return false;
         }
         foreach ( array( '_fields', '_embed', '_envelope', '_jsonp', '_pretty' ) as $key ) {
@@ -559,6 +566,7 @@ class Transport {
         $this->server->set_request_identity( $auth_source, $wp_user_id, $client_id, 'oauth' === $auth_source ? $this->oauth_scope : null, 'oauth' === $auth_source ? $this->oauth_chain_id : null );
         \Easy_MCP_AI\Usage\Connect_Counters::request_accepted( $auth_source, $client_id, (int) $wp_user_id );
         \Easy_MCP_AI\Usage\Connect_Counters::note_app( $auth_source, $token_id, $client_id, isset( $meta->{'io.modelcontextprotocol/clientInfo'}->name ) ? $meta->{'io.modelcontextprotocol/clientInfo'}->name : null, $request->get_header( 'user_agent' ) );
+        $site = $this->tool_list_state( $request, $message );
         try {
             $body = $this->stream_listing( $request, $message )
                 ? $this->server->handle_http_list( $message, $token_id, $allowed_tools, true )
@@ -568,11 +576,14 @@ class Transport {
             $this->server->clear_request_identity();
         }
         if ( 'subscriptions/listen' === $method && isset( $body['result'] ) ) {
-            return $this->listen_stream_response( $id, $body );
+            return $this->event_stream_response( Server::subscriptions_acknowledged( $id ), $body );
         }
         $challenged = $this->scope_challenge_response( $body, $wp_user_id, $client_id );
         if ( $challenged ) {
             return $challenged;
+        }
+        if ( self::may_change_tool_list( $site, $message, $body ) ) {
+            return $this->event_stream_response( self::TOOL_LIST_CHANGED, $body );
         }
         $response = new \WP_REST_Response( $body, self::modern_status( $body ) );
         $response->header( 'Cache-Control', 'no-store, private' );
@@ -591,42 +602,67 @@ class Transport {
         return 200;
     }
 
-    private $listen_streams = array();
+    private function tool_list_state( $request, $message ): ?array {
+        if ( 'tools/call' !== ( $message['method'] ?? '' ) || ! $this->writes_own_body( $request )
+            || false === stripos( (string) $request->get_header( 'accept' ), 'text/event-stream' ) ) {
+            return null;
+        }
+        return self::active_code();
+    }
 
-    private function listen_stream_response( $id, $body ) {
+    private static function active_code(): array {
+        return array(
+            'plugins'    => \get_option( 'active_plugins' ),
+            'network'    => \is_multisite() ? \get_site_option( 'active_sitewide_plugins' ) : null,
+            'stylesheet' => \get_option( 'stylesheet' ),
+            'template'   => \get_option( 'template' ),
+        );
+    }
+
+    private static function may_change_tool_list( ?array $before, $message, $body ): bool {
+        if ( null === $before ) {
+            return false;
+        }
+        return ( self::DISABLED_TOOLS_TOOL === ( $message['params']['name'] ?? null ) && isset( $body['result'] ) )
+            || self::active_code() !== $before;
+    }
+
+    private $event_streams = array();
+
+    private function event_stream_response( array $notification, $body ): \WP_REST_Response {
         $response = new \WP_REST_Response( $body, 200 );
         $response->header( 'Content-Type', 'text/event-stream; charset=utf-8' );
         $response->header( 'Cache-Control', 'no-store, private' );
         $response->header( 'X-Accel-Buffering', 'no' );
         $this->add_cors_headers( $response );
-        $this->listen_streams[ spl_object_id( $response ) ] = array(
-            'response' => $response,
-            'body'     => self::render_listen_stream( $id, $body ),
+        $this->event_streams[ spl_object_id( $response ) ] = array(
+            'response'     => $response,
+            'notification' => $notification,
         );
         return $response;
     }
 
-    public static function render_listen_stream( $id, $body ) {
+    public static function render_event_stream( array $messages ): string {
         $events = '';
-        foreach ( array( Server::subscriptions_acknowledged( $id ), $body ) as $message ) {
+        foreach ( $messages as $message ) {
             $events .= "event: message\ndata: " . \wp_json_encode( $message ) . "\n\n";
         }
         return $events;
     }
 
-    public function serve_listen_stream( $served, $result, $request = null, $server = null ) {
-        if ( $served || ! is_object( $result ) || ! isset( $this->listen_streams[ spl_object_id( $result ) ] ) ) {
+    public function serve_event_stream( $served, $result, $request = null, $server = null ) {
+        if ( $served || ! is_object( $result ) || ! isset( $this->event_streams[ spl_object_id( $result ) ] ) ) {
             return $served;
         }
-        $stream = $this->listen_streams[ spl_object_id( $result ) ];
+        $stream = $this->event_streams[ spl_object_id( $result ) ];
         if ( $stream['response'] !== $result ) {
             return $served;
         }
-        unset( $this->listen_streams[ spl_object_id( $result ) ] );
+        unset( $this->event_streams[ spl_object_id( $result ) ] );
         if ( class_exists( Output_Guard::class, false ) ) {
             Output_Guard::before_own_reply( self::NAMESPACE_V1 );
         }
-        echo $stream['body']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SSE frames of wp_json_encode() output.
+        echo self::render_event_stream( array( $stream['notification'], $result->get_data() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SSE frames of wp_json_encode() output.
         return true;
     }
 
@@ -791,10 +827,14 @@ class Transport {
         }
 
         $this->token_manager->update_last_used( $token_id );
+        $site          = $this->tool_list_state( $request, $message );
         $response_data = $this->call_handle_message_with_identity( $message, $token_id, $allowed_tools, $auth_source, $wp_user_id, $oauth_client_id, false, $request );
         $challenged    = $this->scope_challenge_response( $response_data, $wp_user_id, $oauth_client_id );
         if ( $challenged ) {
             return $challenged;
+        }
+        if ( self::may_change_tool_list( $site, $message, $response_data ) ) {
+            return $this->event_stream_response( self::TOOL_LIST_CHANGED, $response_data );
         }
         $response = new \WP_REST_Response( $response_data, 200 );
         $this->add_cors_headers( $response );
@@ -1340,7 +1380,7 @@ class Transport {
     }
 
     public static function resource_metadata_url(): string {
-        $urls              = self::resource_metadata_urls();
+        $urls              = Public_Path::is_short_request() ? Public_Path::resource_metadata_urls() : self::resource_metadata_urls();
         $prefer_mcp_issuer = 'auto' === self::discovery_pointer_mode()
             && null !== \Easy_MCP_AI\OAuth\Discovery::issuer( \Easy_MCP_AI\OAuth\Discovery::ISSUER_RESOURCE );
 

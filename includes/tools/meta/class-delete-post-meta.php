@@ -79,6 +79,12 @@ class Delete_Post_Meta extends Base_Tool {
         $this->authorize_key( $deleted_key, $target_id );
         $this->refuse_restricted_integration_field( $deleted_key, $target_id );
         \Easy_MCP_AI\Meta\Pods_Fields::refuse( 'post', (string) get_post_type( $target_id ), $deleted_key, true );
+        \Easy_MCP_AI\Meta\Ase_Fields::refuse( 'post', $target_id, $deleted_key, true );
+        $type  = (string) get_post_type( $target_id );
+        $owned = \Easy_MCP_AI\Meta\Wprm_Recipe_Meta::delete_refusal( $target_id, $type, $deleted_key ) ?? \Easy_MCP_AI\Tools\Mailster_Campaigns::meta_delete_refusal( $target_id, $type, $deleted_key );
+        if ( null !== $owned ) {
+            throw new \RuntimeException( $owned . ' Nothing was deleted.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
         $this->refuse_builder_owned_write( $target_id, false, array( $deleted_key => null ) );
         $this->refuse_delete_value_read_as_empty( $arguments );
         $target         = $exact_key ? wp_slash( $key ) : $key;

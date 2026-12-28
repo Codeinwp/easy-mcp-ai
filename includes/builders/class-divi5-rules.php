@@ -33,7 +33,7 @@ final class Divi5_Rules {
     }
 
     public function insertable( string $name ): bool {
-        return isset( $this->modules[ $name ] ) && in_array( $this->modules[ $name ]['category'], array( 'module', 'child-module', 'fullwidth-module' ), true );
+        return isset( $this->modules[ $name ] ) && ( Divi5_Structure::builds( $name ) || in_array( $this->modules[ $name ]['category'], array( 'module', 'child-module', 'fullwidth-module' ), true ) );
     }
 
     public function role_key( string $name ): string {

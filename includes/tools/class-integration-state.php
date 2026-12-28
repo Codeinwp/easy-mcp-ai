@@ -85,6 +85,11 @@ final class Integration_State {
         return class_exists( '\\WPSEO_Options' ) && method_exists( '\\WPSEO_Options', 'get' ) && ! \WPSEO_Options::get( 'enable_headless_rest_endpoints' );
     }
 
+    public static function yoast_llms_txt_unavailable(): bool {
+        return class_exists( '\\WPSEO_Options' )
+            && ( is_multisite() || ( defined( 'WPSEO_VERSION' ) && version_compare( WPSEO_VERSION, '26.6', '<' ) ) );
+    }
+
     public static function sitekit_never_connected(): bool {
         foreach ( array( '\\Google\\Site_Kit\\Plugin', '\\Google\\Site_Kit\\Core\\Storage\\User_Options', '\\Google\\Site_Kit\\Core\\Authentication\\Clients\\OAuth_Client_Base' ) as $class ) {
             if ( ! class_exists( $class ) ) {

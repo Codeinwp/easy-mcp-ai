@@ -41,7 +41,7 @@ final class Url_Secrets {
 
     private static function decoded_name( string $name, int $level ): string {
         for ( $i = 0; $i <= $level; $i++ ) {
-            $name = rawurldecode( $name );
+            $name = urldecode( $name );
         }
         return $name;
     }
@@ -72,6 +72,9 @@ final class Url_Secrets {
 
     public static function is_secret_parameter( string $name ): bool {
         foreach ( (array) preg_split( '/[\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY ) as $part ) {
+            if ( Nested_Secrets::is_secret_key( (string) $part ) ) {
+                return true;
+            }
             $part = Ascii::lower( (string) $part );
             if ( in_array( $part, array( 'code', 'sig', 'otp', 'newuseremail' ), true )
                 || 1 === preg_match( '/(?:key|hash)$/', $part )

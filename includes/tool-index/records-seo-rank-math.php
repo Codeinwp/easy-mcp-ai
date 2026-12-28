@@ -47,6 +47,20 @@ return array(
         'requires' => array(),
         'static' => true,
     ),
+    'Easy_MCP_AI\\Tools\\SEO\\Rankmath_Update_Post_Schema' => array(
+        'name' => 'wp_rm_update_post_schema',
+        'category' => 'rank-math',
+        'annotations' => array(
+            'title' => 'Rank Math: Update Post Schema',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
     'Easy_MCP_AI\\Tools\\SEO\\Rankmath_List_Redirects' => array(
         'name' => 'wp_rm_list_redirects',
         'category' => 'rank-math',

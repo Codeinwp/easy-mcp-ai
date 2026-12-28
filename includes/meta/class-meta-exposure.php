@@ -455,23 +455,38 @@ final class Meta_Exposure {
             }
             $label = $provider->get_label();
             $slug  = $provider->get_group_slug();
-            $tool  = $provider->get_dedicated_tool();
+            $tool  = $provider->write_tool_for( $key );
 
             if ( ! $provider->is_active() ) {
                 $out[ $key ] = sprintf( '"%s" is a %s meta key, but %s is not active on this site.', $key, $label, $label );
                 continue;
             }
+            $exposed = array_key_exists( $key, $provider->get_fields() );
             if ( ! self::is_switched_on( $slug, $provider ) ) {
+                if ( ! $exposed ) {
+                    $out[ $key ] = sprintf(
+                        '"%1$s" is a %2$s meta key. %2$s is installed but its integration is not enabled under Easy MCP AI → Tools%3$s.',
+                        $key,
+                        $label,
+                        '' !== $tool ? '; once an administrator enables it, one of its tools writes this key' : ''
+                    );
+                    continue;
+                }
                 $out[ $key ] = sprintf(
                     '"%s" is a %s meta key. %s is installed but its integration is not enabled under Easy MCP AI → Tools; once an administrator enables it, this key can be written here%s.',
                     $key,
                     $label,
                     $label,
-                    self::off_tool_follows( $provider ) ? ' and ' . $tool . ' becomes available' : ''
+                    self::off_tool_follows( $provider ) ? ' and ' . $provider->get_dedicated_tool() . ' becomes available' : ''
                 );
                 continue;
             }
-            if ( ! array_key_exists( $key, $provider->get_fields() ) ) {
+            $reached = '' !== $tool && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( $tool );
+            if ( ! $exposed && $reached ) {
+                $out[ $key ] = sprintf( '"%1$s" is a %2$s meta key that Easy MCP AI does not write as post meta: use %3$s.', $key, $label, $tool );
+                continue;
+            }
+            if ( ! $exposed ) {
                 $out[ $key ] = sprintf(
                     '"%s" is a %s meta key that Easy MCP AI does not expose. Writable %s keys: %s.',
                     $key,
@@ -486,10 +501,19 @@ final class Meta_Exposure {
                 $key,
                 $label,
                 $label,
-                '' !== $tool && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( $tool ) ? ' — use ' . $tool : ''
+                $reached ? ' — use ' . $tool : ''
             );
         }
         return $out;
+    }
+
+    public static function reachable_read_tool( string $key ): string {
+        $provider = self::provider_for_key( $key );
+        if ( null === $provider || ! $provider->is_active() ) {
+            return '';
+        }
+        $tool = (string) $provider->read_tool_for( $key );
+        return '' !== $tool && \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( $tool ) ? $tool : '';
     }
 
     private static function explain_unexposed_key( Meta_Field_Provider $provider, string $key ): string {

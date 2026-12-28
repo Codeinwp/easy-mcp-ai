@@ -386,7 +386,7 @@ class OAuth_Token_Manager {
         if ( 1 !== (int) $retired ) {
             return false;
         }
-        $this->log_refresh_event( 'lost_rotation_recovered', $chain_id, $client_id );
+        $this->log_refresh_event( 'rotation_recovered', $chain_id, $client_id );
         $new_pair['wp_user_id'] = (int) $row['wp_user_id'];
         return $new_pair;
     }

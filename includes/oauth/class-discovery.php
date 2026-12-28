@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\OAuth;
 
+use Easy_MCP_AI\MCP\Public_Path;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -12,18 +14,31 @@ class Discovery {
     const ISSUER_SITE     = 'site';
     const ISSUER_RESOURCE = 'resource';
 
+    const ISSUER_SHORT = 'short';
+
     public static function issuer( string $variant ): ?string {
+        if ( self::ISSUER_SHORT === $variant ) {
+            $short = Public_Path::short_url();
+            return '' === $short ? null : $short;
+        }
         if ( self::ISSUER_RESOURCE !== $variant ) {
             return home_url();
         }
-        $url = rest_url( self::NAMESPACE_V1 . '/mcp' );
+        $url = Public_Path::request_url();
         return false === strpos( $url, '?' ) ? $url : null;
     }
 
     public static function authorization_endpoint( string $variant = self::ISSUER_SITE ): string {
-        $structure = (string) get_option( 'permalink_structure' );
-        $prefix    = ( '' !== $structure && 0 !== strpos( ltrim( $structure, '/' ), 'index.php' ) ) ? '' : '/index.php';
+        if ( self::ISSUER_SHORT === $variant || ( self::ISSUER_RESOURCE === $variant && Public_Path::is_short_request() ) ) {
+            return Public_Path::short_url() . '/authorize';
+        }
+        $prefix = self::has_pretty_permalinks() ? '' : '/index.php';
         return home_url( $prefix . '/easy-mcp-ai/authorize' . ( self::ISSUER_RESOURCE === $variant ? '/resource' : '' ) );
+    }
+
+    public static function has_pretty_permalinks(): bool {
+        $structure = (string) get_option( 'permalink_structure' );
+        return '' !== $structure && 0 !== strpos( ltrim( $structure, '/' ), 'index.php' );
     }
 
     public function get_protected_resource_metadata( \WP_REST_Request $request ) {
@@ -49,7 +64,7 @@ class Discovery {
             : array();
 
         $metadata = array(
-            'resource'                 => rest_url( self::NAMESPACE_V1 . '/mcp' ),
+            'resource'                 => Public_Path::request_url(),
             'authorization_servers'    => array( $issuer ),
             'bearer_methods_supported' => array( 'header' ),
             'scopes_supported'         => $scopes,

@@ -43,6 +43,8 @@ class Config {
         'reply_max_bytes',
     );
 
+    const CONSTANT_ONLY = array( 'mcp_path' );
+
     const SUCCEEDS = array( 'draft_mode' => 'force_draft_on_create' );
 
     const BUCKET_PATTERN = '/^(?:easy_mcp_ai_)?disabled_(ga|gsc|dfs|semrush|ahrefs|seranking|plugin)_tools$/';
@@ -80,6 +82,7 @@ class Config {
             'oauth_allow_http' => array( false, 'boolean' ),
             'oauth_root_fallback' => array( 'auto', 'fallback_mode' ),
             'oauth_discovery_pointer' => array( 'auto', 'pointer_mode' ),
+            'mcp_path' => array( '', 'mcp_path' ),
             'change_log_enabled' => array( true, 'boolean' ),
             'change_log_retention' => array( 30, 'integer', 0, PHP_INT_MAX ),
             'change_log_option_mode' => array( 'all_except_denylist', 'mode' ),
@@ -173,6 +176,9 @@ class Config {
         }
         $source = self::source( $suffix );
         if ( '' === $source ) {
+            if ( in_array( $suffix, self::CONSTANT_ONLY, true ) ) {
+                return $spec[0];
+            }
             return self::stored( $suffix, \get_option( 'easy_mcp_ai_' . $suffix, func_num_args() > 1 ? $default : $spec[0] ) );
         }
         $name = self::constant_name( $suffix );
@@ -324,6 +330,12 @@ class Config {
                     }
                 }
                 break;
+            case 'mcp_path':
+                $path = is_string( $raw ) ? MCP\Public_Path::normalize( $raw ) : null;
+                if ( null !== $path ) {
+                    return $path;
+                }
+                break;
             case 'ga_property':
             case 'gsc_site':
                 if ( is_string( $raw ) ) {
@@ -424,7 +436,11 @@ class Config {
     public static function export() {
         $lines = array();
         foreach ( self::settings() as $suffix => $spec ) {
-            $stored = 'draft_mode' === $suffix ? self::stored_draft_mode() : self::stored( $suffix, \get_option( 'easy_mcp_ai_' . $suffix, $spec[0] ) );
+            if ( in_array( $suffix, self::CONSTANT_ONLY, true ) ) {
+                $stored = $spec[0];
+            } else {
+                $stored = 'draft_mode' === $suffix ? self::stored_draft_mode() : self::stored( $suffix, \get_option( 'easy_mcp_ai_' . $suffix, $spec[0] ) );
+            }
             if ( 'boolean' === $spec[1] || 'opt_out' === $spec[1] ) {
                 $stored = (bool) $stored;
             }

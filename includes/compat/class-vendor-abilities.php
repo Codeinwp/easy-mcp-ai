@@ -14,7 +14,7 @@ abstract class Vendor_Abilities {
 
     const CAPABILITY = '';
 
-    const CLASSES = array( Learnpress_Abilities::class, Elementor_Abilities::class, Breakdance_Abilities::class, Latepoint_Abilities::class, Fluentform_Abilities::class, Formidable_Abilities::class, Sureforms_Abilities::class, Spectra_Blocks_Abilities::class, Gravityforms_Abilities::class, Bricks_Abilities::class, Oxygen_Abilities::class, Wpcode_Abilities::class, Suredonation_Abilities::class );
+    const CLASSES = array( Learnpress_Abilities::class, Elementor_Abilities::class, Breakdance_Abilities::class, Latepoint_Abilities::class, Fluentform_Abilities::class, Formidable_Abilities::class, Sureforms_Abilities::class, Spectra_Blocks_Abilities::class, Gravityforms_Abilities::class, Bricks_Abilities::class, Oxygen_Abilities::class, Wpcode_Abilities::class, Suredonation_Abilities::class, Surerank_Abilities::class, Siteseo_Abilities::class, Mailpoet_Abilities::class, Fluentcrm_Abilities::class, Acpt_Abilities::class );
 
     const PREFIXES = array(
         'learnpress/'       => Learnpress_Abilities::class,
@@ -30,6 +30,15 @@ abstract class Vendor_Abilities {
         'oxygen/'           => Oxygen_Abilities::class,
         'wpcode/'           => Wpcode_Abilities::class,
         'suredonation/'     => Suredonation_Abilities::class,
+        'surerank/'         => Surerank_Abilities::class,
+        'siteseo-posts/'    => Siteseo_Abilities::class,
+        'siteseo-settings/' => Siteseo_Abilities::class,
+        'siteseo-audit/'    => Siteseo_Abilities::class,
+        'siteseo-sitemap/'  => Siteseo_Abilities::class,
+        'mailpoet/'         => Mailpoet_Abilities::class,
+        'fluent-crm/'       => Fluentcrm_Abilities::class,
+        'acpt/'             => Acpt_Abilities::class,
+        'wp-recipe-maker/'  => Wprm_Abilities::class,
     );
 
     const NEEDS = array(
@@ -47,11 +56,16 @@ abstract class Vendor_Abilities {
         'oxygen'         => array( 'oxygen', 'BREAKDANCE_MODE' ),
         'wpcode'         => array( 'class', 'WPCode_Abilities_API' ),
         'suredonation'   => array( 'class', 'SureDonation\\Inc\\Abilities\\Runtime' ),
+        'surerank'       => array( 'class', 'SureRank\\Inc\\Abilities\\Abilities_Registrar' ),
+        'siteseo'        => array( 'class', 'SiteSEO\\AbilitiesRegister' ),
+        'mailpoet'       => array( 'class', 'MailPoet\\Abilities\\CreateNewsletterDraftAbility' ),
+        'fluentcrm'      => array( 'class', 'FluentCrm\\App\\Modules\\MCP\\MCPInit' ),
+        'acpt'           => array( 'class', 'ACPT\\Integrations\\AbilitiesAPI\\ACPT_AbilitiesAPI' ),
     );
 
     const TICKS_SETTLED_OPTION = 'easy_mcp_ai_vendor_ability_ticks_settled';
 
-    const TICKS_SETTLED_VERSION = 11;
+    const TICKS_SETTLED_VERSION = 17;
 
     const SETTLED_IN = 1;
 
@@ -63,6 +77,32 @@ abstract class Vendor_Abilities {
 
     public static function serve( bool $ours = true ): void {
         self::$ours = $ours;
+        \remove_filter( 'wp_register_ability_args', array( self::class, 'readable_schemas' ), PHP_INT_MAX );
+        if ( $ours ) {
+            \add_filter( 'wp_register_ability_args', array( self::class, 'readable_schemas' ), PHP_INT_MAX );
+        }
+    }
+
+    public static function readable_schemas( $args ) {
+        foreach ( array( 'input_schema', 'output_schema' ) as $key ) {
+            if ( is_array( $args ) && isset( $args[ $key ] ) ) {
+                $args[ $key ] = self::readable_schema( $args[ $key ] );
+            }
+        }
+        return $args;
+    }
+
+    public static function readable_schema( $schema ) {
+        return is_array( $schema ) && self::holds_object( $schema ) ? \Easy_MCP_AI\Tools\Ability_Schema::as_arrays( $schema ) : $schema;
+    }
+
+    private static function holds_object( array $value ): bool {
+        foreach ( $value as $part ) {
+            if ( $part instanceof \stdClass || ( is_array( $part ) && self::holds_object( $part ) ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static function may_register( string $registration ): bool {
@@ -121,7 +161,17 @@ abstract class Vendor_Abilities {
 
     public static function capability_of( string $slug ): ?string {
         $class = self::class_of( $slug );
-        return null !== $class && '' !== $class::CAPABILITY ? $class::CAPABILITY : null;
+        $cap   = null === $class ? '' : $class::capability_for( $slug );
+        return '' !== $cap ? $cap : null;
+    }
+
+    public static function capability_for( string $slug ): string {
+        return static::CAPABILITY;
+    }
+
+    public static function registered_by_plugin( string $slug ): bool {
+        $class = self::class_of( $slug );
+        return null !== $class && $class::always_registered( $slug );
     }
 
     public static function settle_ticks(): void {
@@ -197,6 +247,10 @@ abstract class Vendor_Abilities {
 
     public static function always_registered( string $slug ): bool {
         return in_array( $slug, static::ALWAYS_REGISTERED, true );
+    }
+
+    public static function namespaces(): array {
+        return array( static::PREFIX );
     }
 
     protected static function any_registered(): bool {

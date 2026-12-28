@@ -1,8 +1,10 @@
 <?php
 namespace Easy_MCP_AI\Tools\Menus;
 
+use Easy_MCP_AI\MCP\Detailed_Runtime_Error;
 use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\CPT\Status_Taxonomy;
+use Easy_MCP_AI\Tools\Meta\Update_Post_Meta;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -45,7 +47,7 @@ class Update_Menu_Item extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates a menu item; only the fields you send change. Required: `item_id`, the menu item\'s own ID from `wp_list_menu_items` (not the linked post or term ID). `position` sets only this item\'s menu_order and moves no other item, so it can share a place with one; to move items, use `wp_reorder_menu_items`. To re-link the item, send `object_type`, `object` and `object_id` together. Returns the saved item { id, title, url, status, parent, menu_order, target, classes, description, type, object, object_id, menus, attr_title } and `changed`: false when nothing differed (WordPress still re-saves it, so its modified date moves). A same-tab `target` reads back as "", not "_self".';
+        return 'Updates a menu item; only the fields you send change. Required: `item_id`, the menu item\'s own ID from `wp_list_menu_items` (not the linked post or term ID). `position` sets only this item\'s menu_order and moves no other item, so it can share a place with one; to move items, use `wp_reorder_menu_items`. `meta` sets the fields a theme or plugin stores on the item, such as its mega-menu settings; sent alone, only they are written. To re-link the item, send `object_type`, `object` and `object_id` together. Returns the saved item { id, title, url, status, parent, menu_order, target, classes, description, type, object, object_id, menus, attr_title }, `meta` with the saved keys when you sent it, and `changed`: false when nothing differed (an item whose own fields you sent is still saved again, so its modified date moves). A same-tab `target` reads back as "", not "_self".';
     }
 
     public function get_category() {
@@ -123,6 +125,10 @@ class Update_Menu_Item extends Base_Tool {
                     'type'        => 'integer',
                     'description' => 'When re-linking, the database ID of the object this item points to, usually with `object_type` and `object` (the stored ones apply where they are not sent). For a post_type item it must be a post of that post type, for a taxonomy item a term of that taxonomy. A custom link or a post type archive never reads it, so a new one is refused there.',
                 ),
+                'meta'      => array(
+                    'type'        => 'object',
+                    'description' => 'Fields a theme or plugin stores on the item, meta key to value, e.g. {"_menu_item_block": "12"}. An array or object replaces the whole stored value; one nothing registers, or such a key starting with _, needs manage_options. WordPress\'s own keys (_menu_item_url) are set by the other arguments. A key this tool refuses changes nothing; one another plugin stops is in `ignored_keys`, the rest saved.',
+                ),
             ),
             'required'   => array( 'item_id' ),
         );
@@ -138,6 +144,43 @@ class Update_Menu_Item extends Base_Tool {
 
         self::refuse_unlinked_object_id( $arguments, $before, $item_id );
 
+        $meta  = isset( $arguments['meta'] ) ? $this->parse_json_param( $arguments['meta'], 'meta' ) : array();
+        $sent  = array_filter(
+            array_intersect_key( $arguments, self::UPDATE_FIELDS ),
+            static function ( $value ): bool {
+                return null !== $value;
+            }
+        );
+        $saves = ! isset( $arguments['meta'] ) || array() !== $sent;
+        if ( array() !== $meta ) {
+            ( new Update_Post_Meta() )->refuse_unsaved_menu_item_meta( $item_id, $meta );
+        }
+        $result = self::item_result( $saves ? $this->save_fields( $item_id, $arguments, $before ) : $before, $before );
+        return array() === $meta ? $result : self::with_meta( $result, $item_id, $meta, $saves );
+    }
+
+    private static function with_meta( array $result, int $item_id, array $meta, bool $saved ): array {
+        $before = get_post_meta( $item_id );
+        try {
+            $written = ( new Update_Post_Meta() )->execute(
+                array(
+                    'post_id'   => $item_id,
+                    'post_type' => 'menu-items',
+                    'meta'      => $meta,
+                )
+            );
+        } catch ( \InvalidArgumentException | \RuntimeException $e ) {
+            if ( ! $saved ) {
+                throw $e;
+            }
+            throw Detailed_Runtime_Error::fitted( sprintf( 'The fields of menu item %1$d were saved, but saving its meta failed: %2$s', $item_id, Detailed_Runtime_Error::whole_text( $e ) ), $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        $result['meta']    = $written['updated_meta'];
+        $result['changed'] = $result['changed'] || get_post_meta( $item_id ) !== $before;
+        return array_intersect_key( $written, array_flip( array( 'ignored_keys', 'notice' ) ) ) + $result;
+    }
+
+    private function save_fields( int $item_id, array $arguments, array $before ): array {
         $request = new \WP_REST_Request( 'POST', '/wp/v2/menu-items/' . $item_id );
         foreach ( self::UPDATE_FIELDS as $argument => list( $param, $kind ) ) {
             if ( isset( $arguments[ $argument ] ) ) {
@@ -180,7 +223,7 @@ class Update_Menu_Item extends Base_Tool {
         }
 
         $data = $response->get_data();
-        return self::item_result( is_array( $data ) ? $data : array(), $before );
+        return is_array( $data ) ? $data : array();
     }
 
     private static function item_result( array $data, array $before ): array {

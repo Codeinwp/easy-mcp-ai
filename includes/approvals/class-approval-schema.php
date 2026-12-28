@@ -6,9 +6,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Approval_Schema {
-    const DB_VERSION  = '1.2.0';
+    const DB_VERSION  = '1.3.0';
 
-    const REQUIRED_COLUMNS = array( 'client_protocol', 'client_capabilities', 'details' );
+    const GRANTS_VERSION = '1.3.0';
+
+    const REQUIRED_COLUMNS = array( 'client_protocol', 'client_capabilities', 'details', 'grant_id', 'grant_shape', 'grant_until', 'grant_uses' );
     const OPTION_NAME = 'easy_mcp_ai_approvals_db_version';
     const TABLE       = 'easy_mcp_ai_approvals';
 
@@ -26,6 +28,10 @@ class Approval_Schema {
             self::DB_VERSION,
             \version_compare( (string) \get_option( self::OPTION_NAME, '0' ), self::DB_VERSION, '>=' )
         );
+    }
+
+    public static function grants_ready(): bool {
+        return \version_compare( (string) \get_option( self::OPTION_NAME, '0' ), self::GRANTS_VERSION, '>=' );
     }
 
     public static function table_name() {
@@ -67,6 +73,10 @@ class Approval_Schema {
             created_at datetime NOT NULL,
             expires_at datetime NOT NULL,
             consumed_at datetime DEFAULT NULL,
+            grant_id varchar(36) DEFAULT NULL,
+            grant_shape text DEFAULT NULL,
+            grant_until datetime DEFAULT NULL,
+            grant_uses smallint(5) unsigned NOT NULL DEFAULT 0,
             PRIMARY KEY (id),
             UNIQUE KEY approval_id (approval_id),
             KEY status_expires (status, expires_at),

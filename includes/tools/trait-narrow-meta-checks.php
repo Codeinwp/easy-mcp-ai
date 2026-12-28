@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Tools;
 
+use Easy_MCP_AI\MCP\New_Item_Guard;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -26,15 +28,9 @@ trait Narrow_Meta_Checks {
                 continue;
             }
 
-            if ( ! $args['single'] && is_array( $value ) && count( array_filter( $value, 'is_null' ) ) ) {
-                $error->add( 'rest_invalid_stored_value', self::invalid_stored_value( $name ), array( 'status' => 500 ) );
-                continue;
-            }
-
-            $valid = rest_validate_value_from_schema( $value, $args['schema'], 'meta.' . $name );
-            if ( is_wp_error( $valid ) ) {
-                $valid->add_data( array( 'status' => 400 ) );
-                $error->merge_from( $valid );
+            $invalid = New_Item_Guard::value_error( $args, $value );
+            if ( null !== $invalid ) {
+                $error->merge_from( $invalid );
                 continue;
             }
 

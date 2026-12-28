@@ -42,8 +42,10 @@ class Change_Log_Repository {
         );
         $row = array_merge( $defaults, $row );
 
-        if ( isset( $row['object_id'] ) && is_string( $row['object_id'] ) ) {
-            $row['object_id'] = mb_substr( $row['object_id'], 0, 191 );
+        foreach ( array( 'object_id' => 191, 'object_subtype' => 64 ) as $field => $length ) {
+            if ( isset( $row[ $field ] ) && is_string( $row[ $field ] ) ) {
+                $row[ $field ] = mb_substr( $row[ $field ], 0, $length, 'UTF-8' );
+            }
         }
 
         foreach ( array( 'before_value', 'after_value', 'changed_fields' ) as $field ) {
@@ -98,6 +100,17 @@ class Change_Log_Repository {
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; row read with prepared placeholder.
         $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", (int) $id ), ARRAY_A );
         return is_array( $row ) ? Change_Redactor::redact_retained_row( $row ) : $row;
+    }
+
+    public function first_change_after( string $object_type, string $object_id, int $after ): ?array {
+        global $wpdb;
+        $table = $this->table();
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table; every value is a placeholder.
+        $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE object_type = %s AND object_id = %s AND id > %d ORDER BY id ASC LIMIT 1", $object_type, $object_id, $after ), ARRAY_A );
+        if ( ! is_array( $row ) && '' !== (string) $wpdb->last_error ) {
+            throw new \RuntimeException( 'The change history could not be read.' );
+        }
+        return is_array( $row ) ? Change_Redactor::redact_retained_row( $row ) : null;
     }
 
     public function query( array $filters, $limit = 50, $offset = 0, $columns = null ) {

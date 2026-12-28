@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 return array(
     'Easy_MCP_AI\\Tools\\Meta\\Get_Post_Meta' => array(
-        'description' => 'Gets REST-API-visible meta fields for a post. Only meta fields registered with show_in_rest are returned. Optional `key` parameter filters to a single meta key and returns { post_id, key, value }; omit it to receive all meta. Optional `post_type` (REST base, default `posts`) lets this tool also operate on pages or any custom post type, not just posts.',
+        'description' => 'Gets REST-API-visible meta fields for a post. Only meta fields registered with show_in_rest are returned. Optional `key` parameter filters to a single meta key and returns { post_id, key, value }, with a `notice` when the key is not in the REST meta; omit it to receive all meta. Optional `post_type` (REST base, default `posts`) lets this tool also operate on pages or any custom post type, not just posts, including one without "custom-fields" support and one hidden from the REST API that the CPT tools open (by its slug).',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(

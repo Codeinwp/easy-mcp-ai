@@ -269,7 +269,7 @@ final class Credential_Options {
         if ( ( is_array( $data ) || is_object( $data ) ) && $depth >= Scrub_Bounds::MAX_DEPTH ) {
             return array( self::MASK, 1 );
         }
-        if ( is_array( $data ) || $data instanceof \stdClass ) {
+        if ( is_array( $data ) || ( is_object( $data ) && Scrub_Bounds::is_plain_object( $data ) ) ) {
             $count   = 0;
             $changes = array();
             foreach ( $data as $key => $item ) {
@@ -282,8 +282,7 @@ final class Credential_Options {
             return array( Scrub_Bounds::rebuilt( $data, $changes ), $count );
         }
         if ( is_object( $data ) ) {
-            $encoded = function_exists( 'wp_json_encode' ) ? \wp_json_encode( $data ) : json_encode( $data );
-            list( $masked, $count ) = self::masked_values( is_string( $encoded ) ? json_decode( $encoded ) : null, $values, $depth );
+            list( $masked, $count ) = self::masked_values( Scrub_Bounds::json_form( $data ), $values, $depth );
             return $count > 0 ? array( $masked, $count ) : array( $data, 0 );
         }
         return array( $data, 0 );

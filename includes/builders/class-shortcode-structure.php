@@ -16,9 +16,12 @@ final class Shortcode_Structure {
 
     private $rules;
 
-    public function __construct( Shortcode_Adapter $adapter, Structure_Rules $rules ) {
-        $this->adapter = $adapter;
-        $this->rules   = $rules;
+    private $unfiltered;
+
+    public function __construct( Shortcode_Adapter $adapter, Structure_Rules $rules, bool $unfiltered ) {
+        $this->adapter    = $adapter;
+        $this->rules      = $rules;
+        $this->unfiltered = $unfiltered;
     }
 
     public function apply( string $content, array $op, Shortcode_Marks $marks, int $number ) {
@@ -51,6 +54,10 @@ final class Shortcode_Structure {
         $fixed = Shortcode_Tree::TEXT === $item['tag'] ? null : $this->rules->fixed_refusal( $item['tag'] );
         if ( null !== $fixed ) {
             return sprintf( 'element "%s" (%s): %s', $key, $item['tag'], $fixed );
+        }
+        $access = Shortcode_Tree::TEXT === $item['tag'] ? null : $this->adapter->structure_access_refusal( $name, $item['tag'] );
+        if ( null !== $access ) {
+            return sprintf( 'element "%s" (%s): %s', $key, $item['tag'], $access );
         }
         if ( 'remove' === $name ) {
             return $this->remove( $content, $items, $found, $key, $marks, $number );
@@ -101,7 +108,11 @@ final class Shortcode_Structure {
     }
 
     private function remove( string $content, array $items, array $found, string $key, Shortcode_Marks $marks, int $number ) {
-        $item = $found['path'][ count( $found['path'] ) - 1 ];
+        $item  = $found['path'][ count( $found['path'] ) - 1 ];
+        $leave = Shortcode_Tree::TEXT === $item['tag'] ? null : $this->rules->leave_refusal( $item, array_slice( $found['path'], 0, -1 ), null );
+        if ( null !== $leave ) {
+            return sprintf( 'element "%s" (%s): %s', $key, $item['tag'], $leave );
+        }
         $span = $this->span( $content, $item, $key );
         if ( is_string( $span ) ) {
             return $span;
@@ -133,7 +144,7 @@ final class Shortcode_Structure {
         if ( is_string( $span ) ) {
             return $span;
         }
-        $copy  = $this->without_copy_drops( substr( $content, $span[0], $span[1] ) );
+        $copy  = $this->with_copy_changes( substr( $content, $span[0], $span[1] ) );
         $at    = $span[0] + $span[1];
         $next  = substr_replace( $content, $copy, $at, 0 );
         $parts = $this->adapter->layout_items( $copy );
@@ -201,6 +212,11 @@ final class Shortcode_Structure {
         if ( null !== $refusal ) {
             return $refusal;
         }
+        $target = self::parent_key( $place['chain'], $marks );
+        $leave  = $target === $source ? null : $this->rules->leave_refusal( $item, array_slice( $found['path'], 0, -1 ), $place['chain'] );
+        if ( null !== $leave ) {
+            return sprintf( 'element "%s" (%s): %s', $key, $item['tag'], $leave );
+        }
         $renamed = $this->renamed( $block, $place['chain'], $carried );
         if ( is_string( $renamed ) ) {
             return $renamed;
@@ -213,7 +229,6 @@ final class Shortcode_Structure {
         }
         $marks->pasted( $place['at'], strlen( $renamed['text'] ), $renamed['carried'] );
         $applied = self::applied( $next, 'move', $key, $parts[0]['tag'], $next !== $content, $key, null, $source );
-        $target  = self::parent_key( $place['chain'], $marks );
         if ( null !== $target && ! in_array( $target, $applied['parents'], true ) ) {
             $applied['parents'][] = $target;
         }
@@ -225,8 +240,13 @@ final class Shortcode_Structure {
         if ( '' === $type || $this->rules->base_tag( $type ) !== $type || null === $this->adapter->element_fields( $type ) || ! $this->rules->insertable( $type ) ) {
             return sprintf( '`element_type` "%s" is not an element insert writes; give a type%s%s.', $type, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' ) ? ' wp_list_layout_elements lists' : '', 'ux_text' === $type ? ' (not ux_text: UX Builder stores text as plain HTML)' : '' );
         }
-        if ( null !== $this->adapter->element_refusal( $type ) ) {
-            return sprintf( 'a %s holds code (HTML or script), which insert never creates; add it in the builder.', $type );
+        $refusal = $this->adapter->structure_access_refusal( 'insert', $type );
+        if ( null !== $refusal ) {
+            return $refusal;
+        }
+        $refusal = $this->unwritten( $type );
+        if ( null !== $refusal ) {
+            return sprintf( 'insert does not add a %s: %s', $type, $refusal );
         }
         $follow = $this->follow( $op, $type );
         if ( is_string( $follow ) ) {
@@ -257,6 +277,12 @@ final class Shortcode_Structure {
         $block = $this->rules->markup( $tag['text'], Shortcode_Editor::set_attributes( '', $this->rules->always_saved( $type, array() === $chain ? '' : (string) $chain[ count( $chain ) - 1 ]['tag'] ) ) );
         $next  = substr_replace( $content, $block, $place['at'], 0 );
         $parts = $this->adapter->layout_items( $block );
+        foreach ( $this->inner_tags( $parts[0], true ) as $inner ) {
+            $refusal = $this->unwritten( $inner );
+            if ( null !== $refusal ) {
+                return sprintf( 'insert does not add a %s, which comes with a %s: %s', $type, $inner, $refusal );
+            }
+        }
         $check = $this->check( $next, self::with( $items, self::indexes( $place['address'] ), $parts, $place['at'] ) );
         if ( null !== $check ) {
             return $check;
@@ -495,8 +521,9 @@ final class Shortcode_Structure {
 
     private function copy_refusal( array $item, string $key ): ?string {
         foreach ( array_merge( array( $item['tag'] ), $this->inner_tags( $item, true ) ) as $tag ) {
-            if ( null !== $this->adapter->element_refusal( $tag ) ) {
-                return sprintf( 'element "%s" %s a %s, which holds code (HTML or script); duplicate never creates code, so copy it in the builder.', $key, $tag === $item['tag'] ? 'is' : 'holds', $tag );
+            $refusal = $this->unwritten( $tag );
+            if ( null !== $refusal ) {
+                return sprintf( 'element "%s" %s a %s, which duplicate does not copy: %s', $key, $tag === $item['tag'] ? 'is' : 'holds', $tag, $refusal );
             }
         }
         $holder = $this->stray_text_holder( $item );
@@ -504,6 +531,16 @@ final class Shortcode_Structure {
             return sprintf( 'element "%s" holds text directly inside a %s: %s Remove that text first.', $key, $holder['tag'], $holder['reason'] );
         }
         return null;
+    }
+
+    private function unwritten( string $tag ): ?string {
+        if ( $this->adapter->is_unwritten_code( $tag ) ) {
+            return 'it holds code (HTML or script), which these operations never create; do it in the builder.';
+        }
+        if ( ! $this->unfiltered && $this->adapter->writes_code( $tag ) ) {
+            return 'it holds code (HTML or script), which only an account that may post unfiltered HTML can add.';
+        }
+        return $this->adapter->element_refusal( $tag );
     }
 
     private function stray_text_holder( array $item ): ?array {
@@ -562,7 +599,7 @@ final class Shortcode_Structure {
 
     private function tag_at( string $tag, array $ancestors ): array {
         $name = $this->rules->tag_at( $tag, $ancestors );
-        if ( $name !== $tag && ! shortcode_exists( $name ) ) {
+        if ( $name !== $tag && ! $this->adapter->registers( $name ) ) {
             return array(
                 'ok'   => false,
                 'text' => sprintf( 'a %s there would be written as [%s], which %s does not register, so the page would print it as text.', $this->rules->base_tag( $tag ), $name, $this->adapter->label() ),
@@ -624,9 +661,9 @@ final class Shortcode_Structure {
         return $renames;
     }
 
-    private function without_copy_drops( string $block ): string {
+    private function with_copy_changes( string $block ): string {
         $edits = array();
-        $this->collect_copy_drops( $this->adapter->layout_items( $block ), $edits );
+        $this->collect_copy_changes( $this->adapter->layout_items( $block ), $edits );
         krsort( $edits );
         foreach ( $edits as $at => $edit ) {
             $block = substr_replace( $block, $edit[1], $at, $edit[0] );
@@ -634,17 +671,17 @@ final class Shortcode_Structure {
         return $block;
     }
 
-    private function collect_copy_drops( array $items, array &$edits ): void {
+    private function collect_copy_changes( array $items, array &$edits ): void {
         foreach ( $items as $item ) {
             if ( Shortcode_Tree::TEXT === $item['tag'] ) {
                 continue;
             }
-            $raw = Shortcode_Editor::set_attributes( $item['atts_raw'], array_fill_keys( $this->rules->copy_drops(), null ) );
+            $raw = Shortcode_Editor::set_attributes( $item['atts_raw'], $this->rules->copy_changes( $item['tag'] ) );
             if ( $raw !== $item['atts_raw'] ) {
                 $edits[ $item['atts_at'] ] = array( strlen( $item['atts_raw'] ), $raw );
             }
             if ( $this->rules->holds_elements( $item['tag'] ) ) {
-                $this->collect_copy_drops( $item['children'], $edits );
+                $this->collect_copy_changes( $item['children'], $edits );
             }
         }
     }

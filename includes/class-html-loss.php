@@ -120,13 +120,13 @@ final class Html_Loss {
     public static function reason(): string {
         $cause = \Easy_MCP_AI\MCP\Blocked_Capability::cause( 'unfiltered_html' );
         return null === $cause
-            ? 'WordPress filters the HTML of an account without the unfiltered_html capability, and yours does not have it'
+            ? sprintf( 'WordPress filters the HTML of an account without the unfiltered_html capability, and %s does not have it', \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( 'unfiltered_html', 'yours' ) )
             : 'WordPress filters the HTML of an account without the unfiltered_html capability, which ' . $cause;
     }
 
     public static function short_reason(): string {
         if ( null === \Easy_MCP_AI\MCP\Blocked_Capability::cause( 'unfiltered_html' ) ) {
-            return 'your account lacks the unfiltered_html capability';
+            return \Easy_MCP_AI\Auth\Role_Ceiling::who_lacks( 'unfiltered_html', 'your account' ) . ' lacks the unfiltered_html capability';
         }
         return \defined( 'DISALLOW_UNFILTERED_HTML' ) && \DISALLOW_UNFILTERED_HTML
             ? 'DISALLOW_UNFILTERED_HTML denies unfiltered_html to every account'

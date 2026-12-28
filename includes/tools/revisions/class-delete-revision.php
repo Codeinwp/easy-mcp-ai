@@ -68,6 +68,7 @@ class Delete_Revision extends Base_Tool {
 
     private function delete_revision( int $post_id, int $revision_id ): array {
         $route = $this->post_rest_route( $post_id ) . '/revisions/' . $revision_id;
+        Unrevisioned_Post::refuse( $post_id );
 
         $revision = get_post( $revision_id );
         if ( $revision && 'revision' === $revision->post_type && (int) $revision->post_parent === $post_id

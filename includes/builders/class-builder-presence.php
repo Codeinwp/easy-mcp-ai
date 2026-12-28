@@ -15,6 +15,8 @@ final class Builder_Presence {
         'oxygen_classic' => Oxygen_Classic_Adapter::class,
         'bricks'         => Bricks_Adapter::class,
         'brizy'          => Brizy_Adapter::class,
+        'themify'        => Themify_Adapter::class,
+        'cornerstone'    => Cornerstone_Adapter::class,
         'divi5'          => Divi5_Adapter::class,
         'divi4'          => Divi4_Adapter::class,
         'wpbakery'       => WPBakery_Adapter::class,
@@ -28,6 +30,8 @@ final class Builder_Presence {
         'oxygen_classic' => array( '_ct_builder_json', '_ct_builder_shortcodes' ),
         'bricks'         => array( '_bricks_page_content_2', '_bricks_page_header_2', '_bricks_page_footer_2', '_bricks_page_settings' ),
         'brizy'          => array( 'brizy', 'brizy-compiled-sections', 'brizy_data_version' ),
+        'themify'        => array( '_themify_builder_settings_json', '_themify_builder_settings' ),
+        'cornerstone'    => array( '_cornerstone_data', '_cornerstone_settings' ),
     );
 
     public static function of( string $id ): bool {
@@ -44,6 +48,10 @@ final class Builder_Presence {
                 return defined( 'BRICKS_VERSION' ) && class_exists( '\\Bricks\\Database' );
             case 'brizy':
                 return defined( 'BRIZY_VERSION' ) && class_exists( '\\Brizy_Editor_Post' );
+            case 'themify':
+                return defined( 'THEMIFY_VERSION' ) && class_exists( '\\ThemifyBuilder_Data_Manager' );
+            case 'cornerstone':
+                return defined( 'CS_VERSION' ) && class_exists( '\\Themeco\\Cornerstone\\Documents\\Document' );
             case 'divi5':
                 return function_exists( 'et_builder_d5_enabled' ) && (bool) et_builder_d5_enabled();
             case 'divi4':

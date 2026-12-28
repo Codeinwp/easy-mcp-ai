@@ -12,7 +12,7 @@ final class Avada_Megamenu_Fields extends Compat_Shim {
 
     const ID = 'avada-megamenu-fields';
 
-    const TOOLS = array( 'wp_create_menu_item', 'wp_delete_menu_item', 'wp_reorder_menu_items', 'wp_update_menu_item', 'wp_rest_write', 'wp_update_cpt_item' );
+    const TOOLS = Menu_Item_Theme_Fields::TOOLS;
 
     const HOOK = 'wp_update_nav_menu_item';
 

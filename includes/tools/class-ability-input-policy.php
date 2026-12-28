@@ -18,6 +18,7 @@ class Ability_Input_Policy {
         'meta-box/update-post-type' => array( 'settings.register_meta_box_cb', 'settings.rest_controller_class' ),
         'meta-box/create-taxonomy'  => array( 'settings.meta_box_cb', 'settings.meta_box_sanitize_cb', 'settings.update_count_callback', 'settings.rest_controller_class' ),
         'meta-box/update-taxonomy'  => array( 'settings.meta_box_cb', 'settings.meta_box_sanitize_cb', 'settings.update_count_callback', 'settings.rest_controller_class' ),
+        'acpt/save-taxonomy'        => array( 'settings.rest_controller_class' ),
     );
 
     const ITEM_IDS = array(
@@ -30,6 +31,10 @@ class Ability_Input_Policy {
         'meta-box/create-taxonomy'  => 'taxonomy',
         'meta-box/update-taxonomy'  => 'taxonomy',
     );
+
+    const ROCKET_SETTER = 'wp-rocket/set-option';
+
+    const ELEMENTOR_SITE_PARTS = 'elementor/manage-site-parts';
 
     public static function applies_to( $slug ) {
         return isset( self::REFUSED_PATHS[ $slug ] ) || isset( self::SLUG_GUARDED[ $slug ] );
@@ -73,6 +78,16 @@ class Ability_Input_Policy {
                 'taxonomy' === $kind ? 'taxonomy' : 'post type'
             );
         }
+        $saves = self::is_surerank( $slug ) ? \Easy_MCP_AI\Compat\Surerank_Replies::describe( $slug ) : '';
+        if ( '' !== $saves ) {
+            $parts[] = $saves;
+        }
+        if ( self::ROCKET_SETTER === $slug ) {
+            $parts[] = \Easy_MCP_AI\Compat\Wp_Rocket_Replies::describe();
+        }
+        if ( self::ELEMENTOR_SITE_PARTS === $slug ) {
+            $parts[] = \Easy_MCP_AI\Compat\Elementor_Bulk_Replies::RULE;
+        }
         return implode( ' ', $parts );
     }
 
@@ -94,7 +109,23 @@ class Ability_Input_Policy {
             return self::item_id_violation( self::ITEM_IDS[ $slug ], $arguments );
         }
 
+        if ( self::is_surerank( $slug ) ) {
+            return \Easy_MCP_AI\Compat\Surerank_Replies::input_refusal( $slug, $arguments );
+        }
+
+        if ( self::ROCKET_SETTER === $slug ) {
+            return \Easy_MCP_AI\Compat\Wp_Rocket_Replies::input_refusal( $arguments );
+        }
+
+        if ( self::ELEMENTOR_SITE_PARTS === $slug ) {
+            return \Easy_MCP_AI\Compat\Elementor_Bulk_Replies::input_refusal( $arguments['operations'] ?? null );
+        }
+
         return null;
+    }
+
+    private static function is_surerank( $slug ): bool {
+        return is_string( $slug ) && 0 === strpos( $slug, 'surerank/' );
     }
 
     private static function item_id_violation( array $rule, array $arguments ): ?string {

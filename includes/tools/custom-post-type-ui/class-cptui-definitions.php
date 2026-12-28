@@ -168,7 +168,7 @@ final class Cptui_Definitions {
         'show_ui'              => 'Has admin screens.',
         'show_in_nav_menus'    => 'Selectable in Appearance > Menus.',
         'delete_with_user'     => 'Delete a user\'s items with the user.',
-        'show_in_rest'         => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a public post type that has admin screens.',
+        'show_in_rest'         => 'Shown in the REST API and the block editor. Off, the CPT tools still reach a post type that has admin screens.',
         'has_archive'          => 'Has an archive page.',
         'exclude_from_search'  => 'Left out of front-end search.',
         'hierarchical'         => 'Items can have parents.',

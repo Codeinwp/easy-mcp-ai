@@ -60,6 +60,41 @@ final class Builder_Registry {
         return null;
     }
 
+    public static function builder_off( object $post ): ?string {
+        $divi4 = self::get( 'divi4' );
+        return $divi4 instanceof Divi4_Adapter ? $divi4->builder_off( $post ) : null;
+    }
+
+    public static function layout_in_content( object $post ): ?Layout_Adapter {
+        foreach ( self::present() as $adapter ) {
+            if ( $adapter->content_holds_layout( $post ) ) {
+                return $adapter;
+            }
+        }
+        return null;
+    }
+
+    public static function unread_layout( object $post ): ?string {
+        $adapter = self::layout_in_content( $post );
+        return null === $adapter ? null : sprintf( 'The content of post %1$d is a %2$s layout (a header, footer, template or component), which is not read or edited here. Change it in %2$s itself, never by editing its content as text.', (int) $post->ID, $adapter->label() );
+    }
+
+    public static function starters(): array {
+        return array_values(
+            array_filter(
+                self::present(),
+                static function ( Layout_Adapter $adapter ): bool {
+                    return $adapter instanceof Layout_Starter;
+                }
+            )
+        );
+    }
+
+    public static function start_version( object $post ): string {
+        $starters = self::starters();
+        return array() === $starters ? Layout_Adapter::unbuilt_version( $post ) : $starters[0]->start_version( $post );
+    }
+
     public static function access_refusal( object $post, array $restored, ?object $revision = null ): ?string {
         if ( ! self::any_present() ) {
             return null;
@@ -80,6 +115,29 @@ final class Builder_Registry {
             }
         }
         return null;
+    }
+
+    public static function restore_refusal( object $post, int $revision_id ): ?string {
+        $owner = self::for_post( $post );
+        foreach ( self::present() as $adapter ) {
+            $refusal = $adapter === $owner || $adapter->restores_with_revision() ? $adapter->restore_refusal( $post, $revision_id ) : null;
+            if ( null !== $refusal ) {
+                return $refusal;
+            }
+        }
+        return null;
+    }
+
+    public static function restore_layout( object $post, int $revision_id, ?callable $still_held ): ?array {
+        $owner = self::for_post( $post );
+        $reply = null;
+        foreach ( self::present() as $adapter ) {
+            $layout = $adapter === $owner || $adapter->restores_with_revision() ? $adapter->restore_layout( $post, $revision_id, $still_held ) : null;
+            if ( null !== $layout && ( null === $reply || ( $reply['restored'] && ! $layout['restored'] ) ) ) {
+                $reply = array( 'builder' => $adapter->id() ) + $layout;
+            }
+        }
+        return $reply;
     }
 
     public static function layout_write_refusal( ?object $post, array $meta ): ?string {

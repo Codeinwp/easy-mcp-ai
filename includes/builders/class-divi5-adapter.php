@@ -8,9 +8,11 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-final class Divi5_Adapter extends Layout_Adapter {
+final class Divi5_Adapter extends Layout_Adapter implements Layout_Starter {
 
     const TESTED_VERSIONS = array( '5.18.1', '5.19.1', '5.20.1' );
+
+    const EMPTY_LAYOUT = '<!-- wp:' . Divi5_Tree::PLACEHOLDER . ' --><!-- /wp:' . Divi5_Tree::PLACEHOLDER . ' -->';
 
     const DIVI5_KEY = '_et_pb_use_divi_5';
 
@@ -85,15 +87,16 @@ final class Divi5_Adapter extends Layout_Adapter {
         return defined( 'ET_BUILDER_PRODUCT_VERSION' ) ? (string) constant( 'ET_BUILDER_PRODUCT_VERSION' ) : '';
     }
 
-    public static function is_divi5( object $post ): bool {
-        return 'on' === get_post_meta( (int) $post->ID, self::DIVI5_KEY, true ) || false !== strpos( (string) $post->post_content, '<!-- wp:divi/' );
+    public static function holds_blocks( string $content ): bool {
+        return false !== strpos( $content, '<!-- wp:divi/' ) && ! Divi4_Adapter::is_layout( $content );
     }
 
     public function owns( object $post ): bool {
-        if ( ! self::is_divi5( $post ) ) {
+        $content = (string) $post->post_content;
+        if ( Divi4_Adapter::is_layout( $content ) || ( 'on' !== get_post_meta( (int) $post->ID, self::DIVI5_KEY, true ) && ! self::holds_blocks( $content ) ) ) {
             return false;
         }
-        $tree = Divi5_Tree::parse( (string) $post->post_content );
+        $tree = Divi5_Tree::parse( $content );
         if ( null === $tree ) {
             return false;
         }
@@ -284,11 +287,88 @@ final class Divi5_Adapter extends Layout_Adapter {
     }
 
     public function edit( object $post, array $ops, bool $dry_run, ?callable $fence = null ): array {
-        $post_id = (int) $post->ID;
         $refusal = $this->edit_refusal( $post );
         if ( null !== $refusal ) {
             throw self::refusal( array( $refusal ) );
         }
+        return $this->save_plan( $post, (string) $post->post_content, $ops, $dry_run, $fence );
+    }
+
+    public function start_refusal( object $post ): ?string {
+        $post_id = (int) $post->ID;
+        if ( $this->owns( $post ) ) {
+            return sprintf( 'Post %d is already built with Divi 5; send the call without `start`.', $post_id );
+        }
+        $type = (string) $post->post_type;
+        if ( function_exists( 'et_builder_enabled_for_post_type' ) && ! et_builder_enabled_for_post_type( $type ) ) {
+            return sprintf( 'The Divi Builder is not enabled for the post type "%1$s" (Divi › Theme Options › Builder), so no Divi layout can be started on post %2$d.', $type, $post_id );
+        }
+        if ( 'product' === $type ) {
+            return sprintf( 'Divi starts a product page from a product layout of its own; open product %d in the Divi Builder once to start it there.', $post_id );
+        }
+        $status = (string) ( $post->post_status ?? '' );
+        if ( ! in_array( $status, self::START_STATUSES, true ) ) {
+            return self::start_status_refusal( $post_id, $status );
+        }
+        if ( ! in_array( trim( (string) $post->post_content ), array( '', self::EMPTY_LAYOUT ), true ) ) {
+            return sprintf( 'Post %d has content, which a Divi 5 layout would replace, so a layout is started only on an empty post. Start it on a new draft, or open this one in the Divi Builder.', $post_id );
+        }
+        $refusal = Divi5_Structure::version_refusal( $this->version() );
+        if ( null !== $refusal ) {
+            return 'No Divi 5 layout can be started here: ' . $refusal;
+        }
+        return $this->edit_refusal( $post ) ?? Divi_Access::start_refusal();
+    }
+
+    private static function start_status_refusal( int $post_id, string $status ): string {
+        return sprintf( 'Post %1$d is %2$s; a Divi 5 layout is started only on a draft, an auto-draft or a pending post, so visitors never see the page change in one call.', $post_id, '' === $status ? 'of no status' : $status );
+    }
+
+    public function start_version( object $post ): string {
+        return self::unbuilt_version( $post );
+    }
+
+    public function seed_nodes( object $post ): array {
+        unset( $post );
+        return array();
+    }
+
+    public function start_note(): string {
+        return 'a Divi 5 page. The layout starts empty, so the first op is an `insert` of a "divi/section" with `parent` "" (the page); with `columns` it brings a first row.';
+    }
+
+    public function start( object $post, array $ops, bool $dry_run, ?callable $fence = null ): array {
+        $refusal = $this->start_refusal( $post );
+        if ( null !== $refusal ) {
+            throw self::refusal( array( $refusal ) );
+        }
+        $outcome = $this->save_plan( $post, self::EMPTY_LAYOUT, $ops, $dry_run, $fence, true );
+        if ( $outcome['saved'] ) {
+            self::require_started( (int) $post->ID );
+        }
+        return $outcome;
+    }
+
+    private static function require_started( int $post_id ): void {
+        wp_cache_delete( $post_id, 'post_meta' );
+        wp_cache_delete( $post_id, 'posts' );
+        $missing = array();
+        foreach ( array( self::DIVI5_KEY, Divi4_Adapter::USE_BUILDER_KEY ) as $key ) {
+            if ( 'on' !== get_post_meta( $post_id, $key, true ) ) {
+                $missing[] = $key;
+            }
+        }
+        $post = get_post( $post_id );
+        if ( 'auto-draft' === ( $post->post_status ?? '' ) ) {
+            $missing[] = 'the status "draft" (it is still an auto-draft, which WordPress deletes after a week)';
+        }
+        if ( array() !== $missing ) {
+            throw new \RuntimeException( sprintf( 'The layout of post %1$d was saved, but the post did not become a Divi 5 page. Not stored: %2$s. Something stopped the write (a plugin filter or a database error). The post holds the layout now, so once that is fixed, edit it without `start`: every edit writes these again.', $post_id, implode( ', ', $missing ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+    }
+
+    private function save_plan( object $post, string $layout, array $ops, bool $dry_run, ?callable $fence, bool $starts = false ): array {
+        $post_id  = (int) $post->ID;
         $original = (string) $post->post_content;
         $editor   = new Divi5_Editor(
             new Divi5_Rules( $this->modules() ),
@@ -298,7 +378,7 @@ final class Divi5_Adapter extends Layout_Adapter {
             current_user_can( 'unfiltered_html' ),
             $this->version()
         );
-        $plan     = $editor->plan( $original, $ops );
+        $plan     = $editor->plan( $layout, $ops );
         if ( array() !== $plan['errors'] ) {
             throw self::refusal( $plan['errors'] );
         }
@@ -315,7 +395,7 @@ final class Divi5_Adapter extends Layout_Adapter {
             }
             $warnings[] = $open;
         }
-        $changed = $plan['content'] !== $original;
+        $changed = $plan['content'] !== $layout;
         $extra   = array() === $plan['parents'] ? array() : array( 'parents' => $this->parents( $plan['parents'], $editor, $plan['content'] ) );
         if ( $dry_run || ! $changed ) {
             return array(
@@ -332,16 +412,23 @@ final class Divi5_Adapter extends Layout_Adapter {
         if ( self::stored_content( $post_id ) !== $original ) {
             throw new \RuntimeException( sprintf( 'The layout of post %d changed while this edit was being prepared, so nothing was saved. Read it again%s and redo the edit.', $post_id, \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ? ' with wp_get_page_layout' : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        $saved = wp_update_post(
-            wp_slash(
-                array(
-                    'ID'            => $post_id,
-                    'post_content'  => $plan['content'],
-                    'page_template' => null,
-                )
-            ),
-            true
+        $update = array(
+            'ID'            => $post_id,
+            'post_content'  => $plan['content'],
+            'page_template' => null,
         );
+        $current = get_post( $post_id );
+        $status  = (string) ( $current->post_status ?? '' );
+        if ( $starts ) {
+            if ( ! in_array( $status, self::START_STATUSES, true ) ) {
+                throw self::refusal( array( self::start_status_refusal( $post_id, $status ) ) );
+            }
+            $update['post_status'] = $status;
+        }
+        if ( 'auto-draft' === $status ) {
+            $update['post_status'] = 'draft';
+        }
+        $saved = wp_update_post( wp_slash( $update ), true );
         if ( is_wp_error( $saved ) || ! $saved ) {
             throw new \RuntimeException( sprintf( 'WordPress did not save post %d: %s', $post_id, is_wp_error( $saved ) ? $saved->get_error_message() : 'wp_update_post() returned 0.' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }

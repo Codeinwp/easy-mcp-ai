@@ -2,6 +2,11 @@
 
 namespace Easy_MCP_AI\Builders;
 
+use Easy_MCP_AI\Meta\Meta_Exposure;
+use Easy_MCP_AI\Meta\Providers\Divi_Meta_Provider;
+use Easy_MCP_AI\Meta\Sent_Meta_Keys;
+use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -76,6 +81,8 @@ final class Divi4_Adapter extends Shortcode_Adapter {
         'codemirror'         => 'code',
         'upload'             => 'image',
         'select'             => 'select',
+        'text_align'         => 'select',
+        'align'              => 'select',
         'yes_no_button'      => 'boolean',
         'color'              => 'color',
         'color-alpha'        => 'color',
@@ -88,6 +95,17 @@ final class Divi4_Adapter extends Shortcode_Adapter {
         'sortable_list'      => 'list',
         'date_picker'        => 'text',
     );
+
+    const DESIGN_KINDS = array( 'select', 'color', 'size', 'boolean' );
+
+    const TABS = array(
+        'general'  => 'content',
+        'advanced' => 'design',
+    );
+
+    const RANGE_UNITS = array( '%', 'em', 'rem', 'px', 'cm', 'mm', 'in', 'pt', 'pc', 'ex', 'vh', 'vw', 'deg', 'ms' );
+
+    const RANGE_WORDS = array( 'auto', 'none', 'inherit', 'initial', 'unset' );
 
     const HIDDEN_TYPES = array( 'computed', 'skip', 'hidden', 'warning', 'font', 'composite', 'background-field', 'divider' );
 
@@ -129,7 +147,7 @@ final class Divi4_Adapter extends Shortcode_Adapter {
         if ( ! Divi_Access::is_divi_type( $post ) && 'on' !== get_post_meta( (int) $post->ID, self::USE_BUILDER_KEY, true ) ) {
             return false;
         }
-        if ( Divi5_Adapter::is_divi5( $post ) ) {
+        if ( Divi5_Adapter::holds_blocks( $this->source( $post ) ) ) {
             return false;
         }
         foreach ( $this->layout_items( $this->source( $post ) ) as $item ) {
@@ -138,6 +156,40 @@ final class Divi4_Adapter extends Shortcode_Adapter {
             }
         }
         return false;
+    }
+
+    public static function is_layout( string $content ): bool {
+        if ( false === strpos( $content, '[et_pb_section' ) ) {
+            return false;
+        }
+        foreach ( Shortcode_Tree::parse( $content, array( 'et_pb_section' ) ) as $item ) {
+            if ( Shortcode_Tree::TEXT === $item['tag'] ) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public function builder_off( object $post ): ?string {
+        if ( 'on' === get_post_meta( (int) $post->ID, self::USE_BUILDER_KEY, true ) || ! self::is_layout( $this->source( $post ) ) ) {
+            return null;
+        }
+        return sprintf( 'Post %1$d holds a Divi 4 layout, but Divi\'s builder is off for it: its %2$s meta is not "on".%3$s', (int) $post->ID, self::USE_BUILDER_KEY, self::flag_fix( $post ) );
+    }
+
+    private static function flag_fix( object $post ): string {
+        if ( ! Post_Type_Tool_Hint::may_reach( 'wp_update_post_meta' ) ) {
+            return '';
+        }
+        $registered = array() !== Sent_Meta_Keys::written_keys( array( self::USE_BUILDER_KEY => 'on' ), 'post', $post->post_type );
+        $by_divi    = $registered && null === Meta_Exposure::exposing_provider( $post->post_type, self::USE_BUILDER_KEY );
+        if ( ! $by_divi && ! Divi_Meta_Provider::builder_control_allowed( get_current_user_id(), (int) $post->ID, self::USE_BUILDER_KEY ) ) {
+            return ' This account lacks Divi Builder Control (Divi › Role Editor).';
+        }
+        if ( $registered ) {
+            return sprintf( ' Set it with wp_update_post_meta (post_id %1$d, post_type "%2$s").', (int) $post->ID, $post->post_type );
+        }
+        return Meta_Exposure::is_group_enabled( 'divi' ) ? '' : ' wp_update_post_meta can set it once the Divi integration is on under Tools.';
     }
 
     protected function tags(): array {
@@ -197,7 +249,7 @@ final class Divi4_Adapter extends Shortcode_Adapter {
     }
 
     public function op_refusal( string $op, string $type ): ?string {
-        return Divi_Access::op_refusal( $op, $type );
+        return Divi_Access::op_refusal( $op, $type, true );
     }
 
     public function field_refusal( array $item, string $field ): ?string {
@@ -205,8 +257,11 @@ final class Divi4_Adapter extends Shortcode_Adapter {
         if ( in_array( $field, $listed, true ) ) {
             return sprintf( 'field "%s" is filled by Divi dynamic content; change that binding in the Divi Builder.', $field );
         }
-        $tag = (string) $item['tag'];
-        return Divi_Access::module_refusal( $tag ) ?? Divi_Access::field_refusal( $field, (string) ( $this->modules()[ $tag ]['fields'][ $field ]['option_category'] ?? '' ) );
+        $tag        = (string) $item['tag'];
+        $definition = $this->modules()[ $tag ]['fields'][ $field ] ?? array();
+        return Divi_Access::module_refusal( $tag )
+            ?? Divi_Access::tab_refusal( $field, (string) ( $definition['tab_slug'] ?? '' ) )
+            ?? Divi_Access::field_refusal( $field, (string) ( $definition['option_category'] ?? '' ) );
     }
 
     public function references( array $nodes ): array {
@@ -236,7 +291,10 @@ final class Divi4_Adapter extends Shortcode_Adapter {
     }
 
     public function value_refusal( string $tag, string $name, string $value ): ?string {
-        unset( $tag );
+        $range = $this->design_range_refusal( $tag, $name, $value );
+        if ( null !== $range ) {
+            return $range;
+        }
         if ( in_array( $name, self::URL_ATTRIBUTES, true ) ) {
             $query = (string) wp_parse_url( $value, PHP_URL_QUERY );
             foreach ( array( '%91', '%93' ) as $escape ) {
@@ -252,6 +310,78 @@ final class Divi4_Adapter extends Shortcode_Adapter {
             }
         }
         return null;
+    }
+
+    private function design_range_refusal( string $tag, string $name, string $value ): ?string {
+        $definition = $this->modules()[ $tag ]['fields'][ $name ] ?? array();
+        if ( 'advanced' !== ( $definition['tab_slug'] ?? '' ) || 'range' !== ( $definition['type'] ?? '' ) ) {
+            return null;
+        }
+        $number = '-?(?:\d+(?:\.\d+)?|\.\d+)';
+        if ( self::is_unitless( $definition ) ) {
+            $words = self::unitless_words( $definition );
+            if ( in_array( $value, $words, true ) ) {
+                return null;
+            }
+            $limits = self::range_limits( $definition );
+            $step   = self::range_step( $definition );
+            $inside = 1 === preg_match( '/^-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/D', $value ) && '-0' !== $value && is_finite( (float) $value )
+                && ( ! isset( $limits['min'] ) || (float) $value >= $limits['min'] )
+                && ( ! isset( $limits['max'] ) || (float) $value <= $limits['max'] )
+                && ( null === $step || self::on_step( (float) $value - ( $limits['min'] ?? 0.0 ), $step ) );
+            if ( $inside ) {
+                return null;
+            }
+            return 'must be a number without a unit' . ( null !== $step ? sprintf( ', in steps of %s', $step ) : '' ) . ( isset( $limits['min'], $limits['max'] ) ? sprintf( ', from %s to %s', $limits['min'], $limits['max'] ) : '' ) . ( array() !== $words ? sprintf( ', or one of %s', implode( ', ', $words ) ) : '' ) . ', written without leading zeros or a needless decimal part';
+        }
+        $units = self::range_units( $definition );
+        if ( in_array( $value, self::RANGE_WORDS, true ) ) {
+            return null;
+        }
+        $pattern = '/^' . $number . '(?:' . implode( '|', array_map( 'preg_quote', $units, array_fill( 0, count( $units ), '/' ) ) ) . ')$/D';
+        if ( 1 === preg_match( $pattern, $value ) && is_finite( (float) $value ) ) {
+            return null;
+        }
+        return sprintf( 'must be a number with a unit (%1$s), such as %2$s, or one of %3$s', implode( ', ', $units ), in_array( 'px', $units, true ) ? '16px' : '10' . $units[0], implode( ', ', self::RANGE_WORDS ) );
+    }
+
+    private static function is_unitless( array $definition ): bool {
+        return ! empty( $definition['unitless'] ) || ( array_key_exists( 'validate_unit', $definition ) && false === (bool) $definition['validate_unit'] );
+    }
+
+    private static function unitless_words( array $definition ): array {
+        $values = isset( $definition['allowed_values'] ) && is_array( $definition['allowed_values'] ) ? array_map( 'strval', $definition['allowed_values'] ) : array();
+        return array_values( array_filter( $values, static fn( string $word ): bool => 1 === preg_match( '/^[a-z]+(?:-[a-z]+)*$/', $word ) ) );
+    }
+
+    private static function range_limits( array $definition ): array {
+        $settings = isset( $definition['range_settings'] ) && is_array( $definition['range_settings'] ) ? $definition['range_settings'] : array();
+        $limits   = array();
+        foreach ( array( 'min' => 'min_limit', 'max' => 'max_limit' ) as $key => $limit ) {
+            if ( isset( $settings[ $limit ] ) && is_numeric( $settings[ $limit ] ) ) {
+                $limits[ $key ] = (float) $settings[ $limit ];
+            }
+        }
+        return $limits;
+    }
+
+    private static function range_step( array $definition ): ?float {
+        $step = $definition['range_settings']['step'] ?? null;
+        return is_numeric( $step ) && (float) $step > 0 ? (float) $step : null;
+    }
+
+    private static function on_step( float $distance, float $step ): bool {
+        $steps = $distance / $step;
+        return abs( $steps - round( $steps ) ) < 1e-9 * max( 1.0, abs( $steps ) );
+    }
+
+    private static function range_units( array $definition ): array {
+        $valid = static fn( string $unit ): bool => 1 === preg_match( '/^[a-z%]+$/', $unit );
+        if ( isset( $definition['fixed_unit'] ) && is_string( $definition['fixed_unit'] ) && $valid( $definition['fixed_unit'] ) ) {
+            return array( $definition['fixed_unit'] );
+        }
+        $units = isset( $definition['allowed_units'] ) && is_array( $definition['allowed_units'] ) ? array_values( array_filter( array_map( 'strval', $definition['allowed_units'] ), $valid ) ) : array();
+        return array() !== $units ? $units : self::RANGE_UNITS;
     }
 
     public function field_warning( array $item, string $field ): ?string {
@@ -351,6 +481,10 @@ final class Divi4_Adapter extends Shortcode_Adapter {
     }
 
     public function element_fields( string $type ): ?array {
+        return $this->tab_fields( $type, 'all' );
+    }
+
+    public function tab_fields( string $type, string $tab ): ?array {
         $modules = $this->modules();
         if ( ! isset( $modules[ $type ] ) ) {
             return null;
@@ -358,7 +492,7 @@ final class Divi4_Adapter extends Shortcode_Adapter {
         $fields = array();
         foreach ( $modules[ $type ]['fields'] as $name => $field ) {
             $spec = self::field( (string) $name, $field );
-            if ( null !== $spec ) {
+            if ( null !== $spec && ( 'all' === $tab || $tab === $spec['tab'] ) ) {
                 $fields[] = $spec;
             }
         }
@@ -367,11 +501,14 @@ final class Divi4_Adapter extends Shortcode_Adapter {
 
     private static function field( string $name, array $field ): ?array {
         $type = (string) ( $field['type'] ?? '' );
-        $tab  = (string) ( $field['tab_slug'] ?? 'general' );
-        if ( 'general' !== $tab || in_array( $type, self::HIDDEN_TYPES, true ) || 1 === preg_match( '/(?:_tablet|_phone|_last_edited|__hover|__hover_enabled|__sticky|__sticky_enabled)$/', $name ) ) {
+        $tab  = self::TABS[ (string) ( $field['tab_slug'] ?? 'general' ) ] ?? '';
+        if ( '' === $tab || in_array( $type, self::HIDDEN_TYPES, true ) || 1 === preg_match( '/(?:_tablet|_phone|_last_edited|__hover|__hover_enabled|__sticky|__sticky_enabled)$/', $name ) ) {
             return null;
         }
         $kind = self::TYPE_KINDS[ $type ] ?? 'other';
+        if ( 'design' === $tab && ! in_array( $kind, self::DESIGN_KINDS, true ) ) {
+            $kind = 'other';
+        }
         if ( 'text' === $kind && 'url' === ( $field['dynamic_content'] ?? '' ) ) {
             $kind = 'link';
         }
@@ -385,9 +522,17 @@ final class Divi4_Adapter extends Shortcode_Adapter {
             'name'  => $name,
             'kind'  => $kind,
             'label' => isset( $field['label'] ) && is_string( $field['label'] ) ? $field['label'] : '',
+            'tab'   => $tab,
         );
         if ( isset( $field['options'] ) && is_array( $field['options'] ) && in_array( $kind, array( 'select', 'boolean' ), true ) ) {
             $spec['options'] = array_map( 'strval', array_keys( $field['options'] ) );
+        }
+        if ( 'design' === $tab && 'range' === $type ) {
+            if ( self::is_unitless( $field ) ) {
+                $spec += self::range_limits( $field ) + array_filter( array( 'step' => self::range_step( $field ), 'words' => self::unitless_words( $field ) ) );
+            } else {
+                $spec['units'] = self::range_units( $field );
+            }
         }
         if ( 'boolean' === $kind ) {
             $spec['on_value']  = 'on';

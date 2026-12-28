@@ -1,0 +1,128 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+return array(
+    'Easy_MCP_AI\\Tools\\Mailster\\List_Campaigns' => array(
+        'name' => 'wp_mailster_list_campaigns',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: List Campaigns',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\Mailster\\Get_Campaign' => array(
+        'name' => 'wp_mailster_get_campaign',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: Get Campaign',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\Mailster\\List_Lists' => array(
+        'name' => 'wp_mailster_list_lists',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: List Lists',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\Mailster\\List_Templates' => array(
+        'name' => 'wp_mailster_list_templates',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: List Templates',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\Mailster\\Create_Draft' => array(
+        'name' => 'wp_mailster_create_draft',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: Create Draft',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'idempotentHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\Mailster\\Update_Draft' => array(
+        'name' => 'wp_mailster_update_draft',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: Update Draft',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'idempotentHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\Mailster\\Duplicate_Campaign' => array(
+        'name' => 'wp_mailster_duplicate_campaign',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: Duplicate Campaign',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'idempotentHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\Mailster\\Send_Test' => array(
+        'name' => 'wp_mailster_send_test',
+        'category' => 'mailster',
+        'annotations' => array(
+            'title' => 'Mailster: Send Test',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'idempotentHint' => false,
+            'openWorldHint' => true,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_newsletters',
+        'requires' => array(),
+        'static' => false,
+    ),
+);

@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Site;
 use Easy_MCP_AI\MCP\Detailed_Tool_Error;
 use Easy_MCP_AI\MCP\Refusal_Text;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Delete_Outcome;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -15,12 +16,18 @@ class Update_Site_Settings extends Base_Tool {
 
     const IMAGE_FIELDS = array( 'site_icon', 'site_logo' );
 
+    const PRIVACY_FIELD = 'page_for_privacy_policy';
+
+    const PRIVACY_OPTION = 'wp_page_for_privacy_policy';
+
+    const PRIVACY_STATUSES = array( 'publish', 'draft' );
+
     public function get_name() {
         return 'wp_update_site_settings';
     }
 
     public function get_description() {
-        return 'Updates WordPress site settings; only the fields sent change. Each field\'s description gives its rules, and a value WordPress would not store (an unknown timezone, a language not installed, a page that is not published, an image you cannot read) is refused and nothing is changed. To make a page the homepage, send `show_on_front: "page"` with `page_on_front`. Permalinks (`permalink_structure`, `category_base`, `tag_base`) are saved as Settings > Permalinks saves them: the rewrite rules are rebuilt, WordPress writes its .htaccess or web.config rules where it can, and the newest published post\'s new URL is requested; when it answers 404 the previous permalinks are put back, nothing is changed and the error says what the server lacks. Sending the current permalink_structure again only rebuilds the rules. Plain permalinks (an empty structure) are refused. Any other key is refused and nothing is changed: admin email and site URL are not editable here (wp-admin > Settings). Requires `manage_options`. Changes take effect immediately; a new language applies from the next request. Returns { updated, changed_fields, unchanged_fields, title, description, show_on_front, page_on_front, page_for_posts, language, site_icon, site_icon_url, site_logo, permalinks }, the last five only when sent (permalinks: the three values as WordPress reads them, server_rules written/unchanged/not_written/not_needed, server_rules_to_add when not written, and check {result passed/failed/unknown/not_run, url, status}). `updated` is true when at least one setting changed its stored value (for site_icon and site_logo, the attachment WordPress reads to show it), and false, with `changed_fields` empty, when every setting sent already had that value.';
+        return 'Updates WordPress site settings; only the fields sent change. Each field\'s description gives its rules, and a value WordPress would not store (an unknown timezone, a language not installed, a homepage or posts page that is not published, an image you cannot read) is refused and nothing is changed. To make a page the homepage, send `show_on_front: "page"` with `page_on_front`; `page_for_privacy_policy` sets the Settings > Privacy page. Permalinks (`permalink_structure`, `category_base`, `tag_base`) are saved as Settings > Permalinks saves them: the rewrite rules are rebuilt, WordPress writes its .htaccess or web.config rules where it can, and the newest published post\'s new URL is requested; when it answers 404 the previous permalinks are put back, nothing is changed and the error says what the server lacks. Sending the current permalink_structure again only rebuilds the rules. Plain permalinks (an empty structure) are refused. Any other key is refused and nothing is changed: admin email and site URL are not editable here (wp-admin > Settings). Requires `manage_options`. Changes take effect immediately; a new language applies from the next request. Returns { updated, changed_fields, unchanged_fields, title, description, show_on_front, page_on_front, page_for_posts, language, site_icon, site_icon_url, site_logo, page_for_privacy_policy, privacy_policy_url, notice, permalinks }, the last eight only when sent (permalinks: the three values as WordPress reads them, server_rules written/unchanged/not_written/not_needed, server_rules_to_add when not written, and check {result passed/failed/unknown/not_run, url, status}). `updated` is true when at least one setting changed its stored value (for site_icon and site_logo, the attachment WordPress reads to show it), and false, with `changed_fields` empty, when every setting sent already had that value.';
     }
 
     public function get_category() {
@@ -89,6 +96,10 @@ class Update_Site_Settings extends Base_Tool {
                     'type'        => 'integer',
                     'description' => 'ID of a published page that lists the latest posts; 0 clears it. Needs show_on_front "page".',
                 ),
+                'page_for_privacy_policy' => array(
+                    'type'        => 'integer',
+                    'description' => 'ID of the page to use as the privacy policy page (Settings > Privacy); 0 clears it. A published or draft page, as Settings > Privacy offers; WordPress links a draft only once it is published. Needs `manage_privacy_options`, which a network gives only to super admins.',
+                ),
                 'site_icon'      => array(
                     'type'        => 'integer',
                     'description' => 'Attachment ID of an image in the media library (wp_list_media) to use as the site icon (browser tab and app icon; WordPress asks for a square image of at least 512 by 512 pixels); 0 removes it. An ID that is not an image you can read is refused.',
@@ -128,9 +139,10 @@ class Update_Site_Settings extends Base_Tool {
         $settable = array_keys( $this->get_input_schema()['properties'] );
 
         $params     = array_merge( self::settings_params( $arguments ), $this->front_page_params( $arguments ), self::image_params( $arguments ) );
+        $privacy    = self::privacy_page_param( $arguments );
         $permalinks = $this->permalink_settings();
         $links      = $permalinks->values( Permalink_Settings::sent( $arguments ) );
-        if ( empty( $params ) && empty( $links ) ) {
+        if ( empty( $params ) && empty( $links ) && null === $privacy ) {
             throw new Detailed_Tool_Error( 'No setting given. Pass at least one of the settings listed below; nothing was changed.', 'Settable: ' . implode( ', ', array_diff( $settable, array( 'timezone_string' ) ) ) . '.' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
         self::refuse_unknown_timezone( $params );
@@ -147,6 +159,13 @@ class Update_Site_Settings extends Base_Tool {
         if ( null !== $saved ) {
             $changed   = array_merge( $changed, $saved['changed'] );
             $unchanged = array_merge( $unchanged, $saved['unchanged'] );
+        }
+        if ( null !== $privacy ) {
+            if ( self::write_privacy_page( $privacy, $changed ) ) {
+                $changed[] = self::PRIVACY_FIELD;
+            } else {
+                $unchanged[] = self::PRIVACY_FIELD;
+            }
         }
 
         $result = array(
@@ -170,10 +189,97 @@ class Update_Site_Settings extends Base_Tool {
         if ( isset( $params['site_icon'] ) ) {
             $result['site_icon_url'] = (string) get_site_icon_url();
         }
+        if ( null !== $privacy ) {
+            $result[ self::PRIVACY_FIELD ] = $privacy;
+            $result['privacy_policy_url']  = (string) get_privacy_policy_url();
+            if ( 0 !== $privacy && 'publish' !== get_post_status( $privacy ) ) {
+                $result['notice'] = sprintf( 'Page %d is a draft: WordPress links the privacy policy page only once it is published.', $privacy );
+            }
+        }
         if ( null !== $saved ) {
             $result['permalinks'] = $saved['permalinks'];
         }
         return $result;
+    }
+
+    private static function privacy_page_param( array $arguments ): ?int {
+        if ( ! isset( $arguments[ self::PRIVACY_FIELD ] ) ) {
+            return null;
+        }
+        $id = self::page_id( self::PRIVACY_FIELD, $arguments[ self::PRIVACY_FIELD ] );
+        self::require_privacy_capability();
+        if ( 0 !== $id ) {
+            self::require_privacy_page( $id );
+        }
+        return $id;
+    }
+
+    public static function privacy_page_refusal( int $id ): ?string {
+        try {
+            self::require_privacy_capability();
+            if ( 0 !== $id ) {
+                self::require_privacy_page( $id );
+            }
+        } catch ( \RuntimeException | \InvalidArgumentException $e ) {
+            return $e->getMessage();
+        }
+        return null;
+    }
+
+    private static function require_privacy_capability(): void {
+        if ( current_user_can( 'manage_privacy_options' ) ) {
+            return;
+        }
+        throw new \RuntimeException(
+            is_multisite()
+                ? 'Sorry, you are not allowed to set the privacy policy page: on a network WordPress gives manage_privacy_options only to super admins (manage_network). Nothing was changed.'
+                : 'Sorry, you are not allowed to set the privacy policy page: it needs the manage_privacy_options capability. Nothing was changed.'
+        );
+    }
+
+    private static function require_privacy_page( int $id ): void {
+        $page = get_post( $id );
+        if ( ! $page || 'page' !== $page->post_type ) {
+            throw new \InvalidArgumentException( sprintf( '%s %d is not a page; nothing was changed.', self::PRIVACY_FIELD, $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        $status = (string) $page->post_status;
+        if ( in_array( $status, self::PRIVACY_STATUSES, true ) ) {
+            return;
+        }
+        if ( 'trash' === $status ) {
+            throw new \InvalidArgumentException( sprintf( 'Page %d is in the trash; nothing was changed. Restore it in wp-admin > Pages or pick a published or draft page.', $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        throw new \InvalidArgumentException(
+            sprintf( 'Page %1$d is %2$s; nothing was changed. Settings > Privacy offers only published and draft pages.', $id, self::status_phrase( $status ) ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        );
+    }
+
+    private static function write_privacy_page( int $id, array $changed ): bool {
+        $before = self::stored_privacy_page();
+        update_option( self::PRIVACY_OPTION, $id );
+        $stored = self::stored_privacy_page();
+        if ( $stored === $id ) {
+            return $before !== $id;
+        }
+        $kept    = $stored === $before;
+        $message = $kept
+            ? sprintf( 'WordPress did not store %1$s %2$d: the site still reads %3$d.', self::PRIVACY_FIELD, $id, $stored )
+            : sprintf( 'WordPress stored %1$s %2$d instead of %3$d.', self::PRIVACY_FIELD, $stored, $id );
+        if ( ! $changed ) {
+            throw new \RuntimeException( $kept ? $message . ' Nothing was changed.' : $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+        throw new Detailed_Tool_Error(
+            Refusal_Text::fit( 'These settings were saved, but the privacy policy page sent was not: %s.', array( implode( ', ', $changed ) ) ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            $message // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        );
+    }
+
+    private static function stored_privacy_page(): int {
+        $row = Delete_Outcome::stored_option( self::PRIVACY_OPTION );
+        if ( null === $row ) {
+            return (int) get_option( self::PRIVACY_OPTION );
+        }
+        return $row[0] && is_scalar( $row[1] ) ? (int) $row[1] : 0;
     }
 
     protected function permalink_settings(): Permalink_Settings {
@@ -451,14 +557,18 @@ class Update_Site_Settings extends Base_Tool {
         if ( 'trash' === $status ) {
             throw new \InvalidArgumentException( sprintf( 'Page %d is in the trash, not published. Restore it in wp-admin > Pages or pick a published page.', $id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
+        throw new \InvalidArgumentException(
+            sprintf( 'Page %d is %s, not published. Publish it first (wp_update_page, status "publish") or pick a published page.', $id, self::status_phrase( $status ) ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        );
+    }
+
+    private static function status_phrase( string $status ): string {
         $states = array(
             'draft'   => 'a draft',
             'pending' => 'pending review',
             'future'  => 'scheduled',
         );
-        throw new \InvalidArgumentException(
-            sprintf( 'Page %d is %s, not published. Publish it first (wp_update_page, status "publish") or pick a published page.', $id, $states[ $status ] ?? $status ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-        );
+        return $states[ $status ] ?? $status;
     }
 
     private static function unsupported_message( array $keys ): string {

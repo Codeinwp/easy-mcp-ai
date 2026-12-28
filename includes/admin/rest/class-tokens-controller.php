@@ -17,6 +17,8 @@ class Tokens_Controller extends Admin_Rest_Controller {
 
     const DESCRIPTION_MAX = 160;
 
+    const NAME_MAX = 255;
+
     private $token_manager;
 
     private $presets;
@@ -134,10 +136,22 @@ class Tokens_Controller extends Admin_Rest_Controller {
         return $text;
     }
 
-    public function create_token( $request ) {
-        $name = \sanitize_text_field( (string) $request->get_param( 'name' ) );
+    private function name_refusal( string $name ): ?\WP_Error {
         if ( '' === trim( $name ) ) {
             return $this->fail( 'easy_mcp_ai_name_required', \__( 'Give the token a name.', 'easy-mcp-ai' ), 400, array( 'field' => 'name' ) );
+        }
+        if ( mb_strlen( $name, 'UTF-8' ) > self::NAME_MAX ) {
+            /* translators: %d: the longest name a token can have, in characters */
+            return $this->fail( 'easy_mcp_ai_name_too_long', sprintf( \__( 'Give the token a name of %d characters or fewer.', 'easy-mcp-ai' ), self::NAME_MAX ), 400, array( 'field' => 'name' ) );
+        }
+        return null;
+    }
+
+    public function create_token( $request ) {
+        $name    = \sanitize_text_field( (string) $request->get_param( 'name' ) );
+        $refusal = $this->name_refusal( $name );
+        if ( null !== $refusal ) {
+            return $refusal;
         }
 
         $user_id = \absint( $request->get_param( 'userId' ) );
@@ -189,9 +203,10 @@ class Tokens_Controller extends Admin_Rest_Controller {
         $data = array();
 
         if ( null !== $request->get_param( 'name' ) ) {
-            $name = \sanitize_text_field( (string) $request->get_param( 'name' ) );
-            if ( '' === trim( $name ) ) {
-                return $this->fail( 'easy_mcp_ai_name_required', \__( 'Give the token a name.', 'easy-mcp-ai' ), 400, array( 'field' => 'name' ) );
+            $name    = \sanitize_text_field( (string) $request->get_param( 'name' ) );
+            $refusal = $this->name_refusal( $name );
+            if ( null !== $refusal ) {
+                return $refusal;
             }
             $data['name'] = $name;
         }

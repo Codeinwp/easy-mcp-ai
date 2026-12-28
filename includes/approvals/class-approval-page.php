@@ -9,6 +9,8 @@ class Approval_Page {
 
     const QUERY_VAR = 'easy_mcp_ai_approve';
 
+    const APPROVE_ALL = 'approve_all';
+
     private $gate;
 
     private $feedback_queue;
@@ -44,19 +46,26 @@ class Approval_Page {
         if ( (int) $row['wp_user_id'] !== (int) \get_current_user_id() ) {
             return $this->page( 403, __( 'Not your approval', 'easy-mcp-ai' ), __( 'This approval belongs to a different WordPress account. Log in as the user whose AI assistant made the request.', 'easy-mcp-ai' ) );
         }
+        $posted = 'POST' === strtoupper( (string) $method );
+        if ( $posted && ( isset( $post['ids'] ) || isset( $post['left'] ) ) ) {
+            return $this->handle_group_post( $row, $post );
+        }
+        if ( $posted && isset( $post['stop'] ) ) {
+            return $this->handle_stop( $row, $post );
+        }
         if ( Approval_Gate::STATUS_CONSUMED === $row['status'] && ! empty( $row['executed_audit_id'] ) ) {
-            return $this->page( 200, $this->status_title( $row ), '<p>' . \esc_html( $this->status_sentence( $row ) ) . '</p>' . self::changes_html( (int) $row['executed_audit_id'] ), null, true );
+            return $this->outcome( 200, $this->status_title( $row ), $this->status_sentence( $row ), $row, self::changes_html( (int) $row['executed_audit_id'] ) );
         }
         if ( Approval_Gate::STATUS_PENDING !== $row['status'] ) {
-            return $this->page( 200, $this->status_title( $row ), $this->status_sentence( $row ) );
+            return $this->outcome( 200, $this->status_title( $row ), $this->status_sentence( $row ), $row );
         }
         if ( $this->gate->row_expired( $row ) ) {
-            return $this->page( 200, __( 'Approval expired', 'easy-mcp-ai' ), __( 'This request has expired. Ask your assistant to run the operation again.', 'easy-mcp-ai' ) );
+            return $this->outcome( 200, __( 'Approval expired', 'easy-mcp-ai' ), __( 'This request has expired. Ask your assistant to run the operation again.', 'easy-mcp-ai' ), $row );
         }
-        if ( 'POST' === strtoupper( (string) $method ) ) {
+        if ( $posted ) {
             return $this->handle_post( $row, $post );
         }
-        return $this->render_form( $row );
+        return $this->render_group( $row, array() );
     }
 
     private function handle_post( array $row, array $post ) {
@@ -65,18 +74,211 @@ class Approval_Page {
             return $this->render_form( $row, __( 'Security check failed. Please try again.', 'easy-mcp-ai' ), 403 );
         }
         $decision = isset( $post['decision'] ) ? (string) $post['decision'] : '';
+        if ( self::APPROVE_ALL === $decision && $this->gate->offers_repeat( $row ) ) {
+            return $this->approve_all_like( $row, 'link' );
+        }
         if ( 'approve' !== $decision && 'deny' !== $decision ) {
             return $this->render_form( $row, __( 'Choose Approve or Deny.', 'easy-mcp-ai' ), 400 );
         }
         $approved = ( 'approve' === $decision );
         if ( ! $this->gate->decide( $row, $approved, \get_current_user_id(), 'link' ) ) {
-            $fresh = $this->gate->get_store()->find( $row['approval_id'] );
-            return $this->page( 409, $fresh ? $this->status_title( $fresh ) : __( 'Already decided', 'easy-mcp-ai' ), $fresh ? $this->status_sentence( $fresh ) : __( 'This request was decided elsewhere.', 'easy-mcp-ai' ) );
+            return $this->decided_elsewhere( $row );
         }
         if ( $approved ) {
-            return $this->page( 200, __( 'Approved', 'easy-mcp-ai' ), __( 'Approved. Ask your assistant to run the operation again; it will now execute. This approval can be used once and expires with the request.', 'easy-mcp-ai' ), $row );
+            return $this->outcome( 200, __( 'Approved', 'easy-mcp-ai' ), __( 'Approved. Ask your assistant to run the operation again; it will now execute. This approval can be used once and expires with the request.', 'easy-mcp-ai' ), $row );
         }
-        return $this->page( 200, __( 'Denied', 'easy-mcp-ai' ), __( 'Denied. Nothing was changed. Your assistant will be told the operation was refused.', 'easy-mcp-ai' ), $row );
+        return $this->outcome( 200, __( 'Denied', 'easy-mcp-ai' ), __( 'Denied. Nothing was changed. Your assistant will be told the operation was refused.', 'easy-mcp-ai' ), $row );
+    }
+
+    private function decided_elsewhere( array $row ): array {
+        $fresh = $this->gate->get_store()->find( $row['approval_id'] );
+        return $this->outcome( 409, $fresh ? $this->status_title( $fresh ) : __( 'Already decided', 'easy-mcp-ai' ), $fresh ? $this->status_sentence( $fresh ) : __( 'This request was decided elsewhere.', 'easy-mcp-ai' ), $row );
+    }
+
+    private function approve_all_like( array $row, string $via ): array {
+        $result = $this->gate->approve_all_like( $row, \get_current_user_id(), $via );
+        if ( ! $result['decided'] ) {
+            return $this->decided_elsewhere( $row );
+        }
+        $sentence = $result['repeats']
+            ? __( 'Approved, together with the calls like it. Ask your assistant to run the operation again; it will now execute, and the calls like it will run without asking.', 'easy-mcp-ai' )
+            : __( 'Approved, but only this request: the approval for the calls like it could not be recorded. Ask your assistant to run the operation again; it will now execute. This approval can be used once and expires with the request.', 'easy-mcp-ai' );
+        return $this->outcome( 200, __( 'Approved', 'easy-mcp-ai' ), $sentence, $row );
+    }
+
+    private function handle_stop( array $row, array $post ): array {
+        $nonce = isset( $post['_wpnonce'] ) ? (string) $post['_wpnonce'] : '';
+        if ( ! \wp_verify_nonce( $nonce, self::nonce_action( $row['approval_id'] ) ) ) {
+            return $this->outcome( 403, __( 'Not stopped', 'easy-mcp-ai' ), __( 'Security check failed. Please try again.', 'easy-mcp-ai' ), $row );
+        }
+        if ( null === $this->gate->grant_state( $row ) ) {
+            return $this->outcome( 400, __( 'Not stopped', 'easy-mcp-ai' ), __( 'This request holds no approval for calls like it.', 'easy-mcp-ai' ), $row );
+        }
+        if ( $this->gate->stop_grant( $row ) ) {
+            return $this->outcome( 200, __( 'Stopped', 'easy-mcp-ai' ), __( 'Stopped. The next call like this one asks for your approval again.', 'easy-mcp-ai' ), $row );
+        }
+        $stored = $this->gate->get_store()->find( $row['approval_id'] );
+        $state  = is_array( $stored ) ? $this->gate->grant_state( $stored ) : null;
+        if ( null === $state || $state['active'] ) {
+            return $this->outcome( 500, __( 'Not stopped', 'easy-mcp-ai' ), __( 'The approval for calls like this one could not be stopped. Please try again.', 'easy-mcp-ai' ), $row );
+        }
+        return $this->outcome( 200, __( 'Already ended', 'easy-mcp-ai' ), __( 'The approval for calls like this one had already ended. The next one asks for your approval.', 'easy-mcp-ai' ), $row );
+    }
+
+    private function handle_group_post( array $row, array $post ): array {
+        $left  = self::posted_ids( $post, 'left' );
+        $nonce = isset( $post['_wpnonce'] ) ? (string) $post['_wpnonce'] : '';
+        if ( ! \wp_verify_nonce( $nonce, self::nonce_action( $row['approval_id'] ) ) ) {
+            return $this->render_group( $row, $left, __( 'Security check failed. Please try again.', 'easy-mcp-ai' ), 403 );
+        }
+        if ( isset( $post['leave_out'] ) ) {
+            return $this->render_group( $row, array_merge( $left, array( (string) $post['leave_out'] ) ) );
+        }
+        if ( isset( $post['put_back'] ) ) {
+            return $this->render_group( $row, array_diff( $left, array( (string) $post['put_back'] ) ) );
+        }
+        $decision = isset( $post['decision'] ) ? (string) $post['decision'] : '';
+        $members  = $this->members( $row, self::posted_ids( $post, 'ids' ) );
+        if ( self::APPROVE_ALL === $decision && 1 === count( $members ) && $this->gate->offers_repeat( $members[0] ) ) {
+            return $this->approve_all_like( $members[0], Approval_Gate::VIA_PAGE_GROUP );
+        }
+        if ( 'approve' !== $decision && 'deny' !== $decision ) {
+            return $this->render_group( $row, $left, __( 'Choose Approve or Deny.', 'easy-mcp-ai' ), 400 );
+        }
+        $approved = ( 'approve' === $decision );
+        $decided  = array();
+        $missed   = 0;
+        foreach ( $members as $member ) {
+            if ( $this->gate->decide( $member, $approved, \get_current_user_id(), Approval_Gate::VIA_PAGE_GROUP ) ) {
+                $decided[] = $member;
+            } else {
+                ++$missed;
+            }
+        }
+        return $this->group_outcome( $row, $approved, $decided, $missed );
+    }
+
+    private static function posted_ids( array $post, string $key ): array {
+        $ids = array();
+        foreach ( isset( $post[ $key ] ) && is_array( $post[ $key ] ) ? $post[ $key ] : array() as $id ) {
+            if ( is_string( $id ) && preg_match( '/^[0-9a-f-]{36}$/', $id ) ) {
+                $ids[ $id ] = $id;
+            }
+        }
+        return array_slice( array_values( $ids ), 0, Approval_Gate::WAITING_MAX );
+    }
+
+    private function members( array $row, array $ids ): array {
+        $members = array();
+        foreach ( $ids as $id ) {
+            $member = $this->gate->get_store()->find( $id );
+            if ( is_array( $member ) && ! self::is_feedback_row( $member ) && Approval_Gate::row_signature_valid( $member ) && Approval_Gate::principal( $member ) === Approval_Gate::principal( $row ) ) {
+                $members[] = $member;
+            }
+        }
+        return $members;
+    }
+
+    private function group_outcome( array $row, bool $approved, array $decided, int $missed ): array {
+        $count = count( $decided );
+        if ( 0 === $count ) {
+            return $this->outcome( 409, __( 'Already decided', 'easy-mcp-ai' ), __( 'These requests were already decided or had expired, so nothing was changed here.', 'easy-mcp-ai' ), $row );
+        }
+        $sentence = $approved
+            /* translators: %d: how many requests were approved. */
+            ? sprintf( _n( '%d request approved. Ask your assistant to run it again; it will now execute. The approval can be used once and expires with the request.', '%d requests approved. Ask your assistant to run them again; each will now execute. Each approval can be used once and expires with its request.', $count, 'easy-mcp-ai' ), $count )
+            /* translators: %d: how many requests were denied. */
+            : sprintf( _n( '%d request denied. Nothing was changed. Your assistant will be told it was refused.', '%d requests denied. Nothing was changed. Your assistant will be told they were refused.', $count, 'easy-mcp-ai' ), $count );
+        $extra = '<ul class="decided">';
+        foreach ( $decided as $member ) {
+            $extra .= '<li>' . \esc_html( $this->gate->shown_row( $member )['preview'] ) . '</li>';
+        }
+        $extra .= '</ul>';
+        if ( $missed > 0 ) {
+            /* translators: %d: how many requests could not be decided. */
+            $extra .= '<p class="notice">' . \esc_html( sprintf( _n( '%d other request was already decided or had expired, so it was left as it was.', '%d other requests were already decided or had expired, so they were left as they were.', $missed, 'easy-mcp-ai' ), $missed ) ) . '</p>';
+        }
+        return $this->outcome( 200, $approved ? __( 'Approved', 'easy-mcp-ai' ) : __( 'Denied', 'easy-mcp-ai' ), $sentence, $row, $extra );
+    }
+
+    private function outcome( int $status, string $title, string $sentence, array $row, string $extra = '' ): array {
+        return $this->page( $status, $title, '<p>' . \esc_html( $sentence ) . '</p>' . $extra . $this->grant_html( $row ) . $this->waiting_html( $row ), null, true );
+    }
+
+    private function grant_html( array $row ): string {
+        $stored = $this->gate->get_store()->find( $row['approval_id'] );
+        $state  = is_array( $stored ) ? $this->gate->grant_state( $stored ) : null;
+        if ( null === $state ) {
+            return '';
+        }
+        $id    = $stored['approval_id'];
+        $html  = '<section class="item grant"><h2>' . ( $state['active'] ? \esc_html__( 'Not asking for calls like this one', 'easy-mcp-ai' ) : \esc_html__( 'Asking again for calls like this one', 'easy-mcp-ai' ) ) . '</h2>';
+        $html .= '<p>' . \esc_html( self::covered_sentence( (string) $stored['tool_name'], $state ) ) . '</p>';
+        $used  = sprintf(
+            /* translators: 1: calls that ran without asking, 2: the most that may. */
+            __( '%1$d of %2$d calls used', 'easy-mcp-ai' ),
+            $state['used'],
+            $state['max']
+        );
+        $ends  = $state['active']
+            /* translators: %s: when it ends, e.g. "in 8 mins" */
+            ? sprintf( __( 'ends %s', 'easy-mcp-ai' ), $this->time_label( $state['until'] ) )
+            : __( 'ended', 'easy-mcp-ai' );
+        $html .= '<p class="meta">' . \esc_html( $used ) . ' · <span title="' . \esc_attr( $state['until'] . ' UTC' ) . '">' . \esc_html( $ends ) . '</span> · ' . \esc_html( $this->credential_label( $stored ) ) . '</p>';
+        if ( $state['active'] ) {
+            $html .= '<form method="post" action="' . \esc_url( Approval_Gate::approve_url( $id ) ) . '">';
+            $html .= '<input type="hidden" name="' . \esc_attr( self::QUERY_VAR ) . '" value="' . \esc_attr( $id ) . '">';
+            $html .= \wp_nonce_field( self::nonce_action( $id ), '_wpnonce', false, false );
+            $html .= '<button type="submit" name="stop" value="1" class="deny">' . \esc_html__( 'Stop', 'easy-mcp-ai' ) . '</button></form>';
+        }
+        $calls = $this->gate->granted_calls( $stored );
+        if ( ! empty( $calls ) ) {
+            $html .= '<h2>' . \esc_html__( 'Ran without asking', 'easy-mcp-ai' ) . '</h2><ul class="decided">';
+            foreach ( $calls as $call ) {
+                $html .= '<li>' . \esc_html( $this->gate->shown_row( $call )['preview'] ) . '</li>';
+            }
+            $html .= '</ul>';
+        }
+        return $html . '</section>';
+    }
+
+    private static function covered_sentence( string $tool_name, array $terms ): string {
+        $text = empty( $terms['varies'] )
+            /* translators: %s: tool name */
+            ? sprintf( __( 'Covered: %s calls from this connection, on any item.', 'easy-mcp-ai' ), $tool_name )
+            /* translators: 1: tool name, 2: field names, e.g. "title, slug" */
+            : sprintf( __( 'Covered: %1$s calls from this connection that change only %2$s, on any item.', 'easy-mcp-ai' ), $tool_name, implode( ', ', $terms['varies'] ) );
+        if ( ! empty( $terms['same'] ) ) {
+            /* translators: %s: field names, e.g. "status, categories" */
+            $text .= ' ' . sprintf( __( 'Each must send the same value as this request for %s.', 'easy-mcp-ai' ), implode( ', ', $terms['same'] ) );
+        }
+        return $text . ' ' . __( 'Any other call asks again.', 'easy-mcp-ai' );
+    }
+
+    private static function repeat_button(): string {
+        return '<button type="submit" name="decision" value="' . \esc_attr( self::APPROVE_ALL ) . '" class="approve alt">' . \esc_html__( 'Approve all like this', 'easy-mcp-ai' ) . '</button> ';
+    }
+
+    private function repeat_html( array $row ): string {
+        $text = sprintf(
+            /* translators: 1: minutes, 2: number of calls */
+            __( 'Approve all like this approves this request and lets your assistant run the next calls like it without asking, for %1$d minutes or %2$d calls, whichever comes first. You can stop it on this page.', 'easy-mcp-ai' ),
+            (int) ( Approval_Gate::GRANT_SECONDS / 60 ),
+            Approval_Gate::GRANT_CALLS
+        );
+        return '<p class="meta">' . \esc_html( $text . ' ' . self::covered_sentence( (string) $row['tool_name'], (array) Approval_Gate::repeat_terms( $row ) ) ) . '</p>';
+    }
+
+    private function waiting_html( array $row ): string {
+        $stored = $this->gate->get_store()->find( $row['approval_id'] );
+        $rows   = is_array( $stored ) ? $this->gate->waiting_with( $stored )['rows'] : array();
+        $count  = count( $rows );
+        if ( 0 === $count ) {
+            return '';
+        }
+        /* translators: %d: how many other requests are waiting. */
+        $text = sprintf( _n( '%d other request from this connection is still waiting. Review it', '%d other requests from this connection are still waiting. Review them', $count, 'easy-mcp-ai' ), $count );
+        return '<p class="waiting"><a href="' . \esc_url( Approval_Gate::approve_url( $rows[0]['approval_id'] ) ) . '">' . \esc_html( $text ) . '</a></p>';
     }
 
     private static function is_feedback_row( array $row ): bool {
@@ -249,13 +451,8 @@ class Approval_Page {
         $body .= '<p class="lead">' . \esc_html__( 'Your AI assistant wants to run an operation that cannot be undone.', 'easy-mcp-ai' ) . '</p>';
         $body .= '<blockquote class="preview">' . \esc_html( $row['preview'] ) . '</blockquote>';
         $details = self::row_details( $row );
-        if ( ! empty( $details ) ) {
-            $body .= '<p class="meta">' . \esc_html__( 'Everything below is part of this request. Check all of it before you approve.', 'easy-mcp-ai' ) . '</p>';
-            foreach ( $details as $detail ) {
-                $body .= '<h2>' . \esc_html( $detail['label'] ) . '</h2>' . self::detail_html( $detail );
-            }
-        }
-        $body .= '<dl>';
+        $body   .= self::details_html( $details );
+        $body   .= '<dl>';
         $body .= '<dt>' . \esc_html__( 'Tool', 'easy-mcp-ai' ) . '</dt><dd><code>' . \esc_html( $row['tool_name'] ) . '</code></dd>';
         $body .= '<dt>' . \esc_html__( 'Requested by', 'easy-mcp-ai' ) . '</dt><dd>' . \esc_html( $this->credential_label( $row ) ) . '</dd>';
         $body .= '<dt>' . \esc_html__( 'Expires', 'easy-mcp-ai' ) . '</dt><dd><span title="' . \esc_attr( $row['expires_at'] . ' UTC' ) . '">' . \esc_html( $this->expires_label( $row ) ) . '</span></dd>';
@@ -267,10 +464,113 @@ class Approval_Page {
         $body .= '<form method="post" action="' . \esc_url( Approval_Gate::approve_url( $id ) ) . '">';
         $body .= '<input type="hidden" name="' . \esc_attr( self::QUERY_VAR ) . '" value="' . \esc_attr( $id ) . '">';
         $body .= \wp_nonce_field( self::nonce_action( $id ), '_wpnonce', false, false );
+        $repeat = $this->gate->offers_repeat( $row );
         $body .= '<button type="submit" name="decision" value="approve" class="approve">' . \esc_html__( 'Approve', 'easy-mcp-ai' ) . '</button> ';
+        $body .= $repeat ? self::repeat_button() : '';
         $body .= '<button type="submit" name="decision" value="deny" class="deny">' . \esc_html__( 'Deny', 'easy-mcp-ai' ) . '</button>';
+        $body .= $repeat ? $this->repeat_html( $row ) : '';
         $body .= '</form>';
         return $this->page( $status, __( 'Approve this operation?', 'easy-mcp-ai' ), $body, $row, true, ! empty( $details ) );
+    }
+
+    private function render_group( array $row, array $left, string $notice = '', int $status = 200 ): array {
+        $waiting = $this->gate->waiting_with( $row );
+        if ( empty( $waiting['rows'] ) ) {
+            return $this->outcome( 200, __( 'Nothing is waiting', 'easy-mcp-ai' ), __( 'Every request on this list was decided or has expired.', 'easy-mcp-ai' ), $row );
+        }
+        $ids  = array_column( $waiting['rows'], 'approval_id' );
+        $left = array_intersect( $left, $ids );
+        if ( empty( $left ) && array( $row['approval_id'] ) === $ids ) {
+            return $this->render_form( $row, $notice, $status );
+        }
+        $included = array();
+        $left_out = array();
+        foreach ( $waiting['rows'] as $member ) {
+            $member = $this->gate->shown_row( $member );
+            if ( in_array( $member['approval_id'], $left, true ) ) {
+                $left_out[] = $member;
+            } else {
+                $included[] = $member;
+            }
+        }
+        $id    = $row['approval_id'];
+        $count = count( $included );
+        $wide  = false;
+        $body  = '' === $notice ? '' : '<p class="notice">' . \esc_html( $notice ) . '</p>';
+        $body .= '<p class="lead">' . \esc_html__( 'Your AI assistant asked for each of these and is waiting for your decision. Approve or deny them together, or leave out any request you want to decide on its own.', 'easy-mcp-ai' ) . '</p>';
+        $body .= '<p class="meta">' . \esc_html( sprintf(
+            /* translators: 1: who asked, e.g. "Claude (connected app)", 2: when the oldest request expires, e.g. "in 12 mins" */
+            __( 'Requested by %1$s. The oldest expires %2$s.', 'easy-mcp-ai' ),
+            $this->credential_label( $row ),
+            $this->expires_label( $waiting['rows'][0] )
+        ) ) . '</p>';
+        if ( $waiting['more'] ) {
+            $body .= '<p class="notice">' . \esc_html__( 'More requests are waiting than this page lists. The rest stay waiting: open this page again once you have decided these.', 'easy-mcp-ai' ) . '</p>';
+        }
+        $body .= '<form method="post" action="' . \esc_url( Approval_Gate::approve_url( $id ) ) . '">';
+        $body .= '<input type="hidden" name="' . \esc_attr( self::QUERY_VAR ) . '" value="' . \esc_attr( $id ) . '">';
+        $body .= \wp_nonce_field( self::nonce_action( $id ), '_wpnonce', false, false );
+        foreach ( $included as $member ) {
+            $details = self::row_details( $member );
+            $wide    = $wide || ! empty( $details );
+            $body   .= '<section class="item"><div class="head"><blockquote class="preview">' . \esc_html( $member['preview'] ) . '</blockquote>';
+            $body   .= '<button type="submit" name="leave_out" value="' . \esc_attr( $member['approval_id'] ) . '" class="deny small">' . \esc_html__( 'Leave out', 'easy-mcp-ai' ) . '</button></div>';
+            $body   .= self::details_html( $details );
+            $why = empty( $details ) ? '' : Approval_Gate::client_summary( $member );
+            if ( '' !== $why ) {
+                $body .= '<p class="meta">' . \esc_html( $why ) . '</p>';
+            }
+            $body   .= '<p class="meta"><code>' . \esc_html( $member['tool_name'] ) . '</code> · <span title="' . \esc_attr( $member['expires_at'] . ' UTC' ) . '">' . \esc_html( sprintf(
+                /* translators: %s: when the request expires, e.g. "in 12 mins" */
+                __( 'expires %s', 'easy-mcp-ai' ),
+                $this->expires_label( $member )
+            ) ) . '</span></p>';
+            $body   .= '<input type="hidden" name="ids[]" value="' . \esc_attr( $member['approval_id'] ) . '"></section>';
+        }
+        if ( ! empty( $left_out ) ) {
+            $body .= '<section class="item"><h2>' . \esc_html__( 'Left out, still waiting', 'easy-mcp-ai' ) . '</h2><ul class="left">';
+            foreach ( $left_out as $member ) {
+                $body .= '<li>' . \esc_html( $member['preview'] ) . ' <button type="submit" name="put_back" value="' . \esc_attr( $member['approval_id'] ) . '" class="deny small">' . \esc_html__( 'Put back', 'easy-mcp-ai' ) . '</button>';
+                $body .= '<input type="hidden" name="left[]" value="' . \esc_attr( $member['approval_id'] ) . '"></li>';
+            }
+            $body .= '</ul></section>';
+        }
+        if ( 0 === $count ) {
+            $body .= '<p class="actions meta">' . \esc_html__( 'No request is included. Put one back to decide it.', 'easy-mcp-ai' ) . '</p>';
+        } else {
+            $body .= '<p class="actions"><button type="submit" name="decision" value="approve" class="approve">' . \esc_html( 1 === $count ? __( 'Approve', 'easy-mcp-ai' ) : sprintf(
+                /* translators: %d: how many requests the button approves. */
+                __( 'Approve all %d', 'easy-mcp-ai' ),
+                $count
+            ) ) . '</button> ';
+            $repeat = 1 === $count && $this->gate->offers_repeat( $included[0] );
+            $body .= $repeat ? self::repeat_button() : '';
+            $body .= '<button type="submit" name="decision" value="deny" class="deny">' . \esc_html( 1 === $count ? __( 'Deny', 'easy-mcp-ai' ) : sprintf(
+                /* translators: %d: how many requests the button denies. */
+                __( 'Deny all %d', 'easy-mcp-ai' ),
+                $count
+            ) ) . '</button></p>';
+            if ( $repeat ) {
+                $body .= $this->repeat_html( $included[0] );
+            } elseif ( $count > 1 && ! empty( array_filter( $included, array( $this->gate, 'offers_repeat' ) ) ) ) {
+                $body .= '<p class="meta">' . \esc_html__( 'To approve every call like one of these, leave out the others: the choice appears once one request is included.', 'easy-mcp-ai' ) . '</p>';
+            }
+        }
+        $body .= '</form>';
+        /* translators: %d: how many requests wait for the person's decision. */
+        $title = 0 === $count ? __( 'No request is included', 'easy-mcp-ai' ) : sprintf( _n( '%d request is waiting for your approval', '%d requests are waiting for your approval', $count, 'easy-mcp-ai' ), $count );
+        return $this->page( $status, $title, $body, null, true, $wide );
+    }
+
+    private static function details_html( array $details ): string {
+        if ( empty( $details ) ) {
+            return '';
+        }
+        $html = '<p class="meta">' . \esc_html__( 'Everything below is part of this request. Check all of it before you approve.', 'easy-mcp-ai' ) . '</p>';
+        foreach ( $details as $detail ) {
+            $html .= '<h2>' . \esc_html( $detail['label'] ) . '</h2>' . self::detail_html( $detail );
+        }
+        return $html;
     }
 
     private static function row_details( array $row ): array {
@@ -379,7 +679,11 @@ class Approval_Page {
     }
 
     private function expires_label( array $row ) {
-        $expires = (int) strtotime( (string) $row['expires_at'] . ' UTC' );
+        return $this->time_label( (string) $row['expires_at'] );
+    }
+
+    private function time_label( string $mysql ): string {
+        $expires = (int) strtotime( $mysql . ' UTC' );
         $now     = $this->gate->now();
         if ( $expires <= $now ) {
             return __( 'Expired', 'easy-mcp-ai' );
@@ -392,7 +696,7 @@ class Approval_Page {
         $brand = \Easy_MCP_AI\Config::brand( 'Easy MCP AI' );
         $html  = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">';
         $html .= '<title>' . \esc_html( $title ) . ' - ' . \esc_html( $brand ) . '</title>';
-        $html .= '<style>body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f0f0f1;color:#1d2327;margin:0;padding:24px}main{max-width:560px;margin:40px auto;background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:24px 28px}h1{font-size:20px;margin:0 0 12px}.lead{margin:0 0 12px}.preview{margin:0 0 16px;padding:12px 16px;border-left:4px solid #d63638;background:#fcf0f1}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0 0 20px}dt{color:#646970}dd{margin:0}button{font:inherit;padding:8px 18px;border-radius:3px;border:1px solid transparent;cursor:pointer}.approve{background:#2271b1;color:#fff}.deny{background:#fff;border-color:#c3c4c7;color:#1d2327}.notice{padding:8px 12px;border-left:4px solid #dba617;background:#fcf9e8;margin:0 0 12px}.brand{font-size:12px;color:#646970;margin-top:20px}main.wide{max-width:960px}h2{font-size:15px;margin:16px 0 6px}.meta{color:#646970}.detail{max-height:24em;overflow:auto;margin:0 0 16px;padding:12px;background:#f6f7f7;border:1px solid #dcdcde;white-space:pre-wrap;word-break:break-word;font-size:13px}.diffwrap{max-height:32em;overflow:auto;margin:0 0 16px;border:1px solid #dcdcde}.diff{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}.diff th{text-align:left;padding:6px 8px;background:#f6f7f7}.diff td{vertical-align:top;padding:2px 8px;font-family:monospace;white-space:pre-wrap;word-break:break-word}.diff .diff-deletedline{background:#fcf0f1}.diff .diff-addedline{background:#edfaef}.diff del{background:#f1aeb5;text-decoration:none}.diff ins{background:#a3e9b1;text-decoration:none}</style></head><body>' . ( $wide ? '<main class="wide">' : '<main>' );
+        $html .= '<style>body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f0f0f1;color:#1d2327;margin:0;padding:24px}main{max-width:560px;margin:40px auto;background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:24px 28px}h1{font-size:20px;margin:0 0 12px}.lead{margin:0 0 12px}.preview{margin:0 0 16px;padding:12px 16px;border-left:4px solid #d63638;background:#fcf0f1}dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0 0 20px}dt{color:#646970}dd{margin:0}button{font:inherit;padding:8px 18px;border-radius:3px;border:1px solid transparent;cursor:pointer}.approve{background:#2271b1;color:#fff}.deny{background:#fff;border-color:#c3c4c7;color:#1d2327}.notice{padding:8px 12px;border-left:4px solid #dba617;background:#fcf9e8;margin:0 0 12px}.brand{font-size:12px;color:#646970;margin-top:20px}main.wide{max-width:960px}h2{font-size:15px;margin:16px 0 6px}.meta{color:#646970}.detail{max-height:24em;overflow:auto;margin:0 0 16px;padding:12px;background:#f6f7f7;border:1px solid #dcdcde;white-space:pre-wrap;word-break:break-word;font-size:13px}.diffwrap{max-height:32em;overflow:auto;margin:0 0 16px;border:1px solid #dcdcde}.diff{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}.diff th{text-align:left;padding:6px 8px;background:#f6f7f7}.diff td{vertical-align:top;padding:2px 8px;font-family:monospace;white-space:pre-wrap;word-break:break-word}.diff .diff-deletedline{background:#fcf0f1}.diff .diff-addedline{background:#edfaef}.diff del{background:#f1aeb5;text-decoration:none}.diff ins{background:#a3e9b1;text-decoration:none}.item{border-top:1px solid #dcdcde;padding:16px 0 0}.head{display:flex;gap:12px;align-items:flex-start}.head .preview{flex:1;margin-bottom:8px}.small{padding:2px 10px;font-size:13px;white-space:nowrap}.left{margin:0 0 16px;padding-left:20px}.left li{margin:0 0 8px}.actions{border-top:1px solid #dcdcde;padding-top:16px;margin:16px 0 0}.decided{margin:0 0 12px;padding-left:20px}.alt{background:#fff;color:#2271b1;border-color:#2271b1}.alt,.alt+.deny{margin-bottom:8px}.grant{margin-top:16px}form+.meta,button+.meta{margin-top:12px}.alt+.deny+.meta{margin-top:4px}</style></head><body>' . ( $wide ? '<main class="wide">' : '<main>' );
         $html .= '<h1>' . \esc_html( $title ) . '</h1>';
         $html .= $raw ? $body : '<p>' . \esc_html( $body ) . '</p>';
         $html .= '<p class="brand">' . \esc_html( $brand ) . '</p></main></body></html>';

@@ -16,6 +16,8 @@ class Rank_Math_Meta_Provider extends Meta_Field_Provider {
 
     const X_CARD_KEYS = array( 'rank_math_twitter_title', 'rank_math_twitter_description', 'rank_math_twitter_image' );
 
+    const ROBOTS_TOKENS = array( 'index', 'noindex', 'follow', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet' );
+
     public function get_group_slug() {
         return 'rank-math';
     }
@@ -57,7 +59,14 @@ class Rank_Math_Meta_Provider extends Meta_Field_Provider {
     );
 
     public function write_tool_for( string $key ): string {
+        if ( self::is_schema_key( $key ) ) {
+            return 'wp_rm_update_post_schema';
+        }
         return in_array( $key, self::TOOL_KEYS, true ) || 0 === strpos( $key, 'rank_math_primary_' ) ? (string) $this->get_dedicated_tool() : '';
+    }
+
+    public function write_tools(): array {
+        return array_merge( parent::write_tools(), array( 'wp_rm_update_post_schema' ) );
     }
 
     public function get_dedicated_tool() {
@@ -77,6 +86,9 @@ class Rank_Math_Meta_Provider extends Meta_Field_Provider {
     }
 
     public function value_refusal( $key, $value, $post_id ) {
+        if ( 'rank_math_robots' === $key ) {
+            return $this->robots_refusal( $value );
+        }
         if ( in_array( $key, self::X_CARD_KEYS, true ) && ( (int) $post_id <= 0 || current_user_can( 'edit_post', (int) $post_id ) ) && Rankmath_Update_Post_Seo::copies_facebook( (int) $post_id ) ) {
             return sprintf( '"%s" is not shown while the X card copies Facebook (Rank Math\'s default).', $key ) . ( Post_Type_Tool_Hint::may_reach( 'wp_rm_update_post_seo' ) ? ' Set it with wp_rm_update_post_seo and twitter_use_facebook: false.' : '' );
         }
@@ -89,6 +101,20 @@ class Rank_Math_Meta_Provider extends Meta_Field_Provider {
             return '';
         }
         return sprintf( '"%1$s" is not a Media Library image, and Rank Math shows no other. Upload it %2$s first.', $key, Post_Type_Tool_Hint::may_reach( 'wp_upload_media_from_url' ) ? 'with wp_upload_media_from_url' : 'to the Media Library' );
+    }
+
+    private function robots_refusal( $value ): string {
+        $entries = is_scalar( $value ) ? wp_parse_list( (string) $value ) : $value;
+        if ( ! is_array( $entries ) ) {
+            return '';
+        }
+        $allowed = $this->get_fields()['rank_math_robots']['enum'];
+        foreach ( array_values( $entries ) as $index => $entry ) {
+            if ( ! in_array( $entry, $allowed, true ) ) {
+                return sprintf( 'rank_math_robots[%1$d] is not one of %2$s.', $index, implode( ', ', self::ROBOTS_TOKENS ) );
+            }
+        }
+        return '';
     }
 
     public function reads_alike( $key, $stored, $other ) {
@@ -116,8 +142,12 @@ class Rank_Math_Meta_Provider extends Meta_Field_Provider {
         return is_int( $value ) || is_float( $value ) || ( is_string( $value ) && is_numeric( $value ) );
     }
 
+    private static function is_schema_key( string $key ): bool {
+        return 'rank_math_rich_snippet' === $key || 0 === strpos( $key, 'rank_math_schema' ) || 0 === strpos( $key, 'rank_math_delete_' );
+    }
+
     public function read_tool_for( $key ) {
-        return in_array( (string) $key, Rankmath_Get_Post_Seo::META_KEYS, true ) ? 'wp_rm_get_post_seo' : '';
+        return self::is_schema_key( (string) $key ) || in_array( (string) $key, Rankmath_Get_Post_Seo::META_KEYS, true ) ? 'wp_rm_get_post_seo' : '';
     }
 
     public function get_fields() {
@@ -135,9 +165,9 @@ class Rank_Math_Meta_Provider extends Meta_Field_Provider {
             'rank_math_robots'               => array( 'auth' => 'rank_math_onpage_advanced',
                 'type'        => 'array',
                 'sanitize'    => 'string_list',
-                'enum'        => array( 'index', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet' ),
-                'items'       => array( 'type' => 'string', 'enum' => array( 'index', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet' ) ),
-                'description' => 'Rank Math robots directives as an array of tokens: index, noindex, nofollow, noarchive, noimageindex, nosnippet.',
+                'enum'        => array_merge( self::ROBOTS_TOKENS, array( '' ) ),
+                'items'       => array( 'type' => 'string', 'enum' => array_merge( self::ROBOTS_TOKENS, array( '' ) ) ),
+                'description' => 'Rank Math robots directives as an array of tokens: ' . implode( ', ', self::ROBOTS_TOKENS ) . '.',
             ),
             'rank_math_advanced_robots'      => array( 'auth' => 'rank_math_onpage_advanced',
                 'type'        => 'object',

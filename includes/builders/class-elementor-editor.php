@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Elementor_Editor {
 
-    const OPS = array( 'set_text', 'set_link', 'set_image', 'set_fields', 'replace_text', 'replace_in_layout', 'add_item', 'remove_item', 'move_item', 'insert', 'remove', 'move', 'duplicate' );
+    const OPS = array( 'set_text', 'set_link', 'set_image', 'set_fields', 'replace_text', 'replace_in_layout', 'set_dynamic', 'remove_dynamic', 'add_item', 'remove_item', 'move_item', 'insert', 'remove', 'move', 'duplicate' );
 
     const SET_OPS = array( 'set_text', 'set_link', 'set_image', 'set_fields', 'replace_text', 'replace_in_layout' );
 
@@ -17,6 +17,8 @@ final class Elementor_Editor {
     const MAX_LAYOUT_FIELDS = 100;
 
     const MAX_LAYOUT_PLACES = 10;
+
+    const TAG_OPS = array( 'set_dynamic', 'remove_dynamic' );
 
     const ITEM_OPS = array( 'add_item', 'remove_item', 'move_item' );
 
@@ -85,7 +87,11 @@ final class Elementor_Editor {
 
     private $v4_unloaded;
 
+    private $v4_children;
+
     private $picked;
+
+    private $tag_of;
 
     private $refs = array();
 
@@ -97,7 +103,7 @@ final class Elementor_Editor {
 
     private $widths_written = array();
 
-    public function __construct( callable $fields_of, callable $media, callable $nested, bool $unfiltered, bool $containers, ?callable $kses = null, ?callable $hidden = null, ?callable $v4_unavailable = null, ?callable $icons = null, ?callable $svg = null, ?callable $v4_unloaded = null, ?callable $picked = null ) {
+    public function __construct( callable $fields_of, callable $media, callable $nested, bool $unfiltered, bool $containers, ?callable $kses = null, ?callable $hidden = null, ?callable $v4_unavailable = null, ?callable $icons = null, ?callable $svg = null, ?callable $v4_unloaded = null, ?callable $picked = null, ?callable $tag_of = null, ?callable $v4_children = null ) {
         $this->fields_of  = $fields_of;
         $this->media      = $media;
         $this->nested     = $nested;
@@ -120,6 +126,12 @@ final class Elementor_Editor {
             return null;
         };
         $this->picked = $picked ?? static function (): ?int {
+            return null;
+        };
+        $this->tag_of = $tag_of ?? static function (): string {
+            return 'Elementor\'s dynamic tags cannot be read here.';
+        };
+        $this->v4_children = $v4_children ?? static function (): ?array {
             return null;
         };
     }
@@ -244,6 +256,9 @@ final class Elementor_Editor {
         if ( in_array( $name, self::ITEM_OPS, true ) ) {
             return $this->item_op( $name, $data, $op, $path, $element, array_values( $fields ), $type, $address );
         }
+        if ( in_array( $name, self::TAG_OPS, true ) ) {
+            return $this->tag_op( $name, $data, $op, $path, $element, array_values( $fields ), $type, $address );
+        }
         return $this->set_op( $name, $data, $op, $path, $element, array_values( $fields ), $type, $address );
     }
 
@@ -256,7 +271,7 @@ final class Elementor_Editor {
         $hint     = self::hint( $type );
         $where    = '"' . $address . '"';
         if ( $in_item ) {
-            $rows = $this->rows( $op, $fields, $settings, $type, $address, false, $this->is_nested( $element, $type ) );
+            $rows = $this->rows( $op, $fields, $settings, $type, $address, false, $this->pairing( $element, $type, self::text_arg( $op, 'list' ), $address ) );
             if ( is_string( $rows ) ) {
                 return $rows;
             }
@@ -275,13 +290,14 @@ final class Elementor_Editor {
             $where  = sprintf( 'item "%s" of list "%s" in "%s"', $item, $rows['spec']['name'], $address );
         }
 
-        if ( 'set_fields' === $name && ! $in_item && is_array( $op['fields'] ?? null ) && $this->is_nested( $element, $type ) ) {
+        if ( 'set_fields' === $name && ! $in_item && is_array( $op['fields'] ?? null ) ) {
             foreach ( array_keys( $op['fields'] ) as $field ) {
-                $spec = self::field_spec( $specs, (string) $field );
-                if ( null !== $spec && 'list' === $spec['kind'] && isset( $spec['item_fields'] ) ) {
-                    return is_array( $target[ $field ] ?? null )
-                        ? sprintf( 'each item of "%1$s" (%2$s) has its own container of content, and Elementor\'s editor creates the two together, so list "%3$s" is not set whole here. Change an item\'s fields with `list` and `item` on the set operations; add, remove and reorder items in Elementor.', $address, $type, $field )
-                        : self::nested_unstored( $address, $type, (string) $field );
+                $spec    = self::field_spec( $specs, (string) $field );
+                $pairing = null !== $spec && 'list' === $spec['kind'] && isset( $spec['item_fields'] ) ? $this->pairing( $element, $type, $spec['name'], $address ) : null;
+                if ( null !== $pairing ) {
+                    return is_string( $pairing )
+                        ? $pairing
+                        : self::unmatched( $element, $pairing, $fields ) ?? sprintf( 'each item of "%1$s" (%2$s) has its own container of content, so list "%3$s" is not set whole here. Change an item\'s fields with `list` and `item` on the set operations; add_item, remove_item and move_item change which items there are, each with its content.', $address, $type, $field );
                 }
             }
         }
@@ -295,9 +311,9 @@ final class Elementor_Editor {
         if ( is_string( $changes ) ) {
             return $changes;
         }
-        $bound = array_values( array_unique( array_merge( self::bound_fields( $target, array_keys( $changes ) ), self::bound_by_group( $target, array_keys( $changes ), $specs ) ) ) );
-        if ( array() !== $bound ) {
-            return sprintf( 'field %s of %s shows a dynamic tag or a global value set in Elementor, so a value written there would not appear. Remove it in Elementor first.', implode( ', ', $bound ), $where );
+        $bound = self::bound_refusal( $target, array_keys( $changes ), $specs, $where, $in_item, 'set_link' === $name ? array( self::GLOBALS_KEY ) : array( self::DYNAMIC_KEY, self::GLOBALS_KEY ) );
+        if ( null !== $bound ) {
+            return $bound;
         }
         $css_id = self::css_id_refusal( $changes );
         if ( null !== $css_id ) {
@@ -344,16 +360,125 @@ final class Elementor_Editor {
         );
     }
 
+    private function tag_op( string $name, array $data, array $op, array $path, array $element, array $fields, string $type, string $address ) {
+        if ( isset( $op['list'] ) || isset( $op['item'] ) ) {
+            return sprintf( '%s writes a field of the element itself; the dynamic tags of a list item are set in Elementor.', $name );
+        }
+        $field = self::text_arg( $op, 'field' );
+        if ( '' === $field ) {
+            return sprintf( '%s needs `field`, the name of the field the tag fills%s.', $name, self::hint( $type ) );
+        }
+        $settings = $element['settings'];
+        $stored   = isset( $settings[ self::DYNAMIC_KEY ] ) && is_array( $settings[ self::DYNAMIC_KEY ] ) ? $settings[ self::DYNAMIC_KEY ] : array();
+        $tags     = $stored;
+        $where    = '"' . $address . '"';
+        $before   = Elementor_Dynamic_Tags::read( $stored[ $field ] ?? null );
+        $after    = null;
+        if ( 'remove_dynamic' === $name ) {
+            if ( empty( $stored[ $field ] ) ) {
+                return sprintf( 'field "%s" of %s has no dynamic tag to remove.', $field, $where );
+            }
+            unset( $tags[ $field ] );
+        } else {
+            $after = $this->tag_for( $op, $field, $fields, $settings, $type, $where );
+            if ( is_string( $after ) ) {
+                return $after;
+            }
+            if ( Elementor_Dynamic_Tags::same( $after, $before ) ) {
+                $after = $before;
+            } else {
+                $tags[ $field ] = Elementor_Dynamic_Tags::text( Elementor_Tree::new_id( $this->taken ), $after['tag'], $after['settings'] ?? array() );
+            }
+        }
+        $settings[ self::DYNAMIC_KEY ] = $tags;
+        if ( array() === $tags ) {
+            unset( $settings[ self::DYNAMIC_KEY ] );
+        }
+        if ( null !== $after ) {
+            $hidden = $this->hidden_refusal( $type, $settings, array( $field ), $where );
+            if ( null !== $hidden ) {
+                return $hidden;
+            }
+        }
+        $element['settings'] = $settings;
+        return array(
+            'data'   => Elementor_Tree::replace( $data, $path, $element ),
+            'result' => array(
+                'op'      => $name,
+                'element' => $address,
+                'type'    => $type,
+                'field'   => $field,
+                'before'  => $before,
+                'after'   => $after,
+                'changed' => $stored !== $tags,
+            ),
+        );
+    }
+
+    private function tag_for( array $op, string $field, array $fields, array $settings, string $type, string $where ) {
+        $listed = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_list_layout_elements' );
+        $spec   = self::field_spec( $fields, $field );
+        if ( null === $spec ) {
+            return sprintf( '%s have no field "%s"%s.', self::owner( $type ), $field, self::hint( $type ) );
+        }
+        if ( empty( $spec['dynamic'] ) ) {
+            return sprintf( 'field "%s" of %s takes no dynamic tag this tool sets%s.', $field, $where, $listed ? sprintf( ' (wp_list_layout_elements with type "%s" marks the fields that do with `dynamic`)', $type ) : '' );
+        }
+        $global = self::bound_refusal( $settings, array( $field ), $fields, $where, false, array( self::GLOBALS_KEY ) );
+        if ( null !== $global ) {
+            return $global;
+        }
+        $name = self::text_arg( $op, 'tag' );
+        $hint = $listed ? ' (wp_list_layout_elements with `dynamic_tags: true` lists the tags and their settings)' : '';
+        if ( '' === $name ) {
+            return sprintf( 'set_dynamic needs `tag`, the name of a dynamic tag%s.', $hint );
+        }
+        $tag = ( $this->tag_of )( $name );
+        if ( is_string( $tag ) ) {
+            return $tag;
+        }
+        if ( array() === array_intersect( $tag['categories'], $spec['dynamic'] ) ) {
+            return sprintf( 'field "%s" of %s takes a tag of category %s; "%s" is a tag of category %s%s.', $field, $where, implode( ' or ', $spec['dynamic'] ), $name, implode( ', ', $tag['categories'] ), $hint );
+        }
+        $sent = $op['settings'] ?? array();
+        if ( ! is_array( $sent ) ) {
+            return '`settings` must be an object of the tag\'s setting names to values.';
+        }
+        foreach ( array_keys( $sent ) as $key ) {
+            $setting = self::field_spec( $tag['settings'], (string) $key );
+            if ( null !== $setting && ! in_array( $setting['kind'], array_merge( self::FIELD_KINDS, array( 'link', 'image' ) ), true ) ) {
+                return sprintf( 'setting "%s" of dynamic tag "%s" holds %s, which set_dynamic does not write.', $key, $name, $setting['kind'] );
+            }
+        }
+        $checked = $this->checked_fields( $sent, $tag['settings'], sprintf( 'the settings of dynamic tag "%s"', $name ), $hint, true );
+        if ( is_string( $checked ) ) {
+            return $checked;
+        }
+        return array() === $checked
+            ? array( 'tag' => $name )
+            : array(
+                'tag'      => $name,
+                'settings' => $checked,
+            );
+    }
+
     private function item_op( string $name, array $data, array $op, array $path, array $element, array $fields, string $type, string $address ) {
-        $rows = $this->rows( $op, $fields, $element['settings'], $type, $address, 'add_item' === $name, $this->is_nested( $element, $type ) );
+        $pairing   = $this->pairing( $element, $type, self::text_arg( $op, 'list' ), $address );
+        $unmatched = is_array( $pairing ) ? self::unmatched( $element, $pairing, $fields ) : null;
+        if ( null !== $unmatched ) {
+            return $unmatched;
+        }
+        $rows = $this->rows( $op, $fields, $element['settings'], $type, $address, 'add_item' === $name, $pairing );
         if ( is_string( $rows ) ) {
             return $rows;
         }
-        if ( $this->is_nested( $element, $type ) ) {
-            return sprintf( 'each item of "%s" (%s) has its own container of content, and Elementor\'s editor adds, removes and reorders the two together; do that in Elementor. An item\'s fields can be changed here with `list` and `item`.', $address, $type );
+        if ( is_string( $pairing ) ) {
+            return $pairing;
         }
-        $list   = $rows['spec']['name'];
-        $where  = sprintf( 'list "%s" of "%s"', $list, $address );
+        $list       = $rows['spec']['name'];
+        $where      = sprintf( 'list "%s" of "%s"', $list, $address );
+        $containers = null === $pairing ? null : array_values( $element['elements'] ?? array() );
+
         $result = array(
             'op'      => $name,
             'element' => $address,
@@ -371,17 +496,32 @@ final class Elementor_Editor {
             if ( is_string( $at ) ) {
                 return $at;
             }
-            $row = $this->new_row( $op, $rows, $type, $where );
+            $at  = $at ?? count( $rows['rows'] );
+            $row = $this->new_row( $op, $rows, $type, $where, $pairing );
             if ( is_string( $row ) ) {
                 return $row;
             }
-            array_splice( $rows['rows'], $at ?? count( $rows['rows'] ), 0, array( $row ) );
             $result += array(
                 'item'    => (string) $row[ self::ITEM_ID ],
                 'before'  => null,
                 'after'   => $row,
                 'changed' => true,
             );
+            if ( null !== $containers ) {
+                $created   = array();
+                $container = $this->new_content( $op, $rows['rows'], $containers, $pairing, $created );
+                if ( is_string( $container ) ) {
+                    return $container;
+                }
+                array_splice( $containers, $at, 0, array( $container ) );
+                $result['container'] = (string) $container['id'];
+                $result['created']   = $created;
+                $ref                 = self::text_arg( $op, 'ref' );
+                if ( '' !== $ref ) {
+                    $result['ref'] = $ref;
+                }
+            }
+            array_splice( $rows['rows'], $at, 0, array( $row ) );
             if ( isset( $rows['defaults'] ) && array() !== $rows['defaults'] ) {
                 $result['defaults'] = $rows['defaults'];
                 $count              = count( $rows['defaults'] );
@@ -397,6 +537,11 @@ final class Elementor_Editor {
             $row = $rows['rows'][ $index ];
             array_splice( $rows['rows'], $index, 1 );
             $result['item'] = $item;
+            $container      = null;
+            if ( null !== $containers ) {
+                $container           = array_splice( $containers, $index, 1 )[0];
+                $result['container'] = (string) ( $container['id'] ?? '' );
+            }
             if ( 'remove_item' === $name ) {
                 $min = $rows['spec']['min_items'] ?? 0;
                 if ( count( $rows['rows'] ) < $min ) {
@@ -416,6 +561,9 @@ final class Elementor_Editor {
                     return 'move_item needs `index` (the item\'s new position, from 0) or `after` (the item it follows).';
                 }
                 array_splice( $rows['rows'], $at, 0, array( $row ) );
+                if ( null !== $containers ) {
+                    array_splice( $containers, $at, 0, array( $container ) );
+                }
                 $result += array(
                     'before'  => $index,
                     'after'   => $at,
@@ -424,13 +572,48 @@ final class Elementor_Editor {
             }
         }
         $element['settings'][ $list ] = $rows['rows'];
+        if ( null !== $containers ) {
+            $element['elements'] = $containers;
+        }
         return array(
             'data'   => Elementor_Tree::replace( $data, $path, $element ),
             'result' => $result,
         );
     }
 
-    private function new_row( array $op, array $rows, string $type, string $where ) {
+    private static function unmatched( array $widget, array $nested, array $fields ): ?string {
+        $stored     = $widget['settings'][ $nested['list'] ] ?? null;
+        $items      = count( is_array( $stored ) ? $stored : ( self::field_spec( $fields, $nested['list'] )['default_items'] ?? array() ) );
+        $containers = count( $widget['elements'] ?? array() );
+        return $items === $containers
+            ? null
+            : sprintf( 'list "%s" of "%s" has %d %s and the widget has %d %s of content, matched to them by position, so which content belongs to which item is not known. Give each item its container in Elementor and save the page there first.', $nested['list'], (string) $widget['id'], $items, 1 === $items ? 'item' : 'items', $containers, 1 === $containers ? 'container' : 'containers' );
+    }
+
+    private function new_content( array $op, array $rows, array $containers, array $nested, array &$created ) {
+        $ref  = self::text_arg( $op, 'ref' );
+        $copy = self::row_index( $rows, self::text_arg( $op, 'copy_of' ) );
+        return null === $copy
+            ? $this->content_container( array( 'ref' => $ref ), array( '_title' => self::numbered( $nested['title'], count( $rows ) + 1 ) ), $created )
+            : $this->copy( $containers[ $copy ], $ref, $created );
+    }
+
+    private function content_container( array $entry, array $settings, array &$created ) {
+        $built = $this->build( array( 'element_type' => 'container' ) + $entry, null, $created );
+        if ( is_string( $built ) ) {
+            return $built;
+        }
+        $built['settings'] += $settings;
+        $built['isInner']   = true;
+        $built['isLocked']  = true;
+        return $built;
+    }
+
+    private static function numbered( string $pattern, int $number ): string {
+        return (string) preg_replace( '/%(?:1\$)?[ds]/', (string) $number, $pattern );
+    }
+
+    private function new_row( array $op, array $rows, string $type, string $where, ?array $nested ) {
         $specs = $rows['spec']['item_fields'] ?? array();
         $copy  = self::text_arg( $op, 'copy_of' );
         if ( '' !== $copy ) {
@@ -441,6 +624,9 @@ final class Elementor_Editor {
             $row = $rows['rows'][ $index ];
         } else {
             $row = self::default_row( $specs );
+            if ( null !== $nested && '' !== $nested['title_field'] ) {
+                $row[ $nested['title_field'] ] = self::numbered( $nested['title'], count( $rows['rows'] ) + 1 );
+            }
         }
         if ( isset( $op['fields'] ) ) {
             if ( ! is_array( $op['fields'] ) ) {
@@ -485,7 +671,7 @@ final class Elementor_Editor {
         return null === $position ? sprintf( 'no item "%s" in this list to place it after.', $after ) : $position + 1;
     }
 
-    private function rows( array $op, array $fields, array $settings, string $type, string $address, bool $store_defaults = false, bool $nested = false ) {
+    private function rows( array $op, array $fields, array $settings, string $type, string $address, bool $store_defaults = false, $pairing = null ) {
         $name = self::text_arg( $op, 'list' );
         if ( '' === $name ) {
             return sprintf( '`list` is required: the name of a list of items in %s%s.', self::owner( $type ), self::hint( $type ) );
@@ -502,14 +688,14 @@ final class Elementor_Editor {
         }
         $where  = sprintf( 'list "%s" of "%s"', $name, $address );
         $stored = $settings[ $name ] ?? null;
-        if ( ! is_array( $stored ) && $nested ) {
-            return self::nested_unstored( $address, $type, $name );
+        if ( ! is_array( $stored ) && is_string( $pairing ) ) {
+            return $pairing;
         }
         if ( ! is_array( $stored ) && $store_defaults ) {
             return $this->default_rows( $spec );
         }
         if ( ! is_array( $stored ) ) {
-            return sprintf( '%1$s is not stored with the page: it shows the widget\'s default items, which have no ids until the list is stored. add_item stores them with the new item, as Elementor\'s editor stores them on its first save, and its reply names their ids; or set_fields sets the whole list, `fields: { "%2$s": [ { … }, … ] }`.', $where, $name );
+            return sprintf( '%1$s is not stored with the page: it shows the widget\'s default items, which have no ids until the list is stored. add_item stores them with the new item, as Elementor\'s editor stores them on its first save, and its reply names their ids%2$s.', $where, null === $pairing ? sprintf( '; or set_fields sets the whole list, `fields: { "%s": [ { … }, … ] }`', $name ) : '' );
         }
         $rows = array_values( $stored );
         $ids  = array();
@@ -610,11 +796,12 @@ final class Elementor_Editor {
         if ( null === $fields ) {
             return sprintf( 'Elementor has no %s widget registered.', $type );
         }
-        if ( ! $is_structure && ( $this->nested )( $type ) ) {
-            return sprintf( 'a %s widget keeps a container of content for each of its items, which Elementor\'s editor creates with it; add it in Elementor, then edit its items here.', $type );
+        $nested = $is_structure ? null : ( $this->nested )( $type );
+        if ( null !== $nested && array() === $nested['containers'] ) {
+            return sprintf( 'a %s widget keeps containers of content that Elementor\'s editor creates with it, and it does not say which; add it in Elementor.', $type );
         }
         $kind      = self::kind_of( $type, $parent );
-        $misplaced = self::misplaced( $kind, $parent ) ?? ( 'inner-section' === $kind && $in_inner ? 'in a column of an inner section; Elementor nests sections one level only' : null );
+        $misplaced = $this->misplaced( $kind, $parent, $type ) ?? ( 'inner-section' === $kind && $in_inner ? 'in a column of an inner section; Elementor nests sections one level only' : null );
         if ( null !== $misplaced ) {
             return sprintf( 'a %s cannot go %s.', $type, $misplaced );
         }
@@ -640,8 +827,13 @@ final class Elementor_Editor {
             }
             $settings += $text;
         }
-        if ( array() !== $settings ) {
-            $refusal = self::css_id_refusal( $settings ) ?? $this->hidden_refusal( $type, $settings, array_keys( $settings ), 'the new ' . $type );
+        $sent = array_keys( $settings );
+        $tags = $this->default_tags( array_values( $fields ), $settings );
+        if ( array() !== $tags ) {
+            $settings[ self::DYNAMIC_KEY ] = $tags;
+        }
+        if ( array() !== $sent ) {
+            $refusal = self::css_id_refusal( $settings ) ?? $this->hidden_refusal( $type, $settings, $sent, 'the new ' . $type );
             if ( null !== $refusal ) {
                 return $refusal;
             }
@@ -668,6 +860,9 @@ final class Elementor_Editor {
         if ( 'section' === $type ) {
             return $this->built_section( $element, $spec, $created );
         }
+        if ( null !== $nested ) {
+            return $this->built_nested( $element, $spec, $nested, array_values( $fields ), $created );
+        }
         if ( ! isset( $spec['children'] ) ) {
             return $element;
         }
@@ -687,6 +882,16 @@ final class Elementor_Editor {
             $element['elements'][] = $built;
         }
         return array() === $problems ? $element : implode( '; ', array_unique( $problems ) );
+    }
+
+    private function default_tags( array $fields, array $settings ): array {
+        $tags = array();
+        foreach ( $fields as $field ) {
+            if ( isset( $field['dynamic_default'] ) && ! array_key_exists( $field['name'], $settings ) ) {
+                $tags[ $field['name'] ] = Elementor_Dynamic_Tags::text( Elementor_Tree::new_id( $this->taken ), $field['dynamic_default']['tag'], $field['dynamic_default']['settings'] ?? array() );
+            }
+        }
+        return $tags;
     }
 
     private function inserted_text( $value, string $type, array $fields, array $settings ) {
@@ -765,6 +970,42 @@ final class Elementor_Editor {
             $section['settings']['structure'] = $structure;
         }
         return $section;
+    }
+
+    private function built_nested( array $widget, array $spec, array $nested, array $fields, array &$created ) {
+        $children = $spec['children'] ?? null;
+        if ( null !== $children && ! is_array( $children ) ) {
+            return '`children` must be a list of containers, one for each item of the widget.';
+        }
+        $list  = $nested['list'];
+        $count = count( $nested['containers'] );
+        if ( '' !== $list ) {
+            $field = self::field_spec( $fields, $list );
+            if ( ! isset( $widget['settings'][ $list ] ) && null !== $field ) {
+                $widget['settings'][ $list ] = $this->default_rows( $field )['rows'];
+            }
+            $count = count( $widget['settings'][ $list ] ?? array() );
+        }
+        if ( null !== $children && count( $children ) !== $count ) {
+            return '' === $list
+                ? sprintf( 'a %s widget holds %d %s of content, and `children` lists %d; give each its entry, { "element_type": "container", "children": [...] }.', $widget['widgetType'], $count, 1 === $count ? 'container' : 'containers', count( $children ) )
+                : sprintf( 'the new %1$s has %2$d %3$s in "%4$s"%5$s and `children` lists %6$d; give one entry for each item, in order: { "element_type": "container", "children": [...] }.', $widget['widgetType'], $count, 1 === $count ? 'item' : 'items', $list, isset( $spec['fields'][ $list ] ) ? '' : ' (its default ones; `fields` sets others)', count( $children ) );
+        }
+        $problems = array();
+        for ( $i = 0; $i < $count; $i++ ) {
+            $entry = null === $children ? array() : array_values( $children )[ $i ];
+            if ( ! is_array( $entry ) || 'container' !== ( $entry['element_type'] ?? 'container' ) ) {
+                $problems[] = sprintf( 'a %s takes only containers as `children`, one for each item: { "element_type": "container", "children": [...] }', $widget['widgetType'] );
+                continue;
+            }
+            $built = $this->content_container( $entry, $nested['containers'][ $i ]['settings'] ?? array( '_title' => self::numbered( $nested['title'], $i + 1 ) ), $created );
+            if ( is_string( $built ) ) {
+                $problems[] = $built;
+                continue;
+            }
+            $widget['elements'][] = $built;
+        }
+        return array() === $problems ? $widget : implode( '; ', array_unique( $problems ) );
     }
 
     private static function preset( int $count, string $structure ) {
@@ -862,7 +1103,7 @@ final class Elementor_Editor {
         $parent_path = array_slice( $path, 0, -1 );
         $parent      = array() === $parent_path ? null : Elementor_Tree::at( $data, $parent_path );
         if ( null !== $parent && 'widget' === ( $parent['elType'] ?? '' ) ) {
-            return sprintf( 'element "%s" is the content of one item of "%s" (%s), matched to it by position; Elementor\'s editor moves, copies and removes the two together. Do that in Elementor.', $address, (string) $parent['id'], self::type_of( $parent ) );
+            return $this->content_refusal( $address, $parent );
         }
         $siblings    = Elementor_Tree::children( $data, $parent_path );
         $index       = (int) array_search( end( $path ), array_keys( array() === $parent_path ? $data : $parent['elements'] ), true );
@@ -934,6 +1175,20 @@ final class Elementor_Editor {
         );
     }
 
+    private function content_refusal( string $address, array $widget ): string {
+        $type   = self::type_of( $widget );
+        $holder = sprintf( '"%s" (%s)', (string) $widget['id'], $type );
+        $nested = ( $this->nested )( $type );
+        if ( null === $nested || is_string( $this->pairing( $widget, $type, $nested['list'], (string) $widget['id'] ) ) ) {
+            return sprintf( 'element "%s" is part of %s, which keeps it in a way only Elementor\'s editor changes; do that in Elementor.', $address, $holder );
+        }
+        if ( '' === $nested['list'] ) {
+            return sprintf( 'element "%s" is where %s keeps its content, so it is not removed, moved or copied on its own; change what it holds instead.', $address, $holder );
+        }
+        $fields = array_values( ( $this->fields_of )( $type ) ?? array() );
+        return self::unmatched( $widget, $nested, $fields ) ?? sprintf( 'element "%s" is the content of one item of list "%s" of %s, matched to it by position. remove_item and move_item on that item take its content along, and add_item with `copy_of` copies both.', $address, $nested['list'], $holder );
+    }
+
     private function duplicate( array $data, array $op, array $element, string $kind, array $result, array $next ) {
         $placed = '' !== $this->resolve( $op, 'parent' ) || '' !== $this->resolve( $op, 'after' ) || isset( $op['index'] );
         $place  = $placed ? $this->place( $data, $op ) : array(
@@ -948,23 +1203,17 @@ final class Elementor_Editor {
         if ( null !== $misplaced ) {
             return sprintf( 'a %s cannot go %s.', $result['type'], $misplaced );
         }
-        $size = count( Elementor_Tree::elements( array( $element ) ) );
-        if ( $this->created + $size > self::MAX_CREATED ) {
-            return self::too_many();
+        $ref     = self::text_arg( $op, 'ref' );
+        $created = array();
+        $copy    = $this->copy( $element, $ref, $created );
+        if ( is_string( $copy ) ) {
+            return $copy;
         }
-        $ref = self::text_arg( $op, 'ref' );
-        if ( '' !== $ref && ( isset( $this->refs[ $ref ] ) || isset( $this->taken[ $ref ] ) ) ) {
-            return sprintf( '`ref` "%s" is already used in this layout or this call; give each new element its own.', $ref );
-        }
-        $this->created += $size;
-        $created        = array();
-        $copy           = $this->copied( $element, $created );
         if ( 'container' === $kind ) {
             $copy['isInner'] = null !== $place['parent'];
         }
         if ( '' !== $ref ) {
-            $this->refs[ $ref ] = (string) $copy['id'];
-            $result['ref']      = $ref;
+            $result['ref'] = $ref;
         }
         $children = Elementor_Tree::children( $data, $place['path'] );
         array_splice( $children, $place['index'], 0, array( $copy ) );
@@ -978,6 +1227,22 @@ final class Elementor_Editor {
                 'created' => $created,
             ),
         );
+    }
+
+    private function copy( array $element, string $ref, array &$created ) {
+        $size = count( Elementor_Tree::elements( array( $element ) ) );
+        if ( $this->created + $size > self::MAX_CREATED ) {
+            return self::too_many();
+        }
+        if ( '' !== $ref && ( isset( $this->refs[ $ref ] ) || isset( $this->taken[ $ref ] ) ) ) {
+            return sprintf( '`ref` "%s" is already used in this layout or this call; give each new element its own.', $ref );
+        }
+        $this->created += $size;
+        $copy           = $this->copied( $element, $created );
+        if ( '' !== $ref ) {
+            $this->refs[ $ref ] = (string) $copy['id'];
+        }
+        return $copy;
     }
 
     private function copied( array $element, array &$created ): array {
@@ -1033,19 +1298,24 @@ final class Elementor_Editor {
         );
     }
 
-    private function is_nested( array $element, string $type ): bool {
-        return ( $this->nested )( $type ) || ( isset( $element['elements'] ) && is_array( $element['elements'] ) && array() !== $element['elements'] );
-    }
-
-    private static function nested_unstored( string $address, string $type, string $list ): string {
-        return sprintf( 'list "%1$s" of "%2$s" (%3$s) is not stored with the page, and each of its items has its own container of content, which Elementor\'s editor creates together with the item, so its items are neither added nor set here. Change the list in Elementor; once the page stores it, an item\'s fields can be changed here with `list` and `item`.', $list, $address, $type );
+    private function pairing( array $element, string $type, string $list, string $address ) {
+        $nested   = ( $this->nested )( $type );
+        $children = isset( $element['elements'] ) && is_array( $element['elements'] ) ? $element['elements'] : array();
+        $known    = null === $nested ? array() === $children : array() !== $nested['containers'];
+        foreach ( $children as $child ) {
+            $known = $known && is_array( $child ) && 'container' === ( $child['elType'] ?? '' );
+        }
+        if ( ! $known ) {
+            return sprintf( '"%s" (%s) keeps elements of its own beside its lists and does not say here how the two match, so its items are not added, set whole, removed or reordered; do that in Elementor. Once the page stores the list, an item\'s fields can be changed here with `list` and `item`.', $address, $type );
+        }
+        return null !== $nested && '' !== $list && $list === $nested['list'] ? $nested : null;
     }
 
     private static function too_many(): string {
         return sprintf( 'At most %d elements can be created in one call, inserted or copied, nested ones included.', self::MAX_CREATED );
     }
 
-    private static function misplaced( string $kind, ?array $parent ): ?string {
+    private function misplaced( string $kind, ?array $parent, string $type ): ?string {
         if ( null === $parent ) {
             if ( 'widget' === $kind ) {
                 return 'at the top level of the layout; put it in a container or a column';
@@ -1055,31 +1325,46 @@ final class Elementor_Editor {
             }
             return 'inner-section' === $kind ? 'at the top level of the layout: an inner section stays in a column' : null;
         }
-        $type = self::type_of( $parent );
-        $id   = isset( $parent['id'] ) && is_scalar( $parent['id'] ) ? (string) $parent['id'] : '';
-        if ( Elementor_Adapter::is_v4_element( $type, $parent['settings'] ?? array() ) ) {
-            return sprintf( 'in "%s", an Elementor V4 element', $id );
+        $holder = self::type_of( $parent );
+        $id     = isset( $parent['id'] ) && is_scalar( $parent['id'] ) ? (string) $parent['id'] : '';
+        if ( Elementor_Adapter::is_v4_element( $holder, $parent['settings'] ?? array() ) ) {
+            $why = $this->v4_misplaced( $kind, $parent, $type );
+            return null === $why ? null : sprintf( 'in "%s", an Elementor V4 element (%s) %s', $id, $holder, $why );
         }
         $accepts = array(
             'container' => array( 'container', 'widget' ),
             'column'    => array( 'widget', 'inner-section' ),
             'section'   => array( 'column' ),
         );
-        if ( in_array( $kind, $accepts[ $type ] ?? array(), true ) ) {
+        if ( in_array( $kind, $accepts[ $holder ] ?? array(), true ) ) {
             return null;
         }
         if ( 'section' === $kind ) {
             return 'anywhere but the top level of the layout';
         }
-        return sprintf( 'in "%s", a %s', $id, $type );
+        return sprintf( 'in "%s", a %s', $id, $holder );
     }
 
-    private function placement_refusal( string $kind, array $data, array $place, ?array $element = null ): ?string {
-        $misplaced = self::misplaced( $kind, $place['parent'] );
+    private function v4_misplaced( string $kind, array $parent, string $type ): ?string {
+        if ( 'widget' === ( $parent['elType'] ?? '' ) ) {
+            return 'that holds no elements';
+        }
+        if ( ! in_array( $kind, array( 'widget', 'container' ), true ) ) {
+            return 'that takes widgets and containers';
+        }
+        $takes = ( $this->v4_children )( self::type_of( $parent ) );
+        if ( null === $takes ) {
+            return 'that Elementor does not load now';
+        }
+        return array() === $takes || in_array( $type, $takes, true ) ? null : sprintf( 'that takes only %s', implode( ', ', $takes ) );
+    }
+
+    private function placement_refusal( string $kind, array $data, array $place, array $element ): ?string {
+        $misplaced = $this->misplaced( $kind, $place['parent'], self::type_of( $element ) );
         if ( null === $misplaced && 'inner-section' === $kind && self::in_inner_section( $data, $place['path'] ) ) {
             return 'in a column of an inner section; Elementor nests sections one level only';
         }
-        if ( null === $misplaced && 'column' === $kind && self::is_inner_section( $place['parent'] ) && null !== $element && self::holds_section( $element ) ) {
+        if ( null === $misplaced && 'column' === $kind && self::is_inner_section( $place['parent'] ) && self::holds_section( $element ) ) {
             return 'in an inner section while it holds a section; Elementor nests sections one level only';
         }
         return $misplaced;
@@ -1198,7 +1483,7 @@ final class Elementor_Editor {
             return $this->text_value( $spec, $op['value'] );
         }
         if ( 'set_link' === $name ) {
-            return $this->link_value( $op, $settings[ $field ] ?? null, $field );
+            return $this->link_value( $op, $settings[ $field ] ?? null, $field, array() !== self::bound_fields( $settings, array( $field ), array( self::DYNAMIC_KEY ) ) );
         }
         return $this->image_value( $op, $settings[ $field ] ?? null, $field );
     }
@@ -2028,17 +2313,27 @@ final class Elementor_Editor {
         return html_entity_decode( $clean, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) === html_entity_decode( $original, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
     }
 
-    private function link_value( array $op, $current, string $field ) {
-        if ( ! isset( $op['url'] ) || ! is_string( $op['url'] ) ) {
-            return 'set_link needs `url`, a string ("" removes the link).';
+    private function link_value( array $op, $current, string $field, bool $beside_tag = false ) {
+        $link = is_array( $current ) ? $current : array();
+        if ( $beside_tag ) {
+            if ( isset( $op['url'] ) ) {
+                return sprintf( 'a dynamic tag fills the URL of field "%s", so set_link writes only `new_tab` and `nofollow` there: send it without `url`, or remove the tag first.', $field );
+            }
+            if ( ! isset( $op['new_tab'] ) && ! isset( $op['nofollow'] ) ) {
+                return sprintf( 'a dynamic tag fills the URL of field "%s", so set_link there needs `new_tab` or `nofollow`.', $field );
+            }
+            $link += array( 'url' => '' );
+        } else {
+            if ( ! isset( $op['url'] ) || ! is_string( $op['url'] ) ) {
+                return 'set_link needs `url`, a string ("" removes the link).';
+            }
+            $asked = trim( $op['url'] );
+            $url   = '' === $asked ? '' : esc_url_raw( $asked, wp_allowed_protocols() );
+            if ( '' !== $asked && '' === $url ) {
+                return sprintf( '"%s" is not a URL WordPress accepts.', $asked );
+            }
+            $link['url'] = $url;
         }
-        $asked = trim( $op['url'] );
-        $url   = '' === $asked ? '' : esc_url_raw( $asked, wp_allowed_protocols() );
-        if ( '' !== $asked && '' === $url ) {
-            return sprintf( '"%s" is not a URL WordPress accepts.', $asked );
-        }
-        $link        = is_array( $current ) ? $current : array();
-        $link['url'] = $url;
         foreach ( array( 'new_tab' => 'is_external', 'nofollow' => 'nofollow' ) as $arg => $key ) {
             if ( isset( $op[ $arg ] ) ) {
                 $link[ $key ] = $op[ $arg ] ? 'on' : '';
@@ -2066,10 +2361,10 @@ final class Elementor_Editor {
         return array( $field => $image );
     }
 
-    private static function bound_fields( array $settings, array $names ): array {
+    private static function bound_fields( array $settings, array $names, array $keys = array( self::DYNAMIC_KEY, self::GLOBALS_KEY ) ): array {
         $bound = array();
         foreach ( $names as $name ) {
-            foreach ( array( self::DYNAMIC_KEY, self::GLOBALS_KEY ) as $key ) {
+            foreach ( $keys as $key ) {
                 if ( isset( $settings[ $key ] ) && is_array( $settings[ $key ] ) && ! empty( $settings[ $key ][ $name ] ) ) {
                     $bound[] = '"' . $name . '"';
                     break;
@@ -2089,6 +2384,33 @@ final class Elementor_Editor {
             }
         }
         return $bound;
+    }
+
+    private static function bound_refusal( array $settings, array $names, array $fields, string $where, bool $in_item, array $keys ): ?string {
+        $tagged = in_array( self::DYNAMIC_KEY, $keys, true ) ? self::bound_fields( $settings, $names, array( self::DYNAMIC_KEY ) ) : array();
+        $global = in_array( self::GLOBALS_KEY, $keys, true )
+            ? array_values( array_diff( array_unique( array_merge( self::bound_fields( $settings, $names, array( self::GLOBALS_KEY ) ), self::bound_by_group( $settings, $names, $fields ) ) ), $tagged ) )
+            : array();
+        $parts  = array();
+        if ( array() !== $tagged ) {
+            $tags = array();
+            foreach ( Elementor_Dynamic_Tags::bound( $settings ) as $field => $tag ) {
+                if ( in_array( '"' . $field . '"', $tagged, true ) ) {
+                    $tags[] = $tag['tag'];
+                }
+            }
+            $parts[] = sprintf(
+                'field %s of %s shows a dynamic tag%s, so a value written there would not appear. %s',
+                implode( ', ', $tagged ),
+                $where,
+                array() === $tags ? '' : ' (' . implode( ', ', array_unique( $tags ) ) . ')',
+                $in_item ? 'Remove it in Elementor first.' : 'Remove the tag first with remove_dynamic, or change it with set_dynamic.'
+            );
+        }
+        if ( array() !== $global ) {
+            $parts[] = sprintf( 'field %s of %s shows a global value set in Elementor, so a value written there would not appear. Remove it in Elementor first.', implode( ', ', $global ), $where );
+        }
+        return array() === $parts ? null : implode( ' ', $parts );
     }
 
     private static function default_fields( string $type, string $role, array $kinds, array $fields ): array {
@@ -2114,7 +2436,7 @@ final class Elementor_Editor {
         foreach ( $fields as $spec ) {
             foreach ( $spec['devices'] ?? array() as $device ) {
                 if ( $spec['name'] . '_' . $device === $name ) {
-                    unset( $spec['default'], $spec['devices'] );
+                    unset( $spec['default'], $spec['devices'], $spec['dynamic'], $spec['dynamic_default'] );
                     $spec['name'] = $name;
                     return $spec;
                 }

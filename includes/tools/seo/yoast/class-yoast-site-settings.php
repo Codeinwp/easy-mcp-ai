@@ -85,6 +85,16 @@ final class Yoast_Site_Settings {
 		return null !== $key && array_key_exists( $key, $defaults ) ? $key : null;
 	}
 
+	public static function noindex_key( string $content_type, array $defaults ): ?string {
+		$suffix = self::suffix( $content_type );
+		return null !== $suffix && array_key_exists( 'noindex-' . $suffix, $defaults ) ? 'noindex-' . $suffix : null;
+	}
+
+	public static function noindex_label( string $content_type, string $key ): string {
+		$name = array_search( $key, self::NOINDEX, true );
+		return false === $name ? $content_type . ' noindex' : $name;
+	}
+
 	public static function image_keys( string $content_type, array $defaults ): ?array {
 		if ( 'home' === $content_type ) {
 			$keys = array( 'open_graph_frontpage_image', 'open_graph_frontpage_image_id' );
@@ -149,6 +159,10 @@ final class Yoast_Site_Settings {
 			if ( null !== $image ) {
 				$entry['social_image'] = self::image( $stored, $image[0], $image[1] );
 			}
+			$noindex = self::noindex_key( $type, $defaults );
+			if ( null !== $noindex ) {
+				$entry['noindex'] = self::flag( $stored, $noindex );
+			}
 			$templates[] = $entry;
 		}
 
@@ -206,6 +220,10 @@ final class Yoast_Site_Settings {
 			$image = self::image_keys( $type, $defaults );
 			if ( null !== $image && ( $titles->is_disabled( $image[0] ) || $titles->is_disabled( $image[1] ) ) ) {
 				$locked[] = $type . ' social_image';
+			}
+			$noindex = self::noindex_key( $type, $defaults );
+			if ( null !== $noindex && ! in_array( $noindex, self::NOINDEX, true ) && $titles->is_disabled( $noindex ) ) {
+				$locked[] = self::noindex_label( $type, $noindex );
 			}
 		}
 		if ( $social->is_disabled( 'og_default_image' ) || $social->is_disabled( 'og_default_image_id' ) ) {

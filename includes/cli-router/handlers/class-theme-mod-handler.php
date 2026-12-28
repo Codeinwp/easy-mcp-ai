@@ -136,7 +136,7 @@ class Theme_Mod_Handler extends Command_Handler {
         if ( Read_Value::flag( $inv->assoc, 'all' ) ) {
             $options = (array) Theme_Handler::wp( 'theme_mods_options' );
             foreach ( $mods as $key => $value ) {
-                $lines[] = sprintf( "Theme mod '%s': %s → removed", (string) $key, self::preview( (string) $key, $value ) );
+                $lines[] = sprintf( "Theme mod '%s': %s → removed", (string) $key, self::stored( $value, self::preview( (string) $key, $value ) ) );
             }
             $lines[] = sprintf( "Options '%s' and '%s' → deleted (WordPress's remove_theme_mods())", (string) ( $options[0] ?? '' ), (string) ( $options[1] ?? '' ) );
             return $lines;
@@ -144,7 +144,7 @@ class Theme_Mod_Handler extends Command_Handler {
         foreach ( $inv->args as $mod ) {
             $mod = (string) $mod;
             if ( isset( $mods[ $mod ] ) ) {
-                $lines[] = sprintf( "Theme mod '%s': %s → removed", $mod, self::preview( $mod, $mods[ $mod ] ) );
+                $lines[] = sprintf( "Theme mod '%s': %s → removed", $mod, self::stored( $mods[ $mod ], self::preview( $mod, $mods[ $mod ] ) ) );
             } else {
                 $lines[] = sprintf( "Theme mod '%s': not stored → nothing changes", $mod );
             }
@@ -273,17 +273,10 @@ class Theme_Mod_Handler extends Command_Handler {
         if ( Option_Handler::key_is_secret( $key ) ) {
             return self::MASK;
         }
-        $json = (string) json_encode( \Easy_MCP_AI\Nested_Secrets::for_record( self::mask_nested( $value ) ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
-        return strlen( $json ) > 200 ? substr( $json, 0, 197 ) . '...' : $json;
-    }
-
-    private static function mask_nested( $value ) {
-        if ( ! is_array( $value ) ) {
-            return $value;
-        }
-        foreach ( $value as $k => $v ) {
-            $value[ $k ] = ! is_int( $k ) && Option_Handler::key_is_secret( (string) $k ) ? self::MASK : self::mask_nested( $v );
-        }
-        return $value;
+        $own  = static function ( $name ): ?string {
+            return is_string( $name ) && Option_Handler::key_is_secret( $name ) ? self::MASK : null;
+        };
+        $json = (string) json_encode( \Easy_MCP_AI\Nested_Secrets::for_record( $value, $own ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+        return self::cut_preview( $json, 200 );
     }
 }

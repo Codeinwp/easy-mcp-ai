@@ -66,7 +66,7 @@ class Ability_Seed {
         }
         $slash  = strpos( $name, '/' );
         $vendor = false === $slash ? null : Compat\Vendor_Abilities::vendor_of( substr( $name, 0, $slash ) );
-        if ( null !== $vendor && Compat\Elementor_Abilities::VENDOR !== $vendor && ! ( Compat\Wpcode_Abilities::VENDOR === $vendor && Compat\Wpcode_Abilities::always_registered( $name ) ) ) {
+        if ( null !== $vendor && Compat\Elementor_Abilities::VENDOR !== $vendor && ! Compat\Vendor_Abilities::registered_by_plugin( $name ) ) {
             return false;
         }
         if ( Tools\Ability_Input_Policy::applies_to( $name ) ) {

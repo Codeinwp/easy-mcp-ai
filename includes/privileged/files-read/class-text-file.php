@@ -34,14 +34,14 @@ final class Text_File {
         $abs    = $file['abs'];
         $handle = @fopen( $abs, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- bounded line reads; warnings name server paths.
         if ( false === $handle ) {
-            throw Refusal::for_path( $file['rel'] );
+            throw Refusal::for_path( $file['rel'], $file['folder'] ?? '' );
         }
         clearstatcache( true );
         $opened = fstat( $handle );
         $now    = @lstat( $abs ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
         if ( ! is_array( $opened ) || ! is_array( $now ) || Resolver::real( $abs ) !== $abs || ! self::same_file( $opened, $now ) ) {
             fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-            throw Refusal::for_path( $file['rel'] );
+            throw Refusal::for_path( $file['rel'], $file['folder'] ?? '' );
         }
         return new self( $handle, (int) $opened['size'], (int) $opened['mtime'] );
     }

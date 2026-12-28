@@ -42,6 +42,8 @@ final class Cache_Registry {
         'seraphinite-accelerator' => 'Easy_MCP_AI\\Cache\\Adapters\\Seraphinite_Accelerator',
         'tenweb-speed-optimizer' => 'Easy_MCP_AI\\Cache\\Adapters\\Tenweb_Speed_Optimizer',
         'ezcache'              => 'Easy_MCP_AI\\Cache\\Adapters\\Ezcache',
+        'lws-optimize'         => 'Easy_MCP_AI\\Cache\\Adapters\\Lws_Optimize',
+        'berqwp'               => 'Easy_MCP_AI\\Cache\\Adapters\\Berqwp',
         'nginx-helper'         => 'Easy_MCP_AI\\Cache\\Adapters\\Nginx_Helper',
         'proxy-cache-purge'    => 'Easy_MCP_AI\\Cache\\Adapters\\Proxy_Cache_Purge',
         'clp-varnish-cache'    => 'Easy_MCP_AI\\Cache\\Adapters\\Clp_Varnish_Cache',

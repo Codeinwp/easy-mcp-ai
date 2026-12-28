@@ -136,15 +136,41 @@ final class WPForms_Store {
         );
     }
 
+    public static function detail( int $id, array $field ): array {
+        if ( isset( $field['choices'] ) && is_array( $field['choices'] ) ) {
+            $field['choices'] = self::listed_choices( $field['choices'] );
+        }
+        return self::summary( $id, $field ) + $field;
+    }
+
+    private static function listed_choices( array $choices ): array {
+        $list = array();
+        foreach ( array_values( $choices ) as $index => $choice ) {
+            $choice            = is_array( $choice ) ? $choice : array();
+            $choice['default'] = isset( $choice['default'] );
+            $list[]            = array( 'position' => $index + 1 ) + $choice;
+        }
+        return $list;
+    }
+
+    public static function next_field_id( array $data, array $fields ): int {
+        $counter = isset( $data['field_id'] ) && is_numeric( $data['field_id'] ) ? max( 0, (int) $data['field_id'] ) : 0;
+        return array() === $fields ? $counter : max( $counter, max( array_keys( $fields ) ) + 1 );
+    }
+
     public static function require_field( array $fields, int $form_id, int $field_id ): array {
         if ( ! isset( $fields[ $field_id ] ) ) {
             $listed = implode( ', ', array_keys( $fields ) );
             if ( array() === $fields ) {
                 $ids = 'it has none';
-            } elseif ( strlen( $listed ) > self::LISTED_IN_REFUSAL ) {
-                $ids = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_ability_wpforms_get_form' ) ? sprintf( 'its %d fields are listed by WPForms\' wpforms/get-form ability', count( $fields ) ) : sprintf( 'it has %d fields', count( $fields ) );
-            } else {
+            } elseif ( strlen( $listed ) <= self::LISTED_IN_REFUSAL ) {
                 $ids = 'its fields are ' . $listed;
+            } elseif ( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_wpforms_get_form_fields' ) ) {
+                $ids = sprintf( 'wp_wpforms_get_form_fields lists its %d fields', count( $fields ) );
+            } elseif ( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_ability_wpforms_get_form' ) ) {
+                $ids = sprintf( 'its %d fields are listed by WPForms\' wpforms/get-form ability', count( $fields ) );
+            } else {
+                $ids = sprintf( 'it has %d fields', count( $fields ) );
             }
             throw new \InvalidArgumentException( sprintf( 'Form %d has no field %d; %s. %s', $form_id, $field_id, $ids, self::NOTHING_CHANGED ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -218,7 +244,21 @@ final class WPForms_Store {
         );
     }
 
+    public static function require_kept( int $form_id, int $field_id, array $sent, array $stored, array $keys ): void {
+        foreach ( $keys as $key ) {
+            $asked = $sent[ $key ] ?? '';
+            $now   = $stored[ $key ] ?? '';
+            if ( 'choices' === $key || '0' === $asked ? array() === self::changed_paths( $asked, $now, $key ) : empty( $asked ) === empty( $now ) ) {
+                continue;
+            }
+            throw new \RuntimeException( sprintf( 'WPForms saved form %d but did not keep %s of field %d as sent. %s', $form_id, $key, $field_id, self::read_again() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+    }
+
     public static function read_again(): string {
+        if ( \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_wpforms_get_form_fields' ) ) {
+            return 'Read it again with wp_wpforms_get_form_fields, or open it in the WPForms builder.';
+        }
         return \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_ability_wpforms_get_form' ) ? 'Read it again with WPForms\' wpforms/get-form ability, or open it in the WPForms builder.' : 'Open it in the WPForms builder to see what it holds.';
     }
 

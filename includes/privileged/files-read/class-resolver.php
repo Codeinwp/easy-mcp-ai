@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Privileged\Files_Read;
 
+use Easy_MCP_AI\Privileged\File_Folders;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -44,6 +46,8 @@ final class Resolver {
 
     private $extensions;
 
+    private $folder = '';
+
     public function __construct( string $content_dir, array $plugin_links = array(), array $denied_dirs = array(), bool $include_mu_plugins = false, ?array $extensions = null ) {
         $root = self::real_dir( $content_dir );
         if ( null === $root ) {
@@ -84,6 +88,20 @@ final class Resolver {
         return new self( (string) WP_CONTENT_DIR, is_array( $wp_plugin_paths ) ? $wp_plugin_paths : array(), $denied, $include_mu );
     }
 
+    public static function for_folder( File_Folders $folders, string $name ): self {
+        $dir = $folders->dir( $name );
+        if ( null === $dir ) {
+            throw new Refusal( $folders->not_listed( $name ) );
+        }
+        $resolver         = new self( $dir, array(), $folders->wordpress_dirs(), true, File_Folders::EXTENSIONS );
+        $resolver->folder = $name;
+        return $resolver;
+    }
+
+    public function folder(): string {
+        return $this->folder;
+    }
+
     public static function upload_dirs( string $basedir, bool $multisite ): array {
         if ( ! $multisite ) {
             return array( $basedir );
@@ -94,20 +112,21 @@ final class Resolver {
 
     public function resolve( string $path, bool $want_dir ): array {
         if ( null !== self::input_problem( $path, $want_dir ) ) {
-            throw Refusal::for_path( $path );
+            throw Refusal::for_path( $path, $this->folder );
         }
         $real = self::real( $this->content_root . $path );
         if ( null === $real ) {
-            throw Refusal::for_path( $path );
+            throw Refusal::for_path( $path, $this->folder );
         }
         $rel = $this->display_path( $real );
         if ( null === $rel || $this->denied( $rel, $real ) || self::is_credential_file( basename( $path ), $real ) ) {
-            throw Refusal::for_path( $path );
+            throw Refusal::for_path( $path, $this->folder );
         }
         if ( $want_dir ? ! is_dir( $real ) : ! $this->readable_file( $real ) ) {
-            throw Refusal::for_path( $path );
+            throw Refusal::for_path( $path, $this->folder );
         }
-        return array( 'abs' => $real, 'rel' => $rel );
+        $resolved = array( 'abs' => $real, 'rel' => $rel );
+        return '' === $this->folder ? $resolved : $resolved + array( 'folder' => $this->folder );
     }
 
     public function walk( array $dir, int $max_depth, int $max_entries, float $deadline, callable $visit, array &$skipped ): bool {
@@ -196,7 +215,7 @@ final class Resolver {
             if ( '.' === $segment[0] ) {
                 return true;
             }
-            if ( 0 === $i && self::denied_top_level( $segment, $this->include_mu_plugins ) ) {
+            if ( 0 === $i && '' === $this->folder && self::denied_top_level( $segment, $this->include_mu_plugins ) ) {
                 return true;
             }
         }
@@ -292,7 +311,7 @@ final class Resolver {
         return false === $real ? null : str_replace( '\\', '/', $real );
     }
 
-    private static function real_dir( string $dir ): ?string {
+    public static function real_dir( string $dir ): ?string {
         $real = self::real( $dir );
         return null !== $real && is_dir( $real ) ? rtrim( $real, '/' ) . '/' : null;
     }

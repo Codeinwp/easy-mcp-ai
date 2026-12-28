@@ -67,7 +67,7 @@ final class Post_Meta_Adapter extends Meta_Command {
             }
         );
         if ( 'delete' !== $subcommand ) {
-            $base = Post_Adapter::read_base( (string) $post->post_type, $command );
+            $base = Post_Adapter::meta_read_base( (string) $post->post_type, $command );
             if ( ! is_array( $base ) ) {
                 $this->ctx->out->error( $base );
             }

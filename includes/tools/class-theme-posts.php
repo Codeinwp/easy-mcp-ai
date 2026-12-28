@@ -68,7 +68,15 @@ final class Theme_Posts {
         if ( null === $capability ) {
             return null;
         }
-        return null === \Easy_MCP_AI\MCP\Blocked_Capability::cause( $capability ) ? 'capability' : 'blocked';
+        if ( null !== \Easy_MCP_AI\MCP\Blocked_Capability::cause( $capability ) ) {
+            return 'blocked';
+        }
+        return \Easy_MCP_AI\Auth\Role_Ceiling::refuses( (int) \get_current_user_id(), $capability ) ? 'role_limit' : 'capability';
+    }
+
+    private static function capability_lacking( string $lacks, string $what, string $tool, string $outcome ): string {
+        $who = 'role_limit' === $lacks ? \Easy_MCP_AI\Auth\Role_Ceiling::LIMIT_NAME . ' lacks' : 'your account does not have';
+        return sprintf( '%1$s needs the permission %2$s needs, which %3$s. %4$s', $what, $tool, $who, $outcome );
     }
 
     private static function on_site( int $blog_id, callable $read, bool $always = false ) {
@@ -97,11 +105,8 @@ final class Theme_Posts {
             return null;
         }
         $what = $named ? sprintf( 'Post %1$d (%2$s) is part of the theme: %3$s', $post_id, $post_type, $doing ) : sprintf( 'This reaches a theme post you cannot see: %s', $doing );
-        if ( 'capability' === $lacks ) {
-            return new Detailed_Tool_Error(
-                sprintf( '%1$s needs the permission %2$s needs, which your account does not have. %3$s', $what, $tool, $outcome ),
-                ''
-            );
+        if ( 'capability' === $lacks || 'role_limit' === $lacks ) {
+            return new Detailed_Tool_Error( self::capability_lacking( $lacks, $what, $tool, $outcome ), '' );
         }
         if ( 'blocked' === $lacks ) {
             $capability = (string) \Easy_MCP_AI\MCP\Server::current_call_missing_capability( $tool );
@@ -314,7 +319,7 @@ final class Theme_Posts {
                 sprintf( 'If the user should have it, an administrator can add %1$s to the key in wp-admin under %2$s.', $all, \Easy_MCP_AI\Config::brand( \Easy_MCP_AI\MCP\Tool_Status::API_TOKENS_PATH ) )
             );
         }
-        return new Detailed_Tool_Error( sprintf( '%1$s needs the permission %2$s needs, which your account does not have. %3$s', $what, (string) array_key_first( $lacking ), $outcome ), '' );
+        return new Detailed_Tool_Error( self::capability_lacking( reset( $lacking ), $what, (string) array_key_first( $lacking ), $outcome ), '' );
     }
 
     public static function publish_refusal( $post ): ?Detailed_Tool_Error {

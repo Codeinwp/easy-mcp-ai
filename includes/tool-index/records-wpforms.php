@@ -5,6 +5,51 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 return array(
+    'Easy_MCP_AI\\Tools\\WPForms\\Get_Form_Fields' => array(
+        'name' => 'wp_wpforms_get_form_fields',
+        'category' => 'wpforms',
+        'annotations' => array(
+            'title' => 'WPForms: Get Form Fields',
+            'readOnlyHint' => true,
+            'destructiveHint' => false,
+            'idempotentHint' => true,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => true,
+    ),
+    'Easy_MCP_AI\\Tools\\WPForms\\Add_Field' => array(
+        'name' => 'wp_wpforms_add_field',
+        'category' => 'wpforms',
+        'annotations' => array(
+            'title' => 'WPForms: Add Field',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'idempotentHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => false,
+    ),
+    'Easy_MCP_AI\\Tools\\WPForms\\Update_Field' => array(
+        'name' => 'wp_wpforms_update_field',
+        'category' => 'wpforms',
+        'annotations' => array(
+            'title' => 'WPForms: Update Field',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'idempotentHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => null,
+        'requires' => array(),
+        'static' => false,
+    ),
     'Easy_MCP_AI\\Tools\\WPForms\\Delete_Field' => array(
         'name' => 'wp_wpforms_delete_field',
         'category' => 'wpforms',

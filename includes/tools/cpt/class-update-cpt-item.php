@@ -6,6 +6,7 @@ use Easy_MCP_AI\Tools\Base_Tool;
 use Easy_MCP_AI\Tools\Blocks\Vendor_Block_Rules;
 use Easy_MCP_AI\Tools\Content_Hash;
 use Easy_MCP_AI\Tools\Hidden_Post_Types;
+use Easy_MCP_AI\Tools\Mailster_Campaigns;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 use Easy_MCP_AI\Tools\Posts\Update_Post;
 use Easy_MCP_AI\Tools\WooCommerce\Product_Author;
@@ -21,7 +22,7 @@ class Update_CPT_Item extends Base_Tool {
     }
 
     public function get_description() {
-        return 'Updates an existing custom post type (CPT) item, also of a type hidden from the REST API that these tools open. Required: `rest_base` (the CPT\'s rest_base, or its post_type slug; a hidden type by its slug) + `item_id`. Only fields you provide are changed (PATCH semantics). Common: `title`, `content`, `status` (publish/draft/pending/private/future or a custom status registered on this site; "trash" is not accepted' . ( Post_Type_Tool_Hint::may_describe( 'wp_delete_cpt_item' ) ? ' — use `wp_delete_cpt_item`' : '' ) . '), `slug`, `excerpt`, `meta` (only keys registered with `show_in_rest=true` persist; dropped keys are reported back as `meta_ignored` with a `notice`; refused when the CPT does not support "custom-fields"). Also: `date` (site time, ISO 8601) or `date_gmt` (UTC) — never both, `author` (user ID), `parent` (hierarchical types only, 0 = top level), `menu_order`, `comment_status` / `ping_status` (open/closed), `password` (an empty string removes it), `featured_media` (attachment ID, 0 removes it), `template`, `tax_input` ({ taxonomy slug: [term IDs] }, replacing that taxonomy\'s terms) and `clear` (list of title/content/excerpt to set to an empty string, the same as sending them empty here). Each of those added fields is refused, naming the missing support, when the CPT does not accept it, and needs `rest_base` to name a post type these tools reach. Status transitions follow normal WordPress rules. Note: unlike `wp_update_post`/`wp_update_page`, passing an empty string for `title`, `content`, or `excerpt` here DOES blank the field rather than preserving the existing value. Menu items (`menu-items`) are refused, since their route would refill or refuse the fields a call does not send. Discover the CPT\'s `rest_base` via `wp_get_post_types`. Returns { id, title, status, link, ' . Content_Hash::WRITE_FIELDS . ' }, plus `meta_ignored` and `notice` when sent meta keys were dropped. WordPress enforces the CPT\'s own write capability (edit_posts, or a custom one such as WooCommerce\'s edit_products), so a caller may see a permission error although the tool is listed.' . Translation_Write::description();
+        return 'Updates an existing custom post type (CPT) item, also of a type hidden from the REST API that these tools open. Required: `rest_base` (the CPT\'s rest_base, or its post_type slug; a hidden type by its slug) + `item_id`. Only fields you provide are changed (PATCH semantics). Common: `title`, `content`, `status` (publish/draft/pending/private/future or a custom status registered on this site; "trash" is not accepted' . ( Post_Type_Tool_Hint::may_describe( 'wp_delete_cpt_item' ) ? ' — use `wp_delete_cpt_item`' : '' ) . '), `slug`, `excerpt`, `meta` (only keys registered with `show_in_rest=true` persist; dropped keys are reported back as `meta_ignored` with a `notice`; refused when the CPT does not support "custom-fields"). Also: `date` (site time, ISO 8601) or `date_gmt` (UTC) — never both, `author` (user ID), `parent` (hierarchical types only, 0 = top level), `menu_order`, `comment_status` / `ping_status` (open/closed), `password` (an empty string removes it), `featured_media` (attachment ID, 0 removes it), `template`, `tax_input` ({ taxonomy slug: [term IDs] }, replacing that taxonomy\'s terms) and `clear` (list of title/content/excerpt to set to an empty string, the same as sending them empty here). A field the CPT does not support (`title`, `content` and `excerpt` included) is refused, naming the missing support, and `rest_base` must name a post type these tools reach. Status transitions follow normal WordPress rules. Note: unlike `wp_update_post`/`wp_update_page`, passing an empty string for `title`, `content`, or `excerpt` here DOES blank the field rather than preserving the existing value. Menu items (`menu-items`) are refused: their route would refill or refuse fields not sent. Discover the CPT\'s `rest_base` via `wp_get_post_types`. Returns { id, title, status, link, ' . Content_Hash::WRITE_FIELDS . ' }, plus `meta_ignored` and `notice` when sent meta keys were dropped. WordPress enforces the CPT\'s own write capability (edit_posts, or a custom one such as WooCommerce\'s edit_products), so a caller may see a permission error although the tool is listed.' . Translation_Write::description();
     }
 
     public function get_category() {
@@ -59,11 +60,11 @@ class Update_CPT_Item extends Base_Tool {
                 ),
                 'title'     => array(
                     'type'        => 'string',
-                    'description' => 'New title for the item.',
+                    'description' => 'New title for the item. Refused when the post type does not support "title".',
                 ),
                 'content'   => array(
                     'type'        => 'string',
-                    'description' => 'New content for the item.' . Vendor_Block_Rules::description( true ),
+                    'description' => 'New content for the item. Refused when the post type does not support "editor".' . Vendor_Block_Rules::description( true ),
                 ),
                 'status'    => array(
                     'type'        => 'string',
@@ -72,7 +73,7 @@ class Update_CPT_Item extends Base_Tool {
                 ),
                 'excerpt'   => array(
                     'type'        => 'string',
-                    'description' => 'New excerpt for the item. HTML is accepted; markup WordPress would remove for your account is refused, naming it.',
+                    'description' => 'New excerpt for the item. HTML is accepted; markup WordPress would remove for your account is refused, naming it. Refused when the post type does not support "excerpt".',
                 ),
                 'slug'      => array(
                     'type'        => 'string',
@@ -126,7 +127,7 @@ class Update_CPT_Item extends Base_Tool {
                 ),
                 'tax_input' => array(
                     'type'        => 'object',
-                    'description' => 'Terms to set, as { taxonomy slug: [term IDs] }, e.g. {"genre": [12]}. Each listed taxonomy\'s terms are replaced by the list given; an empty list removes them all. Only taxonomies registered for this post type and shown in the REST API (or, for a hidden post type, its hidden public taxonomies) are accepted; every term ID must exist in that taxonomy.',
+                    'description' => 'Terms to set, as { taxonomy slug: [term IDs] }, e.g. {"genre": [12]}. Each listed taxonomy\'s terms are replaced by the list given; an empty list removes them all. Only taxonomies registered for this post type and shown in the REST API (or, for a hidden post type, its hidden taxonomies with an admin screen) are accepted; every term ID must exist in that taxonomy.',
                 ),
                 'clear'     => array(
                     'type'        => 'array',
@@ -161,6 +162,9 @@ class Update_CPT_Item extends Base_Tool {
                 $rest_base = $this->precheck_post_type_route( $arguments, 'rest_base', '', 'item_id', 'POST' );
                 $this->refuse_switched_off_dedicated_tool( $rest_base );
                 $this->precheck_featured_media( $arguments );
+                if ( null !== $rest_base ) {
+                    self::refuse_text_without_support( $arguments, $rest_base );
+                }
                 if ( null !== $rest_base && isset( $arguments['status'] ) ) {
                     $this->precheck_kept_status( $arguments, $rest_base );
                 }
@@ -211,6 +215,8 @@ class Update_CPT_Item extends Base_Tool {
         $this->refuse_other_post_type_base( $item_id, $rest_base, 'rest_base' );
 
         $post_type      = Create_CPT_Item::post_type_for_rest_base( $rest_base )[0];
+        self::refuse_text_without_support( $arguments, $rest_base );
+        Mailster_Campaigns::refuse_status( $post_type, $params['status'] ?? null, $item_id );
         self::take_kept_status( $params, $post_type, $item_id );
         $translation    = Translation_Write::plan( $arguments, $post_type, $item_id, true );
         $this->apply_post_type_fields( $arguments, $rest_base, $params );
@@ -257,7 +263,7 @@ class Update_CPT_Item extends Base_Tool {
 
         $result = array(
             'id'     => $data['id'],
-            'title'  => $data['title']['raw'] ?? $data['title']['rendered'],
+            'title'  => $data['title']['raw'] ?? $data['title']['rendered'] ?? '',
             'status' => Status_Taxonomy::status_of( $data ),
             'link'   => $data['link'] ?? '',
         ) + Content_Hash::of_post( $item_id, true );
@@ -278,8 +284,10 @@ class Update_CPT_Item extends Base_Tool {
         } catch ( \InvalidArgumentException $e ) {
             return;
         }
-        $params = self::content_params( $arguments );
-        self::take_kept_status( $params, Create_CPT_Item::post_type_for_rest_base( $rest_base )[0], $item_id );
+        $params    = self::content_params( $arguments );
+        $post_type = Create_CPT_Item::post_type_for_rest_base( $rest_base )[0];
+        Mailster_Campaigns::refuse_status( $post_type, $params['status'] ?? null, $item_id );
+        self::take_kept_status( $params, $post_type, $item_id );
     }
 
     private function precheck_product_author( array $arguments, string $rest_base ): void {
@@ -323,6 +331,14 @@ class Update_CPT_Item extends Base_Tool {
         list( $post_type, $post_type_object ) = Create_CPT_Item::post_type_for_rest_base( $rest_base );
         Create_CPT_Item::refuse_unsupported_fields( array( 'meta' ), $post_type_object, $post_type );
         return $post_type;
+    }
+
+    private static function refuse_text_without_support( array $arguments, string $rest_base ): void {
+        list( $post_type, $post_type_object ) = Create_CPT_Item::post_type_for_rest_base( $rest_base );
+        $sent = array_values( array_filter( Create_CPT_Item::TEXT_FIELDS, static function ( string $field ) use ( $arguments ): bool {
+            return isset( $arguments[ $field ] );
+        } ) );
+        Create_CPT_Item::refuse_unsupported_fields( $sent, $post_type_object, $post_type );
     }
 
     private static function content_params( array $arguments ): array {

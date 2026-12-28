@@ -27,6 +27,7 @@ final class Ability_Notes {
 
     const SLUGS = array(
         'elementor/create-preview-link',
+        'elementor/manage-site-parts',
         'wpforms/add-field',
         'wpforms/update-field',
         'wpforms/update-form-settings',
@@ -53,12 +54,22 @@ final class Ability_Notes {
                 return Post_Type_Tool_Hint::may_describe( 'wp_create_preview_link' )
                     ? 'Its url expires 5 minutes after it is made. For a link to give a person, use wp_create_preview_link where this connection has it: it previews a draft, pending, scheduled or private item for 60 minutes by default, up to 24 hours.'
                     : 'Its url expires 5 minutes after it is made.';
+            case 'elementor/manage-site-parts':
+                return 'For a popup, `display_settings`, which it takes from Elementor Pro 4.4 on, replaces every trigger or every timing rule, and an option does nothing unless its group is switched on in the same object ("page_load": "yes" beside "page_load_delay").'
+                    . ( Post_Type_Tool_Hint::may_describe( 'wp_elementor_update_popup' ) ? ' wp_elementor_update_popup, where this connection has it, changes the fields sent and keeps the rest.' : '' );
             case 'wpforms/add-field':
+                if ( Post_Type_Tool_Hint::may_describe( 'wp_wpforms_add_field' ) ) {
+                    return 'It adds the field after the last one and knows a few settings of nine field types. wp_wpforms_add_field, where this connection has it, takes the field types and settings the WPForms builder offers, and a position.';
+                }
                 return Post_Type_Tool_Hint::may_describe( 'wp_wpforms_move_field' )
                     ? 'It adds the field after the last one. To put it elsewhere, use wp_wpforms_move_field where this connection has it.'
                     : 'It adds the field after the last one.';
             case 'wpforms/update-field':
-                return ( Post_Type_Tool_Hint::may_describe( 'wp_wpforms_move_field' ) && Post_Type_Tool_Hint::may_describe( 'wp_wpforms_delete_field' )
+                return 'Its `choices` are matched to the stored ones by number, so after a choice is removed or reordered its default, picture and icon stay at the old place. '
+                    . ( Post_Type_Tool_Hint::may_describe( 'wp_wpforms_update_field' )
+                    ? 'wp_wpforms_update_field, where this connection has it, keeps them with their choice and takes the settings the WPForms builder offers. '
+                    : '' )
+                    . ( Post_Type_Tool_Hint::may_describe( 'wp_wpforms_move_field' ) && Post_Type_Tool_Hint::may_describe( 'wp_wpforms_delete_field' )
                     ? 'It does not move or delete a field: wp_wpforms_move_field and wp_wpforms_delete_field do, where this connection has them.'
                     : 'It does not move or delete a field.' )
                     . ( Post_Type_Tool_Hint::may_describe( 'wp_wpforms_set_choice_defaults' )

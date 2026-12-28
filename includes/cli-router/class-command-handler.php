@@ -7,6 +7,34 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 abstract class Command_Handler {
 
+    private static $hidden = null;
+
+    public static function hidden_by( callable $preview ): array {
+        self::$hidden = array();
+        try {
+            $preview();
+            return self::$hidden;
+        } finally {
+            self::$hidden = null;
+        }
+    }
+
+    protected static function stored( $value, string $shown ): string {
+        if ( null !== self::$hidden && false !== strpos( $shown, \Easy_MCP_AI\Nested_Secrets::MASK ) ) {
+            self::$hidden[] = \Easy_MCP_AI\Approvals\Preview_Values::hidden_hash( $value );
+        }
+        return $shown;
+    }
+
+    protected static function cut_preview( string $masked, int $limit ): string {
+        if ( strlen( $masked ) <= $limit ) {
+            return $masked;
+        }
+        $mask = \Easy_MCP_AI\Nested_Secrets::MASK;
+        $cut  = Envelope::cut( $masked, $limit - 3 );
+        return $cut . '...' . ( false !== strpos( $masked, $mask ) && false === strpos( $cut, $mask ) ? ' ' . $mask : '' );
+    }
+
     protected function formatter( Context $ctx, array &$assoc, ?array $fields = null, ?string $prefix = null ): Formatter {
         return new Formatter( $ctx->out, $assoc, $fields, $prefix );
     }

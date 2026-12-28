@@ -67,9 +67,8 @@ class Dynamic_Tool extends Base_Tool {
     }
 
     public function refuse_undeclared_arguments( array $arguments ): void {
-        $undeclared = $this->undeclared_arguments( $arguments );
-        if ( array() !== $undeclared && null !== $this->ability ) {
-            $violation = Ability_Input_Policy::callback_violation( $this->ability, array_intersect_key( $arguments, array_flip( $undeclared ) ) );
+        if ( null !== $this->ability ) {
+            $violation = Ability_Input_Policy::callback_violation( $this->ability, $arguments );
             if ( null !== $violation ) {
                 throw new \InvalidArgumentException( $violation ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
@@ -91,19 +90,7 @@ class Dynamic_Tool extends Base_Tool {
     }
 
     public function execute( array $arguments ) {
-        if ( null !== $this->ability && isset( Code_Saving_Abilities::ABILITIES[ $this->ability ] ) ) {
-            $this->refuse_unapproved_code( $arguments );
-        }
         return call_user_func( $this->executor, $arguments );
-    }
-
-    private function refuse_unapproved_code( array $arguments ): void {
-        $prepared = $arguments;
-        $refusal  = null === $this->input_refusal ? null : ( $this->input_refusal )( $arguments, $prepared );
-        if ( null !== $refusal ) {
-            throw $refusal;
-        }
-        Code_Saving_Abilities::refuse_unapproved( $this, $this->ability, $arguments, is_array( $prepared ) ? $prepared : $arguments );
     }
 
     public function get_approval_policy( array $arguments ) {

@@ -2,10 +2,10 @@
 namespace Easy_MCP_AI\Tools\Builders;
 
 use Easy_MCP_AI\Builders\Builder_Registry;
-use Easy_MCP_AI\Builders\Elementor_Adapter;
 use Easy_MCP_AI\Builders\Elementor_Editor;
 use Easy_MCP_AI\Builders\Layout_Adapter;
 use Easy_MCP_AI\Builders\Layout_Lock;
+use Easy_MCP_AI\Builders\Layout_Starter;
 use Easy_MCP_AI\Builders\Shortcode_Editor;
 use Easy_MCP_AI\Builders\Shortcode_Structure;
 use Easy_MCP_AI\Tools\Base_Tool;
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Update_Page_Layout extends Base_Tool {
 
-    const START_ELEMENTOR = 'elementor';
+    const STARTS = array( 'elementor', 'themify', 'divi5' );
 
     public function get_name() {
         return 'wp_update_page_layout';
@@ -25,7 +25,7 @@ class Update_Page_Layout extends Base_Tool {
 
     public function get_description() {
         $read = Post_Type_Tool_Hint::may_describe( 'wp_get_page_layout' ) ? 'wp_get_page_layout' : 'the layout read';
-        return 'Changes elements of a page built with Elementor, Breakdance, Oxygen, Bricks, Brizy, WPBakery, Flatsome or Divi, saved as the builder saves, with a revision. Read the layout with ' . $read . ' first: required `post_id`, `version` (from that read) and `ops`, applied in order, all or none. Ops: `set_text` { element, value, field? } (default: main text); `set_link` { element, url, new_tab?, nofollow?, field? }; `set_image` { element, attachment_id, field? }; `set_fields` { element, fields: { name: value } } for other fields wp_list_layout_elements lists. Elementor, Breakdance, Oxygen, Bricks, Brizy: `replace_text` { element, search, replace, field?, expected_count? } replaces exact stored text in one field, if found `expected_count` times (default 1). Elementor only: `replace_in_layout` { search, replace, expected_count } does it in every field that holds `search`. `list` and `item` (from the read\'s `lists`) aim a field op at one list row, and `add_item`, `remove_item` and `move_item` { element, list, item?, index? or after?, copy_of?, fields? } change the list. Elementor, Flatsome and Divi also take `insert` { element_type, fields?, value?, ref? }, `remove` { element }, `move` { element } and `duplicate` { element, ref? }, placed by `parent`/`index`, `after` or `before` as each property says; the builder\'s rules decide what goes where (Elementor: also sections, columns). Addresses (`element`, from ' . $read . ') mean the layout as read, before any op; `ref` names a new one for later ops. `dry_run: true` saves nothing. `start: "elementor"` makes a draft no builder owns an Elementor page from its read\'s `start` layout. Returns { changed, saved, version (for the next edit), results, started?, parents?, revision_id?, warnings? }. Elementor V4 (`atomic`) elements: Elementor\'s abilities. Breakdance, Oxygen, Bricks: no code, dynamic data or `nofollow`; Breakdance, Oxygen 6 and Bricks abilities change structure. All but Elementor: supported versions only (the read\'s `editable`). Requires edit access to the item.';
+        return 'Changes elements of a page built with Elementor, Breakdance, Oxygen, Bricks, Brizy, Themify, Cornerstone, WPBakery, Flatsome or Divi, saved as the builder saves, with a revision. Read the layout with ' . $read . ' first: required `post_id`, `version` (from that read) and `ops`, applied all or none. Ops: `set_text` { element, value, field? } (default: main text); `set_link` { element, url, new_tab?, nofollow?, field? }; `set_image` { element, attachment_id, field? }; `set_fields` { element, fields: { name: value } } for other fields wp_list_layout_elements lists. All but Flatsome and Divi: `replace_text` { element, search, replace, field?, expected_count? } replaces exact text in one field found `expected_count` times (default 1). Elementor only: `replace_in_layout` { search, replace, expected_count } does it in every field holding it; `set_dynamic` { element, field, tag, settings? } and `remove_dynamic` { element, field } set and remove its dynamic tag. `list` and `item` (from the read\'s `lists`) aim a field op at one list row, and `add_item`, `remove_item` and `move_item` { element, list, item?, index? or after?, copy_of?, fields? } change the list. Elementor, Themify, WPBakery, Flatsome and Divi also take `insert` { element_type, fields?, value?, ref? }, `remove` { element }, `move` { element } and `duplicate` { element, ref? }, placed by `parent`/`index`, `after` or `before`. Addresses (`element`) mean the layout as read, before any op; `ref` names a new one for later ops. `dry_run: true` saves nothing. `start: "elementor"`, `"themify"` or `"divi5"` makes a draft no builder owns its page, from the read\'s `start` layout. Returns { changed, saved, version (next edit\'s), results, started?, parents?, revision_id?, warnings? }. Elementor V4 (`atomic`) elements: Elementor\'s abilities. Breakdance, Oxygen, Bricks: no code, dynamic data or `nofollow`; Breakdance, Oxygen 6 and Bricks abilities change structure. All but Elementor: supported versions only (the read\'s `editable`). Requires edit access to the item.';
     }
 
     public function get_category() {
@@ -47,6 +47,7 @@ class Update_Page_Layout extends Base_Tool {
 
     public function get_input_schema() {
         $read = Post_Type_Tool_Hint::may_describe( 'wp_get_page_layout' );
+        $list = Post_Type_Tool_Hint::may_describe( 'wp_list_layout_elements' ) ? 'wp_list_layout_elements' : 'the element listing';
         return array(
             'type'       => 'object',
             'properties' => array(
@@ -70,11 +71,11 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'element'       => array(
                                 'type'        => 'string',
-                                'description' => 'The element\'s address from ' . ( $read ? 'wp_get_page_layout' : 'the layout read' ) . ': an Elementor id such as "a1b2c3d", a Breakdance or Oxygen id such as "102", a Bricks or Brizy id such as "bqzxmn", or a path such as "0.1.2" for the other builders, as read with `version`; or the `ref` of an element added earlier in the call. Not for insert.',
+                                'description' => 'The element\'s address from ' . ( $read ? 'wp_get_page_layout' : 'the layout read' ) . ': an Elementor id such as "a1b2c3d", a Breakdance or Oxygen id such as "102", a Bricks, Brizy or Themify id such as "bqzxmn", or a path such as "0.1.2" for the other builders, as read with `version`; or the `ref` of an element added earlier in the call. Not for insert.',
                             ),
                             'list'          => array(
                                 'type'        => 'string',
-                                'description' => 'Elementor: the name of a list of items (a repeater, from the read\'s `lists`). With `item` on a set op, writes that item\'s fields; the item ops change the list. add_item on a list the page does not store (a widget never saved in Elementor) first stores the default items it shows, named in the result\'s `defaults`.',
+                                'description' => 'Elementor: the name of a list of items (a repeater, from the read\'s `lists`). With `item` on a set op, writes that item\'s fields; the item ops change the list, and on a nested widget (nested accordion, tabs, carousel) each item\'s `container` of content goes with it. add_item on a list the page does not store (a widget never saved in Elementor) first stores the default items it shows, named in the result\'s `defaults`.',
                             ),
                             'item'          => array(
                                 'type'        => 'string',
@@ -82,19 +83,19 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'element_type'  => array(
                                 'type'        => 'string',
-                                'description' => 'insert: the new element\'s type, from wp_list_layout_elements (e.g. "heading", "ux_banner", "et_pb_button", "divi/button"), or "container", "section" or "column" on Elementor.',
+                                'description' => 'insert: the new element\'s type, from ' . $list . ' (e.g. "heading", "ux_banner", "et_pb_button", "divi/button"), or "container", "section" or "column" on Elementor, "row" or "subrow" (a row inside a column) on Themify, "divi/section" (on the page) or "divi/row" (in a section, or nested in a column) on Divi 5. On WPBakery an element goes in a column: "vc_row" (on the page, in a section or in a column) comes with its first one, "$row.0" for `ref` "$row"; add a "vc_column" and set the `width` field of each ("1/2") for more. New tabs, tours and accordions come with two sections, "$tabs.0" and "$tabs.1".',
                             ),
                             'before'        => array(
                                 'type'        => 'string',
-                                'description' => 'Flatsome and Divi, insert, move: the element it goes right before.',
+                                'description' => 'WPBakery, Flatsome, Divi and Themify, insert, move (and duplicate on Themify): the element it goes right before.',
                             ),
                             'after'         => array(
                                 'type'        => 'string',
-                                'description' => 'add_item, move_item: the item it goes after. insert, move (and duplicate on Elementor): the element (or `ref`) it goes right after; a copy goes right after its original by default.',
+                                'description' => 'add_item, move_item: the item it goes after. insert, move (and duplicate on Elementor and Themify): the element (or `ref`) it goes right after; a copy goes right after its original by default.',
                             ),
                             'parent'        => array(
                                 'type'        => 'string',
-                                'description' => 'insert, move (and duplicate on Elementor): the element (or `ref`) it goes into, with `index`. Flatsome and Divi: "" for the page itself. Elementor: a container, section (for a column) or column; `index` alone, without `parent`, places it at the top level.',
+                                'description' => 'insert, move (and duplicate on Elementor and Themify): the element (or `ref`) it goes into, with `index`. WPBakery, Flatsome and Divi: "" for the page itself. Elementor: a container, a V4 one (`atomic`, such as e-flexbox) included, section (for a column) or column; `index` alone, without `parent`, places it at the top level. Themify: a column, for a module or a subrow; without `parent`, a row goes at the top level.',
                             ),
                             'index'         => array(
                                 'type'        => 'integer',
@@ -103,36 +104,36 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'copy_of'       => array(
                                 'type'        => 'string',
-                                'description' => 'add_item: an item of the list to copy; `fields` then change the copy.',
+                                'description' => 'add_item: an item of the list to copy, with its content on a nested widget; `fields` then change the copy.',
                             ),
                             'children'      => array(
                                 'type'        => 'array',
-                                'description' => 'Elementor, insert of a container, section or column: elements to insert inside it, each { element_type, fields?, value?, children?, ref? }; a section\'s are its columns.',
+                                'description' => 'Elementor, insert of a container, section, column or nested widget: elements to insert inside it, each { element_type, fields?, value?, children?, ref? }; a section\'s are its columns, and a nested widget\'s (nested-accordion, nested-tabs) one container for each item of its list, in order, which holds that item\'s content. Themify, insert of a row or subrow: its columns, or the modules of its one column.',
                                 'items'       => array( 'type' => 'object' ),
                             ),
                             'columns'       => array(
                                 'type'        => 'integer',
-                                'description' => 'Elementor, insert of a section without `children`: how many empty columns, 1 to 10 (default 1, and 2 for a section inside a column).',
+                                'description' => 'Elementor, insert of a section without `children`: how many empty columns, 1 to 10 (default 1, and 2 for a section inside a column). Themify, of a row or subrow without `children`: how many equal columns, 1 to 6 (default 1). Divi 5, of a "divi/row": how many equal columns, 1 to 8 (default 1); of a "divi/section": adds a first row with that many (without it the section is empty). The result lists the new `columns`; later ops fill them by `ref`: row "$r" has columns "$r.0", "$r.1"; section "$s" has row "$s.0" and columns "$s.0.0", "$s.0.1".',
                             ),
                             'structure'     => array(
                                 'type'        => 'string',
-                                'description' => 'Elementor, insert of a section: one of Elementor\'s column presets, "<columns><preset>" ("21" is 33/66, "22" 66/33, "31" 25/25/50, "32" 50/25/25, "33" 25/50/25, "34" 16/66/16); default equal widths.',
+                                'description' => 'Elementor, insert of a section: one of Elementor\'s column presets, "<columns><preset>" ("21" is 33/66, "22" 66/33, "31" 25/25/50, "32" 50/25/25, "33" 25/50/25, "34" 16/66/16); default equal widths. Divi 5, of a "divi/row" or "divi/section": uneven columns by width, one of "3_5,2_5", "2_5,3_5", "1_2,1_4,1_4", "1_4,1_4,1_2", "2_3,1_3", "1_3,2_3", "1_2,1_6,1_6,1_6", "1_6,1_6,1_6,1_2", "3_4,1_4", "1_4,3_4", "1_4,1_2,1_4", "1_5,3_5,1_5"; or "fullwidth" for a section that holds fullwidth modules and no rows.',
                             ),
                             'ref'           => array(
                                 'type'        => 'string',
-                                'description' => 'insert, duplicate: a name for the new element that later ops of this call may use in place of its address. Flatsome and Divi: it starts with $ (e.g. "$promo"), "$promo.0" is its first child, and without one it is "$op" and the op\'s number.',
+                                'description' => 'insert, duplicate: a name for the new element that later ops of this call may use in place of its address; add_item on a nested widget: for the new item\'s container. WPBakery, Flatsome and Divi: it starts with $ (e.g. "$promo"), "$promo.0" is its first child, and without one it is "$op" and the op\'s number.',
                             ),
                             'field'         => array(
                                 'type'        => 'string',
-                                'description' => 'set_text, set_link, set_image, replace_text: the field to write; default the element\'s main text, link or image ("content" is the HTML a WPBakery, Flatsome or Divi 4 element encloses; a Divi 5 field is a path such as "button.innerContent.text"). Elementor: required on a widget with several such fields and no known main one; the refusal lists them. replace_text: default the one text, HTML or code field of the first tab (of an item, of its fields; Breakdance, Oxygen, Bricks, Brizy: the one text field) that holds `search`.',
+                                'description' => 'set_dynamic, remove_dynamic: the field the tag fills (required). set_text, set_link, set_image, replace_text: the field to write; default the element\'s main text, link or image ("content" is the HTML a WPBakery, Flatsome or Divi 4 element encloses; a Divi 5 field is a path such as "button.innerContent.text"; a field of an item of a Themify module names the item by its position from 0, such as "content_button.0.label"). Elementor: required on a widget with several such fields and no known main one; the refusal lists them. replace_text: default the one text, HTML or code field of the first tab (of an item, of its fields; Breakdance, Oxygen, Bricks, Brizy, Themify, Cornerstone, WPBakery: the one text field) that holds `search`.',
                             ),
                             'value'         => array(
                                 'type'        => 'string',
-                                'description' => 'set_text, insert: the new text (HTML where the field is HTML); on an insert, the new element\'s main text, written where set_text without `field` writes it.',
+                                'description' => 'set_text, insert: the new text (HTML where the field is HTML; the plain code on a WPBakery Raw HTML or Raw JS element, encoded here as WPBakery stores it); on an insert, the new element\'s main text, written where set_text without `field` writes it.',
                             ),
                             'search'        => array(
                                 'type'        => 'string',
-                                'description' => 'replace_text (Elementor, Breakdance, Oxygen, Bricks, Brizy), replace_in_layout: the exact text to replace, as stored (HTML included' . ( $read ? ', as wp_get_page_layout with `include_settings` shows it' : '' ) . '); case, spaces and entities must match.',
+                                'description' => 'replace_text (every builder but Flatsome and Divi), replace_in_layout: the exact text to replace, as stored (HTML included' . ( $read ? ', as wp_get_page_layout with `include_settings` shows it' : '' ) . '); case, spaces and entities must match.',
                             ),
                             'replace'       => array(
                                 'type'        => 'string',
@@ -149,7 +150,7 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'url'           => array(
                                 'type'        => 'string',
-                                'description' => 'set_link: the new URL; "" removes the link.',
+                                'description' => 'set_link: the new URL; "" removes the link. Elementor: left out on a link whose URL a dynamic tag fills, where set_link writes `new_tab` and `nofollow` only.',
                             ),
                             'new_tab'       => array(
                                 'type'        => 'boolean',
@@ -165,7 +166,15 @@ class Update_Page_Layout extends Base_Tool {
                             ),
                             'fields'        => array(
                                 'type'        => 'object',
-                                'description' => 'set_fields, add_item, insert: field name to new value, for fields wp_list_layout_elements lists for the element type, or in `item_fields` for a list item (a select takes one of its options, or a list of them where wp_list_layout_elements marks it `multiple`, a true/false field a boolean, a colour a value such as "#1a2b3c", a code field (an Elementor HTML widget\'s `html`) its HTML or script, saved as sent and only for an account that may post unfiltered HTML; for WPBakery and Flatsome "" removes the field so the builder\'s default applies). On a Flatsome or Divi insert, an image field takes an attachment ID and a link field a URL. Elementor: fields of every panel tab (Content, Layout, Style, Advanced; wp_list_layout_elements `tab`), on widgets and on containers, sections and columns: `hide_mobile`, `_css_classes` (`css_classes` on a container, section or column), `_element_id` (without "#"), `flex_direction`, `background_image` (`set_image` on a container, section or column writes it by default; set_text, set_link and set_image without `field` pick from the first tab only); a field with `devices` takes `<name>_<device>`; a field with a `condition` needs those other fields set first, in the same call. A size takes a number or { size, unit }; spacing { top?, right?, bottom?, left?, unit? } and a gap { column?, row?, unit? } keep the sides not sent. A gallery (a slideshow background, a carousel) takes a list of image attachment IDs, set whole. A field of kind `ids` (Elementor Pro\'s and Essential Addons\' pickers of posts, templates and terms) takes a list of the post or term IDs its `ids` names, such as [12, 15], or one ID where it is not `multiple`; [] or "" empties it; a term is sent by its term ID. A shadow takes { horizontal?, vertical?, blur?, spread?, color? } (a text shadow has no spread) and keeps the parts not sent; it shows only while its group\'s toggle (such as `box_shadow_box_shadow_type`) is true, so set that in the same call. An animation field takes one of its `options`; a choice that lists "" among its `options` is cleared with "". An icon field takes { "library": "fa-solid", "value": "fas fa-star" } (a library and icon Elementor\'s picker offers), { "library": "svg", "attachment_id": 123 } (an SVG file of the media library) or { "library": "", "value": "" } (none); an older `icon` field takes the classes as text. A list (`item_fields`) is set whole, as a list of objects of its item fields, only on an insert or while the page does not store it; otherwise use the item ops. Divi 5: `module.decoration.disabledOn` takes the breakpoints to hide the element at ([] removes the setting; a preset that still hides it is named in warnings), `modulePreset` and `groupPreset.<group>` take preset ids (Divi applies them by priority, then in order; [] for the default), and a text, link or image field takes { "variable": "gvid-…" } to show a Divi global variable.',
+                                'description' => 'set_fields, add_item, insert: field name to new value, for fields ' . $list . ' lists for the element type, or in `item_fields` for a list item (a select takes one of its options, or a list of them where ' . $list . ' marks it `multiple`, a true/false field a boolean, a colour a value such as "#1a2b3c", a code field (an Elementor HTML widget\'s `html`) its HTML or script, saved as sent and only for an account that may post unfiltered HTML; for WPBakery and Flatsome "" removes a field other than text so the builder\'s default applies, and is refused for a `multiple` field with a `default`; for Themify it removes any field). Themify: the position after a module\'s last item adds one ("content_button.1.label" beside one button). On a WPBakery, Flatsome, Divi or Themify insert, an image field takes an attachment ID and a link field a URL. Elementor: fields of every panel tab (Content, Layout, Style, Advanced; ' . $list . ' `tab`), on widgets and on containers, sections and columns: `hide_mobile`, `_css_classes` (`css_classes` on a container, section or column), `_element_id` (without "#"), `flex_direction`, `background_image` (`set_image` on a container, section or column writes it by default; set_text, set_link and set_image without `field` pick from the first tab only); a field with `devices` takes `<name>_<device>`; a field with a `condition` needs those other fields set first, in the same call. A size takes a number or { size, unit }; spacing { top?, right?, bottom?, left?, unit? } and a gap { column?, row?, unit? } keep the sides not sent. A gallery (a slideshow background, a carousel) takes a list of image attachment IDs, set whole. A field of kind `ids` (Elementor Pro\'s and Essential Addons\' pickers of posts, templates and terms) takes a list of the post or term IDs its `ids` names, such as [12, 15], or one ID where it is not `multiple`; [] or "" empties it; a term is sent by its term ID. A shadow takes { horizontal?, vertical?, blur?, spread?, color? } (a text shadow has no spread) and keeps the parts not sent; it shows only while its group\'s toggle (such as `box_shadow_box_shadow_type`) is true, so set that in the same call. An animation field takes one of its `options`; a choice that lists "" among its `options` is cleared with "". An icon field takes { "library": "fa-solid", "value": "fas fa-star" } (a library and icon Elementor\'s picker offers), { "library": "svg", "attachment_id": 123 } (an SVG file of the media library) or { "library": "", "value": "" } (none); an older `icon` field takes the classes as text. A list (`item_fields`) is set whole, as a list of objects of its item fields, only on an insert or while the page does not store it; otherwise use the item ops. Divi 5: `module.decoration.disabledOn` takes the breakpoints to hide the element at ([] removes the setting; a preset that still hides it is named in warnings), `modulePreset` and `groupPreset.<group>` take preset ids (Divi applies them by priority, then in order; [] for the default), and a text, link or image field takes { "variable": "gvid-…" } to show a Divi global variable.',
+                            ),
+                            'tag'           => array(
+                                'type'        => 'string',
+                                'description' => 'set_dynamic (Elementor): the name of a dynamic tag such as "post-title", from ' . $list . ' with `dynamic_tags: true`, of a category the field\'s `dynamic` lists there. Elementor then shows the tag\'s output in place of the field\'s stored value, which is kept: remove_dynamic { element, field } shows it again. A field a tag fills takes no other write but set_dynamic, remove_dynamic and, on a link, set_link without `url`. Fields of the element itself only, not of a list item.',
+                            ),
+                            'settings'      => array(
+                                'type'        => 'object',
+                                'description' => 'set_dynamic: the tag\'s own settings, name to value, as that listing\'s `settings` name them; each takes what a field of its kind takes in `fields`, and an image setting { "attachment_id": 123 }. A setting left out keeps the tag\'s default; the settings sent replace the ones a tag already on the field has.',
                             ),
                             'expect'        => array(
                                 'type'        => 'string',
@@ -177,8 +186,8 @@ class Update_Page_Layout extends Base_Tool {
                 ),
                 'start'   => array(
                     'type'        => 'string',
-                    'enum'        => array( self::START_ELEMENTOR ),
-                    'description' => 'Make a draft, auto-draft or pending post no page builder owns an Elementor page, starting from the layout ' . ( $read ? 'wp_get_page_layout' : 'the layout read' ) . ' shows under `start`: the post content in one Text Editor widget, as Elementor\'s own first open makes it. Block markup, dynamic blocks and synced patterns included, is stored as saved there; Elementor renders the page\'s blocks when it prints it. Only for such a post.',
+                    'enum'        => self::STARTS,
+                    'description' => 'Make a draft, auto-draft or pending post no page builder owns an Elementor page, starting from the layout ' . ( $read ? 'wp_get_page_layout' : 'the layout read' ) . ' shows under `start`: the post content in one Text Editor widget, as Elementor\'s own first open makes it. Block markup, dynamic blocks and synced patterns included, is stored as saved there; Elementor renders the page\'s blocks when it prints it. "themify" makes it a Themify Builder page instead, from an empty layout; the post content stays above it. "divi5" makes it a Divi 5 page, only while it has no content. Only for such a post.',
                 ),
                 'dry_run' => array(
                     'type'        => 'boolean',
@@ -217,7 +226,13 @@ class Update_Page_Layout extends Base_Tool {
         if ( count( $ops ) > 5 ) {
             $parts[] = sprintf( '%d more', count( $ops ) - 5 );
         }
-        $what   = self::START_ELEMENTOR === ( $arguments['start'] ?? null ) ? 'Start an Elementor layout on post #%s and edit it: %s' : 'Edit the page builder layout of post #%s: %s';
+        $starts = array(
+            'elementor' => 'Start an Elementor layout on post #%s and edit it: %s',
+            'themify'   => 'Start a Themify Builder layout on post #%s and edit it: %s',
+            'divi5'     => 'Start a Divi 5 layout on post #%s and edit it: %s',
+        );
+        $start  = $arguments['start'] ?? null;
+        $what   = ( is_string( $start ) ? $starts[ $start ] ?? null : null ) ?? 'Edit the page builder layout of post #%s: %s';
         $markup = self::added_markup( $arguments );
         return sprintf( $what, $post_id, array() === $parts ? 'no operations' : implode( ', ', $parts ) )
             . ( array() === $markup ? '' : sprintf( '. It adds code visitors\' browsers run: %s', \Easy_MCP_AI\Html_Loss::listed( $markup ) ) );
@@ -248,7 +263,7 @@ class Update_Page_Layout extends Base_Tool {
         $this->validate_required( $arguments, array( 'post_id', 'version', 'ops' ) );
         $post_id  = $this->parse_required_id( $arguments['post_id'], 'post_id' );
         $dry_run  = self::is_dry_run( $arguments );
-        $starting = self::is_start( $arguments );
+        $start    = self::start_of( $arguments );
 
         $post = get_post( $post_id );
         if ( ! is_object( $post ) || empty( $post->ID ) || 'revision' === ( $post->post_type ?? '' ) ) {
@@ -261,12 +276,17 @@ class Update_Page_Layout extends Base_Tool {
         if ( ! is_array( $ops ) || array() === $ops ) {
             throw new \InvalidArgumentException( '`ops` must be a non-empty array of operations.' );
         }
-        $adapter = $starting ? self::starter( $post ) : Builder_Registry::for_post( $post );
+        $starter = null === $start ? null : self::starter( $start, $post );
+        $adapter = $starter ?? Builder_Registry::for_post( $post );
         if ( null === $adapter ) {
+            $off = Builder_Registry::unread_layout( $post ) ?? Builder_Registry::builder_off( $post );
+            if ( null !== $off ) {
+                throw new \InvalidArgumentException( $off ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+            }
             $ways = array_filter( array( self::edit_hint( $post ), self::start_hint( $post ) ) );
             throw new \InvalidArgumentException( sprintf( 'Post %1$d is not built with a supported page builder%2$s.', $post_id, array() === $ways ? '' : '; ' . implode( ', or ', $ways ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        $refusal = $starting ? null : $adapter->edit_refusal( $post );
+        $refusal = null !== $starter ? null : $adapter->edit_refusal( $post );
         if ( null !== $refusal ) {
             throw Layout_Adapter::refusal( array( $refusal ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
@@ -279,15 +299,15 @@ class Update_Page_Layout extends Base_Tool {
                 $post = self::fresh_post( $post_id, $post );
             }
             $version = is_scalar( $arguments['version'] ) ? trim( (string) $arguments['version'] ) : '';
-            $current = $adapter instanceof Elementor_Adapter && $starting ? self::start_version( $adapter, $post ) : $adapter->version_token( $post );
+            $current = null !== $starter ? self::start_version( $post ) : $adapter->version_token( $post );
             if ( $version !== $current ) {
                 throw new \RuntimeException( sprintf( 'The layout of post %d changed since it was read (version "%s", now "%s"). Read it again%s and redo the edit.', $post_id, $version, $current, Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ? ' with wp_get_page_layout' : '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
             }
             $revision = self::latest_revision( $post_id );
             $before   = (string) $post->post_content;
             $fence    = '' === $lock ? null : self::fence( $post_id, $lock );
-            $outcome  = $adapter instanceof Elementor_Adapter && $starting
-                ? $adapter->start( $post, array_values( $ops ), $dry_run, $fence )
+            $outcome  = null !== $starter
+                ? $starter->start( $post, array_values( $ops ), $dry_run, $fence )
                 : $adapter->edit( $post, array_values( $ops ), $dry_run, $fence );
         } finally {
             if ( '' !== $lock ) {
@@ -303,12 +323,12 @@ class Update_Page_Layout extends Base_Tool {
             'dry_run' => $dry_run,
             'changed' => $outcome['saved'],
             'saved'   => $outcome['saved'],
-            'version' => $adapter instanceof Elementor_Adapter && $starting && ! $outcome['saved'] ? $adapter->start_version( $after ) : $adapter->version_token( $after ),
+            'version' => null !== $starter && ! $outcome['saved'] ? Builder_Registry::start_version( $after ) : $adapter->version_token( $after ),
             'results' => $outcome['results'],
         );
-        if ( $starting ) {
+        if ( null !== $starter ) {
             $reply['started'] = $outcome['saved'];
-            $content          = self::content_warning( $before, $outcome['saved'], (int) ( $outcome['kept_revision'] ?? 0 ) );
+            $content = isset( $outcome['kept_revision'] ) ? self::content_warning( $before, $outcome['saved'], (int) $outcome['kept_revision'] ) : null;
             if ( null !== $content ) {
                 $outcome['warnings'][] = $content;
             }
@@ -334,25 +354,25 @@ class Update_Page_Layout extends Base_Tool {
         return $reply;
     }
 
-    private static function starter( object $post ): Elementor_Adapter {
+    private static function starter( string $builder, object $post ): Layout_Adapter {
         $owner = Builder_Registry::for_post( $post );
-        if ( null !== $owner && 'elementor' !== $owner->id() ) {
-            throw Layout_Adapter::refusal( array( sprintf( 'Post %1$d is built with %2$s, so an Elementor layout cannot be started on it. Send the call without `start` to edit its %2$s layout.', (int) $post->ID, $owner->label() ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        if ( null !== $owner && $builder !== $owner->id() ) {
+            throw Layout_Adapter::refusal( array( sprintf( 'Post %1$d is built with %2$s, so no other layout can be started on it. Send the call without `start` to edit its %2$s layout.', (int) $post->ID, $owner->label() ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        $elementor = Builder_Registry::get( 'elementor' );
-        if ( ! $elementor instanceof Elementor_Adapter ) {
-            throw Layout_Adapter::refusal( array( 'Elementor is not active, so no Elementor layout can be started.' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        $starter = Builder_Registry::get( $builder );
+        if ( ! $starter instanceof Layout_Starter ) {
+            throw Layout_Adapter::refusal( array( sprintf( 'The builder `start` names, "%s", is not active on this site, so no layout of it can be started.', $builder ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        $refusal = $elementor->start_refusal( $post );
+        $refusal = $starter->start_refusal( $post );
         if ( null !== $refusal ) {
             throw Layout_Adapter::refusal( array( $refusal ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
         }
-        return $elementor;
+        return $starter;
     }
 
-    private static function start_version( Elementor_Adapter $elementor, object $post ): string {
+    private static function start_version( object $post ): string {
         $owner = Builder_Registry::for_post( $post );
-        return null === $owner ? $elementor->start_version( $post ) : $owner->version_token( $post );
+        return null === $owner ? Builder_Registry::start_version( $post ) : $owner->version_token( $post );
     }
 
     private static function edit_hint( object $post ): string {
@@ -371,11 +391,16 @@ class Update_Page_Layout extends Base_Tool {
     }
 
     private static function start_hint( object $post ): string {
-        $elementor = Builder_Registry::get( 'elementor' );
-        if ( ! $elementor instanceof Elementor_Adapter || null !== $elementor->start_refusal( $post ) || ! Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ) {
+        $ways = array();
+        foreach ( Builder_Registry::starters() as $starter ) {
+            if ( null === $starter->start_refusal( $post ) ) {
+                $ways[] = sprintf( '`start: "%s"`', $starter->id() );
+            }
+        }
+        if ( array() === $ways || ! Post_Type_Tool_Hint::may_reach( 'wp_get_page_layout' ) ) {
             return '';
         }
-        return 'make it an Elementor page with `start: "elementor"` and the version wp_get_page_layout returns';
+        return sprintf( 'make it a page builder\'s page with %s and the version wp_get_page_layout returns', implode( ' or ', $ways ) );
     }
 
     private static function content_warning( string $before, bool $saved, int $revision ): ?string {
@@ -423,13 +448,13 @@ class Update_Page_Layout extends Base_Tool {
         return isset( $arguments['dry_run'] ) && rest_sanitize_boolean( $arguments['dry_run'] );
     }
 
-    private static function is_start( array $arguments ): bool {
+    private static function start_of( array $arguments ): ?string {
         if ( ! isset( $arguments['start'] ) ) {
-            return false;
+            return null;
         }
-        if ( self::START_ELEMENTOR !== $arguments['start'] ) {
-            throw new \InvalidArgumentException( '`start` must be "elementor", the one builder a layout can be started for.' );
+        if ( ! in_array( $arguments['start'], self::STARTS, true ) ) {
+            throw new \InvalidArgumentException( sprintf( '`start` must be one of "%s", the builders a layout can be started for.', implode( '", "', self::STARTS ) ) );
         }
-        return true;
+        return $arguments['start'];
     }
 }

@@ -212,7 +212,7 @@ return array(
         ),
     ),
     'Easy_MCP_AI\\Tools\\Menus\\Update_Menu_Item' => array(
-        'description' => 'Updates a menu item; only the fields you send change. Required: `item_id`, the menu item\'s own ID from `wp_list_menu_items` (not the linked post or term ID). `position` sets only this item\'s menu_order and moves no other item, so it can share a place with one; to move items, use `wp_reorder_menu_items`. To re-link the item, send `object_type`, `object` and `object_id` together. Returns the saved item { id, title, url, status, parent, menu_order, target, classes, description, type, object, object_id, menus, attr_title } and `changed`: false when nothing differed (WordPress still re-saves it, so its modified date moves). A same-tab `target` reads back as "", not "_self".',
+        'description' => 'Updates a menu item; only the fields you send change. Required: `item_id`, the menu item\'s own ID from `wp_list_menu_items` (not the linked post or term ID). `position` sets only this item\'s menu_order and moves no other item, so it can share a place with one; to move items, use `wp_reorder_menu_items`. `meta` sets the fields a theme or plugin stores on the item, such as its mega-menu settings; sent alone, only they are written. To re-link the item, send `object_type`, `object` and `object_id` together. Returns the saved item { id, title, url, status, parent, menu_order, target, classes, description, type, object, object_id, menus, attr_title }, `meta` with the saved keys when you sent it, and `changed`: false when nothing differed (an item whose own fields you sent is still saved again, so its modified date moves). A same-tab `target` reads back as "", not "_self".',
         'inputSchema' => array(
             'type' => 'object',
             'properties' => array(
@@ -274,6 +274,10 @@ return array(
                 'object_id' => array(
                     'type' => 'integer',
                     'description' => 'When re-linking, the database ID of the object this item points to, usually with `object_type` and `object` (the stored ones apply where they are not sent). For a post_type item it must be a post of that post type, for a taxonomy item a term of that taxonomy. A custom link or a post type archive never reads it, so a new one is refused there.',
+                ),
+                'meta' => array(
+                    'type' => 'object',
+                    'description' => 'Fields a theme or plugin stores on the item, meta key to value, e.g. {"_menu_item_block": "12"}. An array or object replaces the whole stored value; one nothing registers, or such a key starting with _, needs manage_options. WordPress\'s own keys (_menu_item_url) are set by the other arguments. A key this tool refuses changes nothing; one another plugin stops is in `ignored_keys`, the rest saved.',
                 ),
             ),
             'required' => array(
