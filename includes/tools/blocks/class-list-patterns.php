@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Blocks;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -93,7 +94,7 @@ class List_Patterns extends Base_Tool {
 
         $category = isset( $arguments['category'] ) && '' !== $arguments['category'] ? sanitize_text_field( (string) $arguments['category'] ) : '';
         $source   = isset( $arguments['source'] ) && '' !== $arguments['source'] ? sanitize_text_field( (string) $arguments['source'] ) : '';
-        $keyword  = isset( $arguments['keyword'] ) && '' !== $arguments['keyword'] ? strtolower( sanitize_text_field( (string) $arguments['keyword'] ) ) : '';
+        $keyword  = isset( $arguments['keyword'] ) && '' !== $arguments['keyword'] ? sanitize_text_field( (string) $arguments['keyword'] ) : '';
 
         $result = array();
         foreach ( $patterns as $pattern ) {
@@ -211,7 +212,7 @@ class List_Patterns extends Base_Tool {
             $haystacks[] = $keyword;
         }
         foreach ( $haystacks as $haystack ) {
-            if ( false !== strpos( strtolower( (string) $haystack ), $needle ) ) {
+            if ( Text_Matcher::contains( (string) $haystack, $needle ) ) {
                 return true;
             }
         }

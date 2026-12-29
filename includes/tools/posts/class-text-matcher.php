@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Tools\Posts;
 
+use Easy_MCP_AI\Ascii;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -27,6 +29,29 @@ final class Text_Matcher {
             --$end;
         }
         return substr( $subject, $start, $end - $start );
+    }
+
+    public static function contains( string $text, string $search ): bool {
+        if ( function_exists( 'mb_stripos' ) && 1 === preg_match( '//u', $search ) && 1 === preg_match( '//u', $text ) ) {
+            return false !== mb_stripos( $text, $search, 0, 'UTF-8' );
+        }
+        return null !== self::position( $text, $search );
+    }
+
+    public static function position( string $text, string $search, int $offset = 0 ): ?int {
+        $found = false;
+        if ( 1 === preg_match( '//u', $search ) ) {
+            $start = $offset;
+            while ( $start < strlen( $text ) && 0x80 === ( ord( $text[ $start ] ) & 0xC0 ) ) {
+                ++$start;
+            }
+            $found = preg_match( '/' . preg_quote( $search, '/' ) . '/iu', $text, $match, PREG_OFFSET_CAPTURE, $start );
+        }
+        if ( false === $found ) {
+            $at = strpos( Ascii::lower( $text ), Ascii::lower( $search ), $offset );
+            return false === $at ? null : $at;
+        }
+        return 1 === $found ? $match[0][1] : null;
     }
 
     public static function check_length( string $search ): void {

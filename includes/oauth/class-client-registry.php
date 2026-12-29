@@ -54,7 +54,7 @@ class Client_Registry {
         if ( ! self::is_dcr_enabled() ) {
             return self::dcr_error(
                 'registration_not_supported',
-                __( 'Dynamic Client Registration is disabled on this site. An administrator can enable it under Easy MCP AI > Connections > OAuth > Token lifetimes and client registration.', 'easy-mcp-ai' ),
+                'Dynamic Client Registration is disabled on this site. An administrator can enable it under Easy MCP AI > Connections > OAuth > Token lifetimes and client registration.',
                 404
             );
         }
@@ -67,12 +67,12 @@ class Client_Registry {
         $content_type = $request->get_content_type();
         $ct_value     = is_array( $content_type ) && isset( $content_type['value'] ) ? strtolower( $content_type['value'] ) : '';
         if ( 'application/json' !== $ct_value ) {
-            return self::dcr_error( 'invalid_client_metadata', __( 'Request Content-Type must be application/json.', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_client_metadata', 'Request Content-Type must be application/json.', 400 );
         }
 
         $body = $request->get_json_params();
         if ( empty( $body ) || ! is_array( $body ) ) {
-            return self::dcr_error( 'invalid_client_metadata', __( 'Request body must be a JSON object.', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_client_metadata', 'Request body must be a JSON object.', 400 );
         }
 
         $validated = $this->validate_request_body( $body );
@@ -98,13 +98,15 @@ class Client_Registry {
         $supported_response_types = array( 'code' );
 
         if ( isset( $body['grant_types'] ) && is_array( $body['grant_types'] ) && ! empty( $body['grant_types'] ) ) {
-            $requested = array_values( array_unique( array_map( 'sanitize_text_field', $body['grant_types'] ) ) );
+            $requested = self::declared_values( $body['grant_types'] );
+            if ( null === $requested ) {
+                return self::list_too_long( 'grant_types' );
+            }
             foreach ( $requested as $gt ) {
                 if ( ! in_array( $gt, $supported_grant_types, true ) ) {
                     return self::dcr_error(
                         'invalid_client_metadata',
-                        /* translators: %s: unsupported grant type */
-                        sprintf( __( 'Unsupported grant_type: %s', 'easy-mcp-ai' ), esc_html( $gt ) ),
+                        sprintf( 'Unsupported grant_type: %s', esc_html( $gt ) ),
                         400
                     );
                 }
@@ -116,20 +118,20 @@ class Client_Registry {
         $has_redirect_uris   = isset( $body['redirect_uris'] ) && is_array( $body['redirect_uris'] ) && ! empty( $body['redirect_uris'] );
 
         if ( $needs_redirect_uris && ! $has_redirect_uris ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'redirect_uris is required and must be a non-empty array of strings.', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'redirect_uris is required and must be a non-empty array of strings.', 400 );
         }
         if ( ! $has_redirect_uris && isset( $body['redirect_uris'] ) && ! is_array( $body['redirect_uris'] ) ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'redirect_uris is required and must be a non-empty array of strings.', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'redirect_uris is required and must be a non-empty array of strings.', 400 );
         }
 
         if ( $has_redirect_uris && count( $body['redirect_uris'] ) > 10 ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'Too many redirect_uris (maximum 10).', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'Too many redirect_uris (maximum 10).', 400 );
         }
 
         $redirect_uris = array();
         foreach ( ( $has_redirect_uris ? $body['redirect_uris'] : array() ) as $uri ) {
             if ( ! is_string( $uri ) ) {
-                return self::dcr_error( 'invalid_redirect_uri', __( 'Each redirect_uri must be a string.', 'easy-mcp-ai' ), 400 );
+                return self::dcr_error( 'invalid_redirect_uri', 'Each redirect_uri must be a string.', 400 );
             }
 
             $validation_error = $this->validate_redirect_uri( $uri );
@@ -143,8 +145,7 @@ class Client_Registry {
         $client_name = '';
         if ( isset( $body['client_name'] ) && is_string( $body['client_name'] ) ) {
             $client_name = str_replace( array( "\r", "\n" ), '', $body['client_name'] );
-            $client_name = sanitize_text_field( $client_name );
-            $client_name = mb_substr( $client_name, 0, self::MAX_CLIENT_NAME_LENGTH );
+            $client_name = Parameter_Limits::clean_text( $client_name, self::MAX_CLIENT_NAME_LENGTH );
         }
 
         if ( ! $needs_redirect_uris ) {
@@ -152,13 +153,15 @@ class Client_Registry {
         }
 
         if ( isset( $body['response_types'] ) && is_array( $body['response_types'] ) && ! empty( $body['response_types'] ) ) {
-            $requested = array_values( array_unique( array_map( 'sanitize_text_field', $body['response_types'] ) ) );
+            $requested = self::declared_values( $body['response_types'] );
+            if ( null === $requested ) {
+                return self::list_too_long( 'response_types' );
+            }
             foreach ( $requested as $rt ) {
                 if ( ! in_array( $rt, $supported_response_types, true ) ) {
                     return self::dcr_error(
                         'invalid_client_metadata',
-                        /* translators: %s: unsupported response type */
-                        sprintf( __( 'Unsupported response_type: %s', 'easy-mcp-ai' ), esc_html( $rt ) ),
+                        sprintf( 'Unsupported response_type: %s', esc_html( $rt ) ),
                         400
                     );
                 }
@@ -169,16 +172,16 @@ class Client_Registry {
         $auth_method = self::AUTH_METHOD_NONE;
         if ( isset( $body['token_endpoint_auth_method'] ) ) {
             if ( ! is_string( $body['token_endpoint_auth_method'] ) || ! in_array( $body['token_endpoint_auth_method'], self::SUPPORTED_AUTH_METHODS, true ) ) {
-                return self::dcr_error( 'invalid_client_metadata', __( 'Unsupported token_endpoint_auth_method. Supported: none, client_secret_post, client_secret_basic.', 'easy-mcp-ai' ), 400 );
+                return self::dcr_error( 'invalid_client_metadata', 'Unsupported token_endpoint_auth_method. Supported: none, client_secret_post, client_secret_basic.', 400 );
             }
             $auth_method = $body['token_endpoint_auth_method'];
         }
 
         $software_id      = isset( $body['software_id'] ) && is_string( $body['software_id'] )
-            ? mb_substr( sanitize_text_field( $body['software_id'] ), 0, self::MAX_SOFTWARE_ID_LENGTH )
+            ? Parameter_Limits::clean_text( $body['software_id'], self::MAX_SOFTWARE_ID_LENGTH )
             : null;
         $software_version = isset( $body['software_version'] ) && is_string( $body['software_version'] )
-            ? mb_substr( sanitize_text_field( $body['software_version'] ), 0, self::MAX_SOFTWARE_VERSION_LENGTH )
+            ? Parameter_Limits::clean_text( $body['software_version'], self::MAX_SOFTWARE_VERSION_LENGTH )
             : null;
 
         return array(
@@ -190,6 +193,22 @@ class Client_Registry {
             'software_version'           => $software_version,
             'token_endpoint_auth_method' => $auth_method,
         );
+    }
+
+    private static function declared_values( array $values ): ?array {
+        $texts = array();
+        foreach ( $values as $value ) {
+            $texts[] = is_scalar( $value ) ? (string) $value : '';
+        }
+        $texts = array_unique( $texts );
+        if ( ! Parameter_Limits::fits( implode( '', $texts ) ) ) {
+            return null;
+        }
+        return array_values( array_unique( array_map( 'sanitize_text_field', $texts ) ) );
+    }
+
+    private static function list_too_long( string $field ): \WP_REST_Response {
+        return self::dcr_error( 'invalid_client_metadata', sprintf( 'The %s list is too long.', $field ), 400 );
     }
 
     private function persist_client( array $fields ) {
@@ -238,7 +257,7 @@ class Client_Registry {
         $inserted = $wpdb->insert( $table, $row, $formats );
 
         if ( false === $inserted ) {
-            return self::dcr_error( 'server_error', __( 'Client registration failed. Please try again.', 'easy-mcp-ai' ), 500 );
+            return self::dcr_error( 'server_error', 'Client registration failed. Please try again.', 500 );
         }
 
         $response_data = array(
@@ -277,14 +296,13 @@ class Client_Registry {
 
     private function validate_redirect_uri( $uri ) {
         if ( strlen( $uri ) > 2048 ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'Redirect URI is too long (maximum 2048 bytes).', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'Redirect URI is too long (maximum 2048 bytes).', 400 );
         }
 
         if ( ! filter_var( $uri, FILTER_VALIDATE_URL ) ) {
             return self::dcr_error(
                 'invalid_redirect_uri',
-                /* translators: %s: the offending URI */
-                sprintf( __( 'Invalid redirect URI: %s', 'easy-mcp-ai' ), esc_url( $uri ) ),
+                sprintf( 'Invalid redirect URI: %s', esc_url( $uri ) ),
                 400
             );
         }
@@ -296,22 +314,21 @@ class Client_Registry {
         if ( in_array( $scheme, $forbidden_schemes, true ) ) {
             return self::dcr_error(
                 'invalid_redirect_uri',
-                /* translators: %s: the offending scheme */
-                sprintf( __( 'Forbidden scheme in redirect URI: %s', 'easy-mcp-ai' ), esc_html( $scheme ) ),
+                sprintf( 'Forbidden scheme in redirect URI: %s', esc_html( $scheme ) ),
                 400
             );
         }
 
         if ( false !== strpos( $uri, '#' ) ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'Redirect URIs must not contain a fragment (#).', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'Redirect URIs must not contain a fragment (#).', 400 );
         }
 
         if ( isset( $parsed['user'] ) || isset( $parsed['pass'] ) ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'Redirect URIs must not contain userinfo.', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'Redirect URIs must not contain userinfo.', 400 );
         }
 
         if ( false !== strpos( $uri, '*' ) ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'Redirect URIs must not contain wildcards.', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'Redirect URIs must not contain wildcards.', 400 );
         }
 
         $host = isset( $parsed['host'] ) ? strtolower( $parsed['host'] ) : '';
@@ -320,15 +337,15 @@ class Client_Registry {
         }
         if ( 'http' === $scheme ) {
             if ( ! self::is_loopback_host( $host ) ) {
-                return self::dcr_error( 'invalid_redirect_uri', __( 'Plain-HTTP redirect URIs are allowed only for loopback (localhost, 127.x.x.x, [::1]); use HTTPS otherwise.', 'easy-mcp-ai' ), 400 );
+                return self::dcr_error( 'invalid_redirect_uri', 'Plain-HTTP redirect URIs are allowed only for loopback (localhost, 127.x.x.x, [::1]); use HTTPS otherwise.', 400 );
             }
             return true;
         }
         if ( ! in_array( $scheme, self::ALLOWED_CLIENT_URI_SCHEMES, true ) ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'Redirect URIs must use HTTPS, loopback HTTP, or a supported native-app scheme (cursor://, vscode://).', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'Redirect URIs must use HTTPS, loopback HTTP, or a supported native-app scheme (cursor://, vscode://).', 400 );
         }
         if ( '' === $host ) {
-            return self::dcr_error( 'invalid_redirect_uri', __( 'Custom-scheme redirect URIs must include a host (for example cursor://host/path).', 'easy-mcp-ai' ), 400 );
+            return self::dcr_error( 'invalid_redirect_uri', 'Custom-scheme redirect URIs must include a host (for example cursor://host/path).', 400 );
         }
 
         return true;
@@ -368,10 +385,7 @@ class Client_Registry {
 
     public static function dcr_error( $error, $description, $status = 400 ) {
         $response = new \WP_REST_Response(
-            array(
-                'error'             => $error,
-                'error_description' => $description,
-            ),
+            Token_Endpoint::error_body( $error, $description ),
             $status
         );
         $response->header( 'Cache-Control', 'no-store' );
@@ -400,11 +414,11 @@ class Client_Registry {
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
         if ( $read->failed() ) {
-            return self::dcr_error( 'server_error', __( 'The database did not answer, so the number of registered clients could not be checked. No client was registered. Send the request again.', 'easy-mcp-ai' ), 503 );
+            return self::dcr_error( 'server_error', 'The database did not answer, so the number of registered clients could not be checked. No client was registered. Send the request again.', 503 );
         }
 
         if ( (int) $count >= $max ) {
-            return self::dcr_error( 'server_error', __( 'Maximum number of registered clients has been reached.', 'easy-mcp-ai' ), 503 );
+            return self::dcr_error( 'server_error', 'Maximum number of registered clients has been reached.', 503 );
         }
 
         return null;

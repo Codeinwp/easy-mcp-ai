@@ -30,7 +30,7 @@ final class Acf_Rest_Call {
             if ( (string) $post_id === $acf_id && is_array( $field ) && ! self::is_sub_field( $field ) ) {
                 foreach ( array( 'key', 'name' ) as $k ) {
                     if ( isset( $field[ $k ] ) && '' !== (string) $field[ $k ] ) {
-                        $saved[ (string) $field[ $k ] ] = true;
+                        $saved[ (string) $field[ $k ] ] = $field;
                     }
                 }
             }
@@ -59,6 +59,11 @@ final class Acf_Rest_Call {
                 10,
                 1,
             );
+            $empty_nulls = static function ( $value, $post_id = null, $field = array() ) use ( $acf_id ) {
+                return (string) $post_id === $acf_id && is_array( $field ) ? self::empty_null_sub_fields( Acf_Sent_Fields::emptied( $value, $field ) ) : $value;
+            };
+            $hooks[] = array( 'acf/update_value/type=group', $empty_nulls, 9, 3 );
+            $hooks[] = array( 'acf/update_value/type=clone', $empty_nulls, 9, 3 );
         }
         if ( $opened ) {
             $hooks[] = array( 'acf/settings/rest_api_enabled', array( __CLASS__, 'rest_on' ), PHP_INT_MAX, 1 );
@@ -99,6 +104,18 @@ final class Acf_Rest_Call {
             'opened' => $opened,
             'fields' => $fields,
         );
+    }
+
+    private static function empty_null_sub_fields( $value ) {
+        if ( ! is_array( $value ) ) {
+            return $value;
+        }
+        foreach ( $value as $name => $sub_value ) {
+            if ( null === $sub_value ) {
+                $value[ $name ] = '';
+            }
+        }
+        return $value;
     }
 
     private static function name_object( object $object, int $id, $server, string $method ): void {
@@ -265,13 +282,15 @@ final class Acf_Rest_Call {
         $ignored = array();
         $unknown = array();
         $nested  = array();
-        foreach ( array_keys( $sent ) as $submitted ) {
+        $sub     = array();
+        foreach ( $sent as $submitted => $value ) {
             $submitted = (string) $submitted;
-            if ( 0 === strpos( $submitted, '_acf_' ) ) {
+            if ( in_array( $submitted, Acf_Sent_Fields::CONTROL_KEYS, true ) ) {
                 continue;
             }
             $lookup = isset( $key_map[ $submitted ] ) ? (string) $key_map[ $submitted ] : $submitted;
             if ( isset( $saved[ $lookup ] ) ) {
+                $sub += Acf_Sent_Fields::unmatched( $value, $saved[ $lookup ], $submitted );
                 continue;
             }
             $ignored[] = $submitted;
@@ -282,16 +301,18 @@ final class Acf_Rest_Call {
                 $nested[] = $submitted;
             }
         }
-        if ( empty( $ignored ) ) {
+        $all = array_merge( $ignored, array_keys( $sub ) );
+        if ( empty( $all ) ) {
             return array();
         }
 
-        $parts = array( sprintf( 'These ACF fields were sent but not saved: %s.', implode( ', ', $ignored ) ) );
+        $listing = \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_acf_list_field_groups' ) ? ' with wp_acf_list_field_groups' : '';
+        $parts   = array( sprintf( 'These ACF fields were sent but not saved: %s.', implode( ', ', $all ) ) );
         if ( ! is_array( $response ) || ! array_key_exists( 'acf', $response ) ) {
             $parts[] = sprintf( 'ACF did not add its "acf" field to the REST response for this %s, so it did not process the fields. %s', $object, self::missing_acf_cause( $opened, $object ) );
         } else {
             if ( ! empty( $unknown ) ) {
-                $parts[] = sprintf( 'No ACF field has the name or key %s — check the spelling%s.', implode( ', ', $unknown ), \Easy_MCP_AI\Tools\Post_Type_Tool_Hint::may_reach( 'wp_acf_list_field_groups' ) ? ' with wp_acf_list_field_groups' : '' );
+                $parts[] = sprintf( 'No ACF field has the name or key %s — check the spelling%s.', implode( ', ', $unknown ), $listing );
             }
             if ( ! empty( $nested ) ) {
                 $parts[] = sprintf( '%s belong%s to a Group, Repeater or Flexible Content field — send %s inside that field\'s value instead.', implode( ', ', $nested ), count( $nested ) > 1 ? '' : 's', count( $nested ) > 1 ? 'them' : 'it' );
@@ -300,9 +321,14 @@ final class Acf_Rest_Call {
                 $parts[] = sprintf( 'ACF saves a field only when its field group is active and assigned to this %s by its location rules, and its field type is exposed to the REST API.', $object );
             }
         }
+        $misspelled = array_keys( $sub, '', true );
+        if ( ! empty( $misspelled ) ) {
+            $parts[] = sprintf( 'No sub field or layout matches %s — check the spelling%s.', implode( ', ', $misspelled ), $listing );
+        }
+        $parts = array_merge( $parts, Acf_Sent_Fields::respelling_notices( $sub ) );
 
         return array(
-            'fields_ignored' => $ignored,
+            'fields_ignored' => $all,
             'notice'         => implode( ' ', $parts ),
         );
     }

@@ -20,7 +20,7 @@ class Update_Fields extends Base_Tool {
 
     public function get_description() {
         $listing = Post_Type_Tool_Hint::may_describe( 'wp_acf_list_field_groups' ) ? ' (wp_acf_list_field_groups lists them under options_pages)' : '';
-        return 'Updates one or more ACF field values on a post or page, or on an ACF options page. Pass field names and values as an object in the "fields" parameter (e.g. {"my_field_name": "value"}). Field names are the canonical form; field keys (e.g. field_abc123) also work. For a post, send `post_id` (and `post_type`): the values go through the ACF REST write path, which reaches every field group assigned to the post, including groups with "Show in REST API" off. For an options page, send `options_page` with its slug instead' . $listing . ': the values are validated and saved as the options page\'s Save button does, so a value ACF refuses saves nothing and names the field; a Repeater value replaces all its rows. Any field that was not saved is listed in `fields_ignored` with a `notice` giving the reason (misspelled name, or a group not assigned to this post or page). Options pages need ACF PRO or Secure Custom Fields. On a post, only the fields are written and the post itself is not saved (its modified date and revisions stay as they are); send `resave: true` to save the whole post too.';
+        return 'Updates one or more ACF field values on a post or page, or on an ACF options page. Pass field names and values as an object in the "fields" parameter (e.g. {"my_field_name": "value"}). Field names are the canonical form; field keys (e.g. field_abc123) also work. For a post, send `post_id` (and `post_type`): the values go through the ACF REST write path, which reaches every field group assigned to the post, including groups with "Show in REST API" off. For an options page, send `options_page` with its slug instead' . $listing . ': the values are validated and saved as the options page\'s Save button does, so a value ACF refuses saves nothing and names the field; a Repeater value replaces all its rows. Send null to empty a field or sub-field ([] for a Repeater or Flexible Content). Any field that was not saved is listed in `fields_ignored`, a sub-field by its path (`team.0.role`), with a `notice` giving the reason (misspelled name, or a group not assigned to this post or page). Options pages need ACF PRO or Secure Custom Fields. On a post, only the fields are written and the post itself is not saved (its modified date and revisions stay as they are); send `resave: true` to save the whole post too.';
     }
 
     public function get_category() {
@@ -107,7 +107,7 @@ class Update_Fields extends Base_Tool {
                     );
             }
         );
-        if ( count( $reply['fields_ignored'] ?? array() ) < count( $fields ) && Events_Manager_Posts::is_repeating( $post_id ) ) {
+        if ( array() !== array_diff( array_keys( $fields ), $reply['fields_ignored'] ?? array() ) && Events_Manager_Posts::is_repeating( $post_id ) ) {
             $reply['notice'] = ltrim( ( $reply['notice'] ?? '' ) . ' ' . self::REPEATING_NOTICE );
         }
         return $reply;

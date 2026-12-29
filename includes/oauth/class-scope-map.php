@@ -12,7 +12,7 @@ class Scope_Map {
 
     const SCOPE_MAP = array(
         'mcp:posts:read'         => array( 'wp_get_post', 'wp_list_posts', 'wp_get_page', 'wp_list_pages', 'wp_list_revisions', 'wp_get_revision', 'wp_get_post_meta', 'wp_get_post_types', 'wp_get_post_statuses', 'wp_count_posts', 'wp_get_post_full', 'wp_get_post_blocks', 'wp_find_in_post', 'wp_find_in_site', 'wp_create_preview_link', 'wp_get_page_layout', 'wp_list_layout_elements', 'wp_list_elementor_addon_templates', 'wp_elementor_get_popup', 'wp_elementor_list_theme_templates', 'wp_oceanwp_get_page_settings', 'wp_list_languages', 'wp_get_translations', 'blocks_execute', 'blocks_schema_get', 'atomic_wind_context', 'blocks_get', 'blocks_list_posts' ),
-        'mcp:posts:write'        => array( 'wp_create_post', 'wp_update_post', 'wp_delete_post', 'wp_create_page', 'wp_update_page', 'wp_delete_page', 'wp_delete_revision', 'wp_restore_revision', 'wp_update_post_meta', 'wp_delete_post_meta', 'wp_get_post_statuses', 'wp_add_post_terms', 'wp_replace_in_post', 'wp_update_post_blocks', 'wp_duplicate_post', 'wp_republish_post', 'wp_update_page_layout', 'wp_elementor_update_popup', 'wp_elementor_save_theme_template', 'wp_oceanwp_update_page_settings', 'wp_link_translations', 'blocks_publish', 'blocks_edit' ),
+        'mcp:posts:write'        => array( 'wp_create_post', 'wp_update_post', 'wp_bulk_update_posts', 'wp_delete_post', 'wp_create_page', 'wp_update_page', 'wp_delete_page', 'wp_delete_revision', 'wp_restore_revision', 'wp_update_post_meta', 'wp_delete_post_meta', 'wp_get_post_statuses', 'wp_add_post_terms', 'wp_replace_in_post', 'wp_update_post_blocks', 'wp_duplicate_post', 'wp_republish_post', 'wp_update_page_layout', 'wp_elementor_update_popup', 'wp_elementor_save_theme_template', 'wp_oceanwp_update_page_settings', 'wp_link_translations', 'blocks_publish', 'blocks_edit' ),
         'mcp:cpt:read'           => array( 'wp_list_cpt_items', 'wp_get_cpt_item' ),
         'mcp:cpt:write'          => array( 'wp_create_cpt_item', 'wp_update_cpt_item', 'wp_delete_cpt_item' ),
         'mcp:media:read'         => array( 'wp_get_media', 'wp_list_media', 'wp_count_media', 'wp_audit_media_sizes', 'wp_list_media_files' ),
@@ -393,16 +393,14 @@ class Scope_Map {
     }
 
     public static function apply_legacy_scope_upgrades( array $scopes ): array {
+        $kept   = array();
         $result = array();
         foreach ( $scopes as $scope ) {
-            if ( isset( self::LEGACY_SCOPE_UPGRADES[ $scope ] ) ) {
-                foreach ( self::LEGACY_SCOPE_UPGRADES[ $scope ] as $replacement ) {
-                    if ( ! in_array( $replacement, $result, true ) ) {
-                        $result[] = $replacement;
-                    }
+            foreach ( self::LEGACY_SCOPE_UPGRADES[ $scope ] ?? array( $scope ) as $current ) {
+                if ( ! isset( $kept[ $current ] ) ) {
+                    $kept[ $current ] = true;
+                    $result[]         = $current;
                 }
-            } elseif ( ! in_array( $scope, $result, true ) ) {
-                $result[] = $scope;
             }
         }
         return $result;
@@ -560,11 +558,11 @@ class Scope_Map {
     }
 
     public static function valid_among( array $scopes ): array {
-        $registered = self::get_all_scopes();
+        $registered = array_fill_keys( array_merge( self::get_all_scopes(), Ability_Scopes::singles() ), true );
         $valid      = array();
         foreach ( $scopes as $scope ) {
             $scope = (string) $scope;
-            if ( in_array( $scope, $registered, true ) || Ability_Scopes::is_valid( $scope ) ) {
+            if ( isset( $registered[ $scope ] ) ) {
                 $valid[] = $scope;
             }
         }

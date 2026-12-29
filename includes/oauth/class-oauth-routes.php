@@ -155,6 +155,10 @@ class OAuth_Routes {
         if ( null !== $query_error ) {
             return $query_error;
         }
+        $size_error = Token_Endpoint::reject_oversized( $request, array( 'token_type_hint' ) );
+        if ( null !== $size_error ) {
+            return $size_error;
+        }
         $token     = Token_Endpoint::body_param( $request, 'token' );
         $hint      = sanitize_text_field( $request->get_param( 'token_type_hint' ) );
         $basic     = Token_Endpoint::read_basic_credentials( $request );
@@ -175,7 +179,7 @@ class OAuth_Routes {
         $registry = new Client_Registry();
         $client   = $registry->find_client( $client_id );
         if ( null === $client && $registry->unread() ) {
-            return self::revoke_unavailable( __( 'The token was not revoked: the database did not answer when the client was looked up. Please try again.', 'easy-mcp-ai' ) );
+            return self::revoke_unavailable( 'The token was not revoked: the database did not answer when the client was looked up. Please try again.' );
         }
         if ( null !== $client ) {
             $auth_error = Token_Endpoint::authenticate_client( $request, $client, $basic );
@@ -203,7 +207,7 @@ class OAuth_Routes {
             }
         }
         if ( null === $revoked ) {
-            return self::revoke_unavailable( __( 'The token was not revoked: the database refused the change. Please try again.', 'easy-mcp-ai' ) );
+            return self::revoke_unavailable( 'The token was not revoked: the database refused the change. Please try again.' );
         }
 
         $response = new \WP_REST_Response( '', 200 );
@@ -217,10 +221,7 @@ class OAuth_Routes {
 
     private static function revoke_unavailable( string $description ): \WP_REST_Response {
         $response = new \WP_REST_Response(
-            array(
-                'error'             => 'temporarily_unavailable',
-                'error_description' => $description,
-            ),
+            Token_Endpoint::error_body( 'temporarily_unavailable', $description ),
             503
         );
         $response->header( 'Referrer-Policy', 'no-referrer' );

@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Loco;
 
 use Easy_MCP_AI\Builders\Layout_Adapter;
 use Easy_MCP_AI\MCP\Detailed_Runtime_Error;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -50,7 +51,7 @@ final class Loco_Catalogue {
         foreach ( self::bundles( $type ) as $bundle ) {
             foreach ( $bundle as $project ) {
                 $domain = (string) $project->getDomain()->getName();
-                if ( '' !== $search && false === stripos( $bundle->getName() . ' ' . $domain, $search ) ) {
+                if ( '' !== $search && ! Text_Matcher::contains( $bundle->getName() . ' ' . $domain, $search ) ) {
                     continue;
                 }
                 foreach ( $project->findLocaleFiles( 'po' ) as $file ) {

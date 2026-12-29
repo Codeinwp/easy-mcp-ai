@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Templates;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -119,14 +120,14 @@ class List_Templates extends Base_Tool {
             );
         }
 
-        if ( ! empty( $arguments['search'] ) ) {
-            $needle = strtolower( sanitize_text_field( $arguments['search'] ) );
+        $needle = empty( $arguments['search'] ) ? '' : sanitize_text_field( $arguments['search'] );
+        if ( '' !== $needle ) {
             $result = array_values( array_filter(
                 $result,
                 function ( $tpl ) use ( $needle ) {
-                    return false !== strpos( strtolower( (string) $tpl['title'] ), $needle )
-                        || false !== strpos( strtolower( (string) $tpl['slug'] ), $needle )
-                        || false !== strpos( strtolower( (string) $tpl['description'] ), $needle );
+                    return Text_Matcher::contains( (string) $tpl['title'], $needle )
+                        || Text_Matcher::contains( (string) $tpl['slug'], $needle )
+                        || Text_Matcher::contains( (string) $tpl['description'], $needle );
                 }
             ) );
         }

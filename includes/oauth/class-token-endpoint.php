@@ -11,6 +11,8 @@ class Token_Endpoint {
 
     const BODY_ONLY_PARAMS = array( 'code', 'code_verifier', 'refresh_token', 'client_secret' );
 
+    const CLEANED_PARAMS = array( 'grant_type', 'redirect_uri', 'resource' );
+
     private $failure_detail = array();
 
     const AUDIT_TEXT_MAX = 255;
@@ -36,6 +38,11 @@ class Token_Endpoint {
             return $query_error;
         }
 
+        $size_error = self::reject_oversized( $request, self::CLEANED_PARAMS );
+        if ( null !== $size_error ) {
+            return $size_error;
+        }
+
         $grant_type = sanitize_text_field( $request->get_param( 'grant_type' ) );
 
         switch ( $grant_type ) {
@@ -49,13 +56,7 @@ class Token_Endpoint {
                 return $this->handle_device_code( $request );
 
             default:
-                return new \WP_REST_Response(
-                    array(
-                        'error'             => 'unsupported_grant_type',
-                        'error_description' => __( 'Only authorization_code, refresh_token and urn:ietf:params:oauth:grant-type:device_code grant types are supported.', 'easy-mcp-ai' ),
-                    ),
-                    400
-                );
+                return $this->token_error( 'unsupported_grant_type', 'Only authorization_code, refresh_token and urn:ietf:params:oauth:grant-type:device_code grant types are supported.' );
         }
     }
 
@@ -66,9 +67,9 @@ class Token_Endpoint {
             return;
         }
         $basic     = self::read_basic_credentials( $request );
-        $client_id = sanitize_text_field( (string) $request->get_param( 'client_id' ) );
+        $client_id = sanitize_text_field( (string) Parameter_Limits::cut( $request->get_param( 'client_id' ) ) );
         if ( '' === $client_id && is_array( $basic ) && isset( $basic['client_id'] ) ) {
-            $client_id = sanitize_text_field( (string) $basic['client_id'] );
+            $client_id = sanitize_text_field( (string) Parameter_Limits::cut( $basic['client_id'] ) );
         }
         OAuth_Audit_Log::write(
             '_oauth_token',
@@ -110,7 +111,7 @@ class Token_Endpoint {
         }
 
         if ( '' === $device_code || '' === $client_id ) {
-            return $this->token_error( 'invalid_request', __( 'Missing required parameter.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_request', 'Missing required parameter.' );
         }
 
         $client = $this->client_or_refusal( $client_id );
@@ -129,21 +130,21 @@ class Token_Endpoint {
         }
 
         if ( null === $row || ! hash_equals( (string) $row->client_id, $client_id ) ) {
-            return $this->token_error( 'invalid_grant', __( 'The device code is invalid.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'The device code is invalid.' );
         }
 
         if ( Device_Authorization::STATUS_CONSUMED === $row->status ) {
-            return $this->token_error( 'invalid_grant', __( 'The device code has already been redeemed.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'The device code has already been redeemed.' );
         }
 
         if ( Device_Authorization::is_expired( $row ) ) {
-            return $this->token_error( 'expired_token', __( 'The device code has expired. Start the login again.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'expired_token', 'The device code has expired. Start the login again.' );
         }
 
         if ( ! empty( $row->last_polled_at ) ) {
             $previous = strtotime( $row->last_polled_at . ' UTC' );
             if ( false !== $previous && ( time() - $previous ) < ( Device_Authorization::POLL_INTERVAL - 1 ) ) {
-                return $this->token_error( 'slow_down', __( 'Polling too frequently.', 'easy-mcp-ai' ) );
+                return $this->token_error( 'slow_down', 'Polling too frequently.' );
             }
         }
         if ( $poll ) {
@@ -151,18 +152,18 @@ class Token_Endpoint {
         }
 
         if ( Device_Authorization::STATUS_PENDING === $row->status ) {
-            return $this->token_error( 'authorization_pending', __( 'The authorization request is still pending.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'authorization_pending', 'The authorization request is still pending.' );
         }
 
         if ( Device_Authorization::STATUS_DENIED === $row->status ) {
-            return $this->token_error( 'access_denied', __( 'The user denied the authorization request.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'access_denied', 'The user denied the authorization request.' );
         }
 
         if ( '' === $resource ) {
             $resource = empty( $row->resource ) ? rest_url( self::NAMESPACE_V1 . '/mcp' ) : $row->resource;
         }
         if ( ! empty( $row->resource ) && ! self::resource_matches( $resource, $row->resource ) ) {
-            return $this->token_error( 'invalid_target', __( 'Resource parameter does not match the authorized resource.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_target', 'Resource parameter does not match the authorized resource.' );
         }
 
         return $row;
@@ -176,10 +177,10 @@ class Token_Endpoint {
 
         $claimed = Device_Authorization::STATUS_APPROVED === $row->status ? Device_Authorization::claim_approved( (int) $row->id ) : false;
         if ( null === $claimed ) {
-            return $this->token_error( 'server_error', __( 'The device code was not redeemed: the database refused the change. Please try again.', 'easy-mcp-ai' ), 500 );
+            return $this->token_error( 'server_error', 'The device code was not redeemed: the database refused the change. Please try again.', 500 );
         }
         if ( ! $claimed ) {
-            return $this->token_error( 'invalid_grant', __( 'The device code has already been redeemed.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'The device code has already been redeemed.' );
         }
 
         $scope = $this->scope_backed_by_consent( Device_Authorization::GRANT_TYPE, $row );
@@ -196,7 +197,7 @@ class Token_Endpoint {
         );
 
         if ( null === $tokens ) {
-            return $this->token_error( 'server_error', __( 'Failed to issue access token.', 'easy-mcp-ai' ), 500 );
+            return $this->token_error( 'server_error', 'Failed to issue access token.', 500 );
         }
 
         $tokens = $this->settle_against_consent( $token_manager, $tokens, Device_Authorization::GRANT_TYPE, $row, $scope );
@@ -278,7 +279,7 @@ class Token_Endpoint {
             );
             if ( false === $narrowed ) {
                 $token_manager->revoke_chain( $token_id );
-                return $this->token_error( 'server_error', __( 'The token was not issued: the database refused narrowing it to the permissions the connection now has. Please authorize again.', 'easy-mcp-ai' ), 500 );
+                return $this->token_error( 'server_error', 'The token was not issued: the database refused narrowing it to the permissions the connection now has. Please authorize again.', 500 );
             }
         }
         $final_read = new \Easy_MCP_AI\Database_Read( $wpdb );
@@ -330,15 +331,15 @@ class Token_Endpoint {
     }
 
     private function ineligible_refusal(): \WP_REST_Response {
-        return $this->token_error( 'invalid_grant', __( 'The account this grant acts as may no longer connect AI clients to this site.', 'easy-mcp-ai' ) );
+        return $this->token_error( 'invalid_grant', 'The account this grant acts as may no longer connect AI clients to this site.' );
     }
 
     private function grant_unreadable(): \WP_REST_Response {
-        return $this->token_error( 'server_error', __( 'No token was issued: the database refused reading the grant. Please authorize again.', 'easy-mcp-ai' ), 500 );
+        return $this->token_error( 'server_error', 'No token was issued: the database refused reading the grant. Please authorize again.', 500 );
     }
 
     private function lookup_unanswered(): \WP_REST_Response {
-        return $this->token_error( 'server_error', __( 'The database did not answer, so the request could not be checked. No token was issued and nothing was revoked. Send the request again.', 'easy-mcp-ai' ), 500 );
+        return $this->token_error( 'server_error', 'The database did not answer, so the request could not be checked. No token was issued and nothing was revoked. Send the request again.', 500 );
     }
 
     private function client_or_refusal( string $client_id ) {
@@ -349,30 +350,30 @@ class Token_Endpoint {
         }
         return $registry->unread()
             ? $this->lookup_unanswered()
-            : $this->token_error( 'invalid_client', __( 'Client not found or inactive.', 'easy-mcp-ai' ), 401 );
+            : $this->token_error( 'invalid_client', 'Client not found or inactive.', 401 );
     }
 
     private function consent_refusal( string $grant_type, string $reason ): \WP_REST_Response {
         if ( Device_Authorization::GRANT_TYPE === $grant_type ) {
             $messages = array(
-                'revoked'      => __( 'The grant behind this device code has been revoked.', 'easy-mcp-ai' ),
-                'ended'        => __( 'The grant behind this device code has reached the end date chosen when it was approved. Authorize again.', 'easy-mcp-ai' ),
-                'not_narrowed' => __( 'The grant behind this device code could not be narrowed to its current permissions.', 'easy-mcp-ai' ),
-                'empty'        => __( 'The grant behind this device code no longer covers any permission.', 'easy-mcp-ai' ),
+                'revoked'      => 'The grant behind this device code has been revoked.',
+                'ended'        => 'The grant behind this device code has reached the end date chosen when it was approved. Authorize again.',
+                'not_narrowed' => 'The grant behind this device code could not be narrowed to its current permissions.',
+                'empty'        => 'The grant behind this device code no longer covers any permission.',
             );
         } elseif ( 'refresh_token' === $grant_type ) {
             $messages = array(
-                'revoked'      => __( 'The grant behind this refresh token has been revoked.', 'easy-mcp-ai' ),
-                'ended'        => __( 'The grant behind this refresh token has reached the end date chosen when it was approved. Authorize again.', 'easy-mcp-ai' ),
-                'not_narrowed' => __( 'The grant behind this refresh token could not be narrowed to its current permissions.', 'easy-mcp-ai' ),
-                'empty'        => __( 'The grant behind this refresh token no longer covers any permission.', 'easy-mcp-ai' ),
+                'revoked'      => 'The grant behind this refresh token has been revoked.',
+                'ended'        => 'The grant behind this refresh token has reached the end date chosen when it was approved. Authorize again.',
+                'not_narrowed' => 'The grant behind this refresh token could not be narrowed to its current permissions.',
+                'empty'        => 'The grant behind this refresh token no longer covers any permission.',
             );
         } else {
             $messages = array(
-                'revoked'      => __( 'The grant behind this authorization code has been revoked.', 'easy-mcp-ai' ),
-                'ended'        => __( 'The grant behind this authorization code has reached the end date chosen when it was approved. Authorize again.', 'easy-mcp-ai' ),
-                'not_narrowed' => __( 'The grant behind this authorization code could not be narrowed to its current permissions.', 'easy-mcp-ai' ),
-                'empty'        => __( 'The grant behind this authorization code no longer covers any permission.', 'easy-mcp-ai' ),
+                'revoked'      => 'The grant behind this authorization code has been revoked.',
+                'ended'        => 'The grant behind this authorization code has reached the end date chosen when it was approved. Authorize again.',
+                'not_narrowed' => 'The grant behind this authorization code could not be narrowed to its current permissions.',
+                'empty'        => 'The grant behind this authorization code no longer covers any permission.',
             );
         }
         return $this->token_error( 'invalid_grant', $messages[ $reason ] ?? $messages['empty'] );
@@ -392,11 +393,11 @@ class Token_Endpoint {
         $resource      = is_string( $request->get_param( 'resource' ) ) ? esc_url_raw( $request->get_param( 'resource' ) ) : '';
 
         if ( '' === $code || '' === $code_verifier || '' === $client_id || '' === $redirect_uri ) {
-            return $this->token_error( 'invalid_request', __( 'Missing required parameter.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_request', 'Missing required parameter.' );
         }
 
         if ( ! preg_match( '/^[A-Za-z0-9\-._~]{43,128}$/', $code_verifier ) ) {
-            return $this->token_error( 'invalid_request', __( 'Invalid code_verifier format.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_request', 'Invalid code_verifier format.' );
         }
 
         $code_hash   = \Easy_MCP_AI\Auth\Token_Keys::hash_current( $code );
@@ -416,18 +417,18 @@ class Token_Endpoint {
             return $this->lookup_unanswered();
         }
         if ( ! $code_row ) {
-            return $this->token_error( 'invalid_grant', __( 'Authorization code not found.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'Authorization code not found.' );
         }
 
         $is_reuse = ( null !== $code_row->used_at );
 
         $now_utc = gmdate( 'Y-m-d H:i:s' );
         if ( ! $is_reuse && $code_row->expires_at <= $now_utc ) {
-            return $this->token_error( 'invalid_grant', __( 'Authorization code has expired.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'Authorization code has expired.' );
         }
 
         if ( $code_row->client_id !== Client_Metadata::storage_id( $client_id ) ) {
-            return $this->token_error( 'invalid_grant', __( 'Client ID mismatch.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'Client ID mismatch.' );
         }
 
         $client = $this->client_or_refusal( $client_id );
@@ -445,19 +446,19 @@ class Token_Endpoint {
                 'redirect_host'          => Authorization_Endpoint::redirect_host( $redirect_uri ),
                 'expected_redirect_host' => Authorization_Endpoint::redirect_host( $code_row->redirect_uri ),
             );
-            return $this->token_error( 'invalid_grant', __( 'Redirect URI mismatch.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'Redirect URI mismatch.' );
         }
 
         if ( '' === $resource ) {
             $resource = empty( $code_row->resource ) ? rest_url( self::NAMESPACE_V1 . '/mcp' ) : $code_row->resource;
         }
         if ( ! empty( $code_row->resource ) && ! self::resource_matches( $resource, $code_row->resource ) ) {
-            return $this->token_error( 'invalid_target', __( 'Resource parameter does not match the authorized resource.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_target', 'Resource parameter does not match the authorized resource.' );
         }
 
         $computed_challenge = self::base64url_encode( hash( 'sha256', $code_verifier, true ) );
         if ( ! hash_equals( $code_row->code_challenge, $computed_challenge ) ) {
-            return $this->token_error( 'invalid_grant', __( 'PKCE verification failed.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'PKCE verification failed.' );
         }
 
         return array(
@@ -482,7 +483,7 @@ class Token_Endpoint {
         $codes_table = $wpdb->prefix . 'easy_mcp_ai_oauth_codes';
 
         if ( $is_reuse ) {
-            return $this->refuse_spent_code( $code_row, __( 'Authorization code has already been used.', 'easy-mcp-ai' ) );
+            return $this->refuse_spent_code( $code_row, 'Authorization code has already been used.' );
         }
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Plugin-owned table prefixed by $wpdb->prefix; atomic redemption must hit DB.
@@ -497,10 +498,10 @@ class Token_Endpoint {
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
         if ( false === $affected ) {
-            return $this->token_error( 'server_error', __( 'The authorization code was not redeemed: the database refused the change. Please try again.', 'easy-mcp-ai' ), 500 );
+            return $this->token_error( 'server_error', 'The authorization code was not redeemed: the database refused the change. Please try again.', 500 );
         }
         if ( 1 !== (int) $affected ) {
-            return $this->refuse_spent_code( $code_row, __( 'Authorization code already redeemed or expired.', 'easy-mcp-ai' ) );
+            return $this->refuse_spent_code( $code_row, 'Authorization code already redeemed or expired.' );
         }
 
         $scope = $this->scope_backed_by_consent( 'authorization_code', $code_row );
@@ -517,7 +518,7 @@ class Token_Endpoint {
         );
 
         if ( null === $tokens ) {
-            return $this->token_error( 'server_error', __( 'Failed to issue access token.', 'easy-mcp-ai' ), 500 );
+            return $this->token_error( 'server_error', 'Failed to issue access token.', 500 );
         }
 
         $minted_token_id = isset( $tokens['token_id'] ) ? (int) $tokens['token_id'] : 0;
@@ -534,7 +535,7 @@ class Token_Endpoint {
         }
         if ( ! $linked ) {
             $token_manager->revoke_token( (string) OAuth_Token_Manager::hash_presented( $tokens['access_token'] ) );
-            return $this->token_error( 'server_error', __( 'Failed to issue access token: the database refused recording it. Please authorize again.', 'easy-mcp-ai' ), 500 );
+            return $this->token_error( 'server_error', 'Failed to issue access token: the database refused recording it. Please authorize again.', 500 );
         }
 
         $tokens = $this->settle_against_consent( $token_manager, $tokens, 'authorization_code', $code_row, $scope );
@@ -568,7 +569,7 @@ class Token_Endpoint {
         $resource      = is_string( $request->get_param( 'resource' ) ) ? $request->get_param( 'resource' ) : '';
 
         if ( '' === $refresh_token || '' === $client_id ) {
-            return $this->token_error( 'invalid_request', __( 'Missing required parameter.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_request', 'Missing required parameter.' );
         }
 
         $client = $this->client_or_refusal( $client_id );
@@ -586,7 +587,7 @@ class Token_Endpoint {
         }
 
         if ( ! self::is_this_server( $resource ) ) {
-            return $this->token_error( 'invalid_grant', __( 'Resource mismatch.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'Resource mismatch.' );
         }
 
         return array(
@@ -607,7 +608,7 @@ class Token_Endpoint {
         $result           = $token_manager->refresh( $checked['refresh_token'], $stored_client_id, $checked['resource'] );
 
         if ( null === $result ) {
-            return $this->token_error( 'server_error', __( 'The token was not refreshed: the database refused the change. Please try again, or authorize again if the refresh token is no longer accepted.', 'easy-mcp-ai' ), 500 );
+            return $this->token_error( 'server_error', 'The token was not refreshed: the database refused the change. Please try again, or authorize again if the refresh token is no longer accepted.', 500 );
         }
         if ( OAuth_Token_Manager::REFRESH_GRANT_ENDED === $result ) {
             return $this->consent_refusal( 'refresh_token', 'ended' );
@@ -616,7 +617,7 @@ class Token_Endpoint {
             return $this->ineligible_refusal();
         }
         if ( false === $result ) {
-            return $this->token_error( 'invalid_grant', __( 'Refresh token is invalid, expired, or revoked.', 'easy-mcp-ai' ) );
+            return $this->token_error( 'invalid_grant', 'Refresh token is invalid, expired, or revoked.' );
         }
 
         $grant  = (object) array(
@@ -732,9 +733,9 @@ class Token_Endpoint {
     private function refuse_spent_code( $code_row, string $refusal ): \WP_REST_Response {
         $revoked = $this->revoke_tokens_for_code( $code_row );
         if ( null === $revoked ) {
-            return $this->token_error( 'server_error', $refusal . ' ' . __( 'The tokens issued from it were not revoked: the database refused the change.', 'easy-mcp-ai' ), 500 );
+            return $this->token_error( 'server_error', $refusal . ' ' . 'The tokens issued from it were not revoked: the database refused the change.', 500 );
         }
-        return $this->token_error( 'invalid_grant', true === $revoked ? $refusal . ' ' . __( 'The tokens issued from it have been revoked.', 'easy-mcp-ai' ) : $refusal );
+        return $this->token_error( 'invalid_grant', true === $revoked ? $refusal . ' ' . 'The tokens issued from it have been revoked.' : $refusal );
     }
 
     private function add_token_headers( \WP_REST_Response $response ) {
@@ -754,16 +755,22 @@ class Token_Endpoint {
         return trim( (string) $text );
     }
 
+    public static function error_body( string $error, $description ): array {
+        $body = array( 'error' => $error );
+        $text = self::wire_safe_description( $description );
+        if ( '' !== $text ) {
+            $body['error_description'] = $text;
+        }
+        return $body;
+    }
+
     private function token_error( $error, $description, $status = 400 ) {
         return self::build_token_error( $error, $description, $status, 'Bearer' );
     }
 
     public static function build_token_error( $error, $description, $status = 400, $challenge_scheme = 'Bearer' ) {
         $response = new \WP_REST_Response(
-            array(
-                'error'             => $error,
-                'error_description' => self::wire_safe_description( $description ),
-            ),
+            self::error_body( $error, $description ),
             $status
         );
         if ( 401 === (int) $status ) {
@@ -796,13 +803,25 @@ class Token_Endpoint {
             if ( array_key_exists( $key, $query ) ) {
                 return self::build_token_error(
                     'invalid_request',
-                    /* translators: %s: parameter name */
-                    sprintf( __( 'The %s parameter must be sent in the request body, not in the query string.', 'easy-mcp-ai' ), $key ),
+                    sprintf( 'The %s parameter must be sent in the request body, not in the query string.', $key ),
                     400
                 );
             }
         }
         return null;
+    }
+
+    public static function reject_oversized( \WP_REST_Request $request, array $keys ): ?\WP_REST_Response {
+        foreach ( $keys as $key ) {
+            if ( ! Parameter_Limits::fits( $request->get_param( $key ) ) ) {
+                return self::too_long( $key );
+            }
+        }
+        return null;
+    }
+
+    private static function too_long( string $key ): \WP_REST_Response {
+        return self::build_token_error( 'invalid_request', sprintf( 'The %s parameter is too long.', $key ), 400 );
     }
 
     public static function read_basic_credentials( \WP_REST_Request $request ) {
@@ -845,11 +864,14 @@ class Token_Endpoint {
     }
 
     public static function resolve_client_id( \WP_REST_Request $request, $basic ) {
+        if ( ! Parameter_Limits::fits( $request->get_param( 'client_id' ) ) || ! Parameter_Limits::fits( $basic['client_id'] ?? '' ) ) {
+            return self::too_long( 'client_id' );
+        }
         $body_client_id  = sanitize_text_field( (string) $request->get_param( 'client_id' ) );
         $basic_client_id = ( is_array( $basic ) && isset( $basic['client_id'] ) ) ? sanitize_text_field( $basic['client_id'] ) : '';
 
         if ( '' !== $body_client_id && '' !== $basic_client_id && ! hash_equals( $body_client_id, $basic_client_id ) ) {
-            return self::build_token_error( 'invalid_client', __( 'client_id in the request body does not match the Authorization header.', 'easy-mcp-ai' ), 401, 'Basic' );
+            return self::build_token_error( 'invalid_client', 'client_id in the request body does not match the Authorization header.', 401, 'Basic' );
         }
 
         return '' !== $body_client_id ? $body_client_id : $basic_client_id;
@@ -863,28 +885,28 @@ class Token_Endpoint {
         $scheme       = ( $used_basic || Client_Registry::AUTH_METHOD_BASIC === $method ) ? 'Basic' : 'Bearer';
 
         if ( '' === $method ) {
-            return self::build_token_error( 'invalid_client', __( 'Client registration is unusable; an administrator must revoke and re-register it.', 'easy-mcp-ai' ), 401, $scheme );
+            return self::build_token_error( 'invalid_client', 'Client registration is unusable; an administrator must revoke and re-register it.', 401, $scheme );
         }
 
         if ( Client_Registry::AUTH_METHOD_NONE === $method ) {
             if ( '' !== $body_secret || $used_basic ) {
-                return self::build_token_error( 'invalid_client', __( 'This client is registered as a public client (token_endpoint_auth_method=none); do not send a client secret.', 'easy-mcp-ai' ), 401, $scheme );
+                return self::build_token_error( 'invalid_client', 'This client is registered as a public client (token_endpoint_auth_method=none); do not send a client secret.', 401, $scheme );
             }
             return null;
         }
 
         if ( '' !== $body_secret && $used_basic ) {
-            return self::build_token_error( 'invalid_request', __( 'Use exactly one client authentication method per request: client_secret in the body OR an Authorization: Basic header.', 'easy-mcp-ai' ), 400 );
+            return self::build_token_error( 'invalid_request', 'Use exactly one client authentication method per request: client_secret in the body OR an Authorization: Basic header.', 400 );
         }
 
         $secret = '' !== $body_secret ? $body_secret : $basic_secret;
         if ( '' === $secret ) {
-            return self::build_token_error( 'invalid_client', __( 'Client authentication required: this client was registered with a client secret.', 'easy-mcp-ai' ), 401, $scheme );
+            return self::build_token_error( 'invalid_client', 'Client authentication required: this client was registered with a client secret.', 401, $scheme );
         }
 
         $client_arr = (array) $client;
         if ( ! hash_equals( (string) $client_arr['client_secret_hash'], hash( 'sha256', $secret ) ) ) {
-            return self::build_token_error( 'invalid_client', __( 'Client authentication failed.', 'easy-mcp-ai' ), 401, $scheme );
+            return self::build_token_error( 'invalid_client', 'Client authentication failed.', 401, $scheme );
         }
 
         return null;
@@ -973,24 +995,21 @@ class Token_Endpoint {
         }
 
         return new \WP_REST_Response(
-            array(
-                'error'             => 'insecure_transport',
-                'error_description' => self::insecure_transport_description(),
-            ),
+            self::error_body( 'insecure_transport', self::insecure_transport_description() ),
             403
         );
     }
 
     private static function insecure_transport_description(): string {
         $proto = isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] )
-            ? strtolower( trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) ) )
+            ? strtolower( trim( sanitize_text_field( Parameter_Limits::reduce( wp_unslash( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) ) ) ) )
             : '';
 
         if ( 'https' === $proto ) {
-            return __( 'HTTPS is required, and this request arrived over HTTPS at your proxy or CDN — but WordPress does not know that, so is_ssl() returns false. TLS is terminating in front of PHP and the forwarded protocol is not being honoured. Fix it in wp-config.php, above the "stop editing" line: if ( isset( $_SERVER["HTTP_X_FORWARDED_PROTO"] ) && $_SERVER["HTTP_X_FORWARDED_PROTO"] === "https" ) { $_SERVER["HTTPS"] = "on"; } Only add this if a proxy you trust sets that header. This also corrects WordPress core and every other plugin on the site, not just this one.', 'easy-mcp-ai' );
+            return 'HTTPS is required, and this request arrived over HTTPS at your proxy or CDN, but WordPress does not know that, so is_ssl() returns false. TLS is terminating in front of PHP and the forwarded protocol is not being honoured. Fix it in wp-config.php, above the \'stop editing\' line: if ( isset( $_SERVER[\'HTTP_X_FORWARDED_PROTO\'] ) && $_SERVER[\'HTTP_X_FORWARDED_PROTO\'] === \'https\' ) { $_SERVER[\'HTTPS\'] = \'on\'; } Only add this if a proxy you trust sets that header. This also corrects WordPress core and every other plugin on the site, not just this one.';
         }
 
-        return __( 'HTTPS is required. This request reached PHP over plain HTTP. If your site is served over HTTPS through a proxy or CDN, WordPress is not being told — set $_SERVER["HTTPS"] from the forwarded protocol in wp-config.php. For local development over plain HTTP, define EASY_MCP_AI_OAUTH_ALLOW_HTTP as true in wp-config.php instead. Never set that on a production site.', 'easy-mcp-ai' );
+        return 'HTTPS is required. This request reached PHP over plain HTTP. If your site is served over HTTPS through a proxy or CDN, WordPress is not being told: set $_SERVER[\'HTTPS\'] from the forwarded protocol in wp-config.php. For local development over plain HTTP, define EASY_MCP_AI_OAUTH_ALLOW_HTTP as true in wp-config.php instead. Never set that on a production site.';
     }
 
     private static function is_local_dev_request(): bool {
@@ -1020,7 +1039,7 @@ class Token_Endpoint {
     }
 
     private static function admitted_past_site_limit( \WP_REST_Request $request ): bool {
-        if ( null !== self::reject_query_credentials( $request, self::BODY_ONLY_PARAMS ) ) {
+        if ( null !== self::reject_query_credentials( $request, self::BODY_ONLY_PARAMS ) || null !== self::reject_oversized( $request, self::CLEANED_PARAMS ) ) {
             return false;
         }
         $grant = new self();

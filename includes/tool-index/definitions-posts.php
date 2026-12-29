@@ -247,6 +247,277 @@ return array(
             ),
         ),
     ),
+    'Easy_MCP_AI\\Tools\\Posts\\Bulk_Update_Posts' => array(
+        'description' => 'Updates up to 100 WordPress posts, pages or custom post type items in one call; the types can be mixed. Send exactly one of two forms. The same change to each: `post_ids` (array of IDs) with `fields` (object), e.g. {"post_ids":[12,14],"fields":{"status":"draft"}}. A different change to each: `updates` (array of objects, each a `post_id` and its fields), e.g. {"updates":[{"post_id":12,"title":"A"},{"post_id":14,"title":"B","slug":"b"}]}. The fields mean what they mean in the single update tools: only the fields sent change, and `categories`, `tags` and `tax_input` lists replace the current terms. The whole call is checked first: an unknown field, an ID named twice, an item without a field, more than 100 posts or status "trash" refuses it before anything is changed. Then each post is updated on its own, under the same permission checks as a single update, and one that fails does not stop the rest. Not for media files, or for a product\'s price or stock. Returns { requested, updated, failed, not_run, results }: `results` has one entry per post with `result` "updated" (with what the single tool returns, and `audit_id`, the ID of that update in the audit log), "failed" (with `error`) or "not_run" (the call ran out of time or reached a rate limit; send those posts again). When nothing was changed the call is an error that lists the reasons.',
+        'inputSchema' => array(
+            'type' => 'object',
+            'properties' => array(
+                'post_ids' => array(
+                    'type' => 'array',
+                    'items' => array(
+                        'type' => 'integer',
+                    ),
+                    'minItems' => 1,
+                    'maxItems' => 100,
+                    'description' => 'IDs of the posts, pages or items that all get the change in `fields` (1–100, each once).',
+                ),
+                'fields' => array(
+                    'type' => 'object',
+                    'properties' => array(
+                        'title' => array(
+                            'type' => 'string',
+                        ),
+                        'content' => array(
+                            'type' => 'string',
+                        ),
+                        'status' => array(
+                            'type' => 'string',
+                            'description' => 'publish, draft, pending, private, future, or a custom status of this site; not trash.',
+                        ),
+                        'excerpt' => array(
+                            'type' => 'string',
+                        ),
+                        'slug' => array(
+                            'type' => 'string',
+                        ),
+                        'date' => array(
+                            'type' => 'string',
+                            'description' => 'ISO 8601, site time. Send date or date_gmt, not both.',
+                        ),
+                        'date_gmt' => array(
+                            'type' => 'string',
+                        ),
+                        'author' => array(
+                            'type' => 'integer',
+                            'description' => 'User ID.',
+                        ),
+                        'featured_media' => array(
+                            'type' => 'integer',
+                            'description' => 'Image ID; 0 removes it.',
+                        ),
+                        'template' => array(
+                            'type' => 'string',
+                        ),
+                        'comment_status' => array(
+                            'type' => 'string',
+                            'enum' => array(
+                                'open',
+                                'closed',
+                            ),
+                        ),
+                        'ping_status' => array(
+                            'type' => 'string',
+                            'enum' => array(
+                                'open',
+                                'closed',
+                            ),
+                        ),
+                        'password' => array(
+                            'type' => 'string',
+                            'description' => 'An empty string removes it.',
+                        ),
+                        'categories' => array(
+                            'type' => 'array',
+                            'items' => array(
+                                'type' => 'integer',
+                            ),
+                            'description' => 'Posts only. Category IDs; replaces the current ones.',
+                        ),
+                        'tags' => array(
+                            'type' => 'array',
+                            'items' => array(
+                                'type' => 'integer',
+                            ),
+                            'description' => 'Posts only. Tag IDs; replaces the current ones.',
+                        ),
+                        'tag_names' => array(
+                            'type' => 'array',
+                            'items' => array(
+                                'type' => 'string',
+                            ),
+                            'description' => 'Posts only. Tag names; with tags they replace the current ones, and a missing tag is created.',
+                        ),
+                        'tax_input' => array(
+                            'type' => 'object',
+                            'description' => 'Taxonomy slug => list of term IDs, replacing that taxonomy\'s terms.',
+                        ),
+                        'format' => array(
+                            'type' => 'string',
+                            'description' => 'Posts only. standard, aside, chat, gallery, link, image, quote, status, video or audio.',
+                        ),
+                        'sticky' => array(
+                            'type' => 'boolean',
+                            'description' => 'Posts only.',
+                        ),
+                        'parent' => array(
+                            'type' => 'integer',
+                            'description' => 'Pages and hierarchical types only. The parent\'s ID.',
+                        ),
+                        'menu_order' => array(
+                            'type' => 'integer',
+                            'description' => 'Pages and custom types only.',
+                        ),
+                        'meta' => array(
+                            'type' => 'object',
+                            'description' => 'Meta key => value; only keys registered for the REST API are saved, the others are named in meta_ignored.',
+                        ),
+                        'clear' => array(
+                            'type' => 'array',
+                            'items' => array(
+                                'type' => 'string',
+                                'enum' => array(
+                                    'title',
+                                    'content',
+                                    'excerpt',
+                                ),
+                            ),
+                            'description' => 'Text fields to empty. An empty string sent for one of them is refused.',
+                        ),
+                        'resave' => array(
+                            'type' => 'boolean',
+                            'description' => 'true saves the post itself too when only meta, terms, the featured image, sticky, template or format change.',
+                        ),
+                    ),
+                    'description' => 'The change made to every post in `post_ids`. At least one field.',
+                ),
+                'updates' => array(
+                    'type' => 'array',
+                    'items' => array(
+                        'type' => 'object',
+                        'properties' => array(
+                            'post_id' => array(
+                                'type' => 'integer',
+                            ),
+                            'expected_content_sha256' => array(
+                                'type' => 'string',
+                                'description' => 'Update this post only while its content still has this SHA-256.',
+                            ),
+                            'title' => array(
+                                'type' => 'string',
+                            ),
+                            'content' => array(
+                                'type' => 'string',
+                            ),
+                            'status' => array(
+                                'type' => 'string',
+                                'description' => 'publish, draft, pending, private, future, or a custom status of this site; not trash.',
+                            ),
+                            'excerpt' => array(
+                                'type' => 'string',
+                            ),
+                            'slug' => array(
+                                'type' => 'string',
+                            ),
+                            'date' => array(
+                                'type' => 'string',
+                                'description' => 'ISO 8601, site time. Send date or date_gmt, not both.',
+                            ),
+                            'date_gmt' => array(
+                                'type' => 'string',
+                            ),
+                            'author' => array(
+                                'type' => 'integer',
+                                'description' => 'User ID.',
+                            ),
+                            'featured_media' => array(
+                                'type' => 'integer',
+                                'description' => 'Image ID; 0 removes it.',
+                            ),
+                            'template' => array(
+                                'type' => 'string',
+                            ),
+                            'comment_status' => array(
+                                'type' => 'string',
+                                'enum' => array(
+                                    'open',
+                                    'closed',
+                                ),
+                            ),
+                            'ping_status' => array(
+                                'type' => 'string',
+                                'enum' => array(
+                                    'open',
+                                    'closed',
+                                ),
+                            ),
+                            'password' => array(
+                                'type' => 'string',
+                                'description' => 'An empty string removes it.',
+                            ),
+                            'categories' => array(
+                                'type' => 'array',
+                                'items' => array(
+                                    'type' => 'integer',
+                                ),
+                                'description' => 'Posts only. Category IDs; replaces the current ones.',
+                            ),
+                            'tags' => array(
+                                'type' => 'array',
+                                'items' => array(
+                                    'type' => 'integer',
+                                ),
+                                'description' => 'Posts only. Tag IDs; replaces the current ones.',
+                            ),
+                            'tag_names' => array(
+                                'type' => 'array',
+                                'items' => array(
+                                    'type' => 'string',
+                                ),
+                                'description' => 'Posts only. Tag names; with tags they replace the current ones, and a missing tag is created.',
+                            ),
+                            'tax_input' => array(
+                                'type' => 'object',
+                                'description' => 'Taxonomy slug => list of term IDs, replacing that taxonomy\'s terms.',
+                            ),
+                            'format' => array(
+                                'type' => 'string',
+                                'description' => 'Posts only. standard, aside, chat, gallery, link, image, quote, status, video or audio.',
+                            ),
+                            'sticky' => array(
+                                'type' => 'boolean',
+                                'description' => 'Posts only.',
+                            ),
+                            'parent' => array(
+                                'type' => 'integer',
+                                'description' => 'Pages and hierarchical types only. The parent\'s ID.',
+                            ),
+                            'menu_order' => array(
+                                'type' => 'integer',
+                                'description' => 'Pages and custom types only.',
+                            ),
+                            'meta' => array(
+                                'type' => 'object',
+                                'description' => 'Meta key => value; only keys registered for the REST API are saved, the others are named in meta_ignored.',
+                            ),
+                            'clear' => array(
+                                'type' => 'array',
+                                'items' => array(
+                                    'type' => 'string',
+                                    'enum' => array(
+                                        'title',
+                                        'content',
+                                        'excerpt',
+                                    ),
+                                ),
+                                'description' => 'Text fields to empty. An empty string sent for one of them is refused.',
+                            ),
+                            'resave' => array(
+                                'type' => 'boolean',
+                                'description' => 'true saves the post itself too when only meta, terms, the featured image, sticky, template or format change.',
+                            ),
+                        ),
+                        'required' => array(
+                            'post_id',
+                        ),
+                    ),
+                    'minItems' => 1,
+                    'maxItems' => 100,
+                    'description' => 'One object per post (1–100, each post once): its `post_id` and the fields to change on it. Use this instead of `post_ids` and `fields` when the values differ.',
+                ),
+            ),
+            'required' => array(),
+        ),
+    ),
     'Easy_MCP_AI\\Tools\\Posts\\Delete_Post' => array(
         'description' => 'Deletes a WordPress post by ID. Required: `post_id`. Optional: `force` (default false) — false moves the post to trash (recoverable via `wp_update_post` setting status="publish"/"draft"); true permanently deletes the post and its meta/revisions (irreversible). Returns { deleted: true, status, id, title }: `status` is "trash" when the post was moved to the Trash and "deleted" when it no longer exists, read from what WordPress did, not from `force`; if a plugin stops the trash or the delete, the call is an error. Prefer false (trash) unless permanent deletion is explicitly requested. For CPT items use `wp_delete_cpt_item` instead.',
         'inputSchema' => array(

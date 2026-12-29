@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Loco_Translate;
 
 use Easy_MCP_AI\Loco\Loco_Catalogue;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -112,6 +113,6 @@ class Get_Translations extends Base_Tool {
             return false;
         }
         $texts = array_merge( array( $entry['source'], $entry['plural_source'], $entry['translation'] ), $entry['plural_translations'] );
-        return '' === $search || false !== stripos( implode( "\n", $texts ), $search );
+        return '' === $search || Text_Matcher::contains( implode( "\n", $texts ), $search );
     }
 }

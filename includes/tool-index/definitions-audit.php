@@ -36,7 +36,7 @@ return array(
                 ),
                 'result_status' => array(
                     'type' => 'string',
-                    'description' => 'success, error, pending, refused, auth_failure, or an OAuth refresh event name.',
+                    'description' => 'success, error, pending, refused, auth_failure, approval_required, approval_refused, approval_replayed, or an OAuth refresh event name: rotation_recovered, race_refused, reuse_revoked, reuse_revoke_failed.',
                 ),
                 'token_id' => array(
                     'type' => 'integer',

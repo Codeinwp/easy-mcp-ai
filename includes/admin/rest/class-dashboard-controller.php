@@ -146,6 +146,7 @@ class Dashboard_Controller extends Admin_Rest_Controller {
         $empty = array( 'current' => 0, 'previous' => 0 );
         $calls    = $empty;
         $failures = $empty;
+        $asked    = $empty;
         $tools    = array( 'current' => array(), 'previous' => array() );
 
         foreach ( $audit_rows as $row ) {
@@ -161,7 +162,9 @@ class Dashboard_Controller extends Admin_Rest_Controller {
             $calls[ $bucket ]          += $n;
             $tools[ $bucket ][ $tool ] = true;
             $status = isset( $row['result_status'] ) ? (string) $row['result_status'] : 'success';
-            if ( 'success' !== $status ) {
+            if ( 'approval_required' === $status ) {
+                $asked[ $bucket ] += $n;
+            } elseif ( ! in_array( $status, array( 'success', 'approval_replayed' ), true ) ) {
                 $failures[ $bucket ] += $n;
             }
         }
@@ -182,8 +185,8 @@ class Dashboard_Controller extends Admin_Rest_Controller {
             'failures'    => $audit_enabled ? $failures : null,
             'successRate' => $audit_enabled
                 ? array(
-                    'current'  => self::success_rate( $calls['current'], $failures['current'] ),
-                    'previous' => self::success_rate( $calls['previous'], $failures['previous'] ),
+                    'current'  => self::success_rate( $calls['current'] - $asked['current'], $failures['current'] ),
+                    'previous' => self::success_rate( $calls['previous'] - $asked['previous'], $failures['previous'] ),
                 )
                 : null,
             'changes'     => $change_enabled ? $changes : null,

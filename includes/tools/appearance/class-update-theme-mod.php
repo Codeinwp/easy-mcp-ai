@@ -19,6 +19,14 @@ class Update_Theme_Mod extends Base_Tool {
         return 'Changes one theme mod of the active theme, as publishing it in Appearance → Customize does: the setting\'s own validation and sanitizing run. `key` must be a Customizer setting the theme or a plugin registers (wp_get_theme_mods with include_editable: true lists them, with defaults and choices). On Astra and GeneratePress, the theme\'s own settings are accepted too: keys of its options, sent as astra-settings[<name>], or generate_settings[<name>] and generate_spacing_settings[<name>] (for example generate_settings[container_width]); include_editable with search lists them. On Flatsome, the options of its Advanced screen are accepted too; those only that screen has have no draft, so publish: false is refused. Send `value` in the shape the setting stores (see its default): an object or list when the default is one (it replaces the stored value whole), otherwise a string, number or boolean. Refused, with nothing written: unknown keys, site options, menu locations, custom_css_post_id, Additional CSS (use wp_update_custom_css), values of another shape and values the setting rejects. Live: { published: true, changed, key, previous, value, stored, warning?, also_changed? } — `changed` is whether the setting\'s own theme mod changed: false when the value, as the setting sanitizes it, was already stored. Not live: { published: false, staged: true, key, value, checked, preview_url, share_url, message, reason?, also_changed? } — with publish: false, or when this site stops the Customizer outside its own screen or the setting stores nothing for a changed value (`reason`), the change waits in the Customizer draft for a person to publish at preview_url (login required); share_url shows it on the site to anyone with the link, until it is published. `also_changed` lists the options and theme mods the theme\'s or a plugin\'s save code changed during the call besides this one (names and actions only); it is absent when there were none.';
     }
 
+    public function get_covers(): string {
+        return 'Customizer, theme colors, background color, background image, header image';
+    }
+
+    public function get_match_phrases(): string {
+        return 'theme header image';
+    }
+
     public function get_category() {
         return 'appearance';
     }

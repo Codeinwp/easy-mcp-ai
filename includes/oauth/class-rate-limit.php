@@ -43,16 +43,14 @@ final class Rate_Limit {
     private static function refuse( string $endpoint, string $limit, array $counter ): \WP_REST_Response {
         $wait     = max( 1, $counter['ends'] - time() );
         $minutes  = (int) ceil( $wait / 60 );
-        $message  = 'ip' === $limit
-            /* translators: %d: minutes until the limit resets. */
-            ? sprintf( _n( 'Too many requests from this address. Try again in %d minute.', 'Too many requests from this address. Try again in %d minutes.', $minutes, 'easy-mcp-ai' ), $minutes )
-            /* translators: %d: minutes until the limit resets. */
-            : sprintf( _n( 'Too many requests to this site\'s sign-in endpoints. Try again in %d minute.', 'Too many requests to this site\'s sign-in endpoints. Try again in %d minutes.', $minutes, 'easy-mcp-ai' ), $minutes );
+        $message  = sprintf(
+            '%1$s Try again in %2$d %3$s.',
+            'ip' === $limit ? 'Too many requests from this address.' : 'Too many requests to this site\'s sign-in endpoints.',
+            $minutes,
+            1 === $minutes ? 'minute' : 'minutes'
+        );
         $response = new \WP_REST_Response(
-            array(
-                'error'             => 'rate_limited',
-                'error_description' => Token_Endpoint::wire_safe_description( $message ),
-            ),
+            Token_Endpoint::error_body( 'rate_limited', $message ),
             429
         );
         $response->header( 'Retry-After', (string) $wait );

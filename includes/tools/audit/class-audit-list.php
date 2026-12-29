@@ -40,7 +40,7 @@ class Audit_List extends Base_Tool {
                 'wp_user_id'      => array( 'type' => 'integer', 'description' => 'WordPress user the credential belongs to; for an _api_key_created row, the user who created the key (its owner is owner_user_id in the arguments).' ),
                 'oauth_client_id' => array( 'type' => 'string' ),
                 'auth_source'     => array( 'type' => 'string', 'enum' => array( 'legacy', 'oauth', 'unknown' ), 'description' => 'legacy = API key, oauth = OAuth 2.1 grant, unknown = rows written before the source was recorded.' ),
-                'result_status'   => array( 'type' => 'string', 'description' => 'success, error, pending, refused, auth_failure, or an OAuth refresh event name.' ),
+                'result_status'   => array( 'type' => 'string', 'description' => 'success, error, pending, refused, auth_failure, approval_required, approval_refused, approval_replayed, or an OAuth refresh event name: rotation_recovered, race_refused, reuse_revoked, reuse_revoke_failed.' ),
                 'token_id'        => array( 'type' => 'integer', 'description' => 'Credential row id. Combine with auth_source: the id is from the API-key table for legacy rows and from the OAuth access-token table for oauth rows.' ),
                 'since'           => array( 'type' => 'string', 'description' => 'GMT datetime, e.g. 2026-05-01 00:00:00' ),
                 'until'           => array( 'type' => 'string' ),

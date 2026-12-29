@@ -61,7 +61,7 @@ final class Acf_Reply_Masks {
         if ( ! is_array( $value ) ) {
             return $value;
         }
-        if ( 'group' === $type || ( 'clone' === $type && 'group' === ( $field['display'] ?? '' ) ) ) {
+        if ( Acf_Sent_Fields::is_group( $field ) ) {
             return self::row( $value, Acf_Sent_Fields::sub_fields( $field ), $path . '.', $paths );
         }
         foreach ( $value as $i => $row ) {

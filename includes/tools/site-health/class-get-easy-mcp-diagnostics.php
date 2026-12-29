@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Get_Easy_Mcp_Diagnostics extends Base_Tool {
 
+    const SERVER_ROWS = array( 'a2', 'a3', 'g1', 'g2', 'g3' );
+
     public function get_name() {
         return 'wp_get_easy_mcp_diagnostics';
     }
@@ -71,20 +73,24 @@ class Get_Easy_Mcp_Diagnostics extends Base_Tool {
             $results = Diagnostics::cached();
         }
 
-        $at   = Diagnostics::last_run_at();
-        $rows = array();
+        $at          = Diagnostics::last_run_at();
+        $sees_server = ! \is_multisite() || ( \is_super_admin() && \current_user_can( 'manage_network_options' ) );
+        $rows        = array();
         foreach ( $results as $r ) {
             if ( ! $r instanceof Diagnostic_Result ) {
                 continue;
             }
             $evidence = $r->evidence();
+            $withheld = ! $sees_server && in_array( $r->id(), self::SERVER_ROWS, true );
             $rows[]   = array(
                 'id'       => $r->id(),
                 'status'   => $r->status(),
                 'tier'     => $r->tier(),
                 'label'    => $r->label(),
-                'detail'   => Text_Redactor::redact( (string) $r->detail() ),
-                'fix'      => Text_Redactor::redact( (string) $r->fix() ),
+                'detail'   => $withheld
+                    ? 'Not shown: on a multisite network, what this check read from the server is shown only to a super admin with the manage_network_options capability.'
+                    : Text_Redactor::redact( (string) $r->detail() ),
+                'fix'      => $withheld ? '' : Text_Redactor::redact( (string) $r->fix() ),
                 'deferred' => is_array( $evidence ) && ! empty( $evidence['deferred'] ),
             );
         }

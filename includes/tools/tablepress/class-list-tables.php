@@ -3,6 +3,7 @@
 namespace Easy_MCP_AI\Tools\Tablepress;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 use Easy_MCP_AI\Tools\Post_Type_Tool_Hint;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -93,14 +94,14 @@ class List_Tables extends Base_Tool {
         if ( ! Tablepress_Store::is_corrupted( $table ) && \current_user_can( 'tablepress_edit_table', $id ) ) {
             foreach ( $table['data'] as $row => $contents ) {
                 foreach ( $contents as $column => $content ) {
-                    if ( false !== mb_stripos( (string) $content, $search ) ) {
+                    if ( Text_Matcher::contains( (string) $content, $search ) ) {
                         $cells[] = Cell_Address::of( (int) $row, (int) $column );
                     }
                 }
             }
         }
         foreach ( array( $id, $table['name'], $table['description'] ) as $text ) {
-            if ( false !== mb_stripos( (string) $text, $search ) ) {
+            if ( Text_Matcher::contains( (string) $text, $search ) ) {
                 return $cells;
             }
         }

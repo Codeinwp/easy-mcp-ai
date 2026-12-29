@@ -8,6 +8,7 @@ return array(
     'Easy_MCP_AI\\Tools\\Posts\\Get_Post',
     'Easy_MCP_AI\\Tools\\Posts\\Create_Post',
     'Easy_MCP_AI\\Tools\\Posts\\Update_Post',
+    'Easy_MCP_AI\\Tools\\Posts\\Bulk_Update_Posts',
     'Easy_MCP_AI\\Tools\\Posts\\Delete_Post',
     'Easy_MCP_AI\\Tools\\Posts\\Search_Posts',
     'Easy_MCP_AI\\Tools\\Pages\\List_Pages',

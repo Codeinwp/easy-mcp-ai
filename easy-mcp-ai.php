@@ -3,7 +3,7 @@
  * Plugin Name: Easy MCP AI - Connector for Claude, ChatGPT & SEO Data
  * Plugin URI:  https://easymcpai.com
  * Description: Connect Claude, ChatGPT & any AI to WordPress. Manage your entire site by chat: content, media, GA4, Search Console, SEO & more. 450+ tools. Free.
- * Version:     2.9.0
+ * Version:     2.9.1
  * Author:      EasyMCPAI
  * Author URI:  https://easymcpai.com/
  * License:     GPL-2.0-or-later
@@ -40,7 +40,7 @@ $easy_mcp_ai_rest_route    = $_POST['rest_route'] ?? $_GET['rest_route'] ?? null
 $easy_mcp_ai_path          = isset( $_SERVER['REQUEST_URI'] ) ? explode( '?', (string) $_SERVER['REQUEST_URI'], 2 )[0] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only path match, not stored/output.
 $easy_mcp_ai_method        = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- read-only method match, not stored/output.
 $easy_mcp_ai_root_endpoint = ( 'POST' === $easy_mcp_ai_method && 1 === preg_match( '#/(?:register|token)/*$#', $easy_mcp_ai_path ) ) || ( 'GET' === $easy_mcp_ai_method && 1 === preg_match( '#/authorize/*$#', $easy_mcp_ai_path ) );
-$easy_mcp_ai_discovery_path = $easy_mcp_ai_path;
+$easy_mcp_ai_discovery_path = isset( $easy_mcp_ai_path[4096] ) ? Easy_MCP_AI\OAuth\Parameter_Limits::without_octets( $easy_mcp_ai_path ) : $easy_mcp_ai_path;
 while ( preg_match( '/%[a-f0-9]{2}/i', $easy_mcp_ai_discovery_path, $easy_mcp_ai_octet ) ) {
     $easy_mcp_ai_discovery_path = str_replace( $easy_mcp_ai_octet[0], '', $easy_mcp_ai_discovery_path );
 }
@@ -140,7 +140,7 @@ if ( isset( $_SERVER['REQUEST_URI'] ) ) {
 }
 unset( $easy_mcp_ai_short_path );
 
-define( 'EASY_MCP_AI_VERSION', '2.9.0' );
+define( 'EASY_MCP_AI_VERSION', '2.9.1' );
 define( 'EASY_MCP_AI_PLUGIN_FILE', __FILE__ );
 define( 'EASY_MCP_AI_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EASY_MCP_AI_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

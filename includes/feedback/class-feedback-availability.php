@@ -85,6 +85,10 @@ class Feedback_Availability {
         'squirrly-seo'        => array( 'squirrly' ),
     );
 
+    const SETTING_NAMES = array(
+        'wp_update_site_settings' => array( 'show_on_front', 'page_on_front', 'page_for_posts' ),
+    );
+
     const PROVIDER_PHRASES = array(
         'gsc'       => array( 'search console', 'gsc' ),
         'ga'        => array( 'google analytics', 'ga4' ),
@@ -94,18 +98,18 @@ class Feedback_Availability {
         'seranking' => array( 'se ranking', 'seranking' ),
     );
 
-    public static function find( string $summary, string $details, ?object $registry, ?callable $status_of = null, string $self = '' ): array {
+    public static function find( string $summary, string $details, ?object $registry, ?callable $status_of = null, string $self = '', string $kind = '' ): array {
         $text  = strtolower( $summary . "\n" . $details );
         $words = self::words( $summary );
         return array_merge(
-            self::tool_matches( $text, $words, $registry, $status_of, $self ),
+            self::tool_matches( $text, $words, $registry, $status_of, $self, false, 'missing_feature' === $kind ),
             self::named_matches( self::INTEGRATION, Switched_Off_Inventory::integrations(), self::INTEGRATION_PHRASES, $text ),
             self::named_matches( self::NOT_CONNECTED, Switched_Off_Inventory::providers(), self::PROVIDER_PHRASES, $text ),
             self::ability_matches( $text, $words )
         );
     }
 
-    private static function tool_matches( string $text, array $words, ?object $registry, ?callable $status_of, string $self, bool $lookup = false ): array {
+    private static function tool_matches( string $text, array $words, ?object $registry, ?callable $status_of, string $self, bool $lookup = false, bool $settings = false ): array {
         if ( null === $registry || ! method_exists( $registry, 'get_all_tool_names' ) || ! method_exists( $registry, 'get_tool' ) ) {
             return array();
         }
@@ -113,7 +117,13 @@ class Feedback_Availability {
         $found = array();
         foreach ( (array) $registry->get_all_tool_names() as $name ) {
             $name = (string) $name;
-            $named = $name === $self ? null : self::tool_named( $name, $text, $words, $registry, $lookup );
+            if ( $name === $self ) {
+                continue;
+            }
+            $named = self::tool_named( $name, $text, $words, $registry, $lookup );
+            if ( null === $named && $settings && self::setting_named( $name, $text ) ) {
+                $named = 'tool';
+            }
             if ( null === $named ) {
                 continue;
             }
@@ -222,6 +232,15 @@ class Feedback_Availability {
         }
         $parts = self::words( substr( $slug, (int) strpos( $slug, '/' ) ) );
         return count( $parts ) >= 2 && self::in_order( $parts, $words );
+    }
+
+    private static function setting_named( string $tool, string $text ): bool {
+        foreach ( self::SETTING_NAMES[ $tool ] ?? array() as $setting ) {
+            if ( self::slug_in( $setting, $text ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function slug_in( string $slug, string $text ): bool {

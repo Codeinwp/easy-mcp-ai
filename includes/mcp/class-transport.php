@@ -1084,7 +1084,7 @@ class Transport {
             'The Origin header on this request is not permitted for this site. This is the plugin refusing the request, not the web server. Browser-based clients must be served from an allowed origin; non-browser clients should send no Origin header at all. Site owners can extend the list with the easy_mcp_ai_allowed_origins filter.',
             'origin_not_allowed',
             array(
-                'received_origin' => \sanitize_text_field( $origin ),
+                'received_origin' => \sanitize_text_field( \Easy_MCP_AI\OAuth\Parameter_Limits::reduce( $origin ) ),
                 'allowed_origins' => $allowed,
             )
         );

@@ -15,7 +15,20 @@ class Activity_Controller extends Admin_Rest_Controller {
     const PER_PAGE_DEFAULT = 25;
     const PER_PAGE_MAX     = 100;
 
-    const AUDIT_STATUSES = array( 'ok', 'error', 'refused', 'auth_failure', 'pending' );
+    const AUDIT_STATUSES = array(
+        'ok',
+        'error',
+        'refused',
+        'auth_failure',
+        'pending',
+        'approval_required',
+        'approval_refused',
+        'approval_replayed',
+        'rotation_recovered',
+        'race_refused',
+        'reuse_revoked',
+        'reuse_revoke_failed',
+    );
 
     const AUDIT_SOURCES = array( 'legacy', 'oauth', 'unknown' );
 

@@ -113,16 +113,14 @@ final class Ability_Scopes {
         return $scopes;
     }
 
-    public static function is_valid( string $scope ): bool {
-        $parsed = self::parse( $scope );
-        if ( null === $parsed ) {
-            return false;
+    public static function singles(): array {
+        $scopes = array();
+        foreach ( self::index() as $entry ) {
+            if ( '' !== $entry['tool'] ) {
+                $scopes[] = self::single_scope( $entry['name'] );
+            }
         }
-        if ( 'single' === $parsed['kind'] ) {
-            $entry = self::entry( $parsed['name'] );
-            return null !== $entry && '' !== $entry['tool'];
-        }
-        return in_array( $scope, self::registered(), true );
+        return $scopes;
     }
 
     public static function read_leaves(): array {

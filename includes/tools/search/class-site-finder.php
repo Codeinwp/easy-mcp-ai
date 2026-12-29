@@ -19,6 +19,8 @@ final class Site_Finder {
 
     private static $fold_classes;
 
+    private static $characters;
+
     const LAST_CASED_CODE_POINT = 0x1E943;
 
     private $literal;
@@ -107,9 +109,9 @@ final class Site_Finder {
         return array( '/' . $pattern . '/i', array() !== $needles ? $needles : $first );
     }
 
-    private static function fold_class( string $char ): array {
-        if ( ! function_exists( 'mb_convert_case' ) || ! function_exists( 'mb_chr' ) ) {
-            return array( $char );
+    public static function fold_class( string $char ): array {
+        if ( ! extension_loaded( 'mbstring' ) || ! function_exists( 'mb_convert_case' ) || ! function_exists( 'mb_chr' ) ) {
+            return self::pcre_fold_class( $char );
         }
         if ( null === self::$fold_classes ) {
             self::$fold_classes = array();
@@ -130,6 +132,30 @@ final class Site_Finder {
         $fold  = mb_convert_case( $char, MB_CASE_FOLD_SIMPLE, 'UTF-8' );
         $class = array_merge( array( $char, $fold ), self::$fold_classes[ $fold ] ?? array() );
         return array_values( array_unique( $class ) );
+    }
+
+    private static function pcre_fold_class( string $char ): array {
+        if ( 1 === strlen( $char ) ) {
+            return array( $char );
+        }
+        if ( null === self::$characters ) {
+            self::$characters = '';
+            for ( $code = 0x80; $code <= self::LAST_CASED_CODE_POINT; $code++ ) {
+                if ( $code < 0x800 ) {
+                    self::$characters .= chr( 0xC0 | $code >> 6 );
+                } elseif ( $code < 0x10000 ) {
+                    if ( $code >= 0xD800 && $code <= 0xDFFF ) {
+                        continue;
+                    }
+                    self::$characters .= chr( 0xE0 | $code >> 12 ) . chr( 0x80 | $code >> 6 & 0x3F );
+                } else {
+                    self::$characters .= chr( 0xF0 | $code >> 18 ) . chr( 0x80 | $code >> 12 & 0x3F ) . chr( 0x80 | $code >> 6 & 0x3F );
+                }
+                self::$characters .= chr( 0x80 | $code & 0x3F );
+            }
+        }
+        preg_match_all( self::loose( $char ), self::$characters, $found );
+        return array_values( array_unique( array_merge( array( $char ), $found[0] ?? array() ) ) );
     }
 
     private static function quote( string $text ): string {

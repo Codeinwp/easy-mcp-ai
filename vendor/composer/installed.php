@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'idhamsy/wp-mcp-server',
-        'pretty_version' => 'v2.9.0',
-        'version' => '2.9.0.0',
-        'reference' => '45b2581b3ae819aacb69b37864773400e6b66b2f',
+        'pretty_version' => 'v2.9.1',
+        'version' => '2.9.1.0',
+        'reference' => 'e6b146c601c4aed4ae187d891800b12ddff0a5da',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -20,9 +20,9 @@
             'dev_requirement' => false,
         ),
         'idhamsy/wp-mcp-server' => array(
-            'pretty_version' => 'v2.9.0',
-            'version' => '2.9.0.0',
-            'reference' => '45b2581b3ae819aacb69b37864773400e6b66b2f',
+            'pretty_version' => 'v2.9.1',
+            'version' => '2.9.1.0',
+            'reference' => 'e6b146c601c4aed4ae187d891800b12ddff0a5da',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

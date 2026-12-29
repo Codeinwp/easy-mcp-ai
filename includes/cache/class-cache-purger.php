@@ -22,13 +22,13 @@ final class Cache_Purger {
         }
     }
 
-    public static function deadline( int $budget ): float {
+    public static function deadline( int $budget, float $least = 1.0 ): float {
         $now     = microtime( true );
         $seconds = (float) $budget;
         $limit   = (int) ini_get( 'max_execution_time' );
         if ( $limit > 0 ) {
             $started = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : $now;
-            $seconds = min( $seconds, max( 1.0, $limit - ( $now - $started ) - 5 ) );
+            $seconds = min( $seconds, max( $least, $limit - ( $now - $started ) - 5 ) );
         }
         return $now + $seconds;
     }

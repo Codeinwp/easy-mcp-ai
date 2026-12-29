@@ -6,6 +6,7 @@ use Easy_MCP_AI\Builders\Divi4_Adapter;
 use Easy_MCP_AI\Builders\Elementor_Adapter;
 use Easy_MCP_AI\Builders\Layout_Adapter;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -70,7 +71,7 @@ class List_Layout_Elements extends Base_Tool {
     public function execute( array $arguments ) {
         $adapter = $this->adapter( isset( $arguments['builder'] ) ? strtolower( trim( (string) $arguments['builder'] ) ) : '' );
         $type    = isset( $arguments['type'] ) ? trim( (string) $arguments['type'] ) : '';
-        $search  = isset( $arguments['search'] ) ? strtolower( trim( (string) $arguments['search'] ) ) : '';
+        $search  = isset( $arguments['search'] ) ? trim( (string) $arguments['search'] ) : '';
 
         if ( ! empty( $arguments['dynamic_tags'] ) ) {
             if ( ! $adapter instanceof Elementor_Adapter ) {
@@ -118,7 +119,7 @@ class List_Layout_Elements extends Base_Tool {
             array_filter(
                 $entries,
                 static function ( array $entry ) use ( $search, $name, $label ): bool {
-                    return false !== strpos( strtolower( $entry[ $name ] . ' ' . $entry[ $label ] ), $search );
+                    return Text_Matcher::contains( $entry[ $name ] . ' ' . $entry[ $label ], $search );
                 }
             )
         );

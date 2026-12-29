@@ -17,7 +17,7 @@ class Update_User_Fields extends Base_Tool {
 
     public function get_description() {
         $same = Post_Type_Tool_Hint::may_describe( 'wp_acf_update_fields' ) ? ' (the same underlying mechanism used by wp_acf_update_fields)' : '';
-        return 'Updates ACF field values attached to a WordPress user. Pass field names and values as an object in the "fields" parameter (e.g. {"my_field_name": "value"}). Field names are the canonical documented form and are resolved by the ACF REST write path' . $same . '; field keys (e.g. field_abc123) also work. Reaches every field group assigned to the user, including groups with "Show in REST API" off, when you can edit that user. Any field that was not saved is listed in `fields_ignored` with a `notice` giving the reason.';
+        return 'Updates ACF field values attached to a WordPress user. Pass field names and values as an object in the "fields" parameter (e.g. {"my_field_name": "value"}). Field names are the canonical documented form and are resolved by the ACF REST write path' . $same . '; field keys (e.g. field_abc123) also work. Reaches every field group assigned to the user, including groups with "Show in REST API" off, when you can edit that user. Send null to empty a field or sub-field ([] for a Repeater or Flexible Content). Any field that was not saved is listed in `fields_ignored`, a sub-field by its path (`team.0.role`), with a `notice` giving the reason.';
     }
 
     public function get_category() {

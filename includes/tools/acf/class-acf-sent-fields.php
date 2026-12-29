@@ -12,6 +12,8 @@ final class Acf_Sent_Fields {
 
     const LAYOUT_KEYS = array( 'acf_fc_layout', 'acf_fc_layout_disabled', 'acf_fc_layout_custom_label' );
 
+    const CONTROL_KEYS = array( '_acf_field_key_map', '_acf_field_group_scope' );
+
     public static function refuse_duplicates( array $sent, callable $resolve ): void {
         self::refuse_in_row( $sent, $resolve, '', false );
     }
@@ -61,12 +63,12 @@ final class Acf_Sent_Fields {
             return;
         }
         $type = $field['type'] ?? '';
-        if ( 'group' === $type ) {
-            self::refuse_in_row( $value, self::resolver( self::sub_fields( $field ) ), $path . '.', false );
-            return;
-        }
-        if ( 'clone' === $type && 'group' === ( $field['display'] ?? '' ) ) {
-            self::refuse_in_row( $value, self::clone_resolver( self::sub_fields( $field ) ), $path . '.', false );
+        if ( self::is_group( $field ) ) {
+            $sub_fields = self::sub_fields( $field );
+            $resolve    = 'group' === $type ? self::resolver( $sub_fields ) : static function ( string $name ) use ( $field, $sub_fields ): ?array {
+                return self::sub_field( $name, $field, $sub_fields );
+            };
+            self::refuse_in_row( $value, $resolve, $path . '.', false );
             return;
         }
         if ( 'repeater' !== $type && 'flexible_content' !== $type ) {
@@ -90,10 +92,101 @@ final class Acf_Sent_Fields {
         return null;
     }
 
+    public static function unmatched( $value, array $field, string $path ): array {
+        if ( ! is_array( $value ) ) {
+            return array();
+        }
+        if ( self::is_group( $field ) ) {
+            return self::unmatched_in_row( $value, self::sub_fields( $field ), $field, $path );
+        }
+        if ( ! in_array( $field['type'] ?? '', array( 'repeater', 'flexible_content' ), true ) ) {
+            return array();
+        }
+        $unmatched = array();
+        foreach ( $value as $i => $row ) {
+            $sub_fields = self::row_fields( $field, $row );
+            if ( is_array( $row ) && null !== $sub_fields ) {
+                $unmatched += self::unmatched_in_row( $row, $sub_fields, $field, $path . '.' . $i );
+            } else {
+                $unmatched[ $path . '.' . $i ] = '';
+            }
+        }
+        return $unmatched;
+    }
+
+    private static function unmatched_in_row( array $row, array $sub_fields, array $field, string $path ): array {
+        $unmatched = array();
+        foreach ( $row as $name => $value ) {
+            $name = (string) $name;
+            if ( 'flexible_content' === ( $field['type'] ?? '' ) && in_array( $name, self::LAYOUT_KEYS, true ) ) {
+                continue;
+            }
+            $sub = self::sub_field( $name, $field, $sub_fields );
+            if ( null === $sub ) {
+                $unmatched[ $path . '.' . $name ] = self::respelling( $name, $field, $sub_fields );
+                continue;
+            }
+            $unmatched += self::unmatched( $value, $sub, $path . '.' . $name );
+        }
+        return $unmatched;
+    }
+
+    public static function is_group( array $field ): bool {
+        return in_array( $field['type'] ?? '', array( 'group', 'clone' ), true );
+    }
+
+    public static function emptied( $value, array $field ) {
+        if ( ! in_array( $value, array( null, '', array() ), true ) || ! self::is_group( $field ) ) {
+            return $value;
+        }
+        $emptied   = array();
+        $has_clone = 'clone' === $field['type'];
+        foreach ( self::sub_fields( $field ) as $sub_field ) {
+            $sub_value                             = self::emptied( '', $sub_field );
+            $emptied[ (string) $sub_field['key'] ] = $sub_value;
+            $has_clone                             = $has_clone || '' !== $sub_value;
+        }
+        return $has_clone ? $emptied : $value;
+    }
+
+    public static function sent_by( array $field ): string {
+        return self::is_group( $field ) ? '_name' : 'name';
+    }
+
+    public static function sub_field( string $name, array $field, array $sub_fields ): ?array {
+        return self::find( $name, $sub_fields, array( 'key', self::sent_by( $field ) ) );
+    }
+
+    public static function respelling( string $name, array $field, array $sub_fields ): string {
+        $meant = self::find( $name, $sub_fields, array( 'name', '_name', '__name' ) );
+        return (string) ( $meant[ self::sent_by( $field ) ] ?? '' );
+    }
+
+    public static function respelling_notices( array $unmatched ): array {
+        $notices = array();
+        foreach ( $unmatched as $path => $name ) {
+            if ( '' !== $name ) {
+                $notices[] = sprintf( 'Send %1$s as %2$s, the name ACF saves that sub field by.', $path, $name );
+            }
+        }
+        return $notices;
+    }
+
+    private static function find( string $name, array $fields, array $settings ): ?array {
+        foreach ( $settings as $setting ) {
+            foreach ( $fields as $field ) {
+                if ( is_array( $field ) && ( $field[ $setting ] ?? null ) === $name ) {
+                    return $field;
+                }
+            }
+        }
+        return null;
+    }
+
     public static function refuse_rest_duplicates( array $acf ): void {
         $key_map = isset( $acf['_acf_field_key_map'] ) && is_array( $acf['_acf_field_key_map'] ) ? $acf['_acf_field_key_map'] : array();
         $lookup  = static function ( string $sent ) use ( $key_map ): ?string {
-            if ( '_acf_field_key_map' === $sent || '_acf_field_group_scope' === $sent ) {
+            if ( in_array( $sent, self::CONTROL_KEYS, true ) ) {
                 return null;
             }
             $name = $key_map[ $sent ] ?? $sent;
@@ -132,19 +225,6 @@ final class Acf_Sent_Fields {
         return static function ( string $name ) use ( $fields ): ?array {
             $field = acf_search_fields( $name, $fields );
             return is_array( $field ) ? $field : null;
-        };
-    }
-
-    private static function clone_resolver( array $fields ): callable {
-        return static function ( string $name ) use ( $fields ): ?array {
-            foreach ( array( 'key', '_name' ) as $by ) {
-                foreach ( $fields as $field ) {
-                    if ( is_array( $field ) && ( $field[ $by ] ?? null ) === $name ) {
-                        return $field;
-                    }
-                }
-            }
-            return null;
         };
     }
 }

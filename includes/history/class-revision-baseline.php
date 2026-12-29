@@ -21,6 +21,7 @@ final class Revision_Baseline {
             add_action( 'pre_post_update', array( self::class, 'before_update' ), 20, 2 );
             add_action( 'added_post_meta', array( self::class, 'meta_written' ), 10, 3 );
             add_action( 'updated_post_meta', array( self::class, 'meta_written' ), 10, 3 );
+            add_action( 'pre_get_posts', array( self::class, 'skip_meta' ), PHP_INT_MAX );
         }
         self::$frames[] = array();
     }
@@ -31,6 +32,7 @@ final class Revision_Baseline {
             remove_action( 'pre_post_update', array( self::class, 'before_update' ), 20 );
             remove_action( 'added_post_meta', array( self::class, 'meta_written' ), 10 );
             remove_action( 'updated_post_meta', array( self::class, 'meta_written' ), 10 );
+            remove_action( 'pre_get_posts', array( self::class, 'skip_meta' ), PHP_INT_MAX );
             self::$layout_written = array();
             self::$layout_keys    = null;
         }
@@ -46,6 +48,24 @@ final class Revision_Baseline {
         }
         if ( isset( self::$layout_keys[ (string) $meta_key ] ) ) {
             self::$layout_written[ (int) $object_id ] = true;
+        }
+    }
+
+    public static function skip_meta( $query ): void {
+        if ( 'revision' === $query->get( 'post_type' ) ) {
+            $query->set( 'update_post_meta_cache', false );
+        }
+    }
+
+    public static function without_meta( callable $read ) {
+        $skip = static function ( $query ): void {
+            self::skip_meta( $query );
+        };
+        add_action( 'pre_get_posts', $skip, PHP_INT_MAX );
+        try {
+            return $read();
+        } finally {
+            remove_action( 'pre_get_posts', $skip, PHP_INT_MAX );
         }
     }
 

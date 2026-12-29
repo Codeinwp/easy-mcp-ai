@@ -48,6 +48,10 @@ class Device_Authorization {
         if ( null !== $query_error ) {
             return $query_error;
         }
+        $size_error = Token_Endpoint::reject_oversized( $request, array( 'resource' ) );
+        if ( null !== $size_error ) {
+            return $size_error;
+        }
 
         $basic     = Token_Endpoint::read_basic_credentials( $request );
         $client_id = Token_Endpoint::resolve_client_id( $request, $basic );
@@ -55,16 +59,16 @@ class Device_Authorization {
             return $client_id;
         }
         if ( '' === $client_id ) {
-            return self::device_error( 'invalid_request', __( 'Missing required parameter: client_id', 'easy-mcp-ai' ) );
+            return self::device_error( 'invalid_request', 'Missing required parameter: client_id' );
         }
 
         $registry = new Client_Registry();
         $client   = $registry->find_client( $client_id );
         if ( null === $client && $registry->unread() ) {
-            return self::device_error( 'server_error', __( 'The database did not answer, so the client could not be checked. No code was issued. Send the request again.', 'easy-mcp-ai' ), 500 );
+            return self::device_error( 'server_error', 'The database did not answer, so the client could not be checked. No code was issued. Send the request again.', 500 );
         }
         if ( null === $client ) {
-            return self::device_error( 'invalid_client', __( 'Client not found or inactive.', 'easy-mcp-ai' ), 401 );
+            return self::device_error( 'invalid_client', 'Client not found or inactive.', 401 );
         }
 
         $auth_error = Token_Endpoint::authenticate_client( $request, $client, $basic );
@@ -73,14 +77,13 @@ class Device_Authorization {
         }
 
         if ( ! self::client_supports_device_grant( $client ) ) {
-            return self::device_error( 'unauthorized_client', __( 'This client is not registered for the device authorization grant. Register with grant_types including urn:ietf:params:oauth:grant-type:device_code.', 'easy-mcp-ai' ) );
+            return self::device_error( 'unauthorized_client', 'This client is not registered for the device authorization grant. Register with grant_types including urn:ietf:params:oauth:grant-type:device_code.' );
         }
 
-        $requested_scope = sanitize_text_field( $request->get_param( 'scope' ) );
-        $scope_list      = array_values( array_filter( array_map( 'trim', explode( ' ', $requested_scope ) ) ) );
-        $scope_list      = Scope_Map::apply_legacy_scope_upgrades( $scope_list );
-        if ( array() !== array_diff( $scope_list, Scope_Map::valid_among( $scope_list ) ) ) {
-            return self::device_error( 'invalid_scope', __( 'Unknown scope requested.', 'easy-mcp-ai' ) );
+        $scope_list = Parameter_Limits::scope_list( $request->get_param( 'scope' ) );
+        $scope_list = null === $scope_list ? null : Scope_Map::apply_legacy_scope_upgrades( $scope_list );
+        if ( null === $scope_list || array() !== array_diff( $scope_list, Scope_Map::valid_among( $scope_list ) ) ) {
+            return self::device_error( 'invalid_scope', 'Unknown scope requested.' );
         }
         $scope = implode( ' ', $scope_list );
 
@@ -89,13 +92,13 @@ class Device_Authorization {
             ? esc_url_raw( $resource_raw )
             : rest_url( self::NAMESPACE_V1 . '/mcp' );
         if ( ! Token_Endpoint::is_this_server( $resource ) ) {
-            return self::device_error( 'invalid_target', __( 'Resource parameter does not match this server.', 'easy-mcp-ai' ) );
+            return self::device_error( 'invalid_target', 'Resource parameter does not match this server.' );
         }
 
         $device_code = bin2hex( random_bytes( 32 ) );
         $user_code   = self::store_pending( $device_code, $client_id, $scope, $resource );
         if ( null === $user_code ) {
-            return self::device_error( 'server_error', __( 'Failed to store the device authorization request.', 'easy-mcp-ai' ), 500 );
+            return self::device_error( 'server_error', 'Failed to store the device authorization request.', 500 );
         }
 
         $response = new \WP_REST_Response(
@@ -314,10 +317,7 @@ class Device_Authorization {
 
     public static function device_error( $error, $description, $status = 400 ) {
         $response = new \WP_REST_Response(
-            array(
-                'error'             => $error,
-                'error_description' => Token_Endpoint::wire_safe_description( $description ),
-            ),
+            Token_Endpoint::error_body( $error, $description ),
             $status
         );
         $response->header( 'Cache-Control', 'no-store' );

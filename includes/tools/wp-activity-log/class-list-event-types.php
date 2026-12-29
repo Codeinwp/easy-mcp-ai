@@ -3,6 +3,7 @@
 namespace Easy_MCP_AI\Tools\WP_Activity_Log;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -82,7 +83,7 @@ class List_Event_Types extends Base_Tool {
         $found = array();
         foreach ( Activity_Log_Store::event_types() as $id => $type ) {
             $type += array( 'recorded' => ! in_array( $id, $off, true ) );
-            if ( ( '' === $search || false !== stripos( $type['meaning'] . "\n" . $type['category'], $search ) )
+            if ( ( '' === $search || Text_Matcher::contains( $type['meaning'] . "\n" . $type['category'], $search ) )
                 && in_array( $only['event_type'], array( '', $type['event_type'] ), true )
                 && in_array( $only['object'], array( '', $type['object'] ), true )
                 && ( null === $recorded || $recorded === $type['recorded'] ) ) {

@@ -4,6 +4,7 @@ namespace Easy_MCP_AI\Tools\Site_Health;
 use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 use Easy_MCP_AI\Text_Redactor;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -359,7 +360,7 @@ class Get_Error_Log extends Base_Tool {
         }
         $verdict = ( $s['keep'] )( $line );
         if ( null === $verdict ) {
-            if ( ( '' === $s['grep'] || false !== stripos( $line, $s['grep'] ) ) && count( $s['pending'] ) < $s['want'] ) {
+            if ( ( '' === $s['grep'] || Text_Matcher::contains( $line, $s['grep'] ) ) && count( $s['pending'] ) < $s['want'] ) {
                 $s['pending'][] = $line;
             }
             return;
@@ -379,7 +380,7 @@ class Get_Error_Log extends Base_Tool {
     }
 
     private static function keep( string $line, array &$s ): void {
-        if ( '' !== $s['grep'] && false === stripos( $line, $s['grep'] ) ) {
+        if ( '' !== $s['grep'] && ! Text_Matcher::contains( $line, $s['grep'] ) ) {
             return;
         }
         $cost = self::encoded_line_cost( $line );

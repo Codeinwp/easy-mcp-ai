@@ -42,8 +42,6 @@ final class Customizer_Settings {
         ', so this tool cannot run on this site. Nothing was changed.',
     );
 
-    const MENU_ITEM_SETTING_ID_PATTERN = '/^nav_menu_item\[(?P<id>-?\d+)\]$/';
-
     const MANAGER_FILE = 'class-wp-customize-manager.php';
 
     const NO_CUSTOMIZER = 'This site has no Customizer (WordPress\'s Customizer files are missing), so theme mods and Additional CSS cannot be changed with these tools. Nothing was changed.';
@@ -133,7 +131,7 @@ final class Customizer_Settings {
                 }
 
                 $GLOBALS['wp_customize'] = $manager;
-                $menu_filter             = empty( $manager->nav_menus ) ? null : self::leave_out_unregistrable_menu_items();
+                $menu_filter             = empty( $manager->nav_menus ) ? null : self::leave_out_unregistrable_menu_items( $manager );
                 try {
                     $manager->wp_loaded();
                 } finally {
@@ -164,23 +162,38 @@ final class Customizer_Settings {
         }
     }
 
-    private static function leave_out_unregistrable_menu_items(): \Closure {
-        $filter = static function ( $items ) {
+    private static function leave_out_unregistrable_menu_items( object $manager ): \Closure {
+        $filter = static function ( $items ) use ( $manager ) {
             if ( ! is_array( $items ) ) {
                 return $items;
             }
             return array_values(
                 array_filter(
                     $items,
-                    static function ( $item ): bool {
-                        $id = isset( $item->ID ) && is_scalar( $item->ID ) ? (string) $item->ID : '';
-                        return 1 === preg_match( self::MENU_ITEM_SETTING_ID_PATTERN, 'nav_menu_item[' . $id . ']' );
+                    static function ( $item ) use ( $manager ): bool {
+                        return self::core_registers_menu_item( $manager, $item );
                     }
                 )
             );
         };
         add_filter( 'wp_get_nav_menu_items', $filter, PHP_INT_MAX );
         return $filter;
+    }
+
+    private static function core_registers_menu_item( object $manager, $item ): bool {
+        if ( ! isset( $item->ID ) || ! is_scalar( $item->ID ) ) {
+            return false;
+        }
+        $value = array( 'nav_menu_term_id' => 0, 'original_title' => '' ) + (array) $item;
+        $setting = ( new \ReflectionClass( \WP_Customize_Nav_Menu_Item_Setting::class ) )->newInstanceWithoutConstructor();
+        try {
+            $setting->__construct( $manager, 'nav_menu_item[' . $item->ID . ']', array( 'value' => $value ) );
+            return true;
+        } catch ( \Throwable $e ) {
+            return false;
+        } finally {
+            remove_action( 'wp_update_nav_menu_item', array( $setting, 'flush_cached_value' ), 10 );
+        }
     }
 
     private static function refuse_second_manager(): void {

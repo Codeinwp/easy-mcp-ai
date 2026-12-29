@@ -435,10 +435,15 @@ class Republish_Post extends Base_Tool {
 
     private static function autosave_warnings( int $post_id ): array {
         $warnings = array();
-        foreach ( wp_get_post_revisions( $post_id, array( 'check_enabled' => false ) ) as $revision ) {
-            if ( false === strpos( (string) $revision->post_name, '-autosave' ) ) {
-                continue;
-            }
+        $autosaves = wp_get_post_revisions(
+            $post_id,
+            array(
+                'check_enabled' => false,
+                'fields'        => 'ids',
+                'name'          => $post_id . '-autosave-v1',
+            )
+        );
+        foreach ( array_filter( array_map( 'get_post', $autosaves ) ) as $revision ) {
             $user       = get_userdata( (int) $revision->post_author );
             $warnings[] = sprintf( 'Post %1$d has an unsaved autosave by %2$s; restoring it in the editor, or Elementor\'s publish-document, would replace what this call wrote.', $post_id, is_object( $user ) && ! empty( $user->display_name ) ? $user->display_name : sprintf( 'user %d', (int) $revision->post_author ) );
         }

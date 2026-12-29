@@ -20,6 +20,10 @@ class Update_Template extends Base_Tool {
             . ' Requires an active block theme (Full Site Editing).';
     }
 
+    public function get_match_phrases(): string {
+        return 'front page template, update front page template';
+    }
+
     public function get_category() {
         return 'templates';
     }

@@ -17,6 +17,16 @@ class Authorization_Endpoint {
 
     const ISS_PARAM = 'easy_mcp_ai_iss';
 
+    private const APPROVAL_REFUSALS = array(
+        'role_limit_missing'     => 'Choose the role to match, then approve again.',
+        'role_limit_refused'     => 'One of the roles chosen is not one this account can act as. Choose again.',
+        'role_limit_unavailable' => 'A role limit cannot be saved on this site yet. Approve without one and try again later.',
+        'grant_end_changed'      => 'This connection no longer has the end date shown. Choose when access ends, then approve again.',
+        'grant_end_refused'      => 'Choose when access ends, then approve again.',
+        'grant_end_unavailable'  => 'An end date cannot be saved on this site yet. Approve with no end date and try again later.',
+        'invalid_expiry'         => 'The end date must be a valid date in the future. Choose again.',
+    );
+
     private string $iss_mode = self::ISS_SITE;
 
     public function __construct( $iss_mode = self::ISS_SITE ) {
@@ -81,7 +91,7 @@ class Authorization_Endpoint {
             return $this->redirect_with_error(
                 $params,
                 'access_denied',
-                __( 'Your account does not have sufficient permissions to authorize MCP access.', 'easy-mcp-ai' ),
+                'Your account does not have sufficient permissions to authorize MCP access.',
                 'insufficient_capability'
             );
         }
@@ -94,7 +104,7 @@ class Authorization_Endpoint {
 
         if ( array() !== array_diff( $scope_list, Scope_Map::valid_among( $scope_list ) ) ) {
             return $this->error_response(
-                new \WP_Error( 'invalid_scope', __( 'Unknown scope requested.', 'easy-mcp-ai' ) ),
+                new \WP_Error( 'invalid_scope', 'Unknown scope requested.' ),
                 $params
             );
         }
@@ -145,7 +155,7 @@ class Authorization_Endpoint {
                     }
                     $code = $this->mint_authorization_code( $stored, $user->ID, $grant_scope );
                     if ( null === $code ) {
-                        return $this->redirect_with_error( $params, 'server_error', __( 'Failed to issue authorization code.', 'easy-mcp-ai' ), 'code_issue_failed' );
+                        return $this->redirect_with_error( $params, 'server_error', 'Failed to issue authorization code.', 'code_issue_failed' );
                     }
                     Step_Up::clear( $user->ID, $stored['client_id'] );
                     return $this->redirect_with_code( $params['redirect_uri'], $code, $params['state'] );
@@ -216,7 +226,7 @@ class Authorization_Endpoint {
         }
 
         if ( ! is_user_logged_in() ) {
-            $this->log_authorize_failure( 'not_logged_in', $this->extract_params( $request ) );
+            $this->log_authorize_failure( 'not_logged_in', $this->anonymous_params( $request ) );
             return new \WP_Error(
                 'access_denied',
                 __( 'You must be logged in to authorize this request.', 'easy-mcp-ai' ),
@@ -274,11 +284,8 @@ class Authorization_Endpoint {
     private function redirect_with_error( array $params, string $error, string $error_description, string $log_reason = '' ) {
         $this->log_authorize_failure( '' !== $log_reason ? $log_reason : $error, $params );
 
-        $args = array(
-            'error'             => $error,
-            'error_description' => Token_Endpoint::wire_safe_description( $error_description ),
-            'iss'               => self::issuer_for( $this->iss_mode ),
-        );
+        $args        = Token_Endpoint::error_body( $error, $error_description );
+        $args['iss'] = self::issuer_for( $this->iss_mode );
         if ( '' !== (string) $params['state'] ) {
             $args['state'] = $params['state'];
         }
@@ -295,7 +302,7 @@ class Authorization_Endpoint {
         return $this->redirect_with_error(
             $params,
             'access_denied',
-            __( 'The user denied the authorization request.', 'easy-mcp-ai' ),
+            'The user denied the authorization request.',
             'user_denied'
         );
     }
@@ -304,16 +311,20 @@ class Authorization_Endpoint {
         return $this->redirect_with_error(
             $params,
             'access_denied',
-            __( 'No permissions were selected, so nothing was granted. Choose at least one permission and approve again.', 'easy-mcp-ai' ),
+            'No permissions were selected, so nothing was granted. Choose at least one permission and approve again.',
             'approved_without_scopes'
         );
+    }
+
+    private function refuse_approval( array $params, string $reason ) {
+        return $this->redirect_with_error( $params, 'access_denied', self::APPROVAL_REFUSALS[ $reason ], $reason );
     }
 
     private function handle_filtered_to_nothing( array $params ) {
         return $this->redirect_with_error(
             $params,
             'access_denied',
-            __( 'This site does not allow this app any of the permissions selected, so nothing was granted.', 'easy-mcp-ai' ),
+            'This site does not allow this app any of the permissions selected, so nothing was granted.',
             'grant_filter_refused'
         );
     }
@@ -334,22 +345,22 @@ class Authorization_Endpoint {
 
         $role_limit = Role_Limit::for_level( $user, $request->get_param( 'access_level' ), $request->get_param( 'role_limit' ) );
         if ( \is_wp_error( $role_limit ) ) {
-            return $this->redirect_with_error( $params, 'access_denied', $role_limit->get_error_message(), $role_limit->get_error_code() );
+            return $this->refuse_approval( $params, (string) $role_limit->get_error_code() );
         }
 
         $stored = array( 'client_id' => Client_Metadata::storage_id( $params['client_id'] ) ) + $params;
 
         $ends_at = self::submitted_grant_end( $request, (int) $user->ID, (string) $stored['client_id'] );
         if ( \is_wp_error( $ends_at ) ) {
-            return $this->redirect_with_error( $params, 'access_denied', $ends_at->get_error_message(), $ends_at->get_error_code() );
+            return $this->refuse_approval( $params, (string) $ends_at->get_error_code() );
         }
 
         if ( self::store_consent( (int) $user->ID, (string) $stored['client_id'], $scope_string, $role_limit, $ends_at ) <= 0 ) {
-            return $this->redirect_with_error( $params, 'server_error', __( 'The approval could not be saved. Please try again.', 'easy-mcp-ai' ), 'consent_write_failed' );
+            return $this->redirect_with_error( $params, 'server_error', 'The approval could not be saved. Please try again.', 'consent_write_failed' );
         }
         $code = $this->mint_authorization_code( $stored, $user->ID, $scope_string );
         if ( null === $code ) {
-            return $this->redirect_with_error( $params, 'server_error', __( 'Failed to issue authorization code.', 'easy-mcp-ai' ), 'code_issue_failed' );
+            return $this->redirect_with_error( $params, 'server_error', 'Failed to issue authorization code.', 'code_issue_failed' );
         }
         Step_Up::clear( $user->ID, $stored['client_id'] );
 
@@ -457,6 +468,13 @@ class Authorization_Endpoint {
         return $client_id;
     }
 
+    private function anonymous_params( \WP_REST_Request $request ): array {
+        return array(
+            'client_id'    => sanitize_text_field( Parameter_Limits::cut( $request->get_param( 'client_id' ) ) ),
+            'redirect_uri' => esc_url_raw( Parameter_Limits::cut( $request->get_param( 'redirect_uri' ) ), Client_Registry::redirect_uri_allowed_protocols() ),
+        );
+    }
+
     private function extract_params( \WP_REST_Request $request ) {
         $resource_raw = $request->get_param( 'resource' );
         $resource     = is_string( $resource_raw ) && '' !== $resource_raw
@@ -543,7 +561,7 @@ class Authorization_Endpoint {
         if ( 'code' !== $params['response_type'] ) {
             return new \WP_Error(
                 'unsupported_response_type',
-                __( 'Only response_type=code is supported.', 'easy-mcp-ai' )
+                'Only response_type=code is supported.'
             );
         }
 
@@ -552,8 +570,7 @@ class Authorization_Endpoint {
             if ( empty( $params[ $field ] ) ) {
                 return new \WP_Error(
                     'invalid_request',
-                    /* translators: %s: parameter name */
-                    sprintf( __( 'Missing required parameter: %s', 'easy-mcp-ai' ), $field )
+                    sprintf( 'Missing required parameter: %s', $field )
                 );
             }
         }
@@ -561,21 +578,21 @@ class Authorization_Endpoint {
         if ( 'S256' !== $params['code_challenge_method'] ) {
             return new \WP_Error(
                 'invalid_request',
-                __( 'Only code_challenge_method=S256 is supported.', 'easy-mcp-ai' )
+                'Only code_challenge_method=S256 is supported.'
             );
         }
 
         if ( ! preg_match( '/^[A-Za-z0-9\-._~]{43,128}$/', $params['code_challenge'] ) ) {
             return new \WP_Error(
                 'invalid_request',
-                __( 'Invalid code_challenge format.', 'easy-mcp-ai' )
+                'Invalid code_challenge format.'
             );
         }
 
         if ( ! Token_Endpoint::is_this_server( $params['resource'] ) ) {
             return new \WP_Error(
                 'invalid_target',
-                __( 'Resource parameter does not match this server.', 'easy-mcp-ai' )
+                'Resource parameter does not match this server.'
             );
         }
 
@@ -605,11 +622,8 @@ class Authorization_Endpoint {
             return $response;
         }
 
-        $error_args = array(
-            'error'             => $error->get_error_code(),
-            'error_description' => Token_Endpoint::wire_safe_description( $error->get_error_message() ),
-            'iss'               => self::issuer_for( $this->iss_mode ),
-        );
+        $error_args        = Token_Endpoint::error_body( (string) $error->get_error_code(), $error->get_error_message() );
+        $error_args['iss'] = self::issuer_for( $this->iss_mode );
         if ( '' !== (string) $params['state'] ) {
             $error_args['state'] = $params['state'];
         }

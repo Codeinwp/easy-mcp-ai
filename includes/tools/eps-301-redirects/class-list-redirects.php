@@ -2,8 +2,8 @@
 
 namespace Easy_MCP_AI\Tools\Eps_301_Redirects;
 
-use Easy_MCP_AI\Ascii;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -70,12 +70,12 @@ class List_Redirects extends Base_Tool {
     }
 
     private static function matcher( string $search ): callable {
-        $needles = array_unique( array( Ascii::lower( $search ), Ascii::lower( urldecode( $search ) ) ) );
+        $needles = array_unique( array( $search, urldecode( $search ) ) );
         return static function ( array $redirect ) use ( $needles ): bool {
             $text = $redirect['source_url'] . "\n" . $redirect['target'];
-            $text = Ascii::lower( $text . "\n" . urldecode( $text ) );
+            $text = $text . "\n" . urldecode( $text );
             foreach ( $needles as $needle ) {
-                if ( false !== strpos( $text, $needle ) ) {
+                if ( Text_Matcher::contains( $text, $needle ) ) {
                     return true;
                 }
             }

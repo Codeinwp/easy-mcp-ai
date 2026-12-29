@@ -9,6 +9,7 @@ return array(
     'Easy_MCP_AI\\Tools\\Posts\\Get_Post' => 'wp_get_post',
     'Easy_MCP_AI\\Tools\\Posts\\Create_Post' => 'wp_create_post',
     'Easy_MCP_AI\\Tools\\Posts\\Update_Post' => 'wp_update_post',
+    'Easy_MCP_AI\\Tools\\Posts\\Bulk_Update_Posts' => 'wp_bulk_update_posts',
     'Easy_MCP_AI\\Tools\\Posts\\Delete_Post' => 'wp_delete_post',
     'Easy_MCP_AI\\Tools\\Posts\\Search_Posts' => 'wp_search_posts',
     'Easy_MCP_AI\\Tools\\Pages\\List_Pages' => 'wp_list_pages',

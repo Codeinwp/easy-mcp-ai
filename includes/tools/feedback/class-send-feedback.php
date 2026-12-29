@@ -101,7 +101,8 @@ class Send_Feedback extends Base_Tool {
             static function ( $tool_name ) {
                 return \Easy_MCP_AI\MCP\Server::current_call_tool_status( (string) $tool_name );
             },
-            self::NAME
+            self::NAME,
+            $kind
         );
         if ( ! empty( $found ) ) {
             throw Feedback_Availability::refusal( $found, true === \Easy_MCP_AI\MCP\Server::current_call_may_use( 'wp_list_disabled_tools' ) );

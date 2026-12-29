@@ -106,7 +106,7 @@ final class Preview_Link {
             return $posts;
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The link's signature is the check.
-        $raw      = isset( $_GET[ self::QUERY_VAR ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ self::QUERY_VAR ] ) ) : '';
+        $raw      = isset( $_GET[ self::QUERY_VAR ] ) ? \sanitize_text_field( \Easy_MCP_AI\OAuth\Parameter_Limits::reduce( \wp_unslash( $_GET[ self::QUERY_VAR ] ) ) ) : '';
         $post     = self::pick( $raw, array_values( $posts ) );
         $decision = self::decide( $raw, $post, time() );
         if ( 'redirect' === $decision['action'] ) {
@@ -286,6 +286,7 @@ final class Preview_Link {
         \add_filter( 'comments_open', array( __CLASS__, 'close_for_post' ), 10, 2 );
         \add_filter( 'pings_open', array( __CLASS__, 'close_for_post' ), 10, 2 );
         \add_filter( 'wp_robots', 'wp_robots_no_robots' );
+        Yoast_Permalink_Cleanup::keep_this_url();
     }
 
     private static function send_private_headers(): void {

@@ -148,7 +148,7 @@ class Client_IP {
         if ( ! isset( $server[ $key ] ) || ! is_string( $server[ $key ] ) || '' === trim( $server[ $key ] ) ) {
             return $remote;
         }
-        $value = \sanitize_text_field( \wp_unslash( $server[ $key ] ) );
+        $value = \sanitize_text_field( OAuth\Parameter_Limits::reduce( \wp_unslash( $server[ $key ] ) ) );
 
         if ( self::HEADER_DEFAULT === $header ) {
             $parts = array_reverse( array_map( 'trim', explode( ',', $value ) ) );

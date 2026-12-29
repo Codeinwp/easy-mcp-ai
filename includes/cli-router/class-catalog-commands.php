@@ -77,11 +77,13 @@ final class Catalog_Commands extends Command_Handler {
     }
 
     public function cli_info( Invocation $inv, Context $ctx ): void {
-        $system_os    = function_exists( 'php_uname' )
+        $sees_server  = $ctx->passes_network( 'manage_network_options' );
+        $system_os    = $sees_server && function_exists( 'php_uname' )
             ? sprintf( '%s %s %s %s', php_uname( 's' ), php_uname( 'r' ), php_uname( 'v' ), php_uname( 'm' ) )
             : '';
         $version      = Catalog::version();
-        $memory_limit = (string) ini_get( 'memory_limit' );
+        $php_version  = $sees_server ? PHP_VERSION : '';
+        $memory_limit = $sees_server ? (string) ini_get( 'memory_limit' ) : '';
         $os_memory    = 'n/a';
 
         if ( 'json' === $inv->get( 'format' ) ) {
@@ -89,7 +91,7 @@ final class Catalog_Commands extends Command_Handler {
                 'system_os'                => $system_os,
                 'shell'                    => false,
                 'php_binary_path'          => '',
-                'php_version'              => PHP_VERSION,
+                'php_version'              => $php_version,
                 'php_memory_limit'         => $memory_limit,
                 'os_virtual_memory_limit'  => $os_memory,
                 'php_ini_used'             => false,
@@ -110,7 +112,7 @@ final class Catalog_Commands extends Command_Handler {
             $ctx->out->line( "OS:\t" . $system_os );
             $ctx->out->line( "Shell:\t" );
             $ctx->out->line( "PHP binary:\t" );
-            $ctx->out->line( "PHP version:\t" . PHP_VERSION );
+            $ctx->out->line( "PHP version:\t" . $php_version );
             $ctx->out->line( "PHP memory limit:\t" . $memory_limit );
             $ctx->out->line( "OS virtual memory limit (ulimit -v):\t" . $os_memory );
             $ctx->out->line( "php.ini used:\t" );
@@ -128,7 +130,9 @@ final class Catalog_Commands extends Command_Handler {
         }
 
         self::check_memory_limit( $ctx->out, $memory_limit );
-        $ctx->note( 'wp_cli_run runs inside a web request: there is no shell, PHP or MySQL binary, WP-CLI install, cache, package or config file, so those values are empty, and no server path is shown. The PHP memory limit is the one this web request runs under.' );
+        $ctx->note( 'wp_cli_run runs inside a web request: there is no shell, PHP or MySQL binary, WP-CLI install, cache, package or config file, so those values are empty, and no server path is shown. ' . ( $sees_server
+            ? 'The PHP memory limit is the one this web request runs under.'
+            : 'The OS, PHP version and PHP memory limit are empty too: on a multisite network they are shown only to a super admin with the manage_network_options capability.' ) );
     }
 
     private static function check_memory_limit( Output $out, string $memory_limit ): void {

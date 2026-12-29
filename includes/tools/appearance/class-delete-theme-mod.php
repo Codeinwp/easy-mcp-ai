@@ -21,6 +21,10 @@ class Delete_Theme_Mod extends Base_Tool {
         return 'Removes theme mods\' stored values so the theme falls back to its defaults: `key` for one, or `keys` for several in one call (the Customizer loads once per request). Accepts and refuses the same keys as wp_update_theme_mod; for `foo[bar]` only that entry is removed (on Astra, astra-settings[<name>] removes that key of Astra\'s option, so Astra uses its default, and the same for GeneratePress\'s generate_settings[<name>] and generate_spacing_settings[<name>], after which GeneratePress rebuilds the CSS it caches). With `include_unregistered: true`, a name that is no Customizer setting is removed from the stored theme mods as it is, as `wp theme mod remove` does, instead of refused. Every key is checked before anything is removed. Returns { key, deleted, previous, value } for `key`, and { removed: [{ key, deleted, previous, value, customizer }], deleted } for `keys`: `deleted` is false when nothing was stored (nothing is written), `value` is what the theme now reads, and `customizer` is false for a name removed as it is. If a plugin stops the write and a mod is still stored, the call is an error naming it (mods removed before it in the same call stay removed).';
     }
 
+    public function get_match_phrases(): string {
+        return 'delete theme color, remove theme color, reset theme color, delete background color, remove background color, reset background color, delete background image, remove background image, reset background image, delete header image, remove header image, reset header image';
+    }
+
     public function get_category() {
         return 'appearance';
     }

@@ -158,7 +158,7 @@ return array(
                 ),
                 'search' => array(
                     'type' => 'string',
-                    'description' => 'Text to find in the result, at or after `offset`, at most 200 characters. ASCII letters match in either case. The reply starts just before the first match and says where it is.',
+                    'description' => 'Text to find in the result, at or after `offset`, at most 200 characters. Letters match in either case. The reply starts just before the first match and says where it is.',
                 ),
             ),
             'required' => array(

@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools\Blocks;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -76,7 +77,7 @@ class List_Block_Types extends Base_Tool {
         $per_page = isset( $arguments['per_page'] ) ? min( 200, max( 1, absint( $arguments['per_page'] ) ) ) : 50;
         $page     = isset( $arguments['page'] ) ? max( 1, absint( $arguments['page'] ) ) : 1;
         $name     = isset( $arguments['name'] ) && is_string( $arguments['name'] ) ? trim( $arguments['name'] ) : '';
-        $search   = isset( $arguments['search'] ) && is_string( $arguments['search'] ) ? strtolower( trim( $arguments['search'] ) ) : '';
+        $search   = isset( $arguments['search'] ) && is_string( $arguments['search'] ) ? trim( $arguments['search'] ) : '';
         $category = isset( $arguments['category'] ) && is_string( $arguments['category'] ) ? trim( $arguments['category'] ) : '';
 
         $registered = \WP_Block_Type_Registry::get_instance()->get_all_registered();
@@ -101,8 +102,8 @@ class List_Block_Types extends Base_Tool {
                 continue;
             }
             if ( '' !== $search
-                && false === strpos( strtolower( $type_name ), $search )
-                && false === strpos( strtolower( $title ), $search ) ) {
+                && ! Text_Matcher::contains( $type_name, $search )
+                && ! Text_Matcher::contains( $title, $search ) ) {
                 continue;
             }
 

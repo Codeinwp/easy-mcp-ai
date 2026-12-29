@@ -19,7 +19,7 @@ class List_Field_Groups extends Base_Tool {
         $use  = array() === $next
             ? ' Use this to discover which fields are available.'
             : sprintf( ' Use this to discover which fields are available before calling %1$s; pass an options page\'s slug to %2$s as `options_page`.', implode( ' or ', $next ), 1 === count( $next ) ? 'it' : 'them' );
-        return 'Lists all registered ACF field groups with their field keys, labels, and types, and the ACF options pages you can open (`options_pages`: slug, title and the keys of the field groups on each).' . $use;
+        return 'Lists all registered ACF field groups with their field keys, names, labels, and types (the sub-fields of a Group, Repeater or Clone under `sub_fields`, a Flexible Content field\'s layouts under `layouts`), and the ACF options pages you can open (`options_pages`: slug, title and the keys of the field groups on each).' . $use;
     }
 
     public function get_category() {
@@ -55,12 +55,7 @@ class List_Field_Groups extends Base_Tool {
             $field_list  = array();
             if ( is_array( $fields ) ) {
                 foreach ( $fields as $field ) {
-                    $field_list[] = array(
-                        'key'   => $field['key'],
-                        'name'  => $field['name'],
-                        'label' => $field['label'],
-                        'type'  => $field['type'],
-                    );
+                    $field_list[] = self::described( $field, 'name' );
                 }
             }
             $result[] = array(
@@ -75,5 +70,33 @@ class List_Field_Groups extends Base_Tool {
             'field_groups'  => $result,
             'options_pages' => Acf_Options_Page::listing(),
         );
+    }
+
+    private static function described( array $field, string $sent_by ): array {
+        $shown = array(
+            'key'   => $field['key'],
+            'name'  => $field[ $sent_by ] ?? $field['name'],
+            'label' => $field['label'],
+            'type'  => $field['type'],
+        );
+        $below = static function ( array $parent ) use ( $field ): array {
+            $list = array();
+            foreach ( Acf_Sent_Fields::sub_fields( $parent ) as $sub_field ) {
+                $list[] = self::described( $sub_field, Acf_Sent_Fields::sent_by( $field ) );
+            }
+            return $list;
+        };
+        $sub_fields = $below( $field );
+        if ( array() !== $sub_fields ) {
+            $shown['sub_fields'] = $sub_fields;
+        }
+        foreach ( Acf_Sent_Fields::layouts( $field ) as $layout ) {
+            $shown['layouts'][] = array(
+                'name'       => $layout['name'],
+                'label'      => $layout['label'],
+                'sub_fields' => $below( $layout ),
+            );
+        }
+        return $shown;
     }
 }

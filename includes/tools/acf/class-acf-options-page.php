@@ -51,11 +51,12 @@ final class Acf_Options_Page {
             throw new \InvalidArgumentException( 'Nothing was saved: no ACF field group is assigned to this options page.' );
         }
         Acf_Sent_Fields::refuse_duplicates( $sent, Acf_Sent_Fields::resolver( $fields ) );
-        $input = self::to_input( $sent, $fields );
+        $input   = self::to_input( $sent, $fields );
+        $ignored = array_map( 'strval', array_keys( $input['ignored'] ) );
         if ( empty( $input['values'] ) ) {
             throw new Detailed_Tool_Error(
                 'Nothing was saved: no field sent belongs to this options page.' . ( Post_Type_Tool_Hint::may_reach( 'wp_acf_get_fields' ) ? ' wp_acf_get_fields with this options_page lists its field names.' : '' ),
-                empty( $input['ignored'] ) ? 'fields was empty.' : 'Not fields of this page: ' . implode( ', ', $input['ignored'] ) . '.'
+                empty( $ignored ) ? 'fields was empty.' : implode( ' ', array_merge( array( 'Not fields of this page: ' . implode( ', ', $ignored ) . '.' ), Acf_Sent_Fields::respelling_notices( $input['ignored'] ) ) )
             );
         }
 
@@ -65,9 +66,15 @@ final class Acf_Options_Page {
             'options_page' => $slug,
             'acf_fields'   => self::values( $target['post_id'], $fields ),
         );
-        if ( ! empty( $input['ignored'] ) ) {
-            $result['fields_ignored'] = $input['ignored'];
-            $result['notice']         = sprintf( 'These were sent but not saved, because no field or sub field of this options page has that name or key: %s.', implode( ', ', $input['ignored'] ) );
+        if ( ! empty( $ignored ) ) {
+            $result['fields_ignored'] = $ignored;
+            $result['notice']         = implode(
+                ' ',
+                array_merge(
+                    array( sprintf( 'These were sent but not saved, because no field or sub field of this options page is saved by that name or key: %s.', implode( ', ', $ignored ) ) ),
+                    Acf_Sent_Fields::respelling_notices( $input['ignored'] )
+                )
+            );
         }
         return Acf_Reply_Masks::apply( $result, $fields );
     }
@@ -155,18 +162,18 @@ final class Acf_Options_Page {
         return $values;
     }
 
-    private static function names( array $fields ): array {
+    private static function names( array $fields, string $sent_by = 'name' ): array {
         $names = array();
         foreach ( $fields as $field ) {
             if ( ! is_array( $field ) || ! isset( $field['key'], $field['name'] ) ) {
                 continue;
             }
-            $names[ (string) $field['key'] ] = (string) $field['name'];
+            $names[ (string) $field['key'] ] = (string) ( $field[ $sent_by ] ?? $field['name'] );
             $clone                           = self::clone_key( $field );
             if ( null !== $clone ) {
                 $names[ $clone ] = '';
             }
-            $names += self::names( self::nested_fields( $field ) );
+            $names += self::names( self::nested_fields( $field ), Acf_Sent_Fields::sent_by( $field ) );
         }
         return $names;
     }
@@ -178,16 +185,19 @@ final class Acf_Options_Page {
             $name  = (string) $name;
             $field = acf_search_fields( $name, $fields );
             if ( ! is_array( $field ) ) {
-                $ignored[] = $name;
+                $ignored[ $name ] = '';
                 continue;
             }
             $key   = (string) $field['key'];
-            $value = self::keyed( $value, $field, $name, $ignored );
+            $keyed = self::keyed( $value, $field, $name, $ignored );
+            if ( self::matched_nothing( $value, $keyed ) ) {
+                continue;
+            }
             $clone = self::clone_key( $field );
             if ( null !== $clone ) {
-                $values[ $clone ][ $key ] = $value;
+                $values[ $clone ][ $key ] = $keyed;
             } else {
-                $values[ $key ] = $value;
+                $values[ $key ] = $keyed;
             }
         }
         return array(
@@ -196,44 +206,57 @@ final class Acf_Options_Page {
         );
     }
 
+    private static function matched_nothing( $sent, $keyed ): bool {
+        return array() === $keyed && array() !== $sent;
+    }
+
     private static function keyed( $value, array $field, string $path, array &$ignored ) {
+        $value = Acf_Sent_Fields::emptied( $value, $field );
         if ( ! is_array( $value ) ) {
             return $value;
         }
-        $sub_fields = Acf_Sent_Fields::sub_fields( $field );
+        if ( Acf_Sent_Fields::is_group( $field ) ) {
+            return self::keyed_row( $value, $field, Acf_Sent_Fields::sub_fields( $field ), $path, $ignored );
+        }
         switch ( $field['type'] ?? '' ) {
-            case 'group':
-                return self::keyed_row( $value, $sub_fields, $path, $ignored );
             case 'repeater':
             case 'flexible_content':
-                $rows = array();
+                $rows       = array();
+                $matched    = false;
+                $layout_key = 'flexible_content' === $field['type'] ? array( 'acf_fc_layout' => true ) : array();
                 foreach ( $value as $i => $row ) {
                     $layout = Acf_Sent_Fields::row_fields( $field, $row );
                     if ( ! is_array( $row ) || null === $layout ) {
-                        $ignored[] = $path . '.' . $i;
+                        $ignored[ $path . '.' . $i ] = '';
                         continue;
                     }
-                    $rows[] = self::keyed_row( $row, $layout, $path . '.' . $i, $ignored, 'flexible_content' === $field['type'] );
+                    $keyed   = self::keyed_row( $row, $field, $layout, $path . '.' . $i, $ignored );
+                    $matched = $matched || ! self::matched_nothing( array_diff_key( $row, $layout_key ), array_diff_key( $keyed, $layout_key ) );
+                    $rows[]  = $keyed;
                 }
-                return $rows;
+                return $matched ? $rows : array();
         }
         return $value;
     }
 
-    private static function keyed_row( array $row, array $sub_fields, string $path, array &$ignored, bool $layout_row = false ): array {
+    private static function keyed_row( array $row, array $field, array $sub_fields, string $path, array &$ignored ): array {
+        $type  = $field['type'] ?? '';
         $keyed = array();
         foreach ( $row as $name => $value ) {
             $name = (string) $name;
-            if ( $layout_row && in_array( $name, Acf_Sent_Fields::LAYOUT_KEYS, true ) ) {
+            if ( 'flexible_content' === $type && in_array( $name, Acf_Sent_Fields::LAYOUT_KEYS, true ) ) {
                 $keyed[ $name ] = $value;
                 continue;
             }
-            $sub = acf_search_fields( $name, $sub_fields );
+            $sub = 'clone' === $type ? Acf_Sent_Fields::sub_field( $name, $field, $sub_fields ) : acf_search_fields( $name, $sub_fields );
             if ( ! is_array( $sub ) ) {
-                $ignored[] = $path . '.' . $name;
+                $ignored[ $path . '.' . $name ] = Acf_Sent_Fields::respelling( $name, $field, $sub_fields );
                 continue;
             }
-            $keyed[ (string) $sub['key'] ] = null === $value ? '' : self::keyed( $value, $sub, $path . '.' . $name, $ignored );
+            $sub_value = self::keyed( $value, $sub, $path . '.' . $name, $ignored );
+            if ( ! self::matched_nothing( $value, $sub_value ) ) {
+                $keyed[ (string) $sub['key'] ] = $sub_value ?? '';
+            }
         }
         return $keyed;
     }
@@ -283,8 +306,9 @@ final class Acf_Options_Page {
     private static function screen_value( $value, array $field, string $post_id, bool $fresh ) {
         $type = $field['type'] ?? '';
         $name = (string) $field['name'];
-        if ( 'group' === $type ) {
-            return is_array( $value ) ? self::screen_row( $value, Acf_Sent_Fields::sub_fields( $field ), $name . '_', $post_id, $fresh ) : $value;
+        if ( Acf_Sent_Fields::is_group( $field ) ) {
+            $prefix = 'group' === $type ? $name . '_' : substr( $name, 0, strlen( $name ) - strlen( (string) ( $field['_name'] ?? $name ) ) );
+            return is_array( $value ) ? self::screen_row( $value, Acf_Sent_Fields::sub_fields( $field ), $prefix, $post_id, $fresh ) : $value;
         }
         if ( 'repeater' !== $type && 'flexible_content' !== $type ) {
             return $value;

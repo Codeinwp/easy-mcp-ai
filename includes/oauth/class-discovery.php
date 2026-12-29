@@ -163,7 +163,7 @@ class Discovery {
     private static function not_available(): \WP_Error {
         return new \WP_Error(
             'rest_no_route',
-            __( 'No discovery document is served at this address on this site.', 'easy-mcp-ai' ),
+            'No discovery document is served at this address on this site.',
             array( 'status' => 404 )
         );
     }
@@ -174,7 +174,7 @@ class Discovery {
         }
         return new \WP_Error(
             'oauth_requires_https',
-            __( 'OAuth metadata endpoints require HTTPS.', 'easy-mcp-ai' ),
+            'OAuth metadata endpoints require HTTPS.',
             array( 'status' => 403 )
         );
     }

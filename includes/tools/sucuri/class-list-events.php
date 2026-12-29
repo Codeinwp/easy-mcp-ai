@@ -3,6 +3,7 @@
 namespace Easy_MCP_AI\Tools\Sucuri;
 
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -170,7 +171,7 @@ class List_Events extends Base_Tool {
     }
 
     private static function holds( string $text, string $search ): bool {
-        return '' === $search || false !== mb_stripos( $text, $search, 0, 'UTF-8' );
+        return '' === $search || Text_Matcher::contains( $text, $search );
     }
 
     private static function plain( string $text ): string {

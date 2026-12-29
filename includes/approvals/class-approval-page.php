@@ -1,6 +1,8 @@
 <?php
 namespace Easy_MCP_AI\Approvals;
 
+use Easy_MCP_AI\OAuth\Parameter_Limits;
+
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
@@ -25,7 +27,7 @@ class Approval_Page {
         if ( '' === $approval_id && isset( $post[ self::QUERY_VAR ] ) ) {
             $approval_id = (string) $post[ self::QUERY_VAR ];
         }
-        $approval_id = \sanitize_text_field( $approval_id );
+        $approval_id = Parameter_Limits::fits( $approval_id ) ? \sanitize_text_field( $approval_id ) : '';
         if ( ! preg_match( '/^[0-9a-f-]{36}$/', $approval_id ) ) {
             return $this->page( 404, __( 'Approval not found', 'easy-mcp-ai' ), __( 'This approval does not exist. It may have been cleaned up, or the link was altered.', 'easy-mcp-ai' ) );
         }

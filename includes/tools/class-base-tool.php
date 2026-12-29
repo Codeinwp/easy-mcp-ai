@@ -2,6 +2,7 @@
 namespace Easy_MCP_AI\Tools;
 
 use Easy_MCP_AI\Approvals\Preview_Values;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -240,7 +241,11 @@ abstract class Base_Tool {
         try {
             $data = Widgets\Sidebars_Widgets_Hold::during(
                 function () use ( $route, $params, $fields ) {
-                    return $this->rest_request( 'GET', $route, $params, $fields );
+                    return \Easy_MCP_AI\History\Revision_Baseline::without_meta(
+                        function () use ( $route, $params, $fields ) {
+                            return $this->rest_request( 'GET', $route, $params, $fields );
+                        }
+                    );
                 }
             );
         } catch ( \Throwable $e ) {
@@ -1275,12 +1280,9 @@ abstract class Base_Tool {
         $cap = 20000;
         if ( strlen( $content ) > $cap ) {
             $window = min( $cap, $length + 4000 );
-            $use_mb    = function_exists( 'mb_stripos' ) && function_exists( 'mb_substr' );
-            $raw_pos   = $this->locate_search_match( $content, $needles, $use_mb );
+            $raw_pos   = $this->locate_search_match( $content, $needles );
             $raw_start = ( false !== $raw_pos ) ? (int) max( 0, $raw_pos - 2000 ) : 0;
-            $content   = $use_mb
-                ? mb_substr( $content, $raw_start, $window, 'UTF-8' )
-                : substr( $content, $raw_start, $window );
+            $content   = mb_substr( $content, $raw_start, $window, 'UTF-8' );
         }
 
         $text = function_exists( 'strip_shortcodes' ) ? strip_shortcodes( $content ) : $content;
@@ -1296,14 +1298,12 @@ abstract class Base_Tool {
             return '';
         }
 
-        $have_mb = function_exists( 'mb_stripos' ) && function_exists( 'mb_substr' ) && function_exists( 'mb_strlen' );
-
-        $pos = $this->locate_search_match( $text, $needles, $have_mb );
+        $pos = $this->locate_search_match( $text, $needles );
         if ( false === $pos ) {
             $pos = 0;
         }
 
-        $total = $have_mb ? mb_strlen( $text, 'UTF-8' ) : strlen( $text );
+        $total = mb_strlen( $text, 'UTF-8' );
         if ( $total <= $length ) {
             return $text;
         }
@@ -1312,8 +1312,7 @@ abstract class Base_Tool {
         if ( $start + $length > $total ) {
             $start = (int) max( 0, $total - $length );
         }
-        $snippet = $have_mb ? mb_substr( $text, $start, $length, 'UTF-8' ) : substr( $text, $start, $length );
-        $snippet = trim( (string) $snippet );
+        $snippet = trim( mb_substr( $text, $start, $length, 'UTF-8' ) );
 
         $prefix = $start > 0 ? "\xE2\x80\xA6" : '';
         $suffix = ( $start + $length ) < $total ? "\xE2\x80\xA6" : '';
@@ -1355,11 +1354,16 @@ abstract class Base_Tool {
         return count( $terms ) > 9 ? array() : $terms;
     }
 
-    private function locate_search_match( string $haystack, array $needles, bool $use_mb ) {
+    private function locate_search_match( string $haystack, array $needles ) {
         foreach ( $needles as $needle ) {
-            $pos = $use_mb ? mb_stripos( $haystack, $needle, 0, 'UTF-8' ) : stripos( $haystack, $needle );
+            if ( function_exists( 'mb_stripos' ) ) {
+                $pos = mb_stripos( $haystack, $needle, 0, 'UTF-8' );
+            } else {
+                $byte = Text_Matcher::position( $haystack, $needle );
+                $pos  = null === $byte ? false : mb_strlen( substr( $haystack, 0, $byte ), 'UTF-8' );
+            }
             if ( false !== $pos ) {
-                return (int) $pos;
+                return $pos;
             }
         }
         return false;

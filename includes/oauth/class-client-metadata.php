@@ -194,7 +194,7 @@ final class Client_Metadata {
         }
 
         $name = isset( $doc['client_name'] ) && is_string( $doc['client_name'] )
-            ? mb_substr( sanitize_text_field( str_replace( array( "\r", "\n" ), '', $doc['client_name'] ) ), 0, Client_Registry::MAX_CLIENT_NAME_LENGTH )
+            ? Parameter_Limits::clean_text( str_replace( array( "\r", "\n" ), '', $doc['client_name'] ), Client_Registry::MAX_CLIENT_NAME_LENGTH )
             : '';
         if ( '' === $name ) {
             return self::invalid( 'client_name_missing' );

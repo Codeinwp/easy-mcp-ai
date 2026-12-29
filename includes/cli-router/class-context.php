@@ -249,12 +249,13 @@ final class Context {
     }
 
     public function require_network( string $network_cap ): void {
-        if ( ! \is_multisite() ) {
-            return;
-        }
-        if ( ! \is_super_admin() || ! \current_user_can( $network_cap ) ) {
+        if ( ! $this->passes_network( $network_cap ) ) {
             $this->out->error( sprintf( 'Sorry, you are not allowed to do this: on a network this command needs a super admin with the %s capability.', $network_cap ) );
         }
+    }
+
+    public function passes_network( string $network_cap ): bool {
+        return ! \is_multisite() || ( \is_super_admin() && \current_user_can( $network_cap ) );
     }
 
     public function user_id(): int {

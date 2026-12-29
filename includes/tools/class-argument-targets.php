@@ -130,6 +130,11 @@ final class Argument_Targets {
         'wp_akismet_get_comment_verdicts' => array(
             'comment_ids' => 'own',
         ),
+        'wp_bulk_update_posts' => array(
+            'fields'   => 'own',
+            'post_ids' => 'own',
+            'updates'  => 'own',
+        ),
         'wp_approve_comment' => array(
             'comment_id' => 'own',
         ),

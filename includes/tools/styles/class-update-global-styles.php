@@ -18,6 +18,10 @@ class Update_Global_Styles extends Base_Tool {
         return 'Updates the site\'s global styles (theme.json user overrides; block themes only). To change some values, pass `merge: true` with only those values. Without `merge`, `styles` and `settings` each REPLACE the whole stored object: every key you leave out is deleted, including `styles.css` (Additional CSS); an object you do not send is kept. To delete a key on purpose, send the full object without it and no `merge`. If a write deleted stored keys, the reply starts with `removed_keys` (path: previous value). They stay deleted until you call again with `merge: true` and those previous values put back in `styles`/`settings`. To apply a theme style variation instead, pass `variation_slug` exactly as wp_get_global_styles lists it with `include_variations: true`; `variation_mode` `merge` (default) keeps your other overrides, `replace` discards them. A variation cannot be combined with `styles`, `settings` or `merge`. Returns { id, settings, styles, title }, plus `applied_variation: { slug, title, scope, mode }` for a variation.';
     }
 
+    public function get_covers(): string {
+        return 'fonts and typography, color palette, site colors, spacing';
+    }
+
     public function get_category() {
         return 'styles';
     }

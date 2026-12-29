@@ -4,7 +4,7 @@ Tags: mcp, claude, chatgpt, wordpress-mcp, connector
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.9.0
+Stable tag: 2.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -247,27 +247,16 @@ Flexible SSL sends requests to your server over plain HTTP, so the OAuth sign-in
 
 == Changelog ==
 
-= 2.9.0 =
-- Added tools to read and edit Themify Builder and Cornerstone page layouts.
-- Added more layout editing options for Elementor, Divi, WPBakery, Flatsome and Impreza.
-- Added tools to manage Elementor theme templates and popup display rules.
-- Added SureRank and SiteSEO tools, and more Yoast SEO and Rank Math settings.
-- Added newsletter tools for MailPoet, Mailster, FluentCRM and Newsletter.
-- Added tools to start and track UpdraftPlus and WPvivid backups.
-- Added read-only tools for SiteGround Security, Sucuri, SiteGuard and WP Activity Log.
-- Added custom field management tools for ASE, ACPT and ACF.
-- Added tools for TablePress tables, WPForms fields, 301 Redirects and WP Recipe Maker recipes.
-- Added WooCommerce support for product identifiers, custom fields and attribute deletion.
-- Added access to private post types, more metadata options and Polylang term translations.
-- Added one page to review all waiting approvals, and an option to approve similar calls together.
-- Added export and import of tool settings, and an optional short MCP server address.
-- Added cache clearing for BerqWP and LWS Optimize, and more LiteSpeed Cache and WP Rocket options.
-- Added batch file writes, static file editing and a debug mode switch to the Code Tools add-on.
-- Fixed code snippet saves to follow the sites approval settings instead of always requiring approval.
-- Fixed API key and OAuth requests when JWT authentication plugins are active.
-- Fixed credential masking in logs, and undo for content without saved revisions.
-- Fixed approvals for large commands and on sites with internationalised domain names.
-- Fixed tool failures with some themes, Divi pages and third-party abilities.
+= 2.9.1 =
+- Added bulk updates for up to 100 posts, pages, and custom post type items.
+- Fixed preview links, theme previews, and Code Tools checks with Yoast SEOs URL cleanup enabled.
+- Fixed Customizer tools failing when menu items lack required fields.
+- Fixed OAuth error descriptions becoming empty or fragmented on translated sites.
+- Fixed site outages from oversized, crafted sign-in requests.
+- Fixed the Activity screen showing unnamed audit statuses as Pending with an error badge.
+- Fixed ACF tools to list, report and empty sub-fields of Groups and Clones
+- Fixed multisite diagnostic tools exposing server details to site administrators.
+- Fixed case-insensitive searches on servers without PHPs mbstring extension.
 
 [See changelog for all versions](https://easymcpai.com/changelog).
 

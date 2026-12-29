@@ -8,6 +8,8 @@ use Easy_MCP_AI\MCP\Reply_Limit;
 use Easy_MCP_AI\MCP\Reply_Store;
 use Easy_MCP_AI\MCP\Server;
 use Easy_MCP_AI\Tools\Base_Tool;
+use Easy_MCP_AI\Tools\Posts\Text_Matcher;
+use Easy_MCP_AI\Tools\Search\Site_Finder;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
@@ -66,7 +68,7 @@ class Read_Result extends Base_Tool {
                 ),
                 'search'    => array(
                     'type'        => 'string',
-                    'description' => sprintf( 'Text to find in the result, at or after `offset`, at most %d characters. ASCII letters match in either case. The reply starts just before the first match and says where it is.', self::SEARCH_MAX ),
+                    'description' => sprintf( 'Text to find in the result, at or after `offset`, at most %d characters. Letters match in either case. The reply starts just before the first match and says where it is.', self::SEARCH_MAX ),
                 ),
             ),
             'required'   => array( 'result_id' ),
@@ -125,15 +127,30 @@ class Read_Result extends Base_Tool {
     }
 
     private static function find( string $text, string $search, int $offset ): ?int {
-        $once    = substr( (string) wp_json_encode( $search, Server::RESULT_JSON_FLAGS ), 1, -1 );
-        $twice   = substr( (string) wp_json_encode( $once, Server::RESULT_JSON_FLAGS ), 1, -1 );
-        $matches = array();
-        foreach ( array_unique( array( $search, $once, $twice ) ) as $needle ) {
-            $at = '' === $needle ? false : stripos( $text, $needle, $offset );
-            if ( false !== $at ) {
-                $matches[] = $at;
+        $once  = '';
+        $twice = '';
+        $chars = preg_split( '//u', $search, -1, PREG_SPLIT_NO_EMPTY );
+        foreach ( is_array( $chars ) ? $chars : array() as $char ) {
+            $escaped = array();
+            $nested  = array();
+            foreach ( strlen( $char ) > 1 ? Site_Finder::fold_class( $char ) : array( $char ) as $case ) {
+                $json      = self::json_inner( $case );
+                $escaped[] = preg_quote( $json, '/' );
+                $nested[]  = preg_quote( self::json_inner( $json ), '/' );
+            }
+            $once  .= '(?:' . implode( '|', $escaped ) . ')';
+            $twice .= '(?:' . implode( '|', $nested ) . ')';
+        }
+        $found = Text_Matcher::position( $text, $search, $offset );
+        foreach ( array( $once, $twice ) as $pattern ) {
+            if ( '' !== $pattern && 1 === preg_match( '/' . $pattern . '/i', $text, $match, PREG_OFFSET_CAPTURE, $offset ) ) {
+                $found = min( $found ?? $match[0][1], $match[0][1] );
             }
         }
-        return array() === $matches ? null : min( $matches );
+        return $found;
+    }
+
+    private static function json_inner( string $text ): string {
+        return substr( (string) wp_json_encode( $text, Server::RESULT_JSON_FLAGS ), 1, -1 );
     }
 }

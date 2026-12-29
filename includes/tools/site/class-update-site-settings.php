@@ -30,6 +30,14 @@ class Update_Site_Settings extends Base_Tool {
         return 'Updates WordPress site settings; only the fields sent change. Each field\'s description gives its rules, and a value WordPress would not store (an unknown timezone, a language not installed, a homepage or posts page that is not published, an image you cannot read) is refused and nothing is changed. To make a page the homepage, send `show_on_front: "page"` with `page_on_front`; `page_for_privacy_policy` sets the Settings > Privacy page. Permalinks (`permalink_structure`, `category_base`, `tag_base`) are saved as Settings > Permalinks saves them: the rewrite rules are rebuilt, WordPress writes its .htaccess or web.config rules where it can, and the newest published post\'s new URL is requested; when it answers 404 the previous permalinks are put back, nothing is changed and the error says what the server lacks. Sending the current permalink_structure again only rebuilds the rules. Plain permalinks (an empty structure) are refused. Any other key is refused and nothing is changed: admin email and site URL are not editable here (wp-admin > Settings). Requires `manage_options`. Changes take effect immediately; a new language applies from the next request. Returns { updated, changed_fields, unchanged_fields, title, description, show_on_front, page_on_front, page_for_posts, language, site_icon, site_icon_url, site_logo, page_for_privacy_policy, privacy_policy_url, notice, permalinks }, the last eight only when sent (permalinks: the three values as WordPress reads them, server_rules written/unchanged/not_written/not_needed, server_rules_to_add when not written, and check {result passed/failed/unknown/not_run, url, status}). `updated` is true when at least one setting changed its stored value (for site_icon and site_logo, the attachment WordPress reads to show it), and false, with `changed_fields` empty, when every setting sent already had that value.';
     }
 
+    public function get_covers(): string {
+        return 'homepage, posts page, site title, tagline, permalinks, site icon, site logo, timezone, date and time format, site language, privacy policy page';
+    }
+
+    public function get_match_phrases(): string {
+        return 'page as homepage, set homepage, set page as homepage, front page, website front page, show on front, show front page, home page, website home page, blog page, blog posts page, website title, favicon, website icon, date format, time format';
+    }
+
     public function get_category() {
         return 'site';
     }

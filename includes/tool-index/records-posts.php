@@ -64,6 +64,20 @@ return array(
         'requires' => array(),
         'static' => false,
     ),
+    'Easy_MCP_AI\\Tools\\Posts\\Bulk_Update_Posts' => array(
+        'name' => 'wp_bulk_update_posts',
+        'category' => 'posts',
+        'annotations' => array(
+            'title' => 'Bulk Update Posts',
+            'readOnlyHint' => false,
+            'destructiveHint' => false,
+            'openWorldHint' => false,
+        ),
+        'default_off' => false,
+        'capability' => 'edit_posts',
+        'requires' => array(),
+        'static' => true,
+    ),
     'Easy_MCP_AI\\Tools\\Posts\\Delete_Post' => array(
         'name' => 'wp_delete_post',
         'category' => 'posts',

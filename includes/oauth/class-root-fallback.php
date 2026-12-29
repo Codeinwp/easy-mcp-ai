@@ -196,7 +196,7 @@ class Root_Fallback {
 
     private static function read_request(): array {
         $method       = self::request_method();
-        $content_type = isset( $_SERVER['CONTENT_TYPE'] ) ? \sanitize_text_field( \wp_unslash( $_SERVER['CONTENT_TYPE'] ) ) : '';
+        $content_type = isset( $_SERVER['CONTENT_TYPE'] ) ? \sanitize_text_field( Parameter_Limits::reduce( \wp_unslash( $_SERVER['CONTENT_TYPE'] ) ) ) : '';
         // phpcs:disable WordPress.Security.NonceVerification -- OAuth requests carry no WordPress nonce; the handlers they reach authenticate them.
         $query = isset( $_GET ) ? (array) \wp_unslash( $_GET ) : array();
         $body  = isset( $_POST ) ? (array) \wp_unslash( $_POST ) : array();
@@ -214,7 +214,7 @@ class Root_Fallback {
     }
 
     private static function request_method(): string {
-        return isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+        return isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( Parameter_Limits::reduce( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) ) : 'GET';
     }
 
     private static function request_client_id( array $request ): string {

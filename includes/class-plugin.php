@@ -40,6 +40,7 @@ class Plugin {
         \add_action( 'init', array( $this, 'handle_oauth_authorize_request' ), PHP_INT_MAX );
         \add_action( 'init', array( $this, 'handle_approval_request' ), PHP_INT_MAX );
         \add_action( 'init', array( __CLASS__, 'maybe_register_preview_link' ) );
+        \add_action( 'init', array( __CLASS__, 'maybe_keep_customizer_preview_url' ) );
         \add_action( 'setup_theme', array( __CLASS__, 'maybe_autoload_customizer' ), 0 );
         \add_action( 'parse_request', array( $this, 'handle_root_fallback' ), 1 );
         \add_action( 'rest_api_init', array( $this, 'guard_rest_output' ), PHP_INT_MIN );
@@ -142,9 +143,13 @@ class Plugin {
         return '' !== $page && 0 === strpos( $page, 'easy-mcp-ai' );
     }
 
+    private static function cleaned_request_uri(): string {
+        $uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Cleaned in the return.
+        return sanitize_text_field( isset( $uri[4096] ) ? OAuth\Parameter_Limits::reduce( $uri ) : $uri );
+    }
+
     public function handle_well_known() {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public routing check on REQUEST_URI; no state is mutated here.
-        $request_uri_raw = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+        $request_uri_raw = self::cleaned_request_uri();
         $is_well_known   = false !== strpos( $request_uri_raw, '/.well-known/' );
         if ( ! $is_well_known ) {
             return;
@@ -181,10 +186,7 @@ class Plugin {
         if ( is_wp_error( $response ) ) {
             $err_data = $response->get_error_data();
             $status   = is_array( $err_data ) && isset( $err_data['status'] ) ? (int) $err_data['status'] : 400;
-            $body     = array(
-                'error'             => $response->get_error_code(),
-                'error_description' => $response->get_error_message(),
-            );
+            $body     = OAuth\Token_Endpoint::error_body( (string) $response->get_error_code(), $response->get_error_message() );
         } elseif ( $response instanceof \WP_REST_Response ) {
             $status = $response->get_status();
             $body   = $response->get_data();
@@ -337,7 +339,7 @@ class Plugin {
         ob_start();
         \Easy_MCP_AI\Approvals\Approval_Schema::maybe_upgrade();
         Activator::maybe_upgrade_core_tables();
-        $method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+        $method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( OAuth\Parameter_Limits::reduce( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) ) : 'GET';
         $gate   = new \Easy_MCP_AI\Approvals\Approval_Gate( new \Easy_MCP_AI\Approvals\Wpdb_Approval_Store() );
         $page   = new \Easy_MCP_AI\Approvals\Approval_Page( $gate );
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- verified inside Approval_Page::handle() for the decision POST.
@@ -367,6 +369,12 @@ class Plugin {
             return;
         }
         Preview\Preview_Link::register_front_end();
+    }
+
+    public static function maybe_keep_customizer_preview_url(): void {
+        if ( \is_customize_preview() ) {
+            Preview\Yoast_Permalink_Cleanup::keep_this_url();
+        }
     }
 
     public static function maybe_autoload_customizer(): void {
@@ -400,9 +408,9 @@ class Plugin {
 
     public function handle_oauth_authorize_request() {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public routing check; authorize handler enforces its own nonce downstream.
-        $oauth_param = isset( $_GET['easy_mcp_ai_oauth'] ) ? sanitize_text_field( wp_unslash( $_GET['easy_mcp_ai_oauth'] ) ) : '';
+        $oauth_param = isset( $_GET['easy_mcp_ai_oauth'] ) ? sanitize_text_field( OAuth\Parameter_Limits::reduce( wp_unslash( $_GET['easy_mcp_ai_oauth'] ) ) ) : '';
         $iss_mode  = 'site';
-        $path_mode = self::requested_authorize_mode( isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
+        $path_mode = self::requested_authorize_mode( self::cleaned_request_uri() );
         if ( null !== $path_mode ) {
             $oauth_param = 'authorize';
             $iss_mode    = $path_mode;
@@ -479,7 +487,7 @@ class Plugin {
 
         ob_start();
 
-        $method  = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+        $method  = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( OAuth\Parameter_Limits::reduce( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) ) : 'GET';
         $request = new \WP_REST_Request( $method );
 
         if ( 'POST' === $method ) {

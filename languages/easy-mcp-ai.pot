@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: friends@themeisle.com\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-28T11:04:30+00:00\n"
+"POT-Creation-Date: 2026-12-29T17:11:10+00:00\n"
 "Project-Id-Version: Easy MCP AI\n"
 "Report-Msgid-Bugs-To: https://github.com/Codeinwp/wp-plugin-easy-mcp/issues\n"
 "X-Domain: easy-mcp-ai\n"
@@ -45,8 +45,8 @@ msgstr ""
 
 #: easy-mcp-ai.php:388
 #: includes/admin/class-app-page.php:218
-#: assets/build/index.js:15
-#: assets/build/index.js:28
+#: assets/build/index.js:16
+#: assets/build/index.js:29
 #: assets/build/page-dashboard.js:31
 #: assets/build/page-dashboard.js:32
 #: assets/build/page-dashboard.js:42
@@ -56,16 +56,16 @@ msgstr ""
 
 #: easy-mcp-ai.php:389
 #: includes/admin/class-app-page.php:217
-#: assets/build/index.js:15
-#: assets/build/index.js:28
+#: assets/build/index.js:16
+#: assets/build/index.js:29
 #: assets/build/page-tools.js:16
 msgid "Connections"
 msgstr ""
 
 #: easy-mcp-ai.php:392
 #: includes/admin/class-app-page.php:220
-#: assets/build/index.js:15
-#: assets/build/index.js:28
+#: assets/build/index.js:16
+#: assets/build/index.js:29
 msgid "Settings"
 msgstr ""
 
@@ -104,14 +104,14 @@ msgid "The expiration date must be in the future."
 msgstr ""
 
 #: includes/admin/class-app-page.php:216
-#: assets/build/index.js:15
-#: assets/build/index.js:28
+#: assets/build/index.js:16
+#: assets/build/index.js:29
 msgid "Dashboard"
 msgstr ""
 
 #: includes/admin/class-app-page.php:219
-#: assets/build/index.js:15
-#: assets/build/page-activity.js:14
+#: assets/build/index.js:16
+#: assets/build/page-activity.js:13
 msgid "Activity"
 msgstr ""
 
@@ -128,8 +128,8 @@ msgstr ""
 
 #: includes/admin/class-app-page.php:305
 #: includes/admin/class-app-page.php:306
-#: includes/oauth/class-scope-map.php:1135
-#: assets/build/page-activity.js:14
+#: includes/oauth/class-scope-map.php:1136
+#: assets/build/page-activity.js:13
 #: assets/build/page-settings.js:10
 msgid "Change history"
 msgstr ""
@@ -711,7 +711,7 @@ msgstr ""
 
 #: includes/admin/class-support-text.php:173
 #: includes/admin/rest/class-tokens-controller.php:855
-#: assets/build/page-activity.js:1
+#: assets/build/index.js:2
 msgid "Unknown"
 msgstr ""
 
@@ -834,21 +834,21 @@ msgstr ""
 msgid "Unknown tool."
 msgstr ""
 
-#: includes/admin/rest/class-activity-controller.php:497
+#: includes/admin/rest/class-activity-controller.php:510
 msgid "The terms could not be read when this change was recorded, so its before and after are not known."
 msgstr ""
 
-#: includes/admin/rest/class-activity-controller.php:500
+#: includes/admin/rest/class-activity-controller.php:513
 msgid "An earlier version recorded this change. When terms were added it kept only the added ones and an empty before, so these may not be the whole sets."
 msgstr ""
 
 #. translators: %s: query parameter name
-#: includes/admin/rest/class-activity-controller.php:642
+#: includes/admin/rest/class-activity-controller.php:655
 #, php-format
 msgid "The value of \"%s\" is not valid."
 msgstr ""
 
-#: includes/admin/rest/class-activity-controller.php:654
+#: includes/admin/rest/class-activity-controller.php:667
 msgid "That change-history entry does not exist."
 msgstr ""
 
@@ -861,36 +861,36 @@ msgstr ""
 msgid "Sorry, you are not allowed to do that."
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:496
+#: includes/admin/rest/class-dashboard-controller.php:500
 #, php-format
 msgid "“%s”"
 msgstr ""
 
 #. translators: %s: object, e.g. post “Spring launch”
-#: includes/admin/rest/class-dashboard-controller.php:503
+#: includes/admin/rest/class-dashboard-controller.php:507
 #, php-format
 msgid "Created %s"
 msgstr ""
 
 #. translators: %s: object, e.g. post “Spring launch”
-#: includes/admin/rest/class-dashboard-controller.php:506
+#: includes/admin/rest/class-dashboard-controller.php:510
 #, php-format
 msgid "Deleted %s"
 msgstr ""
 
 #. translators: %s: object, e.g. post “Spring launch”
-#: includes/admin/rest/class-dashboard-controller.php:509
+#: includes/admin/rest/class-dashboard-controller.php:513
 #, php-format
 msgid "Updated %s"
 msgstr ""
 
 #. translators: %s: object, e.g. post “Spring launch”
-#: includes/admin/rest/class-dashboard-controller.php:512
+#: includes/admin/rest/class-dashboard-controller.php:516
 #, php-format
 msgid "Changed %s"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:523
+#: includes/admin/rest/class-dashboard-controller.php:527
 #: assets/build/page-dashboard.js:43
 #: assets/build/page-setup.js:30
 msgid "post"
@@ -898,7 +898,7 @@ msgid_plural "posts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/rest/class-dashboard-controller.php:525
+#: includes/admin/rest/class-dashboard-controller.php:529
 #: assets/build/page-dashboard.js:43
 #: assets/build/page-setup.js:30
 msgid "term"
@@ -906,7 +906,7 @@ msgid_plural "terms"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/rest/class-dashboard-controller.php:527
+#: includes/admin/rest/class-dashboard-controller.php:531
 #: assets/build/page-dashboard.js:43
 #: assets/build/page-setup.js:30
 msgid "user"
@@ -914,7 +914,7 @@ msgid_plural "users"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/rest/class-dashboard-controller.php:529
+#: includes/admin/rest/class-dashboard-controller.php:533
 #: assets/build/page-dashboard.js:43
 #: assets/build/page-setup.js:30
 msgid "comment"
@@ -922,43 +922,43 @@ msgid_plural "comments"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/admin/rest/class-dashboard-controller.php:531
+#: includes/admin/rest/class-dashboard-controller.php:535
 msgid "option"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:533
+#: includes/admin/rest/class-dashboard-controller.php:537
 msgid "network option"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:535
+#: includes/admin/rest/class-dashboard-controller.php:539
 msgid "post meta"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:537
+#: includes/admin/rest/class-dashboard-controller.php:541
 msgid "term meta"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:539
+#: includes/admin/rest/class-dashboard-controller.php:543
 msgid "user meta"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:541
+#: includes/admin/rest/class-dashboard-controller.php:545
 msgid "comment meta"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:543
+#: includes/admin/rest/class-dashboard-controller.php:547
 msgid "product"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:545
+#: includes/admin/rest/class-dashboard-controller.php:549
 msgid "order"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:547
+#: includes/admin/rest/class-dashboard-controller.php:551
 msgid "activity item"
 msgstr ""
 
-#: includes/admin/rest/class-dashboard-controller.php:549
+#: includes/admin/rest/class-dashboard-controller.php:553
 msgid "external service"
 msgstr ""
 
@@ -1155,14 +1155,14 @@ msgstr ""
 
 #. translators: %s: the rejected lines, comma-separated
 #: includes/admin/rest/class-settings-controller.php:757
-#: assets/build/index.js:8
+#: assets/build/index.js:9
 #, js-format,php-format
 msgid "Not an IP address or CIDR range: %s"
 msgstr ""
 
 #. translators: 1: minimum, 2: maximum
 #: includes/admin/rest/class-settings-controller.php:781
-#: assets/build/index.js:7
+#: assets/build/index.js:8
 #, js-format,php-format
 msgid "Enter a whole number from %1$d to %2$d."
 msgstr ""
@@ -1303,7 +1303,7 @@ msgstr ""
 
 #: includes/admin/views/self-service-connections.php:23
 #: includes/admin/views/self-service-keys.php:27
-#: assets/build/page-activity.js:13
+#: assets/build/page-activity.js:12
 #: assets/build/page-connections.js:43
 #: assets/build/page-connections.js:55
 #: assets/build/page-connections.js:61
@@ -1393,9 +1393,9 @@ msgid "Expiry (UTC)"
 msgstr ""
 
 #: includes/admin/views/self-service-keys.php:26
+#: assets/build/page-activity.js:6
 #: assets/build/page-activity.js:7
-#: assets/build/page-activity.js:8
-#: assets/build/page-activity.js:13
+#: assets/build/page-activity.js:12
 #: assets/build/page-connections.js:43
 #: assets/build/page-connections.js:56
 #: assets/build/page-connections.js:61
@@ -1489,7 +1489,7 @@ msgid "Revoked"
 msgstr ""
 
 #: includes/admin/views/self-service-keys.php:170
-#: includes/approvals/class-approval-page.php:962
+#: includes/approvals/class-approval-page.php:965
 #: assets/build/page-connections.js:21
 #: assets/build/page-connections.js:54
 msgid "Expired"
@@ -1585,130 +1585,130 @@ msgstr ""
 msgid "Your AI client does not support in-chat approval prompts yet, so this page is used instead."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:63
-#: includes/approvals/class-approval-page.php:74
+#: includes/approvals/class-approval-page.php:66
+#: includes/approvals/class-approval-page.php:77
 msgid "Approval not found"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:63
-#: includes/approvals/class-approval-page.php:74
+#: includes/approvals/class-approval-page.php:66
+#: includes/approvals/class-approval-page.php:77
 msgid "This approval does not exist. It may have been cleaned up, or the link was altered."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:82
+#: includes/approvals/class-approval-page.php:85
 msgid "Not your approval"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:82
+#: includes/approvals/class-approval-page.php:85
 msgid "This approval belongs to a different WordPress account. Log in as the user whose AI assistant made the request."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:100
-#: includes/approvals/class-approval-page.php:618
+#: includes/approvals/class-approval-page.php:103
+#: includes/approvals/class-approval-page.php:621
 msgid "Approval expired"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:100
-#: includes/approvals/class-approval-page.php:631
+#: includes/approvals/class-approval-page.php:103
+#: includes/approvals/class-approval-page.php:634
 msgid "This request has expired. Ask your assistant to run the operation again."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:111
-#: includes/approvals/class-approval-page.php:173
-#: includes/approvals/class-approval-page.php:205
-#: includes/approvals/class-approval-page.php:482
-#: includes/oauth/class-authorization-endpoint.php:406
+#: includes/approvals/class-approval-page.php:114
+#: includes/approvals/class-approval-page.php:176
+#: includes/approvals/class-approval-page.php:208
+#: includes/approvals/class-approval-page.php:485
+#: includes/oauth/class-authorization-endpoint.php:423
 #: includes/oauth/class-device-verification.php:137
 msgid "Security check failed. Please try again."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:118
-#: includes/approvals/class-approval-page.php:221
+#: includes/approvals/class-approval-page.php:121
+#: includes/approvals/class-approval-page.php:224
 msgid "Choose Approve or Deny."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:125
-#: includes/approvals/class-approval-page.php:159
-#: includes/approvals/class-approval-page.php:303
+#: includes/approvals/class-approval-page.php:128
+#: includes/approvals/class-approval-page.php:162
+#: includes/approvals/class-approval-page.php:306
 msgid "Approved"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:125
-#: includes/approvals/class-approval-page.php:625
+#: includes/approvals/class-approval-page.php:128
+#: includes/approvals/class-approval-page.php:628
 msgid "Approved. Ask your assistant to run the operation again; it will now execute. This approval can be used once and expires with the request."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:127
-#: includes/approvals/class-approval-page.php:303
+#: includes/approvals/class-approval-page.php:130
+#: includes/approvals/class-approval-page.php:306
 #: includes/resources/class-approval-card-resource.php:91
 msgid "Denied"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:127
+#: includes/approvals/class-approval-page.php:130
 msgid "Denied. Nothing was changed. Your assistant will be told the operation was refused."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:139
-#: includes/approvals/class-approval-page.php:287
-#: includes/approvals/class-approval-page.php:502
-#: includes/approvals/class-approval-page.php:619
+#: includes/approvals/class-approval-page.php:142
+#: includes/approvals/class-approval-page.php:290
+#: includes/approvals/class-approval-page.php:505
+#: includes/approvals/class-approval-page.php:622
 msgid "Already decided"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:139
+#: includes/approvals/class-approval-page.php:142
 msgid "This request was decided elsewhere."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:157
+#: includes/approvals/class-approval-page.php:160
 msgid "Approved, together with the calls like it. Ask your assistant to run the operation again; it will now execute, and the calls like it will run without asking."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:158
+#: includes/approvals/class-approval-page.php:161
 msgid "Approved, but only this request: the approval for the calls like it could not be recorded. Ask your assistant to run the operation again; it will now execute. This approval can be used once and expires with the request."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:173
 #: includes/approvals/class-approval-page.php:176
-#: includes/approvals/class-approval-page.php:186
+#: includes/approvals/class-approval-page.php:179
+#: includes/approvals/class-approval-page.php:189
 msgid "Not stopped"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:176
+#: includes/approvals/class-approval-page.php:179
 msgid "This request holds no approval for calls like it."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:179
+#: includes/approvals/class-approval-page.php:182
 msgid "Stopped"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:179
+#: includes/approvals/class-approval-page.php:182
 msgid "Stopped. The next call like this one asks for your approval again."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:186
+#: includes/approvals/class-approval-page.php:189
 msgid "The approval for calls like this one could not be stopped. Please try again."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:188
+#: includes/approvals/class-approval-page.php:191
 msgid "Already ended"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:188
+#: includes/approvals/class-approval-page.php:191
 msgid "The approval for calls like this one had already ended. The next one asks for your approval."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:287
+#: includes/approvals/class-approval-page.php:290
 msgid "These requests were already decided or had expired, so nothing was changed here."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:291
+#: includes/approvals/class-approval-page.php:294
 #, php-format
 msgid "%d request approved. Ask your assistant to run it again; it will now execute. The approval can be used once and expires with the request."
 msgid_plural "%d requests approved. Ask your assistant to run them again; each will now execute. Each approval can be used once and expires with its request."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/approvals/class-approval-page.php:293
+#: includes/approvals/class-approval-page.php:296
 #, php-format
 msgid "%d request denied. Nothing was changed. Your assistant will be told it was refused."
 msgid_plural "%d requests denied. Nothing was changed. Your assistant will be told they were refused."
@@ -1716,193 +1716,193 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many requests could not be decided.
-#: includes/approvals/class-approval-page.php:301
+#: includes/approvals/class-approval-page.php:304
 #, php-format
 msgid "%d other request was already decided or had expired, so it was left as it was."
 msgid_plural "%d other requests were already decided or had expired, so they were left as they were."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/approvals/class-approval-page.php:334
+#: includes/approvals/class-approval-page.php:337
 msgid "Not asking for calls like this one"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:334
+#: includes/approvals/class-approval-page.php:337
 msgid "Asking again for calls like this one"
 msgstr ""
 
 #. translators: 1: calls that ran without asking, 2: the most that may.
-#: includes/approvals/class-approval-page.php:338
+#: includes/approvals/class-approval-page.php:341
 #, php-format
 msgid "%1$d of %2$d calls used"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:344
+#: includes/approvals/class-approval-page.php:347
 #, php-format
 msgid "ends %s"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:345
+#: includes/approvals/class-approval-page.php:348
 msgid "ended"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:351
+#: includes/approvals/class-approval-page.php:354
 msgid "Stop"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:355
+#: includes/approvals/class-approval-page.php:358
 msgid "Ran without asking"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:375
+#: includes/approvals/class-approval-page.php:378
 #, php-format
 msgid "Covered: %s calls from this connection, on any item."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:377
+#: includes/approvals/class-approval-page.php:380
 #, php-format
 msgid "Covered: %1$s calls from this connection that change only %2$s, on any item."
 msgstr ""
 
 #. translators: %s: field names, e.g. "status, categories"
-#: includes/approvals/class-approval-page.php:380
+#: includes/approvals/class-approval-page.php:383
 #, php-format
 msgid "Each must send the same value as this request for %s."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:382
+#: includes/approvals/class-approval-page.php:385
 msgid "Any other call asks again."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:387
+#: includes/approvals/class-approval-page.php:390
 msgid "Approve all like this"
 msgstr ""
 
 #. translators: 1: minutes, 2: number of calls
-#: includes/approvals/class-approval-page.php:399
+#: includes/approvals/class-approval-page.php:402
 #, php-format
 msgid "Approve all like this approves this request and lets your assistant run the next calls like it without asking, for %1$d minutes or %2$d calls, whichever comes first. You can stop it on this page."
 msgstr ""
 
 #. translators: %d: how many other requests are waiting.
-#: includes/approvals/class-approval-page.php:421
+#: includes/approvals/class-approval-page.php:424
 #, php-format
 msgid "%d other request from this connection is still waiting. Review it"
 msgid_plural "%d other requests from this connection are still waiting. Review them"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/approvals/class-approval-page.php:451
+#: includes/approvals/class-approval-page.php:454
 msgid "Not your report"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:451
+#: includes/approvals/class-approval-page.php:454
 msgid "This report was written for a different WordPress account. Log in as the user whose AI assistant wrote it, or as an administrator."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:455
-#: includes/approvals/class-approval-page.php:494
+#: includes/approvals/class-approval-page.php:458
+#: includes/approvals/class-approval-page.php:497
 msgid "Sent"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:456
-#: includes/approvals/class-approval-page.php:497
+#: includes/approvals/class-approval-page.php:459
+#: includes/approvals/class-approval-page.php:500
 msgid "Report discarded"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:457
+#: includes/approvals/class-approval-page.php:460
 msgid "Report being sent"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:459
+#: includes/approvals/class-approval-page.php:462
 msgid "Report not sent"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:463
+#: includes/approvals/class-approval-page.php:466
 msgid "Report expired"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:463
+#: includes/approvals/class-approval-page.php:466
 #: includes/feedback/class-feedback-queue.php:356
 #: includes/feedback/class-feedback-queue.php:371
 msgid "This report expired without being sent."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:487
+#: includes/approvals/class-approval-page.php:490
 msgid "Choose Send or Discard."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:500
+#: includes/approvals/class-approval-page.php:503
 msgid "Sent, but not recorded"
 msgstr ""
 
 #. translators: 1: who queued the report, 2: when it expires, e.g. "in 2 weeks"
-#: includes/approvals/class-approval-page.php:519
+#: includes/approvals/class-approval-page.php:522
 #, php-format
 msgid "Written by %1$s · Expires %2$s"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: includes/approvals/class-approval-page.php:531
+#: includes/approvals/class-approval-page.php:534
 #, php-format
 msgid "Your AI assistant ran into something %s cannot do yet and wrote it up for us. New features usually land within 1-2 weeks. Nothing has been sent yet."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:538
-#: assets/build/index.js:19
+#: includes/approvals/class-approval-page.php:541
+#: assets/build/index.js:20
 msgid "The report could not be sent, so it is still waiting. Please try again in a moment."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:539
+#: includes/approvals/class-approval-page.php:542
 msgid "Sending needs JavaScript in this browser. Discard works without it."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:546
-#: assets/build/index.js:20
+#: includes/approvals/class-approval-page.php:549
+#: assets/build/index.js:21
 #: assets/build/page-settings.js:1
 #: assets/build/page-tools.js:1
 msgid "Discard"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: includes/approvals/class-approval-page.php:553
+#: includes/approvals/class-approval-page.php:556
 #, php-format
 msgid "Send this to the %s team?"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:587
-#: includes/class-plugin.php:1107
-#: includes/oauth/class-authorization-endpoint.php:1151
+#: includes/approvals/class-approval-page.php:590
+#: includes/class-plugin.php:1125
+#: includes/oauth/class-authorization-endpoint.php:1189
 #: includes/oauth/views/consent.php:729
 #: includes/oauth/views/device.php:161
 msgid "Powered by Easy MCP AI"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:627
+#: includes/approvals/class-approval-page.php:630
 msgid "This request was denied. Nothing was changed."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:629
+#: includes/approvals/class-approval-page.php:632
 msgid "This request was approved and has already been carried out."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:655
+#: includes/approvals/class-approval-page.php:658
 msgid "Your AI assistant wants to run an operation that cannot be undone."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:660
-#: assets/build/page-activity.js:3
-#: assets/build/page-activity.js:8
-#: assets/build/page-activity.js:13
+#: includes/approvals/class-approval-page.php:663
+#: assets/build/page-activity.js:2
+#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:12
 #: assets/build/page-tools.js:16
 msgid "Tool"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:661
+#: includes/approvals/class-approval-page.php:664
 msgid "Requested by"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:662
+#: includes/approvals/class-approval-page.php:665
 #: includes/oauth/views/consent.php:706
 #: assets/build/page-connections.js:54
 #: assets/build/page-connections.js:55
@@ -1912,171 +1912,171 @@ msgstr ""
 msgid "Expires"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:672
-#: includes/approvals/class-approval-page.php:762
+#: includes/approvals/class-approval-page.php:675
+#: includes/approvals/class-approval-page.php:765
 #: includes/resources/class-approval-card-resource.php:85
 msgid "Approve"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:674
-#: includes/approvals/class-approval-page.php:770
+#: includes/approvals/class-approval-page.php:677
+#: includes/approvals/class-approval-page.php:773
 #: includes/oauth/views/consent.php:720
 #: includes/resources/class-approval-card-resource.php:86
 msgid "Deny"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:677
+#: includes/approvals/class-approval-page.php:680
 #: includes/resources/class-approval-card-resource.php:81
 msgid "Approve this operation?"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:698
+#: includes/approvals/class-approval-page.php:701
 msgid "Nothing is waiting"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:698
+#: includes/approvals/class-approval-page.php:701
 msgid "Every request on this list was decided or has expired."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:719
+#: includes/approvals/class-approval-page.php:722
 msgid "Your AI assistant asked for each of these and is waiting for your decision. Approve or deny them together, or leave out any request you want to decide on its own."
 msgstr ""
 
 #. translators: 1: who asked, e.g. "Claude (connected app)", 2: when the oldest request expires, e.g. "in 12 mins"
-#: includes/approvals/class-approval-page.php:722
+#: includes/approvals/class-approval-page.php:725
 #, php-format
 msgid "Requested by %1$s. The oldest expires %2$s."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:727
+#: includes/approvals/class-approval-page.php:730
 msgid "More requests are waiting than this page lists. The rest stay waiting: open this page again once you have decided these."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:736
+#: includes/approvals/class-approval-page.php:739
 msgid "Leave out"
 msgstr ""
 
 #. translators: %s: when the request expires, e.g. "in 12 mins"
-#: includes/approvals/class-approval-page.php:746
+#: includes/approvals/class-approval-page.php:749
 #, php-format
 msgid "expires %s"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:752
+#: includes/approvals/class-approval-page.php:755
 msgid "Left out, still waiting"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:754
+#: includes/approvals/class-approval-page.php:757
 msgid "Put back"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:760
+#: includes/approvals/class-approval-page.php:763
 msgid "No request is included. Put one back to decide it."
 msgstr ""
 
 #. translators: %d: how many requests the button approves.
-#: includes/approvals/class-approval-page.php:764
+#: includes/approvals/class-approval-page.php:767
 #, php-format
 msgid "Approve all %d"
 msgstr ""
 
 #. translators: %d: how many requests the button denies.
-#: includes/approvals/class-approval-page.php:772
+#: includes/approvals/class-approval-page.php:775
 #, php-format
 msgid "Deny all %d"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:778
+#: includes/approvals/class-approval-page.php:781
 msgid "To approve every call like one of these, leave out the others: the choice appears once one request is included."
 msgstr ""
 
 #. translators: %d: how many requests wait for the person's decision.
-#: includes/approvals/class-approval-page.php:783
+#: includes/approvals/class-approval-page.php:786
 msgid "No request is included"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:783
+#: includes/approvals/class-approval-page.php:786
 #, php-format
 msgid "%d request is waiting for your approval"
 msgid_plural "%d requests are waiting for your approval"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/approvals/class-approval-page.php:797
+#: includes/approvals/class-approval-page.php:800
 msgid "Everything below is part of this request. Check all of it before you approve."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:841
+#: includes/approvals/class-approval-page.php:844
 msgid "Values shown as [redacted] are secrets and are hidden here. This request may change them."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:857
+#: includes/approvals/class-approval-page.php:860
 msgid "No visible difference."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:857
+#: includes/approvals/class-approval-page.php:860
 msgid "No change."
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:864
+#: includes/approvals/class-approval-page.php:867
 msgid "Now"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:865
+#: includes/approvals/class-approval-page.php:868
 msgid "After approval"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:873
+#: includes/approvals/class-approval-page.php:876
 msgid "Only visible spacing changes. Now:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:873
+#: includes/approvals/class-approval-page.php:876
 msgid "Only spacing changes. Now:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:874
+#: includes/approvals/class-approval-page.php:877
 msgid "After approval:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:878
+#: includes/approvals/class-approval-page.php:881
 msgid "The comparison above ignores spacing. Exactly what will be saved:"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:893
+#: includes/approvals/class-approval-page.php:896
 msgid "See what changed"
 msgstr ""
 
-#: includes/approvals/class-approval-page.php:895
+#: includes/approvals/class-approval-page.php:898
 msgid "Your site administrator can see what it changed under Activity › Change history."
 msgstr ""
 
 #. translators: %s: OAuth client name
-#: includes/approvals/class-approval-page.php:907
+#: includes/approvals/class-approval-page.php:910
 #, php-format
 msgid "%s (connected app)"
 msgstr ""
 
 #. translators: %s: OAuth client name
-#: includes/approvals/class-approval-page.php:908
+#: includes/approvals/class-approval-page.php:911
 #, php-format
 msgid "a connected app (client %s)"
 msgstr ""
 
 #. translators: %s: API key name
-#: includes/approvals/class-approval-page.php:912
+#: includes/approvals/class-approval-page.php:915
 #, php-format
 msgid "API key '%s'"
 msgstr ""
 
 #. translators: %s: API key name
-#: includes/approvals/class-approval-page.php:913
+#: includes/approvals/class-approval-page.php:916
 #: includes/class-audit-log-repository.php:378
 #, php-format
 msgid "API key #%d"
 msgstr ""
 
 #. translators: %s: a human time span such as "12 mins"
-#: includes/approvals/class-approval-page.php:965
+#: includes/approvals/class-approval-page.php:968
 #, php-format
 msgid "in %s"
 msgstr ""
@@ -2165,8 +2165,8 @@ msgstr ""
 msgid "Easy MCP AI: Invalid deployment settings use safe fallback values: %s"
 msgstr ""
 
-#: includes/class-plugin.php:1088
-#: includes/oauth/class-authorization-endpoint.php:1126
+#: includes/class-plugin.php:1106
+#: includes/oauth/class-authorization-endpoint.php:1164
 msgid "Authorization Error"
 msgstr ""
 
@@ -2523,7 +2523,7 @@ msgid "Privileged tools enabled on this site"
 msgstr ""
 
 #: includes/diagnostics/class-check-config.php:89
-#: assets/build/page-activity.js:10
+#: assets/build/page-activity.js:9
 #: assets/build/page-tools.js:16
 msgid "None"
 msgstr ""
@@ -4851,7 +4851,7 @@ msgid "Failed"
 msgstr ""
 
 #: includes/diagnostics/class-diagnostic-result.php:197
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 msgid "Warning"
 msgstr ""
 
@@ -4953,12 +4953,12 @@ msgid "Only this text and the plugin version reach us. Your browser sends it, th
 msgstr ""
 
 #: includes/feedback/class-feedback-queue.php:414
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 msgid "Send for a fix"
 msgstr ""
 
 #: includes/feedback/class-feedback-queue.php:414
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 msgid "Send for development"
 msgstr ""
 
@@ -5563,7 +5563,7 @@ msgstr ""
 #. translators: %s: the plugin behind an ability prefix (e.g. "Core", "WPForms")
 #. translators: %s: the plugin behind an ability prefix (e.g. "Core", "WPForms", "All in One SEO (AIOSEO): aioseo-posts")
 #: includes/oauth/class-ability-scopes.php:463
-#: includes/oauth/class-scope-map.php:1298
+#: includes/oauth/class-scope-map.php:1299
 #, php-format
 msgid "Abilities — %s"
 msgstr ""
@@ -5582,101 +5582,46 @@ msgstr ""
 msgid "%s (write)"
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:171
-#: includes/oauth/class-authorization-endpoint.php:393
-#: includes/oauth/class-authorization-endpoint.php:960
-#: includes/oauth/class-device-verification.php:488
-msgid "Your account does not have sufficient permissions to authorize MCP access."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:188
-#: includes/oauth/class-device-authorization.php:222
-msgid "Unknown scope requested."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:275
-#: includes/oauth/class-authorization-endpoint.php:604
-msgid "Failed to issue authorization code."
-msgstr ""
-
 #. translators: 1: application name, 2: where the sign-in goes, such as 127.0.0.1
-#: includes/oauth/class-authorization-endpoint.php:329
+#: includes/oauth/class-authorization-endpoint.php:346
 #, php-format
 msgid "%1$s will hand this sign-in to a program on your computer (%2$s). Any program can use this application's public client ID, so approve only if you started this connection yourself just now."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:383
+#: includes/oauth/class-authorization-endpoint.php:400
 #: includes/oauth/class-device-verification.php:104
 msgid "You must be logged in to authorize this request."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:424
+#: includes/oauth/class-authorization-endpoint.php:410
+#: includes/oauth/class-authorization-endpoint.php:1001
+#: includes/oauth/class-device-verification.php:488
+msgid "Your account does not have sufficient permissions to authorize MCP access."
+msgstr ""
+
+#: includes/oauth/class-authorization-endpoint.php:441
 msgid "Scope integrity check failed. Please restart authorization."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:500
-#: includes/oauth/class-token-endpoint.php:285
-msgid "The user denied the authorization request."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:528
-#: includes/oauth/class-device-verification.php:227
-msgid "No permissions were selected, so nothing was granted. Choose at least one permission and approve again."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:547
-#: includes/oauth/class-device-verification.php:234
-msgid "This site does not allow this app any of the permissions selected, so nothing was granted."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:600
-#: includes/oauth/class-device-verification.php:263
-msgid "The approval could not be saved. Please try again."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:930
-#: includes/oauth/class-device-authorization.php:184
+#: includes/oauth/class-authorization-endpoint.php:971
 msgid "Missing required parameter: client_id"
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:937
+#: includes/oauth/class-authorization-endpoint.php:978
 msgid "Missing required parameter: redirect_uri"
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:977
+#: includes/oauth/class-authorization-endpoint.php:1018
 #: includes/oauth/class-client-metadata.php:738
 msgid "The database did not answer, so the application could not be looked up. Nothing was approved. Start the sign-in again from the application."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:985
+#: includes/oauth/class-authorization-endpoint.php:1026
 msgid "Unknown or inactive client."
 msgstr ""
 
-#: includes/oauth/class-authorization-endpoint.php:997
+#: includes/oauth/class-authorization-endpoint.php:1038
 msgid "The redirect_uri does not match any registered URI for this client."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:1009
-msgid "Only response_type=code is supported."
-msgstr ""
-
-#. translators: %s: parameter name
-#: includes/oauth/class-authorization-endpoint.php:1023
-#, php-format
-msgid "Missing required parameter: %s"
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:1032
-msgid "Only code_challenge_method=S256 is supported."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:1041
-msgid "Invalid code_challenge format."
-msgstr ""
-
-#: includes/oauth/class-authorization-endpoint.php:1054
-#: includes/oauth/class-device-authorization.php:234
-msgid "Resource parameter does not match this server."
 msgstr ""
 
 #: includes/oauth/class-client-metadata.php:716
@@ -5694,7 +5639,6 @@ msgid "The application's registration asks to authenticate in a way this site do
 msgstr ""
 
 #: includes/oauth/class-client-metadata.php:729
-#: includes/oauth/class-client-registry.php:714
 msgid "Maximum number of registered clients has been reached."
 msgstr ""
 
@@ -5706,95 +5650,6 @@ msgstr ""
 #: includes/oauth/class-client-metadata.php:743
 #, php-format
 msgid "The application's registration at %1$s is not valid (%2$s)."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:141
-msgid "Dynamic Client Registration is disabled on this site. An administrator can enable it under Easy MCP AI > Connections > OAuth > Token lifetimes and client registration."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:156
-msgid "Request Content-Type must be application/json."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:162
-msgid "Request body must be a JSON object."
-msgstr ""
-
-#. translators: %s: unsupported grant type
-#: includes/oauth/class-client-registry.php:225
-#, php-format
-msgid "Unsupported grant_type: %s"
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:245
-#: includes/oauth/class-client-registry.php:248
-msgid "redirect_uris is required and must be a non-empty array of strings."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:253
-msgid "Too many redirect_uris (maximum 10)."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:259
-msgid "Each redirect_uri must be a string."
-msgstr ""
-
-#. translators: %s: unsupported response type
-#: includes/oauth/class-client-registry.php:299
-#, php-format
-msgid "Unsupported response_type: %s"
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:314
-msgid "Unsupported token_endpoint_auth_method. Supported: none, client_secret_post, client_secret_basic."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:411
-msgid "Client registration failed. Please try again."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:487
-msgid "Redirect URI is too long (maximum 2048 bytes)."
-msgstr ""
-
-#. translators: %s: the offending URI
-#: includes/oauth/class-client-registry.php:495
-#, php-format
-msgid "Invalid redirect URI: %s"
-msgstr ""
-
-#. translators: %s: the offending scheme
-#: includes/oauth/class-client-registry.php:509
-#, php-format
-msgid "Forbidden scheme in redirect URI: %s"
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:519
-msgid "Redirect URIs must not contain a fragment (#)."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:524
-msgid "Redirect URIs must not contain userinfo."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:529
-msgid "Redirect URIs must not contain wildcards."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:560
-msgid "Plain-HTTP redirect URIs are allowed only for loopback (localhost, 127.x.x.x, [::1]); use HTTPS otherwise."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:567
-msgid "Redirect URIs must use HTTPS, loopback HTTP, or a supported native-app scheme (cursor://, vscode://)."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:570
-msgid "Custom-scheme redirect URIs must include a host (for example cursor://host/path)."
-msgstr ""
-
-#: includes/oauth/class-client-registry.php:710
-msgid "The database did not answer, so the number of registered clients could not be checked. No client was registered. Send the request again."
 msgstr ""
 
 #: includes/oauth/class-consent-screen.php:83
@@ -5889,23 +5744,6 @@ msgstr ""
 msgid "Powerful access"
 msgstr ""
 
-#: includes/oauth/class-device-authorization.php:193
-msgid "The database did not answer, so the client could not be checked. No code was issued. Send the request again."
-msgstr ""
-
-#: includes/oauth/class-device-authorization.php:196
-#: includes/oauth/class-token-endpoint.php:656
-msgid "Client not found or inactive."
-msgstr ""
-
-#: includes/oauth/class-device-authorization.php:210
-msgid "This client is not registered for the device authorization grant. Register with grant_types including urn:ietf:params:oauth:grant-type:device_code."
-msgstr ""
-
-#: includes/oauth/class-device-authorization.php:240
-msgid "Failed to store the device authorization request."
-msgstr ""
-
 #: includes/oauth/class-device-verification.php:145
 msgid "Too many attempts. Wait a while and try again."
 msgstr ""
@@ -5936,6 +5774,18 @@ msgstr ""
 msgid "The application was not connected. You can close this page; the application will report that access was denied."
 msgstr ""
 
+#: includes/oauth/class-device-verification.php:227
+msgid "No permissions were selected, so nothing was granted. Choose at least one permission and approve again."
+msgstr ""
+
+#: includes/oauth/class-device-verification.php:234
+msgid "This site does not allow this app any of the permissions selected, so nothing was granted."
+msgstr ""
+
+#: includes/oauth/class-device-verification.php:263
+msgid "The approval could not be saved. Please try again."
+msgstr ""
+
 #: includes/oauth/class-device-verification.php:286
 msgid "Device approved"
 msgstr ""
@@ -5952,14 +5802,6 @@ msgstr ""
 msgid "Device code:"
 msgstr ""
 
-#: includes/oauth/class-discovery.php:328
-msgid "No discovery document is served at this address on this site."
-msgstr ""
-
-#: includes/oauth/class-discovery.php:348
-msgid "OAuth metadata endpoints require HTTPS."
-msgstr ""
-
 #: includes/oauth/class-grant-end.php:69
 msgid "This connection no longer has the end date shown. Choose when access ends, then approve again."
 msgstr ""
@@ -5970,14 +5812,6 @@ msgstr ""
 
 #: includes/oauth/class-grant-end.php:81
 msgid "An end date cannot be saved on this site yet. Approve with no end date and try again later."
-msgstr ""
-
-#: includes/oauth/class-oauth-routes.php:381
-msgid "The token was not revoked: the database did not answer when the client was looked up. Please try again."
-msgstr ""
-
-#: includes/oauth/class-oauth-routes.php:425
-msgid "The token was not revoked: the database refused the change. Please try again."
 msgstr ""
 
 #: includes/oauth/class-oauth-site-move.php:373
@@ -6005,20 +5839,6 @@ msgstr ""
 msgid "The account this token acts as may no longer connect AI clients to this site."
 msgstr ""
 
-#: includes/oauth/class-rate-limit.php:103
-#, php-format
-msgid "Too many requests from this address. Try again in %d minute."
-msgid_plural "Too many requests from this address. Try again in %d minutes."
-msgstr[0] ""
-msgstr[1] ""
-
-#: includes/oauth/class-rate-limit.php:105
-#, php-format
-msgid "Too many requests to this site's sign-in endpoints. Try again in %d minute."
-msgid_plural "Too many requests to this site's sign-in endpoints. Try again in %d minutes."
-msgstr[0] ""
-msgstr[1] ""
-
 #: includes/oauth/class-role-limit.php:68
 msgid "Choose the role to match, then approve again."
 msgstr ""
@@ -6031,666 +5851,459 @@ msgstr ""
 msgid "A role limit cannot be saved on this site yet. Approve without one and try again later."
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1056
+#: includes/oauth/class-scope-map.php:1057
 msgid "Posts & pages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1057
+#: includes/oauth/class-scope-map.php:1058
 msgid "Custom content types"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1058
+#: includes/oauth/class-scope-map.php:1059
 msgid "Media library"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1059
+#: includes/oauth/class-scope-map.php:1060
 msgid "Categories, tags & other taxonomies"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1060
+#: includes/oauth/class-scope-map.php:1061
 msgid "Comments"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1061
+#: includes/oauth/class-scope-map.php:1062
 msgid "User list & profiles"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1062
+#: includes/oauth/class-scope-map.php:1063
 msgid "Menus"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1063
+#: includes/oauth/class-scope-map.php:1064
 msgid "Patterns & reusable blocks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1064
+#: includes/oauth/class-scope-map.php:1065
 msgid "Plugins — turn on, off & update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1065
+#: includes/oauth/class-scope-map.php:1066
 msgid "Themes — switch & update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1066
+#: includes/oauth/class-scope-map.php:1067
 msgid "Site settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1068
+#: includes/oauth/class-scope-map.php:1069
 msgid "Advanced Custom Fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1069
+#: includes/oauth/class-scope-map.php:1070
 msgid "Advanced Custom Fields — post & page fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1071
+#: includes/oauth/class-scope-map.php:1072
 msgid "The Events Calendar"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1113
+#: includes/oauth/class-scope-map.php:1114
 msgid "Yoast SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1114
+#: includes/oauth/class-scope-map.php:1115
 msgid "All in One SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1115
+#: includes/oauth/class-scope-map.php:1116
 msgid "Rank Math SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1116
+#: includes/oauth/class-scope-map.php:1117
 #: assets/build/page-tools.js:10
 msgid "Google Search Console"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1117
+#: includes/oauth/class-scope-map.php:1118
 msgid "Google Analytics"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1118
+#: includes/oauth/class-scope-map.php:1119
 msgid "DataforSEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1119
+#: includes/oauth/class-scope-map.php:1120
 #: assets/build/page-tools.js:12
 msgid "Semrush"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1120
+#: includes/oauth/class-scope-map.php:1121
 msgid "Ahrefs domain rating"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1121
+#: includes/oauth/class-scope-map.php:1122
 #: assets/build/page-tools.js:14
 msgid "SE Ranking"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1122
+#: includes/oauth/class-scope-map.php:1123
 msgid "SEOPress"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1123
+#: includes/oauth/class-scope-map.php:1124
 msgid "Slim SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1124
+#: includes/oauth/class-scope-map.php:1125
 msgid "The SEO Framework"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1125
+#: includes/oauth/class-scope-map.php:1126
 msgid "Squirrly SEO"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1126
+#: includes/oauth/class-scope-map.php:1127
 msgid "Extra fields on categories, tags & other terms"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1127
+#: includes/oauth/class-scope-map.php:1128
 msgid "Extra profile fields"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1128
+#: includes/oauth/class-scope-map.php:1129
 msgid "Site appearance"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1129
+#: includes/oauth/class-scope-map.php:1130
 msgid "Widgets & sidebars"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1130
+#: includes/oauth/class-scope-map.php:1131
 msgid "WooCommerce webhooks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1131
+#: includes/oauth/class-scope-map.php:1132
 msgid "WooCommerce store setup"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1132
+#: includes/oauth/class-scope-map.php:1133
 msgid "Users — create"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1133
+#: includes/oauth/class-scope-map.php:1134
 msgid "Users — update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1134
+#: includes/oauth/class-scope-map.php:1135
 msgid "Users — delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1136
-#: assets/build/page-activity.js:14
+#: includes/oauth/class-scope-map.php:1137
+#: assets/build/page-activity.js:13
 #: assets/build/page-settings.js:10
 msgid "Audit log"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1137
+#: includes/oauth/class-scope-map.php:1138
 msgid "Site Health, scheduled tasks & error log"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1138
+#: includes/oauth/class-scope-map.php:1139
 msgid "WordPress core update"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1139
+#: includes/oauth/class-scope-map.php:1140
 msgid "Plugins — install & delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1140
+#: includes/oauth/class-scope-map.php:1141
 msgid "Themes — install & delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1141
+#: includes/oauth/class-scope-map.php:1142
 msgid "WP-CLI commands"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1142
+#: includes/oauth/class-scope-map.php:1143
 msgid "REST API routes"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1143
+#: includes/oauth/class-scope-map.php:1144
 msgid "REST API routes — delete"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1144
+#: includes/oauth/class-scope-map.php:1145
 msgid "Clear caches"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1145
+#: includes/oauth/class-scope-map.php:1146
 msgid "Send email to site users"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1158
+#: includes/oauth/class-scope-map.php:1159
 msgid "Deleting a file can’t be undone"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1159
+#: includes/oauth/class-scope-map.php:1160
 msgid "Names, emails and roles of site accounts"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1160
+#: includes/oauth/class-scope-map.php:1161
 msgid "Can change email, password and role"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1161
+#: includes/oauth/class-scope-map.php:1162
 msgid "Account deleted for good; posts move or are deleted"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1162
+#: includes/oauth/class-scope-map.php:1163
 msgid "Lists block menus too; edits classic menus only"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1163
+#: includes/oauth/class-scope-map.php:1164
 msgid "Read also covers templates, global styles and the theme list"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1164
+#: includes/oauth/class-scope-map.php:1165
 msgid "Read: Customizer and CSS. Write also: templates and styles"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1165
 #: includes/oauth/class-scope-map.php:1166
+#: includes/oauth/class-scope-map.php:1167
 msgid "Also from a ZIP or URL; can replace code. Deletes are final"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1167
+#: includes/oauth/class-scope-map.php:1168
 msgid "Title, tagline, dates, language, homepage; reads admin email"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1168
+#: includes/oauth/class-scope-map.php:1169
 msgid "Products, orders, customers, coupons; reads store settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1169
+#: includes/oauth/class-scope-map.php:1170
 msgid "Webhooks send store data to outside URLs"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1170
+#: includes/oauth/class-scope-map.php:1171
 msgid "Address, currency, shipping, payment methods and tax"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1171
+#: includes/oauth/class-scope-map.php:1172
 msgid "Includes other content types and options pages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1172
+#: includes/oauth/class-scope-map.php:1173
 msgid "Includes your private messages"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1173
+#: includes/oauth/class-scope-map.php:1174
 msgid "Divi performance settings and the Theme Builder list"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1174
+#: includes/oauth/class-scope-map.php:1175
 msgid "Write can change where form emails go"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1175
+#: includes/oauth/class-scope-map.php:1176
 msgid "Write can delete slides; Smart Slider keeps no trash for them"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1176
+#: includes/oauth/class-scope-map.php:1177
 msgid "Write changes layer text, sizes and positions on live sliders"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1177
+#: includes/oauth/class-scope-map.php:1178
 msgid "Write can delete fields and forms and redirect form emails"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1178
+#: includes/oauth/class-scope-map.php:1179
 msgid "Write adds giveaways, copied from existing ones"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1179
+#: includes/oauth/class-scope-map.php:1180
 msgid "Write adds and removes links in published posts"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1180
+#: includes/oauth/class-scope-map.php:1181
 msgid "Write can delete fields and change the message after submitting"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1181
+#: includes/oauth/class-scope-map.php:1182
 msgid "Write can delete fields and change what forms ask visitors"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1182
+#: includes/oauth/class-scope-map.php:1183
 msgid "Write can delete fields and change where form emails go"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1183
+#: includes/oauth/class-scope-map.php:1184
 msgid "Write copies quizzes, with their correct answers, into lessons"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1184
+#: includes/oauth/class-scope-map.php:1185
 msgid "Write changes the text plugins and themes show"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1185
+#: includes/oauth/class-scope-map.php:1186
 msgid "Write changes what visitors read in each language"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1186
+#: includes/oauth/class-scope-map.php:1187
 msgid "Write adds and deletes languages and changes URL settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1187
+#: includes/oauth/class-scope-map.php:1188
 msgid "Job listings; write also changes the job board's settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1188
+#: includes/oauth/class-scope-map.php:1189
 msgid "Donor details; write refunds donations and cancels subscriptions"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1189
+#: includes/oauth/class-scope-map.php:1190
 msgid "Write saves drafts and sends tests; it never sends a campaign"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1190
+#: includes/oauth/class-scope-map.php:1191
 msgid "Write can change where the site's email is sent from and stop it"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1191
+#: includes/oauth/class-scope-map.php:1192
 msgid "Write changes how product options look in the shop"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1192
+#: includes/oauth/class-scope-map.php:1193
 msgid "Read includes the products each customer saved"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1193
+#: includes/oauth/class-scope-map.php:1194
 msgid "Write can add, change and remove post types and taxonomies"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1194
+#: includes/oauth/class-scope-map.php:1195
 msgid "Visitors' IP addresses, login names and the URLs they asked for"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1195
+#: includes/oauth/class-scope-map.php:1196
 msgid "Who did what, IP addresses and the URLs visitors asked for"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1196
+#: includes/oauth/class-scope-map.php:1197
 msgid "Login names, IP addresses and what users changed"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1197
+#: includes/oauth/class-scope-map.php:1198
 msgid "Login names and IP addresses, failed logins included"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1198
+#: includes/oauth/class-scope-map.php:1199
 msgid "Write sends pending comments to Akismet and moves the spam"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1199
+#: includes/oauth/class-scope-map.php:1200
 msgid "Write changes how pages load and which of them are cached"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1200
+#: includes/oauth/class-scope-map.php:1201
 msgid "Write changes how every page is cached and its server rules"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1201
+#: includes/oauth/class-scope-map.php:1202
 msgid "Every email the site sent: who it went to and what it said"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1202
+#: includes/oauth/class-scope-map.php:1203
 msgid "User activity: logins, emails, IP addresses, old and new values"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1203
+#: includes/oauth/class-scope-map.php:1204
 msgid "Write can delete property images and files when confirmed"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1204
+#: includes/oauth/class-scope-map.php:1205
 msgid "Write changes tables on live pages and can delete them"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1205
+#: includes/oauth/class-scope-map.php:1206
 msgid "Write saves drafts and sends tests; it never sends a newsletter"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1206
+#: includes/oauth/class-scope-map.php:1207
 msgid "Write starts backups, after which older ones can be deleted"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1207
+#: includes/oauth/class-scope-map.php:1208
 msgid "Write starts backups, each of which can cost an older one"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1208
 #: includes/oauth/class-scope-map.php:1209
+#: includes/oauth/class-scope-map.php:1210
 msgid "Write can delete content types, fields and their values"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1210
+#: includes/oauth/class-scope-map.php:1211
 msgid "Write can delete post types, fields and their values"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1211
+#: includes/oauth/class-scope-map.php:1212
 msgid "Write also changes site-wide SEO settings"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1212
+#: includes/oauth/class-scope-map.php:1213
 msgid "Write changes the site-wide JSON-LD identity"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1213
+#: includes/oauth/class-scope-map.php:1214
 msgid "Paid lookups, billed to your DataForSEO account"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1214
+#: includes/oauth/class-scope-map.php:1215
 msgid "Paid lookups, billed to your Semrush account"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1215
+#: includes/oauth/class-scope-map.php:1216
 msgid "Paid lookups, billed to your SE Ranking account"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1216
+#: includes/oauth/class-scope-map.php:1217
 msgid "Any route your role allows, even areas unticked above"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1217
+#: includes/oauth/class-scope-map.php:1218
 msgid "Deletes through any route your role allows"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1218
+#: includes/oauth/class-scope-map.php:1219
 msgid "Write: put back AI changes, if that area also has Write"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1219
+#: includes/oauth/class-scope-map.php:1220
 msgid "Every AI call and failed sign-in, all users. Admins only"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1220
+#: includes/oauth/class-scope-map.php:1221
 msgid "Write: run a scheduled task now"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1221
+#: includes/oauth/class-scope-map.php:1222
 msgid "Other addresses, except the admin email, need a person’s OK"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1222
+#: includes/oauth/class-scope-map.php:1223
 msgid "Can change options, roles, capabilities and permalinks"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1300
+#: includes/oauth/class-scope-map.php:1301
 msgid "WordPress’s own abilities, and any without a plugin prefix"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1301
+#: includes/oauth/class-scope-map.php:1302
 msgid "Read or Write as the plugin declares each ability"
 msgstr ""
 
-#: includes/oauth/class-scope-map.php:1339
+#: includes/oauth/class-scope-map.php:1340
 msgid "Core"
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:118
-msgid "Only authorization_code, refresh_token and urn:ietf:params:oauth:grant-type:device_code grant types are supported."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:219
-#: includes/oauth/class-token-endpoint.php:730
-#: includes/oauth/class-token-endpoint.php:983
-msgid "Missing required parameter."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:249
-msgid "The device code is invalid."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:256
-#: includes/oauth/class-token-endpoint.php:340
-msgid "The device code has already been redeemed."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:260
-msgid "The device code has expired. Start the login again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:273
-msgid "Polling too frequently."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:281
-msgid "The authorization request is still pending."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:296
-#: includes/oauth/class-token-endpoint.php:822
-msgid "Resource parameter does not match the authorized resource."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:337
-msgid "The device code was not redeemed: the database refused the change. Please try again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:361
-#: includes/oauth/class-token-endpoint.php:911
-msgid "Failed to issue access token."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:513
-msgid "The token was not issued: the database refused narrowing it to the permissions the connection now has. Please authorize again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:614
-msgid "The account this grant acts as may no longer connect AI clients to this site."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:625
-msgid "No token was issued: the database refused reading the grant. Please authorize again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:637
-msgid "The database did not answer, so the request could not be checked. No token was issued and nothing was revoked. Send the request again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:669
-msgid "The grant behind this device code has been revoked."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:670
-msgid "The grant behind this device code has reached the end date chosen when it was approved. Authorize again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:671
-msgid "The grant behind this device code could not be narrowed to its current permissions."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:672
-msgid "The grant behind this device code no longer covers any permission."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:676
-msgid "The grant behind this refresh token has been revoked."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:677
-msgid "The grant behind this refresh token has reached the end date chosen when it was approved. Authorize again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:678
-msgid "The grant behind this refresh token could not be narrowed to its current permissions."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:679
-msgid "The grant behind this refresh token no longer covers any permission."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:683
-msgid "The grant behind this authorization code has been revoked."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:684
-msgid "The grant behind this authorization code has reached the end date chosen when it was approved. Authorize again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:685
-msgid "The grant behind this authorization code could not be narrowed to its current permissions."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:686
-msgid "The grant behind this authorization code no longer covers any permission."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:735
-msgid "Invalid code_verifier format."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:756
-msgid "Authorization code not found."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:777
-msgid "Authorization code has expired."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:784
-msgid "Client ID mismatch."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:809
-msgid "Redirect URI mismatch."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:828
-msgid "PKCE verification failed."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:864
-msgid "Authorization code has already been used."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:885
-msgid "The authorization code was not redeemed: the database refused the change. Please try again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:890
-msgid "Authorization code already redeemed or expired."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:937
-msgid "Failed to issue access token: the database refused recording it. Please authorize again."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1015
-msgid "Resource mismatch."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1042
-msgid "The token was not refreshed: the database refused the change. Please try again, or authorize again if the refresh token is no longer accepted."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1051
-msgid "Refresh token is invalid, expired, or revoked."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1272
-msgid "The tokens issued from it were not revoked: the database refused the change."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1274
-msgid "The tokens issued from it have been revoked."
-msgstr ""
-
-#. translators: %s: parameter name
-#: includes/oauth/class-token-endpoint.php:1421
-#, php-format
-msgid "The %s parameter must be sent in the request body, not in the query string."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1526
-msgid "client_id in the request body does not match the Authorization header."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1578
-msgid "Client registration is unusable; an administrator must revoke and re-register it."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1583
-msgid "This client is registered as a public client (token_endpoint_auth_method=none); do not send a client secret."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1589
-msgid "Use exactly one client authentication method per request: client_secret in the body OR an Authorization: Basic header."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1594
-msgid "Client authentication required: this client was registered with a client secret."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1599
-msgid "Client authentication failed."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1792
-msgid "HTTPS is required, and this request arrived over HTTPS at your proxy or CDN — but WordPress does not know that, so is_ssl() returns false. TLS is terminating in front of PHP and the forwarded protocol is not being honoured. Fix it in wp-config.php, above the \"stop editing\" line: if ( isset( $_SERVER[\"HTTP_X_FORWARDED_PROTO\"] ) && $_SERVER[\"HTTP_X_FORWARDED_PROTO\"] === \"https\" ) { $_SERVER[\"HTTPS\"] = \"on\"; } Only add this if a proxy you trust sets that header. This also corrects WordPress core and every other plugin on the site, not just this one."
-msgstr ""
-
-#: includes/oauth/class-token-endpoint.php:1795
-msgid "HTTPS is required. This request reached PHP over plain HTTP. If your site is served over HTTPS through a proxy or CDN, WordPress is not being told — set $_SERVER[\"HTTPS\"] from the forwarded protocol in wp-config.php. For local development over plain HTTP, define EASY_MCP_AI_OAUTH_ALLOW_HTTP as true in wp-config.php instead. Never set that on a production site."
 msgstr ""
 
 #: includes/oauth/views/consent.php:56
@@ -6785,12 +6398,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/oauth/views/consent.php:257
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Show"
 msgstr ""
 
 #: includes/oauth/views/consent.php:258
-#: assets/build/index.js:25
+#: assets/build/index.js:26
 #: assets/build/page-connections.js:67
 #: assets/build/page-dashboard.js:24
 msgid "Hide"
@@ -6831,8 +6444,8 @@ msgid "Ticked: what the chosen role can use. Pick Custom to choose the boxes you
 msgstr ""
 
 #: includes/oauth/views/consent.php:316
+#: assets/build/page-activity.js:1
 #: assets/build/page-activity.js:2
-#: assets/build/page-activity.js:3
 #: assets/build/page-connections.js:53
 #: assets/build/page-connections.js:58
 msgid "Clear"
@@ -7117,8 +6730,8 @@ msgid "The operation was approved but could not be carried out."
 msgstr ""
 
 #: includes/resources/class-approval-card-resource.php:94
-#: assets/build/index.js:4
-#: assets/build/page-activity.js:1
+#: assets/build/index.js:2
+#: assets/build/index.js:5
 #: assets/build/page-connections.js:43
 #: assets/build/page-connections.js:60
 #: assets/build/page-connections.js:68
@@ -7168,7 +6781,7 @@ msgstr ""
 msgid "Visitors refill the caches from the server afterwards; no content or setting is deleted."
 msgstr ""
 
-#: includes/tools/class-base-tool.php:555
+#: includes/tools/class-base-tool.php:561
 msgid "(no title)"
 msgstr ""
 
@@ -7627,6 +7240,50 @@ msgstr ""
 msgid "Delete pod \"%1$s\". %2$s"
 msgstr ""
 
+#: includes/tools/posts/class-bulk-update-posts.php:438
+msgid "not found, or this account may not edit it"
+msgstr ""
+
+#: includes/tools/posts/class-bulk-update-posts.php:442
+msgid "this tool does not update items of its type"
+msgstr ""
+
+#: includes/tools/posts/class-bulk-update-posts.php:444
+msgid "this connection cannot use the tool that updates items of its type"
+msgstr ""
+
+#. translators: 1: post ID, 2: the reason
+#: includes/tools/posts/class-bulk-update-posts.php:465
+#, php-format
+msgid "%1$d will not be updated: %2$s"
+msgstr ""
+
+#. translators: 1: number of posts, 2: each post with its new values
+#: includes/tools/posts/class-bulk-update-posts.php:488
+#, php-format
+msgid "Update %1$d post: %2$s."
+msgid_plural "Update %1$d posts: %2$s."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/tools/posts/class-bulk-update-posts.php:500
+msgid "Posts"
+msgstr ""
+
+#. translators: 1: number of posts, 2: field names
+#: includes/tools/posts/class-bulk-update-posts.php:512
+#, php-format
+msgid "Update %1$d post (%2$s)."
+msgid_plural "Update %1$d posts (%2$s)."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: field name
+#: includes/tools/posts/class-bulk-update-posts.php:545
+#, php-format
+msgid "%s (current value not shown)"
+msgstr ""
+
 #. translators: 1: post title, 2: post id, 3: post status, 4: minutes
 #: includes/tools/posts/class-create-preview-link.php:72
 #, php-format
@@ -7886,13 +7543,13 @@ msgstr ""
 
 #. translators: %s: plugin version
 #: assets/build/index.js:2
-#: assets/build/index.js:17
+#: assets/build/index.js:18
 #, js-format
 msgid "v%s"
 msgstr ""
 
 #: assets/build/index.js:2
-#: assets/build/index.js:22
+#: assets/build/index.js:23
 #: assets/build/page-connections.js:42
 msgid "Dismiss"
 msgstr ""
@@ -7902,45 +7559,232 @@ msgid "(opens in a new tab)"
 msgstr ""
 
 #: assets/build/index.js:2
+msgid "Past 15 minutes"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Past 30 minutes"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Past hour"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Past 6 hours"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Past 24 hours"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Past 7 days"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Past 30 days"
+msgstr ""
+
+#: assets/build/index.js:2
+#, js-format
+msgid "From %s"
+msgstr ""
+
+#: assets/build/index.js:2
+#, js-format
+msgid "Until %s"
+msgstr ""
+
+#: assets/build/index.js:2
+#: assets/build/page-activity.js:2
+msgid "Any time"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "OK"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Error"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Refused"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Auth failed"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Pending"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Approval requested"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Approval refused"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Result resent"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Sign-in recovered"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Renewal refused"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Sign-in ended"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Ending failed"
+msgstr ""
+
+#: assets/build/index.js:2
+#: assets/build/page-tools.js:1
+msgid "API key"
+msgstr ""
+
+#: assets/build/index.js:2
+#: assets/build/page-connections.js:63
+msgid "OAuth"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "The tool returned an error to the client."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Refused before the tool ran: disabled, outside the allowlist, or the user lacks the capability."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "The credential was not accepted."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Stopped at the approval step, so this request ran nothing: for example declined, expired or already used."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "The app missed its last sign-in renewal and was given a new one."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Another request had just renewed this sign-in, so the connection still works."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "A renewal token was used twice, so the app has to sign in again."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "A renewal token was used twice, but the database refused to end the sign-in, so it may still work."
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Draft"
+msgstr ""
+
+#: assets/build/index.js:2
+msgid "Published"
+msgstr ""
+
+#: assets/build/index.js:2
+#: assets/build/index.js:29
+msgid "Blocked"
+msgstr ""
+
+#. translators: 1: object type, 2: object id
+#: assets/build/index.js:3
+#, js-format
+msgid "%1$s : %2$s"
+msgstr ""
+
+#: assets/build/index.js:3
+msgid "Create"
+msgstr ""
+
+#: assets/build/index.js:3
+#: assets/build/page-activity.js:4
+#: assets/build/page-connections.js:61
+msgid "Delete"
+msgstr ""
+
+#: assets/build/index.js:3
+msgid "Update"
+msgstr ""
+
+#: assets/build/index.js:3
+msgid "Raw DB write"
+msgstr ""
+
+#: assets/build/index.js:3
+msgid "Remote change"
+msgstr ""
+
+#: assets/build/index.js:3
+msgid "Standard capture"
+msgstr ""
+
+#: assets/build/index.js:3
+msgid "AI client (OAuth)"
+msgstr ""
+
+#: assets/build/index.js:3
+#: assets/build/page-connections.js:59
+msgid "API token"
+msgstr ""
+
+#: assets/build/index.js:3
 msgid "Couldn't save your choice."
 msgstr ""
 
-#: assets/build/index.js:2
+#: assets/build/index.js:3
 msgid "Please write a few words before sending."
 msgstr ""
 
-#: assets/build/index.js:2
+#: assets/build/index.js:3
 msgid "Your feedback could not be sent. Please try again in a moment."
 msgstr ""
 
 #. translators: %s: plugin version
-#: assets/build/index.js:3
+#: assets/build/index.js:4
 #, js-format
 msgid "Anonymous. We receive only your message and the plugin version (v%s) — no domain, email or IP address."
 msgstr ""
 
-#: assets/build/index.js:3
+#: assets/build/index.js:4
 msgid "Thank you — we read every message."
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: assets/build/index.js:4
+#: assets/build/index.js:5
 #, js-format
 msgid "Yours helps decide what %s does next."
 msgstr ""
 
-#: assets/build/index.js:4
+#: assets/build/index.js:5
 msgid "Feedback sent"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 #, js-format
 msgid "What’s the one thing you need in %s?"
 msgstr ""
 
-#: assets/build/index.js:5
-#: assets/build/page-activity.js:5
+#: assets/build/index.js:6
+#: assets/build/page-activity.js:4
 #: assets/build/page-connections.js:42
 #: assets/build/page-connections.js:43
 #: assets/build/page-connections.js:49
@@ -7957,151 +7801,151 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "Send feedback"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "A tool you’re missing, an ability you’d like your AI to have, or something that got in your way — a sentence or two is plenty."
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "Your feedback"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "I’d like my AI to be able to…"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "Share feedback"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "What is shared"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "Environment info: WordPress and plugin versions, theme, active plugins, locale"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "When the plugin was installed"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "Which kinds of AI client are connected"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "How often each tool is used"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "How often each tool fails or is slow"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "Which tool ran just before a generic REST request"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "How often approvals are asked for, approved and denied"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "How far sign-ins get, and how soon the first tool call worked"
 msgstr ""
 
-#: assets/build/index.js:5
+#: assets/build/index.js:6
 msgid "Share anonymous usage data"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: assets/build/index.js:6
+#: assets/build/index.js:7
 #: assets/build/page-setup.js:45
 #, js-format
 msgid "Contribute anonymous telemetry data to help %s grow with more abilities and features. No personal data or site content is collected."
 msgstr ""
 
 #. translators: %s: the environment variable name
-#: assets/build/index.js:9
+#: assets/build/index.js:10
 #, js-format
 msgid "Set by the %s environment variable."
 msgstr ""
 
 #. translators: %s: the wp-config constant name
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 #, js-format
 msgid "Set by %s in wp-config.php."
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "AI access is paused."
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "Connected clients stay signed in, but every tool call is refused until you resume."
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "Resume AI access"
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "Your WordPress session expired or you logged out in another tab. Reload the page to continue."
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "Couldn't reach the admin API. If a security plugin blocks the REST API, allow the easy-mcp-ai-admin namespace."
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "Share anonymous usage"
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "No thanks"
 msgstr ""
 
-#: assets/build/index.js:10
+#: assets/build/index.js:11
 msgid "Help decide what we build next"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: assets/build/index.js:11
+#: assets/build/index.js:12
 #, js-format
 msgid "Share anonymous usage data with the %s team: which tools your AI calls and which clients connect. No personal data or site content is collected."
 msgstr ""
 
-#: assets/build/index.js:11
+#: assets/build/index.js:12
 msgid "Change it anytime in Settings › Usage."
 msgstr ""
 
-#: assets/build/index.js:11
+#: assets/build/index.js:12
 msgid "Tell us which tools your AI uses so we build the right ones next. No personal data or site content is collected."
 msgstr ""
 
-#: assets/build/index.js:11
+#: assets/build/index.js:12
 msgid "The request got no reply from the server."
 msgstr ""
 
 #. translators: %d: HTTP status code
-#: assets/build/index.js:12
+#: assets/build/index.js:13
 #, js-format
 msgid "Request failed with status %d."
 msgstr ""
 
-#: assets/build/index.js:12
+#: assets/build/index.js:13
 msgid "The admin API returned an unexpected response."
 msgstr ""
 
-#: assets/build/index.js:12
+#: assets/build/index.js:13
 msgid "just now"
 msgstr ""
 
 #. translators: %d: number of minutes
-#: assets/build/index.js:13
+#: assets/build/index.js:14
 #, js-format
 msgid "%d min ago"
 msgid_plural "%d min ago"
@@ -8109,59 +7953,59 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of hours
-#: assets/build/index.js:14
+#: assets/build/index.js:15
 #, js-format
 msgid "%d hour ago"
 msgid_plural "%d hours ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/index.js:14
+#: assets/build/index.js:15
 msgid "yesterday"
 msgstr ""
 
 #. translators: %d: number of days
-#: assets/build/index.js:15
+#: assets/build/index.js:16
 #, js-format
 msgid "%d day ago"
 msgid_plural "%d days ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/index.js:15
+#: assets/build/index.js:16
 msgid "Status unavailable"
 msgstr ""
 
-#: assets/build/index.js:15
+#: assets/build/index.js:16
 msgid "Paused"
 msgstr ""
 
 #. translators: %d: number of AI clients that called this week
-#: assets/build/index.js:16
+#: assets/build/index.js:17
 #, js-format
 msgid "%d client connected"
 msgid_plural "%d clients connected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/index.js:16
+#: assets/build/index.js:17
 msgid "Not reachable"
 msgstr ""
 
-#: assets/build/index.js:17
+#: assets/build/index.js:18
 msgid "Sections"
 msgstr ""
 
-#: assets/build/index.js:17
+#: assets/build/index.js:18
 msgid "Open navigation"
 msgstr ""
 
-#: assets/build/index.js:17
+#: assets/build/index.js:18
 msgid "this week"
 msgstr ""
 
 #. translators: %d: number of changes awaiting review
-#: assets/build/index.js:18
+#: assets/build/index.js:19
 #, js-format
 msgid "%d change awaiting review"
 msgid_plural "%d changes awaiting review"
@@ -8169,24 +8013,24 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a relative time such as "yesterday"
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 #, js-format
 msgid "Drafts created by AI clients since %s."
 msgstr ""
 
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 msgid "Review changes"
 msgstr ""
 
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 msgid "Help"
 msgstr ""
 
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 msgid "MCP URL"
 msgstr ""
 
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 #: assets/build/page-connections.js:10
 #: assets/build/page-dashboard.js:10
 #: assets/build/page-setup.js:10
@@ -8194,57 +8038,57 @@ msgstr ""
 msgid "Copy URL"
 msgstr ""
 
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 #: assets/build/page-connections.js:66
 #: assets/build/page-dashboard.js:23
 msgid "URL copied"
 msgstr ""
 
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 msgid "Recent activity"
 msgstr ""
 
-#: assets/build/index.js:19
+#: assets/build/index.js:20
 msgid "View all activity"
 msgstr ""
 
-#: assets/build/index.js:19
-#: assets/build/page-activity.js:7
+#: assets/build/index.js:20
+#: assets/build/page-activity.js:6
 msgid "No calls yet."
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: assets/build/index.js:20
+#: assets/build/index.js:21
 #, js-format
 msgid "Your AI ran into things %s can’t do yet and wrote them up for us. Send them our way and we’ll get to work: new features usually land within 1–2 weeks. Nothing reaches us until you send it."
 msgstr ""
 
-#: assets/build/index.js:20
+#: assets/build/index.js:21
 msgid "Bug"
 msgstr ""
 
-#: assets/build/index.js:20
+#: assets/build/index.js:21
 msgid "Missing feature"
 msgstr ""
 
 #. translators: %d: number of reports waiting for approval
-#: assets/build/index.js:21
+#: assets/build/index.js:22
 #, js-format
 msgid "%d report from your AI is waiting for approval"
 msgid_plural "%d reports from your AI are waiting for approval"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/index.js:21
+#: assets/build/index.js:22
 msgid "Review"
 msgstr ""
 
-#: assets/build/index.js:21
+#: assets/build/index.js:22
 msgid "Reports waiting for approval"
 msgstr ""
 
-#: assets/build/index.js:21
-#: assets/build/page-activity.js:12
+#: assets/build/index.js:22
+#: assets/build/page-activity.js:11
 #: assets/build/page-settings.js:7
 #: assets/build/page-tools.js:10
 #: assets/build/page-tools.js:16
@@ -8252,272 +8096,155 @@ msgid "Close"
 msgstr ""
 
 #. translators: %s: the plugin's name
-#: assets/build/index.js:22
+#: assets/build/index.js:23
 #, js-format
 msgid "How is %s working for you?"
 msgstr ""
 
-#: assets/build/index.js:22
+#: assets/build/index.js:23
 msgid "Your AI has finished its first tasks on this site. An honest review on WordPress.org helps other site owners decide whether the plugin fits them."
 msgstr ""
 
-#: assets/build/index.js:22
+#: assets/build/index.js:23
 msgid "Leave a review"
 msgstr ""
 
-#: assets/build/index.js:22
+#: assets/build/index.js:23
 msgid "Share anonymous usage data?"
 msgstr ""
 
 #. translators: %s: the one problem, e.g. "Permalinks are set to Plain".
-#: assets/build/index.js:23
+#: assets/build/index.js:24
 #, js-format
 msgid "%s."
 msgstr ""
 
 #. translators: 1: first problem, 2: second problem.
-#: assets/build/index.js:24
+#: assets/build/index.js:25
 #, js-format
 msgid "%1$s, and %2$s."
 msgstr ""
 
 #. translators: 1: first problem, 2: second problem, 3: number of further problems.
-#: assets/build/index.js:25
+#: assets/build/index.js:26
 #, js-format
 msgid "%1$s, %2$s, and %3$d more."
 msgid_plural "%1$s, %2$s, and %3$d more."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/index.js:25
+#: assets/build/index.js:26
 msgid "Show details"
 msgstr ""
 
-#: assets/build/index.js:25
+#: assets/build/index.js:26
 #, js-format
 msgid "Show all %d"
 msgstr ""
 
 #. translators: %s: a deployment constant's name. Keep the <name> and <file> tags.
-#: assets/build/index.js:27
+#: assets/build/index.js:28
 #, js-format
 msgid "<name>%s</name> is invalid, so the safe default is used. Fix it in <file>wp-config.php</file> or the server environment."
 msgstr ""
 
 #. translators: 1: number of invalid settings, 2: their constant names, comma-separated. Keep the <name> and <file> tags.
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 #, js-format
 msgid "%1$d deployment setting is invalid, so its safe default is used: <name>%2$s</name>. Fix it in <file>wp-config.php</file> or the server environment."
 msgid_plural "%1$d deployment settings are invalid, so their safe defaults are used: <name>%2$s</name>. Fix them in <file>wp-config.php</file> or the server environment."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 msgid "Fix:"
 msgstr ""
 
-#: assets/build/index.js:28
-#: assets/build/page-activity.js:1
-msgid "Blocked"
-msgstr ""
-
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 msgid "AI clients can’t connect."
 msgstr ""
 
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 #: assets/build/page-dashboard.js:43
 #: assets/build/page-setup.js:30
 msgid "Diagnostics"
 msgstr ""
 
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 msgid "View settings"
 msgstr ""
 
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 msgid "Breadcrumb"
 msgstr ""
 
-#: assets/build/index.js:28
+#: assets/build/index.js:29
 msgid "Change history capture"
 msgstr ""
 
 #: assets/build/page-activity.js:1
-msgid "OK"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-msgid "Error"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-msgid "Refused"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-msgid "Auth failed"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-msgid "Pending"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-#: assets/build/page-tools.js:1
-msgid "API key"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-#: assets/build/page-connections.js:63
-msgid "OAuth"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-msgid "Draft"
-msgstr ""
-
-#: assets/build/page-activity.js:1
-msgid "Published"
-msgstr ""
-
-#. translators: 1: object type, 2: object id
-#: assets/build/page-activity.js:2
-#, js-format
-msgid "%1$s : %2$s"
-msgstr ""
-
-#: assets/build/page-activity.js:2
-msgid "Create"
-msgstr ""
-
-#: assets/build/page-activity.js:2
-#: assets/build/page-activity.js:5
-#: assets/build/page-connections.js:61
-msgid "Delete"
-msgstr ""
-
-#: assets/build/page-activity.js:2
-msgid "Update"
-msgstr ""
-
-#: assets/build/page-activity.js:2
-msgid "Raw DB write"
-msgstr ""
-
-#: assets/build/page-activity.js:2
-msgid "Remote change"
-msgstr ""
-
-#: assets/build/page-activity.js:2
-msgid "Standard capture"
-msgstr ""
-
-#: assets/build/page-activity.js:2
 msgid "Show suggestions"
 msgstr ""
 
-#: assets/build/page-activity.js:2
+#: assets/build/page-activity.js:1
 msgid "No matches."
 msgstr ""
 
 #. translators: %d: suggestions not listed
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 #, js-format
 msgid "%d more — type to narrow."
 msgid_plural "%d more — type to narrow."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "Pick a date"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "Time"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "Filter"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 #: assets/build/page-tools.js:16
 msgid "Search tools"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "No tool with that name."
 msgstr ""
 
-#: assets/build/page-activity.js:3
-msgid "Past 15 minutes"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-msgid "Past 30 minutes"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-msgid "Past hour"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-msgid "Past 6 hours"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-msgid "Past 24 hours"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-msgid "Past 7 days"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-msgid "Past 30 days"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-#, js-format
-msgid "From %s"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-#, js-format
-msgid "Until %s"
-msgstr ""
-
-#: assets/build/page-activity.js:3
-msgid "Any time"
-msgstr ""
-
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "Period (UTC)"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "Quick period"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "From"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "To"
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "Times are UTC, like the table."
 msgstr ""
 
-#: assets/build/page-activity.js:3
+#: assets/build/page-activity.js:2
 msgid "Apply"
 msgstr ""
 
 #. translators: %d: retention in days
-#: assets/build/page-activity.js:4
+#: assets/build/page-activity.js:3
 #, js-format
 msgid "Clean up entries older than %d day"
 msgid_plural "Clean up entries older than %d days"
@@ -8525,57 +8252,57 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: retention in days
-#: assets/build/page-activity.js:5
+#: assets/build/page-activity.js:4
 #, js-format
 msgid "Retention is set to %d day — <a>change it in Settings</a>"
 msgid_plural "Retention is set to %d days — <a>change it in Settings</a>"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/page-activity.js:5
+#: assets/build/page-activity.js:4
 msgid "Entries are kept for ever — <a>change it in Settings</a>"
 msgstr ""
 
-#: assets/build/page-activity.js:5
+#: assets/build/page-activity.js:4
 msgid "Delete older entries?"
 msgstr ""
 
-#: assets/build/page-activity.js:5
+#: assets/build/page-activity.js:4
 msgid "Removed 10,000 entries. More remain — run it again to drain the rest."
 msgstr ""
 
-#: assets/build/page-activity.js:5
+#: assets/build/page-activity.js:4
 msgid "Older entries removed."
 msgstr ""
 
 #. translators: %d: retention in days
-#: assets/build/page-activity.js:6
+#: assets/build/page-activity.js:5
 #, js-format
 msgid "Every entry older than %d day is deleted. This cannot be undone."
 msgid_plural "Every entry older than %d days is deleted. This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/page-activity.js:6
+#: assets/build/page-activity.js:5
 msgid "Rows per page"
 msgstr ""
 
 #. translators: 1: current page, 2: page count
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 #, js-format
 msgid "Page %1$d of %2$d"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Previous"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Next"
 msgstr ""
 
-#: assets/build/page-activity.js:7
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:6
+#: assets/build/page-activity.js:11
 #: assets/build/page-connections.js:42
 #: assets/build/page-connections.js:57
 #: assets/build/page-connections.js:63
@@ -8588,126 +8315,114 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Nothing matches these filters."
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 #: assets/build/page-tools.js:16
 msgid "Clear filters"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Widen the range, clear a filter or go back to the first page."
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "All users"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Couldn't load the audit log."
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "When an AI client uses a tool, it shows up here."
 msgstr ""
 
-#: assets/build/page-activity.js:7
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:6
+#: assets/build/page-activity.js:11
 msgid "Call"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Search"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Tool name or arguments"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 #: assets/build/page-connections.js:56
 msgid "User"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Source"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Any source"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Unknown (pre-upgrade rows)"
 msgstr ""
 
-#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:6
 msgid "Any status"
 msgstr ""
 
 #. translators: %d: number of audit log entries
-#: assets/build/page-activity.js:8
+#: assets/build/page-activity.js:7
 #, js-format
 msgid "Showing %d log entry."
 msgid_plural "Showing %d log entries."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/page-activity.js:8
-#: assets/build/page-activity.js:13
+#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:12
 msgid "Date"
 msgstr ""
 
-#: assets/build/page-activity.js:8
-#: assets/build/page-activity.js:13
+#: assets/build/page-activity.js:7
+#: assets/build/page-activity.js:12
 msgid "By"
 msgstr ""
 
-#: assets/build/page-activity.js:8
+#: assets/build/page-activity.js:7
 #: assets/build/page-connections.js:43
 #: assets/build/page-connections.js:56
 msgid "Client"
 msgstr ""
 
-#: assets/build/page-activity.js:8
+#: assets/build/page-activity.js:7
 msgid "Changes"
 msgstr ""
 
-#: assets/build/page-activity.js:8
+#: assets/build/page-activity.js:7
 msgid "Arguments"
 msgstr ""
 
-#: assets/build/page-activity.js:8
+#: assets/build/page-activity.js:7
 msgid "Duration"
 msgstr ""
 
-#: assets/build/page-activity.js:8
+#: assets/build/page-activity.js:7
 msgid "IP"
 msgstr ""
 
-#: assets/build/page-activity.js:8
-msgid "The tool returned an error to the client."
-msgstr ""
-
-#: assets/build/page-activity.js:8
-msgid "Refused before the tool ran: disabled, outside the allowlist, or the user lacks the capability."
-msgstr ""
-
-#: assets/build/page-activity.js:8
-msgid "The credential was not accepted."
-msgstr ""
-
 #. translators: %d: user id
-#: assets/build/page-activity.js:9
-#: assets/build/page-activity.js:14
+#: assets/build/page-activity.js:8
+#: assets/build/page-activity.js:13
 #, js-format
 msgid "User #%d"
 msgstr ""
 
 #. translators: %d: number of change-log rows
-#: assets/build/page-activity.js:10
+#: assets/build/page-activity.js:9
 #, js-format
 msgid "%d change"
 msgid_plural "%d changes"
@@ -8715,132 +8430,123 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: milliseconds
-#: assets/build/page-activity.js:11
+#: assets/build/page-activity.js:10
 #, js-format
 msgid "%s ms"
 msgstr ""
 
 #. translators: %d: WordPress user id whose account no longer exists
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 #, js-format
 msgid "user #%d"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Change"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Loading the before and after…"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Couldn't load this change."
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "No before/after was recorded for this change."
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Field"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Before"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "After"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "A value was longer than 256 KB and was cut when it was recorded."
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "View WordPress revision"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "All types"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Couldn't load the change history."
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "No changes yet."
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "When an AI client edits content, it shows up here as a draft."
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Object type"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "All changes"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Drafts awaiting review"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Object ID"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "User ID"
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 msgid "Before/after snapshots of every write performed through the MCP server. Direct wp-admin edits are not recorded here — see the Audit log for the per-call trace."
 msgstr ""
 
-#: assets/build/page-activity.js:12
+#: assets/build/page-activity.js:11
 #: assets/build/page-settings.js:8
 msgid "Capture settings"
 msgstr ""
 
 #. translators: %d: number of change-log entries
-#: assets/build/page-activity.js:13
+#: assets/build/page-activity.js:12
 #, js-format
 msgid "%d change-log entry matches the current filter."
 msgid_plural "%d change-log entries match the current filter."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/build/page-activity.js:13
+#: assets/build/page-activity.js:12
 msgid "Action"
 msgstr ""
 
-#: assets/build/page-activity.js:13
+#: assets/build/page-activity.js:12
 msgid "Object"
 msgstr ""
 
-#: assets/build/page-activity.js:14
+#: assets/build/page-activity.js:13
 msgid "System"
 msgstr ""
 
-#: assets/build/page-activity.js:14
-msgid "AI client (OAuth)"
-msgstr ""
-
-#: assets/build/page-activity.js:14
-#: assets/build/page-connections.js:59
-msgid "API token"
-msgstr ""
-
-#: assets/build/page-activity.js:14
+#: assets/build/page-activity.js:13
 msgid "View before/after"
 msgstr ""
 
-#: assets/build/page-activity.js:14
+#: assets/build/page-activity.js:13
 msgid "Originating call"
 msgstr ""
 
